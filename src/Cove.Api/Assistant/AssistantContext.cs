@@ -216,7 +216,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             weakToday = of.Sum(c => c.Weak),
             keysWrittenInTheCode = of.Sum(c => c.Keys),
             couldNotJudge = of.Sum(c => c.Unknown),
-            quantumSafe = of.Sum(c => c.Hybrid + c.PostQuantum),
+            quantumSafe = of.Sum(c => c.QuantumSafe),
             aQuantumComputerDoesNotBreak = of.Sum(c => c.Symmetric + c.Hash),
             total = of.Sum(c => c.Total),
         };
@@ -231,7 +231,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             byKindOfUse = CodeFunction.All.Where(f => f != CodeFunction.HardCodedKey).Select(f => (Function: f, Uses: uses.Where(u => u.Function == f).ToList())).Where(f => f.Uses.Count > 0).ToDictionary(f => f.Function, f =>
             {
                 int Of(Func<CodeUseCount, bool> which) => f.Uses.Where(which).Sum(u => u.Count);
-                return new { notQuantumSafe = Of(u => u.Classification is CryptoClass.Classical), weakToday = Of(u => u.Weak), couldNotJudge = Of(u => u.Classification is CryptoClass.Unknown), quantumSafe = Of(u => u.Classification is CryptoClass.Hybrid or CryptoClass.PostQuantum), aQuantumComputerDoesNotBreak = Of(u => u.Classification is CryptoClass.Symmetric or CryptoClass.HashFunction) };
+                return new { notQuantumSafe = Of(u => u.Classification is CryptoClass.Classical), weakToday = Of(u => u.Weak), couldNotJudge = Of(u => u.Classification is CryptoClass.Unknown), quantumSafe = Of(u => !u.Weak && u.Classification is CryptoClass.Hybrid or CryptoClass.PostQuantum), aQuantumComputerDoesNotBreak = Of(u => u.Classification is CryptoClass.Symmetric or CryptoClass.HashFunction) };
             }),
             librariesThatNeedALook = reviews.Sum(r => r.Libraries.PublicKey),
             meaning = "Uses of cryptography read from source code, in the newest review of each project. A review reads patterns and can miss uses. Those that are weak today are in the other numbers too. Could not judge is unknown, never safe.",
@@ -244,7 +244,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             {
                 algorithm = g.Key.Name,
                 g.Uses,
-                result = g.Key.Classification switch { CryptoClass.Classical => "not quantum-safe", CryptoClass.Hybrid or CryptoClass.PostQuantum => "quantum-safe", _ => "a quantum computer does not break it" },
+                result = g.Key.Classification switch { CryptoClass.Classical => "not quantum-safe", CryptoClass.Hybrid or CryptoClass.PostQuantum when g.Key.Weak => "withdrawn or broken, so not quantum-safe", CryptoClass.Hybrid or CryptoClass.PostQuantum => "quantum-safe", _ => "a quantum computer does not break it" },
                 weakToday = g.Key.Weak,
             })];
     }

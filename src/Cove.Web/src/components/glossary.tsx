@@ -28,13 +28,18 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: 'Certificate',
-    text: 'A file that a server shows to prove its name. After its end date, programs may refuse to connect; that date has nothing to do with quantum computers.',
+    text: 'A file that a server shows to prove its name. After its end date, programs may refuse to connect; a classical certificate that is valid past the threat date needs replacing first.',
     also: 'expiry expires',
   },
   {
     word: 'Classical',
     text: 'The encryption methods most systems have used until now, such as RSA and elliptic curves. They are safe against today’s computers, but a large enough quantum computer is expected to break them.',
     also: 'RSA ECDSA X25519',
+  },
+  {
+    word: 'CNSA 2.0',
+    text: 'The rules of the NSA for US national security systems. They allow only the strongest sizes, such as ML-KEM-1024 and ML-DSA-87.',
+    also: 'NSA national security',
   },
   {
     word: 'Code review',
@@ -95,7 +100,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: 'Hybrid',
-    text: 'A classical and a post-quantum method used together in one key exchange. It stays safe as long as one of the two holds, so it counts as quantum-safe.',
+    text: 'A classical and a post-quantum method used together in one key exchange or one signature. It stays safe as long as one of the two holds, so it counts as quantum-safe.',
     also: 'X25519MLKEM768 sntrup761',
   },
   {
@@ -119,6 +124,11 @@ export const WORDS: readonly Word[] = [
     also: 'match candidate review',
   },
   {
+    word: 'ML-DSA',
+    text: 'The post-quantum signature method that NIST made a standard in 2024 (FIPS 204). It proves who a server is, or who signed a certificate.',
+    also: 'Dilithium',
+  },
+  {
     word: 'ML-KEM',
     text: 'The post-quantum key exchange method that NIST made a standard in 2024 (FIPS 203). It appears in names such as X25519MLKEM768.',
     also: 'Kyber',
@@ -134,7 +144,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: 'Not quantum-safe',
-    text: 'Only classical key exchange was found. Nothing is broken today, but it is a risk for later, so the people who run the system should plan the change.',
+    text: 'Only classical methods were found. No known quantum computer can break them today, but recorded traffic can be opened later, so plan the change.',
     also: 'orange amber emergency today',
   },
   {
@@ -154,7 +164,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: 'Quantum-safe',
-    text: 'The key exchange used a hybrid or post-quantum method, so a future quantum computer is not expected to open the recorded traffic. This covers key exchange only: the certificate may still be classical.',
+    text: 'A hybrid or post-quantum method that a future quantum computer is not expected to break. For connections and server addresses this is about the key exchange. A certificate needs it for its own key and for its issuer’s signature.',
     also: 'teal green',
   },
   {
@@ -174,6 +184,11 @@ export const WORDS: readonly Word[] = [
   {
     word: 'Site',
     text: 'One part of your organization with its own records and roles, such as a region. You see only the sites you have a role in.',
+  },
+  {
+    word: 'SLH-DSA',
+    text: 'A second post-quantum signature method from NIST (FIPS 205), built only on hashes. Its signatures are large, so it suits uses such as signing firmware.',
+    also: 'SPHINCS',
   },
   {
     word: 'Snapshot',
@@ -202,6 +217,11 @@ export const WORDS: readonly Word[] = [
     word: 'TLS',
     text: 'The encryption behind https addresses and many other services. A test of a web server tests its TLS.',
     also: 'SSL https',
+  },
+  {
+    word: 'Weak today',
+    text: 'Broken, no longer allowed or out of date now, without any quantum computer, such as MD5, 3DES and TLS 1.0. Drafts that a finished standard replaced, such as Kyber, are weak today too.',
+    also: 'deprecated SHA-1 RC4',
   },
 ];
 

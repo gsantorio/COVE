@@ -25,7 +25,7 @@ public static class AlgorithmStanding
 /// <summary>Whether an algorithm is a problem today, before any quantum computer exists. Null means no known problem.</summary>
 public static class AlgorithmWeakness
 {
-    /// <summary>Should be replaced, but a rule still allows it for some uses.</summary>
+    /// <summary>Should be replaced, but a rule still allows it for some uses. Also a draft that a finished standard has replaced.</summary>
     public const string Weak = "weak";
     /// <summary>NIST or the IETF says it must not be used for new protection.</summary>
     public const string Disallowed = "disallowed";
@@ -48,6 +48,8 @@ public sealed record AlgorithmClass(
     public string? Weakness { get; init; }
     /// <summary>One sentence for the reader, when <see cref="Weakness"/> is set.</summary>
     public string? WeaknessReason { get; init; }
+    /// <summary>The last year NIST allows it, when it is allowed today and an end is set. It is not weak today.</summary>
+    public int? AllowedUntil { get; init; }
 }
 
 /// <summary>
@@ -56,7 +58,7 @@ public sealed record AlgorithmClass(
 /// </summary>
 public static partial class AlgorithmRegistry
 {
-    public const string Version = "2026.12-g6";
+    public const string Version = "2026.12-g7";
     private const string Iana = "IANA TLS Supported Groups registry";
     private const string IanaSsh = "IANA SSH Key Exchange Method Names registry";
     private const string IanaIke = "IANA IKEv2 Key Exchange Method Transform IDs registry";
@@ -80,6 +82,10 @@ public static partial class AlgorithmRegistry
         new(name, id, "ML-KEM", "ML-KEM-" + size, CryptoClass.PostQuantum, ["ML-KEM-" + size], std, Fips203 + source, Oid: oid);
     private static Entry HybridKem(string name, int? id, string classical, string component, string size, string source, string std = "registered") =>
         new(name, id, "Hybrid ECDH+ML-KEM", $"{classical} + ML-KEM-{size}", CryptoClass.Hybrid, [component, "ML-KEM-" + size], std, source);
+
+    private static Entry CompositeKem(int arc, string size, string classical) =>
+        new($"MLKEM{size}-{classical}-SHA3-256", null, $"Hybrid {(classical.StartsWith("RSA", StringComparison.Ordinal) ? "RSA" : "ECDH")}+ML-KEM", $"{classical} + ML-KEM-{size}", CryptoClass.Hybrid, [classical, "ML-KEM-" + size],
+            "standard", Fips203 + "IETF draft-ietf-lamps-pq-composite-kem-23", Oid: "1.3.6.1.5.5.7.6." + arc);
 
     // Read on 2026-12-24:
     //   TLS  https://www.iana.org/assignments/tls-parameters/tls-parameters-8.csv
@@ -120,8 +126,12 @@ public static partial class AlgorithmRegistry
         HybridKem("curveSM2MLKEM768", 0x11EE, "curveSM2", "ECDH-curveSM2", "768", Iana, "registered, draft specification"),
         HybridKem("MLKEM1024X448", 0x11EF, "X448", "X448", "1024", Iana, "registered, draft specification"),
         HybridKem("SecP384r1MLKEM768", 0x11F0, "P-384", "ECDH-P384", "768", Iana, "registered, draft specification"),
-        new("X25519Kyber768Draft00", 0x6399, "Hybrid ECDH+Kyber (draft)", "X25519 + Kyber768 draft", CryptoClass.Hybrid, ["X25519", "Kyber-768-draft"], "obsolete draft", Iana, AlgorithmStanding.ObsoleteDraft),
-        new("SecP256r1Kyber768Draft00", 0x639A, "Hybrid ECDH+Kyber (draft)", "P-256 + Kyber768 draft", CryptoClass.Hybrid, ["ECDH-P256", "Kyber-768-draft"], "obsolete draft", Iana, AlgorithmStanding.ObsoleteDraft),
+        new("X25519Kyber768Draft00", 0x6399, "Hybrid ECDH+Kyber (draft)", "X25519 + Kyber768 draft", CryptoClass.Hybrid, ["X25519", "Kyber-768-draft"], "obsolete draft", Iana, AlgorithmStanding.ObsoleteDraft, KyberDraft),
+        new("SecP256r1Kyber768Draft00", 0x639A, "Hybrid ECDH+Kyber (draft)", "P-256 + Kyber768 draft", CryptoClass.Hybrid, ["ECDH-P256", "Kyber-768-draft"], "obsolete draft", Iana, AlgorithmStanding.ObsoleteDraft, KyberDraft),
+        // Read on 2026-12-27: https://www.iana.org/assignments/smi-numbers/smi-numbers.xhtml (1.3.6.1.5.5.7.6, 55-66). Approved as an RFC, not yet numbered.
+        CompositeKem(55, "768", "RSA2048"), CompositeKem(56, "768", "RSA3072"), CompositeKem(57, "768", "RSA4096"), CompositeKem(58, "768", "X25519"),
+        CompositeKem(59, "768", "ECDH-P256"), CompositeKem(60, "768", "ECDH-P384"), CompositeKem(61, "768", "ECDH-brainpoolP256r1"), CompositeKem(62, "1024", "RSA3072"),
+        CompositeKem(63, "1024", "ECDH-P384"), CompositeKem(64, "1024", "ECDH-brainpoolP384r1"), CompositeKem(65, "1024", "X448"), CompositeKem(66, "1024", "ECDH-P521"),
         // No code point: https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/ (X25519 with ML-KEM-768).
         HybridKem("X-Wing", null, "X25519", "X25519", "768", Fips203 + "IETF draft-connolly-cfrg-xwing-kem", "draft specification"),
         // SSH key exchange methods. They have names only, no numbers.
@@ -198,7 +208,7 @@ public static partial class AlgorithmRegistry
         ("prime192v1", "secp192r1"), ("prime256v1", "secp256r1"), ("nistp256", "secp256r1"), ("nistp384", "secp384r1"), ("nistp521", "secp521r1"),
         ("ecp192", "secp192r1"), ("ecp224", "secp224r1"), ("ecp256", "secp256r1"), ("ecp384", "secp384r1"), ("ecp521", "secp521r1"),
         ("ecp224bp", "brainpoolP224r1"), ("ecp256bp", "brainpoolP256r1"), ("ecp384bp", "brainpoolP384r1"), ("ecp512bp", "brainpoolP512r1"),
-        ("curve25519", "x25519"), ("curve448", "x448"), ("idalgmlkem512", "MLKEM512"), ("idalgmlkem768", "MLKEM768"), ("idalgmlkem1024", "MLKEM1024"),
+        ("curve25519", "x25519"), ("curve448", "x448"),
         ("x25519kyber768", "X25519Kyber768Draft00"),
     ];
 
@@ -223,17 +233,17 @@ public static partial class AlgorithmRegistry
 
     // Names no registry lists, as test builds, older SSH servers and bills of materials write them: a post-quantum part, or a
     // classical part and a post-quantum part, and nothing else that is not understood. One unknown piece leaves the name unknown.
-    [GeneratedRegex(@"^(?:(?<pq>mlkem(?:512|768|1024)?|kyber(?:512|768|1024)?|hqc(?:128|192|256|1|3|5)?|(?:e)?frodo(?:kem)?(?:640|976|1344)?|sntrup\d*|(?:streamlined)?ntruprime)|(?<classical>x25519|curve25519|x448|curve448|secp(?:256|384|521)r1|nistp(?:256|384|521)|p(?:256|384|521)|brainpoolp(?:256|384|512)r1|ecdhe?|rsa(?:2048|3072|4096)?)|id|alg|sha(?:2|3)?(?:256|384|512)|aes|shake|draft\d*|r3|d00)+$")]
+    [GeneratedRegex(@"^(?:(?<pq>mlkem(?:512|768|1024)?|kyber(?:512|768|1024)?|hqc(?:128|192|256|1|3|5)?|(?:e)?frodo(?:kem)?(?:640|976|1344)?|sntrup\d*|(?:streamlined)?ntruprime|(?:classic)?mceliece\d*f?|bike(?:l?[135])?|ntru(?:hps\d*|hrss\d*)?|sikep?(?:434|503|610|751)?)|(?<classical>x25519|curve25519|x448|curve448|secp(?:256|384|521)r1|nistp(?:256|384|521)|p(?:256|384|521)|brainpoolp(?:256|384|512)r1|ecdhe?|rsa(?:2048|3072|4096)?)|id|alg|sha(?:2|3)?(?:256|384|512)|aes|shake|draft\d*|r3|d00)+$")]
     private static partial Regex KemParts();
 
     /// <summary>Classifies a selected or offered key-establishment group by name and/or numeric ID.</summary>
     public static AlgorithmClass ClassifyGroup(string? rawName, string? numericId = null)
     {
         var name = rawName?.Trim();
-        var hit = string.IsNullOrEmpty(name) ? null : GroupByName(name);
+        var hit = string.IsNullOrEmpty(name) ? null : GroupByName(Named(name));
         if (hit is null && TryParseId(numericId, out var id)) hit = GroupsById.GetValueOrDefault(id);
         if (hit is not null) return Known(hit, name, numericId);
-        if (!string.IsNullOrEmpty(name) && (FromParts(name) ?? Gss(name)) is { } read) return read with { NumericId = numericId };
+        if (!string.IsNullOrEmpty(name) && (FromParts(name) ?? Chained(name) ?? Gss(name) ?? PublicKeyEncryption(name)) is { } read) return read with { NumericId = numericId };
         var reason = string.IsNullOrEmpty(name) && string.IsNullOrEmpty(numericId)
             ? "No key exchange method was reported for this connection."
             : "Group identifier is not in registry version " + Version + "; queued for review.";
@@ -243,7 +253,8 @@ public static partial class AlgorithmRegistry
     /// <summary>
     /// The one rule for "is this key exchange post-quantum?", by group, method or key exchange name and/or TLS code point.
     /// True for pure post-quantum and for hybrid. It is also true for the obsolete Kyber drafts and for sntrup761, which are
-    /// post-quantum but not NIST standards: read <see cref="AlgorithmClass.Standing"/> to tell those apart.
+    /// post-quantum but not NIST standards: read <see cref="AlgorithmClass.Standing"/> to tell those apart. Whether it counts as quantum-safe is
+    /// <see cref="Verdict"/>.
     /// </summary>
     public static bool IsPostQuantumKeyExchange(string? name, string? numericId = null) => IsPqSelection(ClassifyKeyExchange(name, numericId).Classification);
 
@@ -257,7 +268,7 @@ public static partial class AlgorithmRegistry
         if (IsHex(name)) return TryParseId(name, out var id) ? GroupsById.GetValueOrDefault(id) : null;
         // SSH software puts its own name behind an @ while a method is not registered yet.
         var bare = Bare(name.Split('@')[0]);
-        return GroupsByName.TryGetValue(bare, out var hit) ? hit
+        return GroupsByName.TryGetValue(bare, out var hit) || GroupsByName.TryGetValue(Bare(IdPrefix().Replace(name, "")), out hit) ? hit
             : IkeGroup().Match(bare) is { Success: true } ike && IkeGroups.TryGetValue(int.Parse(ike.Groups[2].Value, CultureInfo.InvariantCulture), out var known) ? GroupsByName[Bare(known)]
             : null;
     }
@@ -276,11 +287,17 @@ public static partial class AlgorithmRegistry
             pq.StartsWith("hqc", StringComparison.Ordinal) ? ("HQC", With("HQC"), AlgorithmStanding.NistPending, "standard pending", "NIST IR 8545") :
             // NIST IR 8413: both removed from the selection in 2022.
             pq.Contains("frodo", StringComparison.Ordinal) ? ("FrodoKEM", With("FrodoKEM"), AlgorithmStanding.NotNist, "not a NIST standard", "NIST IR 8413") :
+            // NIST IR 8545: the first two are believed to be secure, and only HQC was chosen.
+            pq.Contains("mceliece", StringComparison.Ordinal) ? ("Classic McEliece", With("Classic McEliece"), AlgorithmStanding.NotNist, "not a NIST standard", "NIST IR 8545") :
+            pq.StartsWith("bike", StringComparison.Ordinal) ? ("BIKE", "BIKE", AlgorithmStanding.NotNist, "not a NIST standard", "NIST IR 8545") :
+            pq.StartsWith("sike", StringComparison.Ordinal) ? ("SIKE", "SIKE", AlgorithmStanding.NotNist, "broken", "NIST IR 8545") :
+            pq.StartsWith("ntru", StringComparison.Ordinal) && !pq.Contains("prime", StringComparison.Ordinal) ? ("NTRU", "NTRU", AlgorithmStanding.NotNist, "not a NIST standard", "NIST IR 8413") :
             ("NTRU Prime", digits.Length == 0 ? "NTRU Prime" : "sntrup" + digits, AlgorithmStanding.NotNist, "not a NIST standard", "NIST IR 8413");
+        var weak = family switch { "Kyber (draft)" => KyberDraft, "SIKE" => BrokenSike, _ => null };
         var classical = match.Groups["classical"].Captures.Select(c => c.Value.ToUpperInvariant()).ToList();
         return classical.Count == 0
-            ? new AlgorithmClass(name, null, family, component, CryptoClass.PostQuantum, [component], std, source) { Standing = standing }
-            : new AlgorithmClass(name, null, $"Hybrid {(classical[0].StartsWith("RSA", StringComparison.Ordinal) ? "RSA" : "ECDH")}+{family}", $"{classical[^1]} + {component}", CryptoClass.Hybrid, [classical[^1], component], std, source) { Standing = standing };
+            ? new AlgorithmClass(name, null, family, component, CryptoClass.PostQuantum, [component], std, source) { Standing = standing, Weakness = weak?.Level, WeaknessReason = weak?.Reason }
+            : new AlgorithmClass(name, null, $"Hybrid {(classical[0].StartsWith("RSA", StringComparison.Ordinal) ? "RSA" : "ECDH")}+{family}", $"{classical[^1]} + {component}", CryptoClass.Hybrid, [classical[^1], component], std, source) { Standing = standing, Weakness = weak?.Level, WeaknessReason = weak?.Reason };
     }
 
     /// <summary>The gss-* methods of the IANA SSH list. A method ends in a code for the login mechanism, so it has no fixed name. All are classical.</summary>
@@ -309,6 +326,6 @@ public static partial class AlgorithmRegistry
             : int.TryParse(text, out id);
     }
 
-    /// <summary>True when the class counts as an evidenced PQ or hybrid selection for adoption metrics.</summary>
+    /// <summary>True for a post-quantum or hybrid class. Whether it counts as quantum-safe also takes its weakness: see <see cref="Verdict"/>.</summary>
     public static bool IsPqSelection(string classification) => classification is CryptoClass.Hybrid or CryptoClass.PostQuantum;
 }

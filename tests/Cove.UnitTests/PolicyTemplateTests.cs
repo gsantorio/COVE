@@ -28,7 +28,7 @@ public sealed class PolicyTemplateTests
     [Fact]
     public void Every_template_is_valid_dated_and_sourced()
     {
-        Assert.Equal(["cnsa-2.0", "nist-ir-8547"], PolicyTemplates.All.Select(t => t.Key));
+        Assert.Equal(["cnsa-2.0", "nist-ir-8547", "uk-ncsc-pqc", "us-federal-m-26-15"], PolicyTemplates.All.Select(t => t.Key));
         Assert.All(PolicyTemplates.All, t =>
         {
             Assert.Empty(t.Rules.Validate());
@@ -37,7 +37,8 @@ public sealed class PolicyTemplateTests
             // The console says it once above the list. A draft leaves that page, so it carries the sentence itself.
             Assert.DoesNotContain("not advice", t.Notice, StringComparison.Ordinal);
             Assert.Contains("It is not advice, and meeting it is not a statement of compliance.", PolicyTemplates.Reasoning(t), StringComparison.Ordinal);
-            Assert.Contains("2026-12-24", t.Notice, StringComparison.Ordinal);
+            Assert.Contains(t.PreparedOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), t.Notice, StringComparison.Ordinal);
+            Assert.All(t.Sources.Where(s => s.Read), s => Assert.True(s.ReadOn <= t.PreparedOn));
             // These end up in the columns of the draft, which cut a longer text off.
             Assert.InRange((t.Notice + " " + t.Summary).Length, 1, 2000);
             Assert.InRange(PolicyTemplates.Reasoning(t).Length, 1, 4000);
@@ -54,7 +55,7 @@ public sealed class PolicyTemplateTests
         Assert.Contains(cnsa.Statements, s => !s.Verified);
         Assert.All(cnsa.Rules.Rules, r => Assert.True(r.Deadline is null && r.NoClassicalAfter is null));
         foreach (var open in cnsa.Statements.Where(s => !s.Verified)) Assert.Contains(open.Text, PolicyTemplates.Reasoning(cnsa), StringComparison.Ordinal);
-        Assert.DoesNotContain(PolicyTemplates.Find("nist-ir-8547")!.Statements, s => !s.Verified);
+        Assert.All(PolicyTemplates.All.Where(t => t.Key != "cnsa-2.0"), t => Assert.DoesNotContain(t.Statements, s => !s.Verified));
     }
 
     [Theory]
@@ -71,6 +72,34 @@ public sealed class PolicyTemplateTests
     [InlineData("cnsa-2.0", "cipher-strength", "MLKEM1024", AssessmentResult.Fail)]
     public void A_connection_of_today_is_judged_as_the_source_reads(string template, string rule, string group, string expected) =>
         Assert.Equal(expected, Result(template, rule, [Flow(group, "rsa_pss_rsae_sha256", "1.3", "TLS_AES_128_GCM_SHA256")]));
+
+    [Theory]
+    // NIST IR 8547, section 3.2.2: two signatures in one are allowed when one of them is approved.
+    [InlineData("MLDSA65-ECDSA-P256-SHA512", AssessmentResult.Pass)]
+    [InlineData("1.3.6.1.5.5.7.6.49", AssessmentResult.Pass)]
+    [InlineData("ssh-mldsa44-ed25519", AssessmentResult.Pass)]
+    [InlineData("ssh-mldsa44-ed25519@openssh.com", AssessmentResult.Pass)]
+    [InlineData("ssh-mldsa87-p384", AssessmentResult.Pass)]
+    [InlineData("ssh-mldsa-65", AssessmentResult.Pass)]
+    [InlineData("dilithium3", AssessmentResult.Fail)]
+    [InlineData("ssh-ed25519", AssessmentResult.Fail)]
+    public void A_combined_signature_is_accepted_by_nist_and_not_by_cnsa(string signature, string expected)
+    {
+        foreach (var template in new[] { "nist-ir-8547", "us-federal-m-26-15", "uk-ncsc-pqc" }) Assert.Equal(expected, Result(template, "handshake-signature", [Flow("X25519MLKEM768", signature, "1.3", "TLS_AES_256_GCM_SHA384")]));
+        Assert.Equal(AssessmentResult.Fail, Result("cnsa-2.0", "handshake-signature", [Flow("MLKEM1024", signature, "1.3", "TLS_AES_256_GCM_SHA384")]));
+    }
+
+    [Fact]
+    public void The_dates_are_those_of_the_sources()
+    {
+        PolicyRule Rule(string template, string key) => PolicyTemplates.Find(template)!.Rules.Rules.Single(r => r.Key == key);
+        // Executive Order 14412 and M-26-15 for the systems that come first. The NCSC names the year 2035.
+        foreach (var (template, exchange, signature) in new[] { ("us-federal-m-26-15", 2030, 2031), ("uk-ncsc-pqc", 2035, 2035), ("nist-ir-8547", 2035, 2035) })
+        {
+            Assert.Equal((new DateOnly(exchange, 12, 31), new DateOnly(signature, 12, 31)), (Rule(template, "key-exchange").Deadline, Rule(template, "handshake-signature").Deadline));
+            Assert.All(new[] { "certificate-key", "certificate-signature" }, k => Assert.Equal(new DateOnly(signature, 12, 31), Rule(template, k).NoClassicalAfter));
+        }
+    }
 
     [Fact]
     public void A_connection_that_follows_cnsa_passes_every_rule_of_it()

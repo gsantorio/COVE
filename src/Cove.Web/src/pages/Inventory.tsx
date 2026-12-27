@@ -481,10 +481,11 @@ const CRYPTO_COLUMNS: Column<S['CryptoUse']>[] = [
           {[row.rawId, row.family, row.components.join(' + ')].filter(Boolean).join(' · ')}
         </div>
         {row.unknownReason && <div className="text-xs">Reason: {row.unknownReason}</div>}
+        {row.weaknessReason && <div className="text-xs">{row.weaknessReason}</div>}
       </>
     ),
   },
-  { header: 'Classification', cell: (row) => <ClassBadge value={row.classification} /> },
+  { header: 'Classification', cell: (row) => <ClassBadge value={row.classification} weakness={row.weaknessReason} /> },
   {
     header: 'Evidence',
     cell: (row) => (
@@ -590,7 +591,7 @@ const CERTIFICATE_COLUMNS: Column<S['Certificate']>[] = [
     header: 'Subject key',
     cell: (row) => (
       <>
-        {keyName(row)} <ClassBadge value={row.subjectKeyClassification} />
+        {keyName(row)} <ClassBadge value={row.subjectKeyClassification} weakness={row.subjectKeyWeaknessReason} />
       </>
     ),
   },
@@ -598,7 +599,7 @@ const CERTIFICATE_COLUMNS: Column<S['Certificate']>[] = [
     header: 'Issuer signature',
     cell: (row) => (
       <>
-        {row.signatureAlgorithm ?? 'Unknown'} <ClassBadge value={row.signatureClassification} />
+        {row.signatureAlgorithm ?? 'Unknown'} <ClassBadge value={row.signatureClassification} weakness={row.signatureWeaknessReason} />
       </>
     ),
   },

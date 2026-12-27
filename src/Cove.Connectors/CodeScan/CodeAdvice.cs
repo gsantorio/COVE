@@ -35,8 +35,8 @@ public static partial class CodeAdvice
     {
         { RuleId: "key.private-block-encrypted" } => new("An encrypted private key is written in the code. It does not belong there: its passphrase is often nearby.", ReplaceKey),
         { Function: CodeFunction.HardCodedKey } => new($"A {(finding.RuleId == "key.private-block" ? "private" : "secret")} key is written in the code. Anyone who can read the code can use it.", ReplaceKey),
-        { Classification: CryptoClass.Hybrid or CryptoClass.PostQuantum } => CodeDirection.None,
-        { Classification: CryptoClass.HashFunction or CryptoClass.Symmetric } => finding.Weakness is null ? CodeDirection.None : WeakToday(finding),
+        { Classification: CryptoClass.Hybrid or CryptoClass.PostQuantum } => finding.Weakness is null ? Pending(finding) : Withdrawn(finding),
+        { Classification: CryptoClass.HashFunction or CryptoClass.Symmetric } => finding.Weakness is null ? Ending(finding) : WeakToday(finding),
         { Classification: CryptoClass.Classical } => Classical(finding, line),
         _ => Unknown(finding),
     };
@@ -52,6 +52,7 @@ public static partial class CodeAdvice
         // Two names of one kind, such as two Diffie-Hellman groups, are one short name and still a list.
         var listed = written.Count > 1 || more;
         var part = listed ? "part of this list" : "it";
+        if (OldVersion(written) is { } old) return old;
         if (line == CodeLine.QuantumSafeToo)
             return new(AlsoWeak(finding, listed, $"{Start(names)} {(several ? "are" : "is")} still allowed next to a quantum-safe {(finding.Function switch { CodeFunction.TlsSetting => "group", CodeFunction.Signature => "key type", _ => "key exchange" })}."),
                 RemoveNow(finding) switch
@@ -124,6 +125,58 @@ public static partial class CodeAdvice
     [GeneratedRegex(@"\s*\([^)]*\)", RegexOptions.NonBacktracking)]
     private static partial Regex Source();
 
+    // --- post-quantum, and still not something to rely on ---
+
+    /// <summary>A draft that a standard has replaced, or a scheme that was broken. The verdict of an older review is not changed here.</summary>
+    private static CodeDirection Withdrawn(CodeFinding finding)
+    {
+        var (written, more) = Written(finding);
+        var weak = written.Select(w => (Name: Shown(w), Class: Judged(finding, w))).Where(w => w.Class.Weakness is not null).ToList();
+        var names = List(weak.Count == 0 ? [.. written.Select(Shown)] : [.. weak.Select(w => w.Name)], weak.Count == 0 && more);
+        var several = weak.Count > 1 || weak.Count == 0 && (written.Count > 1 || more);
+        var problem = weak.Count > 0 && weak.TrueForAll(w => w.Class.Standing == AlgorithmStanding.ObsoleteDraft)
+            ? $"{names} {(several ? "are withdrawn drafts and do" : "is a withdrawn draft and does")} not work with the final standard."
+            : weak.Count > 0 && weak.TrueForAll(w => w.Class.Weakness == AlgorithmWeakness.Disallowed) ? $"{names} {(several ? "are" : "is")} broken today. The attack needs no quantum computer."
+            : $"{names} {(several ? "are" : "is")} weak today and should no longer be used.";
+        if (weak.Count > 0 && (weak.Count < written.Count || more)) return new(problem, $"Remove {names} from this list.");
+        var it = several ? "them" : "it";
+        if (finding.Function is CodeFunction.TlsSetting) return new(problem, $"Replace {it} with the hybrid group X25519MLKEM768.", Kem);
+        if (finding.Function is CodeFunction.KeyExchange && finding.RuleId.StartsWith("ssh.", StringComparison.Ordinal)) return new(problem, $"Replace {it} with the hybrid method mlkem768x25519-sha256.", Kem);
+        // SPHINCS+ became SLH-DSA. Dilithium became ML-DSA, which is also the general choice for signatures.
+        List<(string Name, string Standard)> next = [.. weak.Select(w => w.Class.Family).Select(f => f.Contains("SPHINCS", StringComparison.Ordinal) ? ("SLH-DSA", "FIPS 205")
+            : f.Contains("Dilithium", StringComparison.Ordinal) || f.Contains("Rainbow", StringComparison.Ordinal) ? ("ML-DSA", "FIPS 204") : ("ML-KEM", Kem)).Distinct()];
+        if (next.Count == 0) next = finding.Function == CodeFunction.Signature ? [("ML-DSA", "FIPS 204")] : [("ML-KEM", Kem)];
+        return new(problem, $"Replace {it} with {string.Join(" and ", next.Select(n => n.Name))}.", string.Join(", ", next.Select(n => n.Standard).Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>Chosen by NIST, and the standard is not out yet: FN-DSA (Falcon) and HQC.</summary>
+    private static CodeDirection Pending(CodeFinding finding)
+    {
+        var pending = Written(finding).Names.Where(w => Judged(finding, w).Standing == AlgorithmStanding.NistPending).Select(Shown).ToList();
+        return pending.Count == 0 ? CodeDirection.None : new($"NIST has not finished the standard for {List(pending, false)}.", $"Do not rely on {(pending.Count == 1 ? "it" : "them")} in production yet.");
+    }
+
+    // --- what is allowed today and has an end ---
+
+    /// <summary>SHA-224 and its like are not weak today, so the verdict stays. NIST IR 8547, section 4.1.3, ends their strength in 2030.</summary>
+    private static CodeDirection Ending(CodeFinding finding)
+    {
+        // An HMAC does not rest on what is short here.
+        var ending = Written(finding).Names.Where(w => !IsHmac(finding.RuleId, w)).Select(w => (Name: Shown(w), Judged(finding, w).AllowedUntil)).Where(w => w.AllowedUntil is not null).ToList();
+        return ending.Count == 0 ? CodeDirection.None
+            : new($"{List([.. ending.Select(e => e.Name)], false)} {(ending.Count == 1 ? "is" : "are")} allowed until {ending[0].AllowedUntil}. After that, NIST no longer accepts this strength.", "Plan to move to SHA-256 or SHA-3.");
+    }
+
+    // --- old versions of TLS ---
+
+    /// <summary>When every name is a TLS version that is no longer allowed. The hybrid groups exist only in TLS 1.3.</summary>
+    private static CodeDirection? OldVersion(IReadOnlyList<string> written)
+    {
+        var old = written.Select(w => AlgorithmRegistry.ClassifyProtocol(CodeRules.Current.Names.GetValueOrDefault(w, w))).Where(a => a.Weakness is not null).Select(a => a.ParameterSet!).Distinct().ToList();
+        return old.Count == 0 || old.Count < written.Distinct().Count() ? null
+            : new($"This setting allows {List(old, false)}, which {(old.Count == 1 ? "is" : "are")} out of date and weak today. Quantum-safe key exchange needs TLS 1.3.", "Use TLS 1.3 with the hybrid group X25519MLKEM768.", Kem);
+    }
+
     // --- what is weak today and no matter for a quantum computer ---
 
     private static CodeDirection WeakToday(CodeFinding finding)
@@ -165,7 +218,10 @@ public static partial class CodeAdvice
             case CodeUnknown.NoName: return new(CannotTell + ": the line does not name it.", tls ? CheckGroups : "Find out which algorithm this is. " + Affected);
             case CodeUnknown.HashOnly: return new("This signature names only its hash. The kind of key decides whether it is quantum-safe.", "Find out which kind of key signs here. RSA, DSA and elliptic-curve keys need a quantum-safe replacement.");
             case { } reason when reason == CodeUnknown.Version || reason.Contains("protocol version", StringComparison.Ordinal):
-                return new("This sets the TLS version. It does not show whether the key exchange is quantum-safe.", CheckGroups);
+                // A review from before old versions had a verdict keeps its verdict, and still says what is wrong.
+                var versions = Written(finding).Names;
+                return OldVersion(versions) ?? new("This sets the TLS version. It does not show whether the key exchange is quantum-safe.",
+                    versions.Select(AlgorithmRegistry.ProtocolVersion).ToHashSet() is var named && named.Contains("TLS 1.2") && !named.Contains("TLS 1.3") ? CheckGroups + " The quantum-safe ones need TLS 1.3." : CheckGroups);
             case { } reason when reason.StartsWith("Both sides used a key they already shared", StringComparison.Ordinal):
                 return new("This TLS setting uses a key that both sides already share. The code does not show how that key was made.", "Find out how both sides got the shared key.");
         }
@@ -260,11 +316,14 @@ public static partial class CodeAdvice
 /// The direction beside one finding, where another finding on the same line matters. A setting such as
 /// <c>ssl_ecdh_curve X25519MLKEM768:X25519</c> is two findings, and the second must not be told to add what the first offers.
 /// </summary>
-/// <param name="findings">Findings of one review. The classical ones do not count, so they may be left out.</param>
-public sealed class CodeLineAdvice(IEnumerable<(string Path, int Line, string RuleId, string Function, string? Classification)> findings)
+/// <param name="findings">
+/// Findings of one review, and whether each is weak today. The classical ones do not count, so they may be left out. A withdrawn draft on the
+/// line is another offer, and no quantum-safe one.
+/// </param>
+public sealed class CodeLineAdvice(IEnumerable<(string Path, int Line, string RuleId, string Function, string? Classification, bool Weak)> findings)
 {
     private readonly ILookup<(string, int, string?), bool> _others = findings.Where(f => Offer(f.RuleId, f.Function) is not null && f.Classification is CryptoClass.Hybrid or CryptoClass.PostQuantum or CryptoClass.Unknown)
-        .ToLookup(f => (f.Path, f.Line, Offer(f.RuleId, f.Function)), f => f.Classification != CryptoClass.Unknown);
+        .ToLookup(f => (f.Path, f.Line, Offer(f.RuleId, f.Function)), f => f.Classification != CryptoClass.Unknown && !f.Weak);
 
     /// <param name="oneOfSeveral">The finding named more algorithms than this one.</param>
     public CodeDirection For(CodeFinding finding, bool oneOfSeveral = false)

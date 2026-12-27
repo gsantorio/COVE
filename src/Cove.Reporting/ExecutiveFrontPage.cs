@@ -55,7 +55,7 @@ public static class ExecutiveFrontPage
         // One that a newer certificate has replaced is no longer on a server, so it is not part of the figure.
         var all = held.Where(c => !c.Replaced).ToList();
         if (all.Count == 0) return new("certificates", label, NotKnown, ["This site has no certificate on record yet."]);
-        var safe = all.Count(c => AlgorithmRegistry.IsPqSelection(c.SubjectKeyClassification) && AlgorithmRegistry.IsPqSelection(c.SignatureClassification));
+        var safe = all.Count(c => AlgorithmRegistry.IsPqSelection(KeyOf(c)) && AlgorithmRegistry.IsPqSelection(SignatureOf(c)));
         var unknown = all.Count(Unread);
         return new("certificates", label, unknown == all.Count ? FormattableString.Invariant($"Not known (0 of {all.Count} reported)") : FormattableString.Invariant($"{safe} of {all.Count}"),
         [
@@ -65,8 +65,9 @@ public static class ExecutiveFrontPage
     }
 
     /// <summary>One classical half settles it: such a certificate is not quantum-safe, whatever the other half is.</summary>
-    private static bool Unread(CertificateDto c) => c.SubjectKeyClassification != CryptoClass.Classical && c.SignatureClassification != CryptoClass.Classical
-        && !(AlgorithmRegistry.IsPqSelection(c.SubjectKeyClassification) && AlgorithmRegistry.IsPqSelection(c.SignatureClassification));
+    private static bool Unread(CertificateDto c) => KeyOf(c) != CryptoClass.Classical && SignatureOf(c) != CryptoClass.Classical && !(AlgorithmRegistry.IsPqSelection(KeyOf(c)) && AlgorithmRegistry.IsPqSelection(SignatureOf(c)));
+    private static string KeyOf(CertificateDto c) => AlgorithmRegistry.Verdict(c.SubjectKeyClassification, c.SubjectKeyWeaknessReason is not null);
+    private static string SignatureOf(CertificateDto c) => AlgorithmRegistry.Verdict(c.SignatureClassification, c.SignatureWeaknessReason is not null);
 
     private static FrontPageItem Connections(KeySelectionCounts o)
     {

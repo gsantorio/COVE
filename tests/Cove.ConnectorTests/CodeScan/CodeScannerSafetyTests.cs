@@ -450,7 +450,7 @@ public sealed class CodeScannerSafetyTests
     [InlineData("a.js", "crypto.createHash(config.hash)", "hash", "variable")]
     [InlineData("a.js", "crypto.createCipheriv(config.cipher, key, iv)", "symmetric", "variable")]
     [InlineData("a.java", "KeyGenerator.getInstance(NAME)", "symmetric", "variable")]
-    [InlineData("a.py", "Blowfish.new(key)", "symmetric", "does not have this name")]
+    [InlineData("a.java", "KeyGenerator.getInstance(\"Serpent\")", "symmetric", "does not have this name")]
     [InlineData("a.java", "Cipher.getInstance(NAME)", "unknown", "variable")]
     public void A_hash_or_symmetric_cipher_is_one_whatever_its_name(string file, string code, string expected, string reason)
     {

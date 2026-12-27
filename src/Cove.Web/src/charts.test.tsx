@@ -7,7 +7,7 @@ import { CertificateYears as Years, endingsText } from './components/certificate
 import { DailyColumns } from './components/charts';
 import { delayOf, MilestoneTimeline, planHeadline } from './components/milestoneTimeline';
 import { ServerTrend } from './components/serverTrend';
-import { endings, keyName, partsApart } from './lib/certificates';
+import { endings, keyName, partsApart, quantumState } from './lib/certificates';
 import { problemResponse, renderApp, whole } from './test/render';
 
 /** Every chart that asks for its width is told this many px. */
@@ -344,6 +344,10 @@ describe('when certificates end', () => {
     expect(partsApart(certificate('a', null, { signatureClassification: 'hybrid' }))).toBe(
       'The issuer’s signature is quantum-safe; the key is not',
     );
+    // A withdrawn draft counts as not quantum-safe, as on the server.
+    const draft = certificate('a', null, { ...SAFE, subjectKeyWeaknessReason: 'This is a withdrawn draft.' });
+    expect([quantumState(certificate('a', null, SAFE)), quantumState(draft)]).toEqual(['safe', 'classical']);
+    expect(partsApart(draft)).toBe('The issuer’s signature is quantum-safe; the key is not');
     renderApp('/certificates');
     const table = await screen.findByRole('region', { name: 'Certificates' });
     const row = within(table).getByText(whole('future-payroll.example.test')).closest('tr');

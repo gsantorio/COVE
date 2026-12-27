@@ -39,7 +39,7 @@ A finding is a line where the code uses or chooses an algorithm. That can be a c
 | C# | `HashAlgorithmName`, `RSASignaturePadding`, `RSAEncryptionPadding`, `CngAlgorithm`, `KeyDerivationPrf` and `SecurityAlgorithms` |
 | Go | `crypto.SHA256`, a hash that is passed on such as `sha256.New`, a signature such as `x509.SHA256WithRSA` in the setting `SignatureAlgorithm` or in a call, and the curves and cipher suites in the settings of `tls` |
 | C and C++ | OpenSSL names such as `EVP_sha256`, and a list of cipher suites in one text such as `"ECDHE-RSA-AES128-SHA:!aNULL"`. The names of Mbed TLS and Windows CNG inside a call of that library, such as `mbedtls_md_info_from_type(MBEDTLS_MD_SHA256)` |
-| Java, Kotlin, C# and Go | The algorithm of a JSON Web Token, such as `ES256` and `ECDH-ES`, when it is handed to a call or is the value of one setting: `setAlgorithm(Algorithm.RS256)` and `alg = "RS256"` |
+| Java, Kotlin, C# and Go | The algorithm of a JSON Web Token, such as `ES256`, `ECDH-ES` and `ML-DSA-65`, when it is handed to a call or is the value of one setting: `setAlgorithm(Algorithm.RS256)` and `alg = "RS256"` |
 | Java, Kotlin, C#, Go, C and C++ | A curve in a call that makes a key, such as `GenerateKeyPair("P-256", random)`. SSH methods and key types in a setting or call that is named for them, such as `kexAlgorithms = […]` |
 
 A line that only asks about a name is left out: a comparison such as `if alg == "RS256"`, a `case`, the left side of an arrow in a `when` or `switch`, a check such as `isinstance(key, ec.SECP256R1)`, and an error that is thrown. So are an import on its own, the types of parameters and TypeScript types, a name in a comment, and a variable that is only named like an algorithm. So is a call that only asks about an SSH name, such as `hostKeyAllowed("ssh-rsa")`. A call to the algorithm itself still counts in such a place: `isinstance(hashlib.md5(x), str)` and `h.equals(DigestUtils.md5Hex(x))` use MD5.
@@ -98,7 +98,7 @@ The number of weak ones is among the hashes and symmetric encryption, not on top
 
 ### What each finding says
 
-Each finding says in words what is wrong and what to do. The page, the CSV and the CBOM use the same words. COVE works them out when it shows a review and does not store them, so better words also reach older reviews. A finding with nothing wrong says nothing: what is quantum-safe, and a hash or symmetric cipher without a known weakness, also when its name is in a variable. This is general direction, not advice for one system.
+Each finding says in words what is wrong and what to do. The page, the CSV and the CBOM use the same words. COVE works them out when it shows a review and does not store them, so better words also reach older reviews. A finding with nothing wrong says nothing: what is quantum-safe, and a hash or symmetric cipher without a known weakness, also when its name is in a variable. Two kinds of name are the exception, because they come with something to do: an algorithm whose standard is not finished, and a hash that is allowed only until 2030. This is general direction, not advice for one system.
 
 The algorithm in a sentence changes with the finding. The sentence uses its short name, such as RSA for `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`. A list names up to four. For a longer one, the sentence names three and says how many more there are.
 
@@ -120,9 +120,24 @@ The algorithm in a sentence changes with the finding. The sentence uses its shor
 | TLS group with a quantum-safe one on the same line | X25519 is still allowed next to a quantum-safe group. | Remove X25519 once every client supports the quantum-safe group. | |
 | Key exchange with a quantum-safe one on the same line | X25519 is still allowed next to a quantum-safe key exchange. | Remove X25519 once every client supports the quantum-safe one. | |
 | Signature in an SSH setting with a quantum-safe key type on the same line | Ed25519 is still allowed next to a quantum-safe key type. | Remove Ed25519 once every client supports the quantum-safe one. | |
+| Old version of TLS, when the setting names no other: SSL 2.0, SSL 3.0, TLS 1.0, TLS 1.1 | This setting allows TLS 1.0, which is out of date and weak today. Quantum-safe key exchange needs TLS 1.3. | Use TLS 1.3 with the hybrid group X25519MLKEM768. | FIPS 203 |
 | Key exchange as above, and one of the others is weak today | X25519 and Diffie-Hellman are still allowed next to a quantum-safe key exchange. Part of this list is also weak today: it uses SHA-1. | Remove diffie-hellman-group14-sha1 now, and the rest once every client supports the quantum-safe one. | |
 
 "Only" is left out when the line also has a name COVE does not know. When one of these is weak today as well, the problem adds why: "This uses RSA signatures. A quantum computer can forge them, and the algorithm is weak today: it uses SHA-1 or MD5." When the setting names several, it says that part of the list is weak.
+
+**Post-quantum, and still not something to keep**
+
+A withdrawn draft and a broken scheme count as weak today, never as quantum-safe. A scheme whose standard is not finished counts as quantum-safe, with a note.
+
+| Found | Problem | What to do | Standard |
+|---|---|---|---|
+| Kyber, the draft of ML-KEM | Kyber768 is a withdrawn draft and does not work with the final standard. | Replace it with ML-KEM. | FIPS 203 |
+| Dilithium, the draft of ML-DSA | Dilithium3 is a withdrawn draft and does not work with the final standard. | Replace it with ML-DSA. | FIPS 204 |
+| SPHINCS+, the draft of SLH-DSA | SPHINCS+ is a withdrawn draft and does not work with the final standard. | Replace it with SLH-DSA. | FIPS 205 |
+| A draft in a TLS setting | X25519Kyber768Draft00 is a withdrawn draft and does not work with the final standard. | Replace it with the hybrid group X25519MLKEM768. | FIPS 203 |
+| A draft in a list with good ones | The sentence of that one | Remove X25519Kyber768Draft00 from this list. | |
+| SIKE, Rainbow | SIKEp434 is broken today. The attack needs no quantum computer. | Replace it with ML-KEM. For Rainbow: with ML-DSA. | FIPS 203 or FIPS 204 |
+| FN-DSA (Falcon), HQC | NIST has not finished the standard for Falcon-512. | Do not rely on it in production yet. | |
 
 **Weak today**
 
@@ -140,9 +155,12 @@ A quantum computer is not the matter here.
 | RC4 | RC4 is broken today, and TLS forbids it. | Use AES-256-GCM. |
 | RC2 | RC2 is weak today. TLS used it only with a 40-bit key, which is no longer allowed. | Use AES-256-GCM. |
 | IDEA | IDEA is weak today. The internet standards body (IETF) advises against it in TLS. | Use AES-256-GCM. |
+| Blowfish, CAST5 | Blowfish is weak today: this cipher works in blocks of 64 bits, so long sessions leak data. | Use AES-256-GCM. |
 | `NULL` as a cipher | NULL means no encryption. Anyone who sees the data can read it. | Use AES-256-GCM. |
 | One of these in a list with good ones | The sentence of that one | Remove 3DES from this list. |
 | Several of these in a list | 3DES and RC4 are weak today and should no longer be used. | Remove 3DES and RC4 from this list. |
+
+SHA-224, SHA-512/224 and SHA3-224 are not weak today. They still get a sentence: "SHA-224 is allowed until 2030. After that, NIST no longer accepts this strength." with "Plan to move to SHA-256 or SHA-3." An HMAC with one of them gets none.
 
 **Not known**
 
@@ -155,7 +173,7 @@ A quantum computer is not the matter here.
 | Name COVE does not know | The name Example is not known, so it is unclear whether this is quantum-safe. | Find out what this name stands for. RSA, Diffie-Hellman and elliptic curves need a quantum-safe replacement. |
 | The same in a TLS setting | The name HIGH is not known, so it is unclear whether this is quantum-safe. | Check which key exchange groups this server allows. |
 | Signature that names only a hash | This signature names only its hash. The kind of key decides whether it is quantum-safe. | Find out which kind of key signs here. RSA, DSA and elliptic-curve keys need a quantum-safe replacement. |
-| TLS version | This sets the TLS version. It does not show whether the key exchange is quantum-safe. | Check which key exchange groups this server allows. |
+| TLS 1.2 or 1.3 | This sets the TLS version. It does not show whether the key exchange is quantum-safe. | Check which key exchange groups this server allows. For a setting with TLS 1.2 and not 1.3: The quantum-safe ones need TLS 1.3. |
 | TLS suite with a shared key | This TLS setting uses a key that both sides already share. The code does not show how that key was made. | Find out how both sides got the shared key. |
 
 **Keys in the code**
@@ -170,8 +188,10 @@ Not every encrypted key says so in a way COVE can read. A review from before COV
 
 ### Where the direction comes from
 
-- [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), Transition to Post-Quantum Cryptography Standards (final, October 2026): which algorithms to move away from, and to which.
+- [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), Transition to Post-Quantum Cryptography Standards (final, October 2026): which algorithms to move away from, and to which. It also ends the strength of SHA-224 after 2030.
 - [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) is ML-KEM, for key exchange. [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) is ML-DSA and [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) is SLH-DSA, both for signatures.
+- [NIST IR 8545](https://csrc.nist.gov/pubs/ir/8545/final) and [NIST IR 8413](https://csrc.nist.gov/pubs/ir/8413/upd1/final) report the attacks on SIKE and on Rainbow.
+- [RFC 6176](https://www.rfc-editor.org/rfc/rfc6176), [RFC 7568](https://www.rfc-editor.org/rfc/rfc7568) and [RFC 8996](https://www.rfc-editor.org/rfc/rfc8996) forbid SSL 2.0, SSL 3.0, and TLS 1.0 and 1.1.
 - [OpenSSH release notes](https://www.openssh.org/releasenotes.html): the SSH key type ssh-mldsa44-ed25519 came with 10.4 (July 2026) as an experiment that is off by default. 10.6 (October 2026) has it on.
 - What is weak today comes from COVE’s list of algorithms. The reason column of the CSV names the source where there is one, such as an RFC or NIST SP 800-131A.
 

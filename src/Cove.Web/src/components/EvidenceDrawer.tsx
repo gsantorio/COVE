@@ -174,7 +174,7 @@ function Fact({ fact }: { fact: Schemas['Fact'] }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">{label(fact.function)}</p>
-        <ClassBadge value={fact.classification} />
+        <ClassBadge value={fact.classification} weakness={fact.weaknessReason} />
       </div>
       <dl className="mt-1.5 grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
         <Definition term="Value">
@@ -194,6 +194,7 @@ function Fact({ fact }: { fact: Schemas['Fact'] }) {
         <Definition term="Method list used">{fact.registryVersion ?? NONE}</Definition>
       </dl>
       {fact.reason && <p className="mt-1.5 text-muted">Reason: {fact.reason}</p>}
+      {fact.weaknessReason && <p className="mt-1.5 text-muted">{fact.weaknessReason}</p>}
     </>
   );
 }

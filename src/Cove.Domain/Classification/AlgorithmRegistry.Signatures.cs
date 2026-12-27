@@ -21,6 +21,9 @@ public static partial class AlgorithmRegistry
         new($"MLDSA{mldsa}-{classical}{rest}", null, "Composite ML-DSA", $"ML-DSA-{mldsa} + {classical}", CryptoClass.Hybrid, ["ML-DSA-" + mldsa, classical], "standard",
             "RFC 10073; NIST FIPS 204", Oid: "1.3.6.1.5.5.7.6." + arc);
 
+    private static Entry SshComposite(string name, string mldsa, string classical) =>
+        new(name, null, "Composite ML-DSA", $"ML-DSA-{mldsa} + {classical}", CryptoClass.Hybrid, ["ML-DSA-" + mldsa, classical], "registered, draft specification", "NIST FIPS 204; IANA SSH Public Key Algorithm Names registry");
+
     // Read on 2026-12-24:
     //   Code points     https://www.iana.org/assignments/tls-parameters/tls-signaturescheme.csv (the SLH-DSA ones come from a draft)
     //   ML-DSA, SLH-DSA https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration (sigAlgs 17-46)
@@ -55,6 +58,8 @@ public static partial class AlgorithmRegistry
         Composite(45, "65", "ECDSA-P256", "-SHA512"), Composite(46, "65", "ECDSA-P384", "-SHA512"), Composite(47, "65", "ECDSA-brainpoolP256r1", "-SHA512"), Composite(48, "65", "Ed25519", "-SHA512"),
         Composite(49, "87", "ECDSA-P384", "-SHA512"), Composite(50, "87", "ECDSA-brainpoolP384r1", "-SHA512"), Composite(51, "87", "Ed448", "-SHAKE256"),
         Composite(52, "87", "RSA3072", "-PSS-SHA512"), Composite(53, "87", "RSA4096", "-PSS-SHA512"), Composite(54, "87", "ECDSA-P521", "-SHA512"),
+        // Read on 2026-12-27: https://www.iana.org/assignments/ssh-parameters/ssh-parameters.xhtml, from draft-ietf-sshm-composite-sigs. OpenSSH 10.6 has the first on.
+        SshComposite("ssh-mldsa44-ed25519", "44", "Ed25519"), SshComposite("ssh-mldsa87-p384", "87", "ECDSA-P384"),
         // Stateful hash-based signatures, used for firmware. The parameter set is inside the key, not in the name.
         new("HSS/LMS", null, "HSS/LMS", null, CryptoClass.PostQuantum, ["HSS/LMS"], "standard", "NIST SP 800-208; RFC 9708", Oid: "1.2.840.113549.1.9.16.3.17"),
         new("XMSS", null, "XMSS", null, CryptoClass.PostQuantum, ["XMSS"], "standard", "NIST SP 800-208; RFC 9802", Oid: "1.3.6.1.5.5.7.6.34"),
@@ -62,7 +67,11 @@ public static partial class AlgorithmRegistry
     ];
 
     private static readonly Dictionary<string, Entry> SignaturesByName = ByName(Signatures,
-        [("lms", "HSS/LMS"), ("hss", "HSS/LMS"), ("lmshss", "HSS/LMS"), ("hsslmshashsig", "HSS/LMS"), ("mtshashsig", "HSS/LMS"), ("xmsshashsig", "XMSS"), ("xmssmthashsig", "XMSS^MT")]);
+        // The SSH names of draft-sfluhrer-ssh-mldsa mean plain ML-DSA. liboqs calls the plain form of SLH-DSA "pure".
+        // RFC 9864 gives ES256, ES384 and ES512 of COSE a name that says the curve.
+        [("esp256", "ecdsa_secp256r1_sha256"), ("esp384", "ecdsa_secp384r1_sha384"), ("esp512", "ecdsa_secp521r1_sha512"), ("sshmldsa44", "ML-DSA-44"), ("sshmldsa65", "ML-DSA-65"), ("sshmldsa87", "ML-DSA-87"),
+            .. new[] { "SHA2", "SHAKE" }.SelectMany(hash => new[] { "128s", "128f", "192s", "192f", "256s", "256f" }.Select(size => ($"slhdsapure{hash.ToLowerInvariant()}{size}", $"SLH-DSA-{hash}-{size}"))),
+            ("lms", "HSS/LMS"), ("hss", "HSS/LMS"), ("lmshss", "HSS/LMS"), ("hsslmshashsig", "HSS/LMS"), ("mtshashsig", "HSS/LMS"), ("xmsshashsig", "XMSS"), ("xmssmthashsig", "XMSS^MT")]);
     private static readonly Dictionary<int, Entry> SignaturesById = Signatures.Where(s => s.Id is not null).ToDictionary(s => s.Id!.Value);
 
     [GeneratedRegex("^id-(alg-)?", RegexOptions.IgnoreCase)]
@@ -92,27 +101,35 @@ public static partial class AlgorithmRegistry
             return Unknown("", "No signature or key family was reported for this observation.");
         if (IsHex(name))
             return TryParseId(name, out var id) && SignaturesById.TryGetValue(id, out var scheme) ? Known(scheme, name, null) : NotListed(name);
-        if (SignaturesByName.TryGetValue(Bare(IdPrefix().Replace(name, "")), out var hit) || SignaturesByName.TryGetValue(Bare(name), out hit)) return Known(hit, name, null);
+        if (CertificateOids.TryGetValue(name, out var meant)) return ClassifySignature(meant, keyBits) with { RawName = name };
+        if (Bare(IdPrefix().Replace(name, "")) is "unsigned" or "notsigned")
+            return Unknown(name, "Not signed. The certificate itself says that it has no signature (RFC 9925).") with { Family = "none", SourceReference = "RFC 9925", Identity = NotSigned };
+        // SSH software puts its own name behind an @.
+        if (SignaturesByName.TryGetValue(Bare(IdPrefix().Replace(name, "")), out var hit) || SignaturesByName.TryGetValue(Bare(name.Split('@')[0]), out hit)) return Known(hit, name, null);
 
         // Names come in the TLS form (rsa_pss_rsae_sha256), the certificate form (sha256WithRSAEncryption, ecdsa-with-SHA384)
         // and plain (RSA). The family is the same wherever it sits in the name. The post-quantum families come first:
         // "ML-DSA" and "FN-DSA" both contain "DSA".
         var upper = name.ToUpperInvariant().Replace('_', '-');
         bool Has(string family) => upper.Contains(family, StringComparison.Ordinal);
-        (string Family, string Std, string Standing, string Ref)? pq =
-            Has("ML-DSA") || Has("MLDSA") ? ("ML-DSA", "standard", AlgorithmStanding.NistStandard, "NIST FIPS 204") :
-            Has("SLH-DSA") || Has("SLHDSA") ? ("SLH-DSA", "standard", AlgorithmStanding.NistStandard, "NIST FIPS 205") :
+        (string Family, string Std, string Standing, string Ref, Weak? Weak)? pq =
+            Has("ML-DSA") || Has("MLDSA") ? ("ML-DSA", "standard", AlgorithmStanding.NistStandard, "NIST FIPS 204", null) :
+            Has("SLH-DSA") || Has("SLHDSA") ? ("SLH-DSA", "standard", AlgorithmStanding.NistStandard, "NIST FIPS 205", null) :
             // FIPS 206 is "in development": https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization, read on 2026-12-24.
-            Has("FN-DSA") || Has("FNDSA") || Has("FALCON") ? ("FN-DSA", "standard pending", AlgorithmStanding.NistPending, "NIST FIPS 206 (in development)") :
-            Has("DILITHIUM") ? ("Dilithium (draft)", "obsolete draft", AlgorithmStanding.ObsoleteDraft, "Replaced by NIST FIPS 204") :
-            Has("SPHINCS") ? ("SPHINCS+ (draft)", "obsolete draft", AlgorithmStanding.ObsoleteDraft, "Replaced by NIST FIPS 205") :
-            Has("XMSS") ? ("XMSS", "standard", AlgorithmStanding.NistStandard, "NIST SP 800-208") :
-            Lms().IsMatch(upper) ? ("HSS/LMS", "standard", AlgorithmStanding.NistStandard, "NIST SP 800-208") : null;
+            Has("FN-DSA") || Has("FNDSA") || Has("FALCON") ? ("FN-DSA", "standard pending", AlgorithmStanding.NistPending, "NIST FIPS 206 (in development)", null) :
+            Has("DILITHIUM") ? ("Dilithium (draft)", "obsolete draft", AlgorithmStanding.ObsoleteDraft, "Replaced by NIST FIPS 204", DilithiumDraft) :
+            Has("SPHINCS") ? ("SPHINCS+ (draft)", "obsolete draft", AlgorithmStanding.ObsoleteDraft, "Replaced by NIST FIPS 205", SphincsDraft) :
+            Has("RAINBOW") ? ("Rainbow", "broken", AlgorithmStanding.NotNist, "NIST IR 8413", BrokenRainbow) :
+            Has("XMSS") ? ("XMSS", "standard", AlgorithmStanding.NistStandard, "NIST SP 800-208", null) :
+            Lms().IsMatch(upper) ? ("HSS/LMS", "standard", AlgorithmStanding.NistStandard, "NIST SP 800-208", null) : null;
         if (pq is { } p)
             return ClassicalSigner().Match(upper) is { Success: true } classical
-                ? new AlgorithmClass(name, null, "Composite " + p.Family, name, CryptoClass.Hybrid, [p.Family, classical.Value], p.Std, p.Ref) { Standing = p.Standing }
-                : new AlgorithmClass(name, null, p.Family, name, CryptoClass.PostQuantum, [p.Family], p.Std, p.Ref) { Standing = p.Standing };
+                ? new AlgorithmClass(name, null, "Composite " + p.Family, name, CryptoClass.Hybrid, [p.Family, classical.Value], p.Std, p.Ref) { Standing = p.Standing, Weakness = p.Weak?.Level, WeaknessReason = p.Weak?.Reason }
+                : new AlgorithmClass(name, null, p.Family, name, CryptoClass.PostQuantum, [p.Family], p.Std, p.Ref) { Standing = p.Standing, Weakness = p.Weak?.Level, WeaknessReason = p.Weak?.Reason };
 
+        // A certificate can hold a key-exchange key (ML-KEM), and the name of a composite one also has RSA in it.
+        var exchange = ClassifyGroup(name) with { NumericId = null };
+        if (IsPqSelection(exchange.Classification)) return exchange;
         var family = Has("ECDSA") ? "ECDSA" : Has("RSA") ? "RSA" : Has("ED25519") || Has("ED448") || Has("EDDSA") ? "EdDSA" : Has("DSA") ? "DSA"
             : EcKey().IsMatch(upper) ? "EC" : Has("GOST") ? "GOST R 34.10" : Has("SM2") ? "SM2" : null;
         if (family is not null)
@@ -122,8 +139,8 @@ public static partial class AlgorithmRegistry
             return new AlgorithmClass(name, null, family, name, CryptoClass.Classical, [family], weak is null ? "standard" : "deprecated", IanaSignature)
             { Standing = family is "GOST R 34.10" or "SM2" ? AlgorithmStanding.NotNist : AlgorithmStanding.NistStandard, Weakness = weak?.Level, WeaknessReason = weak?.Reason };
         }
-        // A certificate key can also be named by its curve (prime256v1), or be a key-exchange key (ML-KEM).
-        return ClassifyGroup(name) is { Classification: not CryptoClass.Unknown } group ? group with { NumericId = null } : NotListed(name);
+        // A certificate key can also be named by its curve (prime256v1).
+        return exchange.Classification != CryptoClass.Unknown ? exchange : NotListed(name);
     }
 
     private static AlgorithmClass NotListed(string name) => Unknown(name, "Signature identifier is not in registry version " + Version + "; queued for review.");

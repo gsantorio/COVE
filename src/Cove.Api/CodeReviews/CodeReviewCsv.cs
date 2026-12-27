@@ -13,7 +13,7 @@ public static class CodeReviewCsv
 
     public static string Write(CodeBomSource review, string? repositoryKind)
     {
-        var advice = new CodeLineAdvice(review.Findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification)));
+        var advice = new CodeLineAdvice(review.Findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification, f.Weakness is not null)));
         var rows = review.Findings.Select(f =>
         {
             var says = advice.For(f);

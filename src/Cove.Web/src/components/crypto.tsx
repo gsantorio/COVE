@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/client';
+import { verdictOf } from '../lib/certificates';
 import { formatCount, formatShare, label, plural } from '../lib/format';
 import { Badge, type Tone } from './ui';
 
@@ -14,7 +15,13 @@ const CLASS_TONE: Record<CryptoClass, Tone> = {
   unknown: 'unknown',
 };
 
-export const ClassBadge = ({ value }: { value: CryptoClass }) => <Badge tone={CLASS_TONE[value]}>{label(value)}</Badge>;
+/** A draft that a standard replaced, or a scheme that was broken, is post-quantum by design and no longer something to rely on. */
+export const classText = (value: CryptoClass, weakness?: string | null) =>
+  verdictOf(value, weakness) === value ? label(value) : 'Not quantum-safe';
+
+export const ClassBadge = ({ value, weakness }: { value: CryptoClass; weakness?: string | null }) => (
+  <Badge tone={CLASS_TONE[verdictOf(value, weakness)]}>{classText(value, weakness)}</Badge>
+);
 
 const COMPLETION_TONE: Record<Schemas['HandshakeCompletion'], Tone> = {
   endpointConfirmed: 'good',

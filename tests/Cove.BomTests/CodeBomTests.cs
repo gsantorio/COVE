@@ -54,6 +54,20 @@ public class CodeBomTests
         Assert.Equal(8, bom["dependencies"]![0]!["dependsOn"]!.AsArray().Count);
     }
 
+    [Fact]
+    public void An_asset_has_the_primitive_and_the_level_of_its_name()
+    {
+        var bom = Write(Review([
+            Finding("a", 1, "signature", "MLDSA65-Ed25519-SHA512", "hybrid"), Finding("a", 2, "keyExchange", "X25519MLKEM768", "hybrid"), Finding("a", 3, "hash", "HmacSHA256", "hash"),
+            Finding("a", 4, "encryption", "RC4", "symmetric", weakness: "disallowed"), Finding("a", 5, "encryption", "ChaCha20", "symmetric"), Finding("a", 6, "encryption", "ChaCha20-Poly1305", "symmetric"),
+            Finding("a", 7, "keyExchange", "ML-KEM-768", "postQuantum"), Finding("a", 8, "signature", "ML-DSA-44", "postQuantum"), Finding("a", 9, "encryption", "AES-256-GCM", "symmetric"),
+            Finding("a", 10, "keyExchange", "ML-KEM", "postQuantum"), Finding("a", 11, "keyExchange", "Kyber768", "postQuantum", weakness: "weak"), Finding("a", 12, "hash", "PBKDF2", "hash"), Finding("a", 13, "encryption", "Blowfish", "symmetric", weakness: "weak"),
+        ]));
+        Assert.Equal([("MLDSA65-Ed25519-SHA512", "signature", null), ("X25519MLKEM768", "combiner", null), ("HmacSHA256", "mac", null), ("RC4", "stream-cipher", null), ("ChaCha20", "stream-cipher", null), ("ChaCha20-Poly1305", "ae", null),
+            ("ML-KEM-768", "kem", 3), ("ML-DSA-44", "signature", 2), ("AES-256-GCM", "ae", 5), ("ML-KEM", "kem", null), ("Kyber768", "kem", null), ("PBKDF2", "kdf", null), ("Blowfish", "block-cipher", null)],
+            bom["components"]!.AsArray().Select(c => (c!["name"]!.GetValue<string>(), c["cryptoProperties"]!["algorithmProperties"]!["primitive"]!.GetValue<string>(), c["cryptoProperties"]!["algorithmProperties"]!["nistQuantumSecurityLevel"]?.GetValue<int?>())));
+    }
+
     [Theory]
     [InlineData("npm", "@noble/curves", "1.4.0", "@noble", "curves", "1.4.0", "pkg:npm/%40noble/curves@1.4.0")]
     [InlineData("npm", "jose", "^5.2.0", null, "jose", null, "pkg:npm/jose")]

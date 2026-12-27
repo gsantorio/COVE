@@ -443,7 +443,7 @@ export const leftUnread = (cutReason: string | null) =>
       '',
     )
     .trim();
-const RULE_SET = '2026.12-6';
+const RULE_SET = '2026.12-7';
 
 const pointOf = ({ id, uploadedAt, repository, counts, cutReason }: S['CodeScan']): S['CodeHistoryPoint'] => ({
   id,
@@ -1028,7 +1028,7 @@ export function createCode() {
       findingsKept: row.findings.length,
       algorithms: algorithmsOf(row.findings),
       ruleSetVersion: RULE_SET,
-      registryVersion: '2026.12-g6',
+      registryVersion: '2026.12-g7',
       libraries: row.libraries,
       libraryListVersion: row.scan.libraryListVersion,
       previous: previous

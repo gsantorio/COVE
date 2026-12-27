@@ -34,10 +34,13 @@ describe('policy templates', () => {
     const nist = screen.getByRole('article', { name: /^NIST IR 8547/ });
     expect(nist).toHaveTextContent('Key exchange uses ML-KEM, alone or combined, by 2035-12-31');
     expect(nist).not.toHaveTextContent('Not verified');
-    expect(screen.getByRole('link', { name: /Transition to Post-Quantum/, hidden: true })).toHaveAttribute(
-      'href',
-      'https://csrc.nist.gov/pubs/ir/8547/final',
-    );
+    // More than one starting point names it.
+    for (const link of screen.getAllByRole('link', { name: /Transition to Post-Quantum/, hidden: true }))
+      expect(link).toHaveAttribute('href', 'https://csrc.nist.gov/pubs/ir/8547/final');
+    const federal = screen.getByRole('article', { name: /M-26-15/ });
+    expect(federal).toHaveTextContent('2030-12-31');
+    expect(federal).toHaveTextContent('2031-12-31');
+    expect(screen.getByRole('article', { name: /NCSC/ })).toHaveTextContent('2035-12-31');
   });
 
   it('saves a draft only after confirmation, and activates nothing', async () => {

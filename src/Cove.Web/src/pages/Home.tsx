@@ -942,7 +942,7 @@ function Meaning() {
         <li>
           Quantum-safe key exchange keeps a future quantum computer from reading traffic that someone records today.
         </li>
-        <li>This is a future risk. Nothing is broken today.</li>
+        <li>No known quantum computer can do this today. Traffic recorded now can be opened later.</li>
         <li>
           The threat date is the day from which your site assumes a quantum computer can read traffic recorded today.
           Your site decides it.
