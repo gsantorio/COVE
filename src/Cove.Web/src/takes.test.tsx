@@ -50,7 +50,8 @@ describe('Systems', () => {
       ...{ endpointId: 'e1', hostname: 'a.example.test', port: 22, protocol: 'SSH', assetName: 'a', systemName: 'Box' },
       takes: { verdict: 'upgrade', step: 'Upgrade to a release with OpenSSH 9.9.', basis: [] },
     });
-    const evidence = [{ id: 'x', notes: ['advice: check whether a newer version does', 'weak: ssh-rsa'] }];
+    const notes = ['advice: check whether a newer version does', 'weak: ssh-rsa'];
+    const evidence = [{ id: 'x', notes, hostKeys: ['ssh-rsa'], ciphers: ['aes128-cbc'], macs: ['hmac-md5'] }];
     renderApp('/systems', {
       override: (_, { pathname }) =>
         pathname.endsWith('/capability')
@@ -59,6 +60,7 @@ describe('Systems', () => {
     });
     const box = await system('Box');
     expect(box).toHaveTextContent('Weak today: Ssh-rsa.');
+    expect(box).toHaveTextContent('Ciphers: aes128-cbcMACs: hmac-md5');
     expect(box).toHaveTextContent('Upgrade to a release with OpenSSH 9.9.');
     expect(box).not.toHaveTextContent('What to do');
   });

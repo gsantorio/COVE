@@ -16,6 +16,9 @@ public sealed class ServerIdentityTests
     [InlineData(null, "rsaEncryption", null, "notQuantumSafe")]
     [InlineData(null, "ML-DSA-65", null, "unknown")]
     [InlineData("something_new", "ML-DSA-65", "ML-DSA-65", "unknown")]
+    // A withdrawn draft and a broken scheme are no more quantum-safe here than on any other page.
+    [InlineData(null, "dilithium3", "ML-DSA-65", "notQuantumSafe")]
+    [InlineData(null, "Rainbow-I-Classic", "Rainbow-I-Classic", "notQuantumSafe")]
     public void The_weakest_known_part_decides_and_a_gap_is_never_safe(string? signature, string? key, string? issued, string expected) =>
         Assert.Equal(expected, ServerAuthenticationDto.Of(signature, new Certificate { Sha256 = "ab", Origin = "observed", EvidenceState = "observed", SubjectKeyAlgorithm = key, SignatureAlgorithm = issued })!.State);
 

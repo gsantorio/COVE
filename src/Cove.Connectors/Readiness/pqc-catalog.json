@@ -199,8 +199,11 @@
       "byDefault": [
         "9.0"
       ],
+      "signatures": [
+        "10.6"
+      ],
       "setting": "Check KexAlgorithms in sshd_config and the system-wide crypto policy.",
-      "note": "9.0 offers sntrup761. 9.9 adds ML-KEM, the NIST standard.",
+      "note": "9.0 offers sntrup761. 9.9 adds ML-KEM, the NIST standard. 10.6 is the first with a quantum-safe host key type switched on.",
       "moveTo": "an operating system release with OpenSSH 9.9",
       "source": "https://www.openssh.com/releasenotes.html",
       "readOn": "2026-12-27"

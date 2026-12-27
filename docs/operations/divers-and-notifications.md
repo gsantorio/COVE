@@ -91,7 +91,7 @@ A diver that states an older version than this COVE ships is marked **Update ava
 
 The old key keeps working until the new command is used, so nothing is lost if the command expires unused. A revoked diver cannot be installed again; deploy a new one.
 
-Each SSH result carries advice for the machine's owner, judged by the offer first and the OpenSSH version second: nothing to do when ML-KEM is offered; plan OpenSSH 9.9 or later when only sntrup761 is offered (it is not a NIST standard); check `KexAlgorithms` and the system crypto policy when OpenSSH 9.0 or later offers nothing quantum-safe; upgrade when it is older. Methods that rest on SHA-1 are named as weak. Tried in the lab on 2026-12-23: 9 SSH servers on 11 hosts, 7 of them machines the TLS scan alone could not see.
+Each SSH result carries advice for the machine's owner, judged by the offer first and the OpenSSH version second: nothing to do when ML-KEM is offered; plan OpenSSH 9.9 or later when only sntrup761 is offered (it is not a NIST standard); check `KexAlgorithms` and the system crypto policy when OpenSSH 9.0 or later offers nothing quantum-safe; upgrade when it is older. For a server that is not quantum-safe, the Systems page shows [what it takes](what-it-takes.md) in place of this advice, so a server never gets two answers. Methods that rest on SHA-1 are named as weak. Tried in the lab on 2026-12-23: 9 SSH servers on 11 hosts, 7 of them machines the TLS scan alone could not see.
 
 **Read before you run.** The install link can be fetched any number of times until the diver enrolls, so save it to a file and read it first:
 

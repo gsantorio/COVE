@@ -221,7 +221,7 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
         var payroll = await InWestAsync(async (_, db) =>
         {
             var service = await db.Services.AsNoTracking().SingleAsync(s => s.Name == "Payroll" && s.RetiredAt == null);
-            var endpoint = await db.ServiceSegments.AsNoTracking().Where(s => s.ServiceId == service.Id && s.TargetEndpointId != null).Select(s => s.TargetEndpointId).FirstAsync();
+            var endpoint = await db.ServiceSegments.AsNoTracking().Where(s => s.ServiceId == service.Id && s.TargetEndpointId != null && s.InitiatorClientGroup != null).Select(s => s.TargetEndpointId).FirstAsync();
             var run = await db.ImportRuns.AsNoTracking().Where(r => r.SourceInstanceId == service.SourceInstanceId).FirstAsync();
             SourceRecordRevision Revision(string group, string state, int day)
             {
@@ -298,6 +298,10 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
             Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
             Assert.Empty(await SeenAsync("from=2032-04-01T00:00:00Z&to=2032-05-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
+
+            // The page of servers reads the same earlier test from the history, with the signature it saw.
+            var servers = (await ana.GetAsync("west", "/api/v1/capability?from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z")).GetProperty("endpoints").EnumerateArray();
+            Assert.Contains(servers, e => e.GetProperty("authentication") is { ValueKind: JsonValueKind.Object } proof && Text(proof, "signature") == "mldsa65");
 
             // Each side looks at the 30 days that end on its date. What the later 30 days no longer show is gone.
             static (DateTimeOffset, DateTimeOffset) Span(JsonElement w) => (w.GetProperty("from").GetDateTimeOffset(), w.GetProperty("to").GetDateTimeOffset());

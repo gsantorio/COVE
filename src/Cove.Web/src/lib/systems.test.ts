@@ -27,7 +27,7 @@ describe('what a test said beyond its result', () => {
   it('keeps the cause and the advice, and leaves the general caveats to the evidence', () => {
     const notes = notesOf(
       endpoint([
-        'result: the server speaks TLSv1.2 at most. Quantum-safe key exchange needs TLS 1.3, so this server cannot accept it until it is upgraded',
+        'result: the server speaks TLSv1.2 at most. Quantum-safe key exchange needs TLS 1.3, so this server cannot accept it the way it runs now',
         'result: an offer is not evidence that any client negotiated it',
         'key exchange: the server chose AES256-GCM-SHA384, which uses RSA key transport',
         'weak: TLSv1.1 is no longer considered safe, quantum computers aside',
@@ -36,7 +36,7 @@ describe('what a test said beyond its result', () => {
       ]),
     );
     expect(notes.map((note) => note.label)).toEqual(['Why', 'Key exchange', 'Weak today', 'What to do']);
-    expect(notes[0]?.text).toMatch(/^The server speaks TLSv1\.2 at most\..*upgraded\.$/);
+    expect(notes[0]?.text).toMatch(/^The server speaks TLSv1\.2 at most\..*runs now\.$/);
     expect(notes[3]?.text).toBe('Upgrade OpenSSH to 9.9 or later.');
   });
 

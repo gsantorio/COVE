@@ -31,8 +31,8 @@ public sealed record ServerAuthenticationDto(string State, string? Signature, st
         if (signature is null && certificate is null) return null;
         var (key, issued) = (AlgorithmRegistry.ClassifySignature(certificate?.SubjectKeyAlgorithm, certificate?.SubjectKeyBits), AlgorithmRegistry.ClassifySignature(certificate?.SignatureAlgorithm));
         AlgorithmClass[] parts = signature is null ? [key, issued] : [AlgorithmRegistry.ClassifySignature(signature), key, issued];
-        var state = parts.Any(p => p.Classification == CryptoClass.Classical || p.Standing == AlgorithmStanding.ObsoleteDraft) ? NotQuantumSafe
-            : parts.All(p => AlgorithmRegistry.IsPqSelection(p.Classification)) ? QuantumSafe : NotKnown;
+        var verdicts = parts.Select(VerdictOf).ToList();
+        var state = verdicts.Contains(CryptoClass.Classical) ? NotQuantumSafe : verdicts.TrueForAll(AlgorithmRegistry.IsPqSelection) ? QuantumSafe : NotKnown;
         return new(state, signature, certificate?.SubjectKeyAlgorithm, certificate?.SubjectKeyBits);
     }
 
@@ -40,10 +40,11 @@ public sealed record ServerAuthenticationDto(string State, string? Signature, st
     public static ServerAuthenticationDto? OfHostKeys(IReadOnlyCollection<string> methods)
     {
         if (methods.Count == 0) return null;
-        var read = methods.Select(m => AlgorithmRegistry.ClassifySsh(CryptoFunction.HandshakeAuthentication, m)).ToList();
-        return new(read.Any(m => AlgorithmRegistry.IsPqSelection(m.Classification) && m.Standing != AlgorithmStanding.ObsoleteDraft) ? QuantumSafe
-            : read.Any(m => m.Classification == CryptoClass.Unknown) ? NotKnown : NotQuantumSafe, null, null, null);
+        var read = methods.Select(m => VerdictOf(AlgorithmRegistry.ClassifySsh(CryptoFunction.HandshakeAuthentication, m))).ToList();
+        return new(read.Exists(AlgorithmRegistry.IsPqSelection) ? QuantumSafe : read.Contains(CryptoClass.Unknown) ? NotKnown : NotQuantumSafe, null, null, null);
     }
+
+    private static string VerdictOf(AlgorithmClass part) => AlgorithmRegistry.Verdict(part.Classification, part.Weakness is not null);
 
     /// <summary>Web servers and the like (not SSH) that accept quantum-safe key exchange, by how they prove who they are.</summary>
     public static (int All, int NotQuantumSafe, int NotKnown) Behind(IEnumerable<EndpointCapabilityDto> endpoints)

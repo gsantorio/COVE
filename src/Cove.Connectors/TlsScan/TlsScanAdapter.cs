@@ -461,7 +461,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             ? $"preference: offered the scanner's usual list of groups, the server chose {chosen}, a quantum-safe one"
             : $"preference: offered the scanner's usual list of groups, the server chose {chosen}, a classical one. A client that offers both may still get a classical connection");
         if (offered && accepted.Any(g => !IsPostQuantum(g))) reasons.Add("classical: the server also still accepts classical groups, which every client without quantum-safe support will use");
-        if (older) reasons.Add($"result: the server speaks {protocol} at most. Quantum-safe key exchange needs TLS 1.3, so this server cannot accept it until it is upgraded");
+        if (older) reasons.Add($"result: the server speaks {protocol} at most. Quantum-safe key exchange needs TLS 1.3, so this server cannot accept it the way it runs now");
         else if (kind == ScanResultKinds.PqcNotOffered) reasons.Add("result: a scanner negative is limited to the tested path and time. It does not show that post-quantum key exchange is unsupported elsewhere");
         if (older && cipher is not null && KeyTransport(cipher)) reasons.Add($"key exchange: the server chose {cipher}, which uses RSA key transport. There is no forward secrecy: whoever gets the server's key later, or a quantum computer, can read every recorded connection");
         var agreed = chosen is null ? null : AlgorithmRegistry.ClassifyGroup(chosen);
@@ -474,7 +474,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             {
                 CryptoClass.Classical => "not quantum-safe. Recorded traffic is not at risk from this: forging it needs a quantum computer at the moment of the connection",
                 CryptoClass.Unknown => "a signature that is not known here",
-                _ when signed.Standing == AlgorithmStanding.ObsoleteDraft => "a withdrawn draft",
+                _ when signed.Weakness is not null => "not quantum-safe: it is a withdrawn draft or broken",
                 _ => "quantum-safe",
             }));
         }
@@ -610,7 +610,7 @@ public static class SshBanner
     /// Host key methods that are post-quantum, alone or in a hybrid. OpenSSH 10.4 (July 2026) added ssh-mldsa44-ed25519 as an experiment
     /// that is off by default, and 10.6 (October 2026) switched it on: https://www.openssh.org/releasenotes.html.
     /// </summary>
-    public static bool PostQuantumHostKey(string method) => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifySsh(CryptoFunction.HandshakeAuthentication, method).Classification);
+    public static bool PostQuantumHostKey(string method) => AlgorithmRegistry.ClassifySsh(CryptoFunction.HandshakeAuthentication, method) is { Weakness: null } key && AlgorithmRegistry.IsPqSelection(key.Classification);
 
     /// <summary>The OpenSSH version a banner states, as (major, minor); null for other software or an unreadable version.</summary>
     public static (int Major, int Minor)? OpenSshVersion(string? banner)
