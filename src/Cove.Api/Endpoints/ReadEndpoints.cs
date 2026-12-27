@@ -129,6 +129,7 @@ public static class ReadEndpoints
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
             var end = w.Value!.To is { } to && to < w.Value.AsOf ? to : w.Value.AsOf;
+            if (end.Year < 2000) return Problems.Invalid(http, "invalid_window", "The time window must end in the year 2000 or later.");
             if (!Common.TryTime(http.Request.Query["since"], out var since)) return Problems.Invalid(http, "invalid_time", "since must be an ISO 8601 timestamp with an explicit offset or Z.");
             var from = since?.ToUniversalTime() ?? end.AddHours(-24);
             if (from >= end) return Problems.Invalid(http, "invalid_window", "since must be earlier than the end of the time window.");

@@ -18,7 +18,7 @@ So the routes below work today in the demo. In a real installation, use the uplo
 |---|---|
 | `Authorization` | `Bearer <token>` of the machine account |
 | `X-Cove-Site` | The site's code, such as `west`. COVE checks it against what the account may reach. It grants nothing |
-| `Idempotency-Key` | Optional, up to 128 characters. The same key with the same file returns the first import. The same key with another file is refused |
+| `Idempotency-Key` | Optional, up to 128 characters. For seven days, the same key with the same file returns the first import, and the same key with another file is refused |
 
 `COVE_TOKEN_CONFIG` in the examples is a file with the line `header = "Authorization: Bearer <token>"`, readable by the job only. That keeps the token out of the process list.
 

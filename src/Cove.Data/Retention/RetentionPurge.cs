@@ -27,9 +27,20 @@ public sealed class RetentionPurge(CoveDbContext db, ISiteContext site, IEvidenc
         var r = options.Retention;
         var deleted = 0;
         if (r.StagedUploadDays is { } staged) deleted += await RepeatAsync("stagedUploads", staged, StagedUploadsAsync, ct);
-        if (r.RejectedRowDays is { } rejected) deleted += await RepeatAsync("rejectedRows", rejected, RejectedRowsAsync, ct);
+        if (r.RejectedRowDays is { } rejected) deleted += await RepeatAsync("rejectedRows", rejected, RejectedRowsAsync, ct) + await RepeatAsync("duplicateRows", rejected, DuplicateRowsAsync, ct);
         if (r.AuditEventDays is { } audit) deleted += await RepeatAsync("auditEvents", audit, (_, active, c) => AuditEventsAsync(audit, active, c), ct);
         return deleted;
+    }
+
+    /// <summary>
+    /// Keys that made a repeated request return the first answer, after the seven days they are good for. They are no evidence: the audit
+    /// trail holds who sent what, and a delivery that comes again later adds no record twice. So no setting and no hold applies.
+    /// </summary>
+    public Task<int> ExpiredRequestKeysAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var siteId = site.SiteId ?? throw new InvalidOperationException("No site in scope.");
+        return db.IdempotencyRecords.Where(i => i.SiteId == siteId && i.ExpiresAt < now).ExecuteDeleteAsync(ct);
     }
 
     private sealed record Batch(int Deleted, IReadOnlyList<string> Files, bool Recorded = false);
@@ -78,11 +89,19 @@ public sealed class RetentionPurge(CoveDbContext db, ISiteContext site, IEvidenc
     }
 
     /// <summary>Diagnostics of rejected rows. The run keeps its counts, so a total never changes because its detail expired.</summary>
-    private async Task<Batch> RejectedRowsAsync(DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct)
+    private Task<Batch> RejectedRowsAsync(DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct) => RowsAsync(o => o.Outcome == RowOutcomeKind.Rejected, before, active, ct);
+
+    /// <summary>
+    /// Rows that said a record was already stored, and the names shown for a check nobody saved. The record itself is in the
+    /// source records. What waits for a review is neither, and stays.
+    /// </summary>
+    private Task<Batch> DuplicateRowsAsync(DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct) => RowsAsync(o => !o.Unresolved && (o.Outcome == RowOutcomeKind.Duplicate || o.Code == RecordNames.Code), before, active, ct);
+
+    private async Task<Batch> RowsAsync(Expression<Func<ImportRowOutcome, bool>> which, DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct)
     {
         var held = HeldSources(active);
         var runs = db.ImportRuns.Where(r => r.FinishedAt < before && !held.Contains(r.SourceInstanceId)).Select(r => r.Id);
-        var ids = await db.ImportRowOutcomes.AsNoTracking().Where(o => o.Outcome == RowOutcomeKind.Rejected && runs.Contains(o.ImportRunId)).OrderBy(o => o.Id).Take(BatchSize).Select(o => o.Id).ToListAsync(ct);
+        var ids = await db.ImportRowOutcomes.AsNoTracking().Where(which).Where(o => runs.Contains(o.ImportRunId)).OrderBy(o => o.Id).Take(BatchSize).Select(o => o.Id).ToListAsync(ct);
         return new Batch(ids.Count == 0 ? 0 : await db.ImportRowOutcomes.Where(o => ids.Contains(o.Id)).ExecuteDeleteAsync(ct), []);
     }
 

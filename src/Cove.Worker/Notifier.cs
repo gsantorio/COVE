@@ -59,13 +59,14 @@ public sealed class Notifier(IServiceScopeFactory scopes, CoveOptions options, T
             sites = [.. (await scope.ServiceProvider.GetRequiredService<CoveDbContext>().Sites.AsNoTracking().Select(s => new { s.Id, s.Code, s.Name }).ToListAsync(ct)).Select(s => (s.Id, s.Code, s.Name))];
         var token = options.Notifications.WebhookTokenFile is { Length: > 0 } file && File.Exists(file) ? (await File.ReadAllTextAsync(file, ct)).Trim() : null;
         var sent = 0;
-        foreach (var s in sites)
+        await SitePass.RunAsync(sites.Select(s => s.Id), log, ct, async id =>
         {
+            var s = sites.Find(s => s.Id == id);
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<SiteContext>().Set(s.Id, "worker:notifier", "system");
             var alerts = scope.ServiceProvider.GetRequiredService<AlertQueries>();
             var pending = await alerts.PendingAsync(ct);
-            if (pending.Count == 0) continue;
+            if (pending.Count == 0) return;
             // At most 50 in one message; the rest follow on the next pass.
             var batch = pending.Take(50).ToList();
             using var request = new HttpRequestMessage(HttpMethod.Post, target)
@@ -87,11 +88,11 @@ public sealed class Notifier(IServiceScopeFactory scopes, CoveOptions options, T
             {
                 // Not marked as sent, so the next pass tries again.
                 log.LogWarning("The notification address answered {Status} for site {Site}.", (int)response.StatusCode, s.Code);
-                continue;
+                return;
             }
             await alerts.MarkSentAsync(batch, ct);
             sent += batch.Count;
-        }
+        });
         return sent;
     }
 

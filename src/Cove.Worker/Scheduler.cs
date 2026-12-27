@@ -33,7 +33,7 @@ public sealed class Scheduler(IServiceScopeFactory scopes, CoveOptions options, 
         await using (var scope = scopes.CreateAsyncScope())
             siteIds = await scope.ServiceProvider.GetRequiredService<CoveDbContext>().Sites.AsNoTracking().Select(s => s.Id).ToListAsync(ct);
         var started = 0;
-        foreach (var siteId in siteIds)
+        await SitePass.RunAsync(siteIds, log, ct, async siteId =>
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<SiteContext>().Set(siteId, "scheduler", "system");
@@ -44,14 +44,18 @@ public sealed class Scheduler(IServiceScopeFactory scopes, CoveOptions options, 
                 .Where(s => !s.Paused && s.StoppedReason == null && s.ScheduleMinutes != null && s.NextRunAt != null && s.NextRunAt <= now && (s.LeaseUntil == null || s.LeaseUntil <= now))
                 .Select(s => s.Id).ToListAsync(ct);
             var connectors = scope.ServiceProvider.GetRequiredService<ConnectorService>();
+            Exception? broken = null;
             foreach (var id in due)
             {
                 try { if (await connectors.ClaimAndQueueDueAsync(id, _worker, ct)) started++; }
                 catch (WorkflowException ex) { log.LogInformation("Scheduled run for source {SourceId} not started: {Code}", id, ex.Code); }
+                // One broken source must not hold up the others.
+                catch (Exception ex) when (!ct.IsCancellationRequested) { log.LogWarning("Scheduled run for source {SourceId} failed to start: {Error}", id, ex.GetType().Name); broken = ex; }
                 db.ChangeTracker.Clear();
             }
             await scope.ServiceProvider.GetRequiredService<WorkflowService>().ExpireDueAsync(ct);
-        }
+            if (broken is not null) throw new InvalidOperationException("A scheduled run failed to start.", broken);
+        });
         return started;
     }
 }

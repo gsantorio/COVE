@@ -88,12 +88,12 @@ public static class WorkEndpoints
 
         // ---------- Inventory and source facts ----------
         api.MapGet("/assets", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
-            Results.Ok(List(await q.AssetsAsync(Common.Bounded(http.Request.Query["search"], 200), Guid.TryParse(http.Request.Query["systemId"], out var s) ? s : null, http.Request.Query["includeRetired"] == "true", 1000, ct), 1000))).Require(Permissions.ReadDetail);
+            !Common.TryId(http, "systemId", out var s, out var refused) ? refused! : Results.Ok(List(await q.AssetsAsync(Common.Bounded(http.Request.Query["search"], 200), s, http.Request.Query["includeRetired"] == "true", 1000, ct), 1000))).Require(Permissions.ReadDetail);
         api.MapGet("/applications", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
             Results.Ok(List(await q.ApplicationsAsync(Common.Bounded(http.Request.Query["search"], 200), ct), InventoryQueries.MaxRows))).Require(Permissions.ReadDetail);
         // Scanned servers that match nothing in inventory. Without this they would only be a number on one import.
         api.MapGet("/scan-results/not-in-inventory", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
-            Results.Ok(await q.ScannedOutsideInventoryAsync(Guid.TryParse(http.Request.Query["connectorId"], out var s) ? s : null, null, ct))).Require(Permissions.ReadDetail);
+            !Common.TryId(http, "connectorId", out var s, out var refused) ? refused! : Results.Ok(await q.ScannedOutsideInventoryAsync(s, null, ct))).Require(Permissions.ReadDetail);
         api.MapGet("/certificates", async (HttpContext http, InventoryQueries q, GoalQueries goals, CancellationToken ct) =>
         {
             var (among, refused) = await LeftOfGoalAsync(http, goals, GoalMeasure.Certificates, ct);
@@ -124,18 +124,19 @@ public static class WorkEndpoints
         {
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
+            if (!Common.TryId(http, "serviceId", out var s, out var refused)) return refused!;
             return Results.Ok(List(await q.CryptoUsesAsync(w.Value!, Common.Bounded(http.Request.Query["function"], 40), Common.Bounded(http.Request.Query["classification"], 40),
-                Guid.TryParse(http.Request.Query["serviceId"], out var s) ? s : null, ct)));
+                s, ct)));
         }).Require(Permissions.ReadDetail);
 
         // ---------- Findings and work ----------
         api.MapGet("/findings", async (HttpContext http, WorkQueries q, WorkflowService work, GoalQueries goals, CancellationToken ct) =>
         {
             var (among, refused) = await LeftOfGoalAsync(http, goals, GoalMeasure.Rule, ct);
-            if (refused is not null) return refused;
+            if (refused is not null || !Common.TryId(http, "serviceId", out var s, out refused)) return refused!;
             await work.ExpireDueAsync(ct);
             var query = http.Request.Query;
-            return Results.Ok(List(await q.FindingsAsync(new FindingFilter(Common.Bounded(query["status"], 40), Guid.TryParse(query["serviceId"], out var s) ? s : null, Common.Bounded(query["purpose"], 40),
+            return Results.Ok(List(await q.FindingsAsync(new FindingFilter(Common.Bounded(query["status"], 40), s, Common.Bounded(query["purpose"], 40),
                 Common.Bounded(query["result"], 40), query["overdue"].Count == 0 ? null : query["overdue"] == "true")
             { Among = among }, ct), WorkQueries.MaxRows));
         }).Require(Permissions.ReadFindings);
@@ -187,6 +188,7 @@ public static class WorkEndpoints
         api.MapGet("/policies", async (WorkQueries q, CancellationToken ct) => Results.Ok(List(await q.PoliciesAsync(null, ct)))).Require(Permissions.ReadFindings);
         api.MapPost("/policies", async (PolicyDraftBody body, WorkflowService work, WorkQueries q, CancellationToken ct) =>
         {
+            if (body.Rules.ValueKind == JsonValueKind.Undefined) throw WorkflowException.Invalid("invalid_rules", "Give the rules of the policy.");
             var (profile, _) = await work.SaveDraftAsync(body.ProfileKey, body.Name, body.Description, body.OwnerName, body.Reference, body.Fictional, body.Rules.GetRawText(), body.Reasoning, ct);
             return Results.Json((await q.PoliciesAsync(profile.Id, ct))[0], statusCode: 201);
         }).Require(Permissions.WritePolicy);
@@ -223,8 +225,9 @@ public static class WorkEndpoints
         api.MapGet("/assessments", async (HttpContext http, WorkQueries q, CoveDbContext db, CancellationToken ct) =>
         {
             var query = db.Assessments.AsNoTracking().AsQueryable();
-            if (Guid.TryParse(http.Request.Query["policyVersionId"], out var v)) query = query.Where(a => a.PolicyVersionId == v);
-            if (Guid.TryParse(http.Request.Query["serviceId"], out var s)) query = query.Where(a => a.ServiceId == s);
+            if (!Common.TryId(http, "policyVersionId", out var v, out var refused) || !Common.TryId(http, "serviceId", out var s, out refused)) return refused!;
+            if (v is not null) query = query.Where(a => a.PolicyVersionId == v);
+            if (s is not null) query = query.Where(a => a.ServiceId == s);
             if (http.Request.Query["snapshotId"].ToString() is { Length: > 0 } sid)
             {
                 var snapshot = await q.FindSnapshotAsync(sid, ct);

@@ -101,6 +101,25 @@ public sealed class RetentionTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task Rows_that_were_already_stored_go_with_the_rejected_ones_and_what_waits_for_review_stays()
+    {
+        var held = await SeedAsync("west-cmdb");
+        var free = await SeedAsync("west-cipherazzi");
+        var rows = await InWestAsync(async (_, db, _) =>
+        {
+            ImportRowOutcome Row(Guid run, string outcome, string? code = null, bool unresolved = false) => new() { ImportRunId = run, RowLocator = "row", Outcome = outcome, Code = code, Unresolved = unresolved };
+            var made = new[] { Row(free.PreviewId, RowOutcomeKind.Duplicate), Row(free.PreviewId, RowOutcomeKind.Accepted, "would_add"), Row(free.PreviewId, RowOutcomeKind.Accepted, "ambiguous_revision", true), Row(held.PreviewId, RowOutcomeKind.Duplicate) };
+            db.AddRange(made);
+            await db.SaveChangesAsync();
+            return made.Select(r => r.Id).ToList();
+        });
+        await PurgeAsync(new Register(new LegalHold(Guid.NewGuid(), held.Source)));
+        var left = await InWestAsync((_, db, _) => db.ImportRowOutcomes.Where(o => rows.Contains(o.Id)).Select(o => o.Id).ToListAsync());
+        Assert.Equal(rows[2..].Order(), left.Order());
+        await PurgeAsync(new Register());
+    }
+
+    [Fact]
     public async Task Without_a_hold_register_nothing_can_be_deleted()
     {
         var seeded = await SeedAsync("west-context");

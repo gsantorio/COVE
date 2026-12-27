@@ -221,6 +221,4 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
     /// <summary>Flows that are not matched yet; re-evaluated when inventory changes.</summary>
     public Task<List<Guid>> PendingFlowIdsAsync(CancellationToken ct) =>
         db.Flows.Where(f => f.MatchStatus != MatchStatus.Matched).Select(f => f.Id).ToListAsync(ct);
-
-    public Task<List<Guid>> AllFlowIdsAsync(CancellationToken ct) => db.Flows.Select(f => f.Id).ToListAsync(ct);
 }

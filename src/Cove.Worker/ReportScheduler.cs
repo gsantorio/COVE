@@ -30,7 +30,7 @@ public sealed class ReportScheduler(IServiceScopeFactory scopes, CoveOptions opt
         await using (var scope = scopes.CreateAsyncScope())
             siteIds = await scope.ServiceProvider.GetRequiredService<CoveDbContext>().Sites.AsNoTracking().Select(s => s.Id).ToListAsync(ct);
         var queued = 0;
-        foreach (var siteId in siteIds)
+        await SitePass.RunAsync(siteIds, log, ct, async siteId =>
         {
             await using var scope = scopes.CreateAsyncScope();
             var site = scope.ServiceProvider.GetRequiredService<SiteContext>();
@@ -45,7 +45,7 @@ public sealed class ReportScheduler(IServiceScopeFactory scopes, CoveOptions opt
                 catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning("Report schedule {ScheduleId} did not run: {Error}", id, ex.GetType().Name); }
                 db.ChangeTracker.Clear();
             }
-        }
+        });
         return queued;
     }
 }

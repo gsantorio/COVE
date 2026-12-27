@@ -21,11 +21,13 @@ public static class ImportEndpoints
 
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGet("/imports", async (HttpContext http, ReadQueries q, Cursors cursors, CancellationToken ct) =>
+        api.MapGet("/imports", async (HttpContext http, ReadQueries q, Cursors cursors, CoveDbContext db, CancellationToken ct) =>
         {
             if (!cursors.TryUnprotect(http.Access(), "imports", http.Request.Query["cursor"], out var raw)) return Problems.Invalid(http, "invalid_cursor", "The cursor does not belong to this query or scope.");
             var access = http.Access();
-            var page = await q.ImportsAsync(raw is null ? null : long.Parse(raw, CultureInfo.InvariantCulture), Common.Limit(http), ct);
+            var before = raw is null ? (long?)null : long.Parse(raw, CultureInfo.InvariantCulture);
+            // A machine sees the runs of its own source only, here as when it asks for one by its ID.
+            var page = access.Kind == "machine" ? await OwnImportsAsync(db, access.BoundSourceId, before, Common.Limit(http), ct) : await q.ImportsAsync(before, Common.Limit(http), ct);
             return Results.Ok(new Page<ImportRunDto>(page.Items, page.NextCursor is null ? null : cursors.Protect(access, "imports", page.NextCursor)));
         }).Require(Permissions.ReadImports);
 
@@ -195,6 +197,13 @@ public static class ImportEndpoints
             source = await db.SourceInstances.AsNoTracking().FirstOrDefaultAsync(s => s.Code == code && s.RemovedAt == null, ct);
         }
         return source is null || (adapterKind is not null && source.AdapterKind != adapterKind) ? null : source;
+    }
+
+    private static async Task<Page<ImportRunDto>> OwnImportsAsync(CoveDbContext db, Guid? sourceId, long? before, int limit, CancellationToken ct)
+    {
+        if (await db.SourceInstances.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct) is not { } source) return new([], null);
+        var runs = await db.ImportRuns.AsNoTracking().Where(r => r.SourceInstanceId == source.Id && (before == null || r.Number < before)).OrderByDescending(r => r.Number).Take(limit + 1).ToListAsync(ct);
+        return new([.. runs.Take(limit).Select(r => ReadQueries.ToDto(r, source))], runs.Count > limit ? runs[limit - 1].Number.ToString(CultureInfo.InvariantCulture) : null);
     }
 
     private static bool CanSee(Access access, ImportRun run) => access.Kind != "machine" || access.BoundSourceId == run.SourceInstanceId;

@@ -188,12 +188,12 @@ It prints the restore duration and the data-loss window. The data-loss window in
 
 ## Retention
 
-**Nothing is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and does nothing.
+**No evidence is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and deletes nothing for it. Two things are cleaned up in any case, because the source records and the audit trail hold all they say: request keys (`Idempotency-Key`) after seven days, and the sightings of an unchanged certificate between the first and the latest.
 
 | Setting (`Cove:Retention:`) | Deletes, once a hold register exists |
 |---|---|
 | `StagedUploadDays` | Original bytes of previews nobody committed; the run stays |
-| `RejectedRowDays` | Diagnostics of rejected rows; the run keeps its counts |
+| `RejectedRowDays` | Diagnostics of rejected rows, of rows that were already stored, and the names shown for a check nobody saved; the run keeps its counts |
 | `AuditEventDays` | Audit events of a site, except the records of retention deletions. At least 365 days |
 
 Unset means keep for good. The purge code works in batches of 500. Each batch is one transaction that takes a lock, reads the active holds, deletes, and writes a `retention.purged` audit event. A hold on a site stops everything. A hold on a source keeps that source's data, and any hold keeps all audit events of the site. Integration tests cover this with a stand-in hold register.
