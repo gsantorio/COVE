@@ -43,7 +43,7 @@ Give operating systems their exact release ("9.7", not "9"). See [Connections an
 
 ## The catalog
 
-Version 2026.12-1, read 2026-12-27. Every row was read at the page of its vendor or project; products without such a statement are left out. The file is `src/Cove.Connectors/Readiness/pqc-catalog.json`.
+Version 2026.12-1, read 2026-12-27. Every row was read at the page of its vendor or project; products without such a statement are left out. For Debian and FreeBSD the page states only the OpenSSL version, and the rest is our conclusion from OpenSSL 3.5. For Java the page is Oracle’s; the OpenJDK source agrees, and the pages of other vendors were not read. For Envoy, whether a version before 1.40.0 accepts the group was not confirmed at the source. The file is `src/Cove.Connectors/Readiness/pqc-catalog.json`.
 
 | Product | Can from | On by default from | Read at |
 |---|---|---|---|
@@ -55,11 +55,11 @@ Version 2026.12-1, read 2026-12-27. Every row was read at the page of its vendor
 | Envoy | 1.40.0 | 1.40.0 | [source](https://www.envoyproxy.io/docs/envoy/latest/version_history/v1.40/v1.40.0) |
 | Kong Gateway | 3.17 | No, or not stated | [source](https://developer.konghq.com/gateway/post-quantum-tls/) |
 | HAProxy Enterprise | 3.2 | No, or not stated | [source](https://www.haproxy.com/blog/how-to-enable-post-quantum-cryptography-and-tls-termination-with-haproxy) |
-| Oracle Database | 23.26.1 | No, or not stated | [source](https://www.oracle.com/security/database-security/crypto-roadmap/) |
+| Oracle Database | 23.26.0 | 23.26.1 | [source](https://www.oracle.com/security/database-security/crypto-roadmap/) |
 | Java (JDK or JRE) | 25.0.5 or 27 | 25.0.5 or 27 | [source](https://www.oracle.com/java/technologies/javase/25-0-5-relnotes.html) |
 | Node.js | 22.20.0 or 24.5.0 | No, or not stated | [source](https://nodejs.org/en/blog/release/v24.5.0) |
 | Go | 1.24 | 1.24 | [source](https://go.dev/doc/go1.24) |
-| OpenSSH | 9.0 | 9.0 | [source](https://www.openssh.com/releasenotes.html) |
+| OpenSSH | 8.5 | 8.9 | [source](https://www.openssh.com/releasenotes.html) |
 | OpenSSH for Windows | 10.0 | No, or not stated | [source](https://github.com/PowerShell/Win32-OpenSSH/releases) |
 | Dropbear SSH | 2025.87 | 2025.87 | [source](https://github.com/mkj/dropbear/blob/master/CHANGES) |
 | Bitvise SSH Server | 9.51 | No, or not stated | [source](https://bitvise.com/ssh-server-version-history) |

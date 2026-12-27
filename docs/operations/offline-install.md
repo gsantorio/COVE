@@ -15,7 +15,7 @@ An installed COVE calls nothing on the internet by itself. It calls only what so
 
 ## The package
 
-There is one file for each release: `cove-<version>-offline.tar`. It holds COVE, the PostgreSQL database it uses, the installer, this guide as `INSTALL.md`, the Helm chart for Kubernetes and every operations guide. PostgreSQL is free software; its license text is in `licenses/postgresql/`. There is nothing to buy and no license question.
+There is one file for each release: `cove-<version>-offline.tar`. It holds COVE, the PostgreSQL database it uses, the installer, this guide as `INSTALL.md`, the Helm chart for Kubernetes and every operations guide. PostgreSQL is free software; its license text is in `licenses/postgresql/`. The license of the list of public certificate authorities is in `licenses/ccadb/`. There is nothing to buy and no license question.
 
 If you have COVE already, read [Coming from 0.2.0](#coming-from-020) or [Coming from 0.1.0](#coming-from-010) first.
 

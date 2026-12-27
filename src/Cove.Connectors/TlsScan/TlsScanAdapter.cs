@@ -624,8 +624,8 @@ public static class SshBanner
 
     /// <summary>
     /// What the owner of the machine can do, judged by the offer first and the version second, because distributions
-    /// carry changes back into older version numbers. The versions are from the OpenSSH release notes: 9.0 made
-    /// sntrup761x25519-sha512 the default, 9.9 added mlkem768x25519-sha256, and 10.0 made it the default.
+    /// carry changes back into older version numbers. The versions are from the OpenSSH release notes: 8.5 brought
+    /// sntrup761x25519-sha512, off by default, 8.9 put it on the default list, 9.9 added mlkem768x25519-sha256, and 10.0 made it the default.
     /// </summary>
     public static string? Advice(string? banner, IReadOnlyList<string> methods)
     {
@@ -637,8 +637,9 @@ public static class SshBanner
         return OpenSshVersion(banner) switch
         {
             null => "the server offers no quantum-safe key exchange. Check whether its SSH software has a version that does",
-            { Major: >= 9 } => "this OpenSSH version supports quantum-safe key exchange, yet the server does not offer it, so it was probably switched off. Check KexAlgorithms in sshd_config and the system-wide crypto policy",
-            _ => "this OpenSSH is older than 9.0, the first version that offers quantum-safe key exchange by default. Upgrade the operating system release, then scan again",
+            { Major: >= 9 } or { Major: 8, Minor: >= 9 } => "this OpenSSH version supports quantum-safe key exchange, yet the server does not offer it, so it was probably switched off. Check KexAlgorithms in sshd_config and the system-wide crypto policy",
+            { Major: 8, Minor: >= 5 } => "this OpenSSH version supports quantum-safe key exchange and leaves it off by default. Add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config, then scan again. If the server refuses that name, upgrade the operating system instead",
+            _ => "this OpenSSH is older than 8.5, the first version with sntrup761. Upgrade the operating system release, then scan again",
         };
     }
 

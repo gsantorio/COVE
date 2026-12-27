@@ -207,7 +207,7 @@ public sealed record PqcCatalog(string Version, DateOnly ReadOn, string About, I
         var target = next.Count > 0 ? next : [.. product.First.Where(f => ProductVersion.Parse(f)!.AtLeast(version) == true)];
         var step = $"Upgrade to {product.MoveTo ?? $"{product.Name} {Words(target)}"} or later.";
         // Where the new version does not offer it by itself, the setting is part of the work.
-        var offered = target.All(t => ByDefault(ProductVersion.Parse(t)!));
+        var offered = ProductVersion.Parse(product.MoveTo) is { } to ? ByDefault(to) : target.All(t => ByDefault(ProductVersion.Parse(t)!));
         return As(Takes.Upgrade, offered ? step : $"{step} Then turn it on: {Lower(product.Setting ?? "see its vendor's page.")}");
     }
 
