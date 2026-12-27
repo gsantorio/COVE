@@ -113,6 +113,7 @@ public sealed class AuditRegisterTests
         // Nothing reported is not "no".
         Assert.Equal((null, null, "Could not judge"), (Cell(used, 1, "system"), Cell(used, 1, "purpose"), Cell(used, 1, "quantumSafe")));
         Assert.Equal("Missing for 1 of 2 rows. Record it in: owner template designation, column mission", Metric(sections, "missing", "purpose").Text);
+        Assert.Contains("The standard itself was not read.", used.Note, StringComparison.Ordinal);
         Assert.Contains("no connection here shows that it was", Table(sections, "offered").Note, StringComparison.Ordinal);
     }
 

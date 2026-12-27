@@ -95,7 +95,7 @@ Each of these reports starts with what is missing, such as "Missing for 12 of 40
 |---|---|---|
 | `federalInventory` | OMB M-23-02, section II.A | Algorithms known only from code or a supplier's list, which do not show use. Services outside the organization |
 | `federalPlan` | OMB M-26-15, Appendix B | The agency's own words on architecture and risk strategy. The first table marks them "Not stated" |
-| `protocolRegister` | PCI DSS 12.3.3, as the PCI Security Standards Council describes it in public | The monitoring and the response plan the same requirement asks for |
+| `protocolRegister` | PCI DSS 12.3.3, as a public page of the PCI Security Standards Council describes it. The standard itself was not read | The monitoring and the response plan the same requirement asks for |
 | `certificateRegister` | Delegated Regulation (EU) 2024/1774, Article 7(4), under DORA | Key stores and hardware modules that present no certificate |
 
 - The `inventory` table of `federalInventory` holds no system name and no address, because the memo asks for identifiers only. Do not submit the tables `systems` and `notJudged`: they hold names. `systems` says which reference is which system.
