@@ -582,7 +582,7 @@ function createState(site: MockSite) {
             release: '4.2.0',
             linkedBy: 'installed',
             devices: ['ws-011'],
-            summary: 'Payroll Client 4.2.0 needs release 5.0.0 (key exchange). Example Payroll Software promises it for 2027-03-31.',
+            summary: 'Payroll Client 4.2.0 needs release 5.0.0 (key establishment). Example Payroll Software promises it for 2027-03-31.',
             function: 'keyEstablishment',
             supplier: 'Example Payroll Software',
             response: 'plannedUpgrade',
@@ -908,27 +908,6 @@ const BOM_CRYPTO = (
   }),
 );
 
-const SUPPLIERS: S['SupplierStatement'][] = [
-  {
-    id: uuid(1401),
-    supplier: 'Example Software Ltd (fictional)',
-    product: 'Payroll Backend',
-    release: '7.3.0',
-    statementKind: 'plannedUpgrade',
-    targetRelease: '8.0.0',
-    committedDate: null,
-    capability: 'Hybrid key exchange',
-    reference: 'https://supplier.example.test/roadmap',
-    followUpDate: '2027-02-01',
-    evidenceState: 'claimed',
-    statedAt: '2026-10-15T00:00:00Z',
-    deployedOn: 1,
-    source: 'Context files',
-    evidenceId: null,
-    note: 'A supplier claim. It does not show that the release is installed or uses the capability.',
-  },
-];
-
 const REPORT_KINDS: S['ReportKind'][] = [
   {
     kind: 'readiness-summary',
@@ -1059,7 +1038,6 @@ const READS: Record<string, Permission> = {
   'asset-merges': 'detail.read',
   'crypto-uses': 'detail.read',
   boms: 'detail.read',
-  suppliers: 'detail.read',
   matches: 'detail.read',
   findings: 'findings.read',
   'work-items': 'findings.read',
@@ -1346,9 +1324,6 @@ export function createG2(more = false) {
           note: 'Declared by the supplier. It does not show that an algorithm is enabled or used.',
         } satisfies S['BomDetail']);
       }
-      case 'suppliers':
-        return list((state.west ? SUPPLIERS : []).filter((row) => contains(row.supplier) || contains(row.product)));
-
       case 'findings': {
         if (!id) {
           return list(

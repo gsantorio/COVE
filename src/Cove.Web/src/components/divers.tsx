@@ -112,9 +112,6 @@ export function Deploy({ kind }: { kind: S['DiverKind'] }) {
   const current = made && divers.data?.items.find((diver) => diver.id === made.diver.id);
   return (
     <div className="space-y-5">
-      <p className="text-muted">
-        A diver is a small collector that you run on one of your machines. {kind.summary}
-      </p>
       {kind.standIn && (
         <Notice tone="warn" title="This is a stand-in">
           It enrolls and sends one recorded synthetic sample, which is checked but not added to this site's evidence. It
@@ -123,10 +120,6 @@ export function Deploy({ kind }: { kind: S['DiverKind'] }) {
       )}
       {!made ? (
         <>
-          <Installs kind={kind} />
-          <Notice title="Check with the administrator of that machine first">
-            Show them this page. The command changes the machine as described here, and the decision is theirs.
-          </Notice>
           <Form
             label={`Deploy ${kind.name}`}
             submit="Create the install command"
@@ -158,6 +151,18 @@ export function Deploy({ kind }: { kind: S['DiverKind'] }) {
                 ? 'The diver scans only this range, and later the public names you list. It opens TLS and SSH handshakes and reads public certificate details; it does not log in to anything. Run the command on a machine inside the range that has OpenSSL 3.5 or newer.'
                 : 'The request is recorded with your name and this target. Nothing logs in to the host from here: you run one command there, and the host fetches the installer.'}
           </p>
+          <Notice title="Check with the administrator of that machine first">
+            The command changes the machine as described below, and the decision is theirs.
+          </Notice>
+          <details>
+            <summary>What the command does on the host</summary>
+            <div className="mt-2 space-y-2">
+              <p className="text-muted">
+                A diver is a small collector that you run on one of your machines. {kind.summary}
+              </p>
+              <Installs kind={kind} />
+            </div>
+          </details>
         </>
       ) : (
         <>

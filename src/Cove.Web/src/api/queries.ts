@@ -394,6 +394,13 @@ export const suppliersQuery = (site: string, query: Query<'listSuppliers'>) =>
     queryFn: ({ signal }) => unwrap(api.GET('/suppliers', { params: { header: siteHeader(site), query }, signal })),
   });
 
+/** The suppliers that hold work up. A part of the key of the statements, so a new delivery refreshes both. */
+export const suppliersWaitingQuery = (site: string) =>
+  queryOptions({
+    queryKey: ['site', site, 'suppliers', 'waiting'],
+    queryFn: ({ signal }) => unwrap(api.GET('/suppliers/waiting', { params: { header: siteHeader(site) }, signal })),
+  });
+
 export const findingsQuery = (site: string, query: Query<'listFindings'>) =>
   queryOptions({
     queryKey: ['site', site, 'findings', query],

@@ -15,7 +15,7 @@ Reports: request and download reports, such as Executive readiness, Owner action
 MORE → RECORDS
 Inventory: all systems, services and server addresses. Readers of details also see certificates, machines, exclusions, merged machines, applications, cryptographic uses, designations, lifecycle (when support ends), training, and exposure (whether data stays secret past the threat date).
 Dependencies: what one service relies on, one service at a time. For readers of details.
-Suppliers: bills of materials and supplier statements, for readers of details. An integration operator uploads files there.
+Suppliers: who holds up work, since when, what they promised and which services wait. "Write a request" gives a text to copy; COVE sends nothing. Below: bills of materials and statements. For readers of details. An integration operator uploads files there.
 Code: reviews of source code, one row for each project with its newest review. For readers of details and the platform administrator; an integration operator sees only the ways to send code in. Three ways to review code:
 1. "Upload source code": a zip.
 2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".

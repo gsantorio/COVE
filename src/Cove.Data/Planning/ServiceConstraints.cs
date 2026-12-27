@@ -18,6 +18,8 @@ public sealed record ProductStatement(Guid Id, string Kind, string Product, stri
     DateOnly? CommittedDate, int? LeadDays, DateOnly? EarliestDate, string? Reference, string EvidenceState, bool HoldsUp)
 {
     public string Name => Release is null ? Product : Product + " " + Release;
+    /// <summary>When somebody means to ask the supplier again.</summary>
+    public DateOnly? FollowUpDate { get; init; }
 }
 
 /// <summary>
@@ -37,12 +39,20 @@ public static class ServiceConstraints
             && (f.FactKind == FactKinds.SupplierResponse || f.FactKind == FactKinds.ChangePath)).OrderBy(f => f.Product).ThenBy(f => f.Release).ThenBy(f => f.NativeKey).ToListAsync(ct);
         var result = facts.Select(f => Fact(f, today)).ToList();
         // The same letter can arrive in the supplier context and in an owner template; its reference shows it is one statement.
-        var known = result.Where(r => r.Reference is not null).Select(r => (r.Product.ToLowerInvariant(), r.Reference)).ToHashSet();
+        var known = result.Where(r => r.Reference is not null).Select(r => SameLetter(r.Product, r.Reference)).ToHashSet();
         foreach (var s in await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null).OrderBy(s => s.Product).ThenBy(s => s.Release).ThenBy(s => s.NativeKey).ToListAsync(ct))
-            if (s.Reference is null || !known.Contains((s.Product.ToLowerInvariant(), s.Reference)))
-                result.Add(Supplier(s.Id, s.Product, s.Release, null, s.Supplier, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Reference, s.EvidenceState));
+            if (s.Reference is not null && known.Contains(SameLetter(s.Product, s.Reference)))
+            {
+                // One of the two may be the only one that says when to ask again.
+                if (s.FollowUpDate is { } again && result.FindIndex(r => r.FollowUpDate is null && r.Kind == FactKinds.SupplierResponse && SameLetter(r.Product, r.Reference) == SameLetter(s.Product, s.Reference)) is >= 0 and var at)
+                    result[at] = result[at] with { FollowUpDate = again };
+            }
+            else
+                result.Add(Supplier(s.Id, s.Product, s.Release, null, s.Supplier, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Reference, s.EvidenceState) with { FollowUpDate = s.FollowUpDate });
         return result;
     }
+
+    internal static (string, string?) SameLetter(string product, string? reference) => (product.ToLowerInvariant(), reference);
 
     private static ProductStatement Fact(EvidenceFact f, DateOnly today)
     {
@@ -50,7 +60,8 @@ public static class ServiceConstraints
         string? A(string name) => a.GetValueOrDefault(name);
         if (f.FactKind == FactKinds.SupplierResponse)
             return Supplier(f.Id, f.Product!, f.Release, A("function"), A("supplier"), A("response") ?? "other", A("targetRelease"),
-                DateOnly.TryParseExact(A("committedDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null, f.Reference, f.EvidenceState);
+                Date(A("committedDate")), f.Reference, f.EvidenceState) with
+            { FollowUpDate = Date(A("nextReviewDate")) };
         int? lead = int.TryParse(A("leadDays"), NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
         var name = f.Release is null ? f.Product! : f.Product + " " + f.Release;
         var needs = new[] { ("needsSupplier", "the supplier"), ("needsEquipment", "new equipment"), ("needsOutage", "an outage") }.Where(n => A(n.Item1) == "true").Select(n => n.Item2).ToList();
@@ -58,6 +69,8 @@ public static class ServiceConstraints
             + (needs.Count == 0 ? "." : ". It needs " + string.Join(" and ", needs) + ".") + (A("notes") is { } notes ? " " + notes.TrimEnd('.') + "." : "");
         return new(f.Id, f.FactKind, f.Product!, f.Release, summary, null, null, null, null, null, lead, lead is { } days ? DateChecks.Add(today, days) : null, f.Reference, f.EvidenceState, lead > 0 || needs.Count > 0);
     }
+
+    internal static DateOnly? Date(string? text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
     private static ProductStatement Supplier(Guid id, string product, string? release, string? function, string? supplier, string response, string? target, DateOnly? committed, string? reference, string state)
     {
@@ -84,9 +97,10 @@ public static class ServiceConstraints
         return [.. segments.SelectMany(s => new[] { s.TargetAssetId, s.InitiatorAssetId }).Where(a => a != null).Select(a => a!.Value), .. members];
     }
 
-    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, DateOnly today, CancellationToken ct)
+    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, DateOnly today, CancellationToken ct) => await LoadAsync(db, await StatementsAsync(db, today, ct), ct);
+
+    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, List<ProductStatement> statements, CancellationToken ct)
     {
-        var statements = await StatementsAsync(db, today, ct);
         if (statements.Count == 0) return [];
         // Only the products somebody made a statement about are looked up, so a large software inventory is never read whole.
         var products = statements.Select(s => s.Product).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

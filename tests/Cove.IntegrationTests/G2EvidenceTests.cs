@@ -40,8 +40,10 @@ public sealed class G2EvidenceTests(CoveFixture fx)
         var first = await IngestAsync(ops, "cbom", "west-sbom", "cyclonedx/payroll-client-1.6.cdx.json", "succeeded");
         Assert.True(first.GetProperty("counts").GetProperty("accepted").GetInt32() > 0);
 
+        var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures", "cyclonedx", "payroll-client-1.6.cdx.json"))).RootElement;
         var boms = await ana.GetAsync("west", "/api/v1/boms");
-        var bom = boms.GetProperty("items").EnumerateArray().First(b => b.GetProperty("rootName").GetString() == "Payroll Client");
+        var bom = boms.GetProperty("items").EnumerateArray().Single(b => b.GetProperty("serialNumber").GetString() == source.GetProperty("serialNumber").GetString());
+        Assert.Equal("Payroll Client", bom.GetProperty("rootName").GetString());
         Assert.Equal("1.6", bom.GetProperty("specVersion").GetString());
         var detail = await ana.GetAsync("west", "/api/v1/boms/" + bom.GetProperty("id").GetString());
         // Every component with a bom-ref is a row of its own: the described root, its nested parts and the listed components.
@@ -51,7 +53,6 @@ public sealed class G2EvidenceTests(CoveFixture fx)
             JsonValueKind.Array => e.EnumerateArray().Sum(Refs),
             _ => 0,
         };
-        var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures", "cyclonedx", "payroll-client-1.6.cdx.json"))).RootElement;
         Assert.Equal(Refs(source), detail.GetProperty("components").GetArrayLength());
         Assert.True(detail.GetProperty("dependencies").GetArrayLength() > 0);
 

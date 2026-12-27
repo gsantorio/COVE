@@ -812,12 +812,22 @@ paths:
     get:
       tags: [inventory]
       operationId: listSuppliers
-      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Search matches supplier or product."
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Statements from context files and answers from the owner template `supplierResponse`; a letter that arrived both ways is listed once. Search matches supplier or product."
       parameters:
         - { $ref: '#/components/parameters/Site' }
         - { name: search, in: query, schema: { type: string, maxLength: 200 } }
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/SupplierStatement' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /suppliers/waiting:
+    get:
+      tags: [inventory]
+      operationId: listSuppliersWaiting
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/SuppliersWaiting' } } } }
         '403': { $ref: '#/components/responses/Problem' }
   /crypto-uses:
     get:
@@ -3994,6 +4004,45 @@ components:
         source: { type: string }
         evidenceId: { type: [string, 'null'], format: uuid }
         note: { type: string }
+    SuppliersWaiting:
+      type: object
+      required: [asOf, items, total, withoutService, purchaseClause]
+      properties:
+        asOf: { type: string, format: date, description: "The day the ages count to." }
+        items: { type: array, items: { $ref: '#/components/schemas/SupplierWait' } }
+        total: { type: integer }
+        withoutService: { type: integer, description: "Statements that would hold work up, about products that no service on record uses. They are not in `items`." }
+        purchaseClause: { type: string, description: "A starting point for a purchase clause, the same for every site. Not legal advice." }
+    SupplierWait:
+      type: object
+      required: [supplier, latestDate, products, request]
+      properties:
+        supplier: { type: string }
+        latestDate: { type: [string, 'null'], format: date, description: "The latest date promised for any of the products." }
+        products: { type: array, items: { $ref: '#/components/schemas/WaitedProduct' } }
+        request: { type: string, description: "A request to this supplier, for a person to correct and send. The line with `[date]` is left for that person." }
+    WaitedProduct:
+      type: object
+      required: [id, product, release, function, response, targetRelease, promisedDate, noAnswerSince, noAnswerDays, followUpDate, noticeDays, reference, evidenceState, services, bomId, notQuantumSafe]
+      properties:
+        id: { type: string, format: uuid, description: "The supplier's statement." }
+        product: { type: string }
+        release: { type: [string, 'null'] }
+        function: { type: [string, 'null'] }
+        response: { type: string, enum: [plannedUpgrade, noResponse, notSupported] }
+        targetRelease: { type: [string, 'null'] }
+        promisedDate: { type: [string, 'null'], format: date }
+        noAnswerSince: { type: [string, 'null'], format: date, description: "For `noResponse`: the day a missing answer was first on record, without another answer since." }
+        noAnswerDays: { type: [integer, 'null'] }
+        followUpDate: { type: [string, 'null'], format: date }
+        noticeDays: { type: [integer, 'null'], description: "The longest notice an owner stated for a change to this product." }
+        reference: { type: [string, 'null'] }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        services:
+          type: array
+          items: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        bomId: { type: [string, 'null'], format: uuid, description: "The newest bill of materials of exactly this product and release that lists cryptography." }
+        notQuantumSafe: { type: [array, 'null'], items: { type: string }, description: "The algorithms in that bill that are not quantum-safe. Null without such a bill, which means not known." }
     CryptoUse:
       type: object
       required: [function, algorithm, rawId, classification, family, components, evidenceState, method, subjectKind, subject, serviceId, segmentId, provider, parameters, peer, count, firstSeen, lastSeen, unknownReason, registryVersion]

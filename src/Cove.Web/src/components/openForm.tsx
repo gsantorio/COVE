@@ -7,11 +7,14 @@ import { SidePanel } from './SidePanel';
  */
 export function FormPanel({
   title,
+  label,
   onOpen,
   next = false,
   children,
 }: {
   title: string;
+  /** Names the button and the panel where the page has more than one with this title. */
+  label?: string;
   /** The page's next step: its one bright button. */
   next?: boolean;
   onOpen?: () => void;
@@ -27,6 +30,7 @@ export function FormPanel({
         id={id}
         className={`btn max-w-full text-left whitespace-normal ${next ? 'btn-primary' : ''}`}
         aria-haspopup="dialog"
+        aria-label={label}
         onClick={() => {
           onOpen?.();
           setOpen(true);
@@ -35,7 +39,7 @@ export function FormPanel({
         {title}
       </button>
       {open && (
-        <SidePanel title={title} returnFocusSelector={`#${CSS.escape(id)}`} onClose={close}>
+        <SidePanel title={label ?? title} returnFocusSelector={`#${CSS.escape(id)}`} onClose={close}>
           <div className="space-y-4">{typeof children === 'function' ? children(close) : children}</div>
         </SidePanel>
       )}

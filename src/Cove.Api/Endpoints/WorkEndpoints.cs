@@ -130,6 +130,7 @@ public static class WorkEndpoints
         }).Require(Permissions.ReadDetail);
         api.MapGet("/suppliers", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
             Results.Ok(List(await q.SuppliersAsync(Common.Bounded(http.Request.Query["search"], 200), ct), InventoryQueries.MaxRows))).Require(Permissions.ReadDetail);
+        api.MapGet("/suppliers/waiting", async (SupplierWaits q, CancellationToken ct) => Results.Ok(await q.LoadAsync(ct))).Require(Permissions.ReadDetail);
         api.MapGet("/crypto-uses", async (HttpContext http, InventoryQueries q, TimeProvider clock, CancellationToken ct) =>
         {
             var w = Common.Window(http, clock);

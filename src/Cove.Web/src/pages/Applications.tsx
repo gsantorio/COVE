@@ -467,12 +467,18 @@ function Connect({ app }: { app: Application }) {
         <h3>{chosen.title}</h3>
         <p className="text-muted">{chosen.text}</p>
       </div>
-      <HowTo title={`${app.name}: ${chosen.title}`} guide={chosen.guide} />
+      {/* The form first. What it does, and what to have ready, is one click away below it. */}
       {chosen.type === 'diver' ? (
         <DiverWay kind={chosen.diver} />
       ) : (
         <SourceWay key={chosen.id} app={app} way={chosen} />
       )}
+      <details>
+        <summary>{chosen.guide.limits ?? 'How to connect, and what it reads'}</summary>
+        <div className="mt-2">
+          <HowTo title={`${app.name}: ${chosen.title}`} guide={chosen.guide} />
+        </div>
+      </details>
     </div>
   );
 }
