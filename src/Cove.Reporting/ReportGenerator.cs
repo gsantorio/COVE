@@ -79,8 +79,8 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                 {
                     // "all" lists closed findings too; the query layer expresses that as no status filter.
                     var findings = await work.FindingsAsync(new FindingFilter(F("status") == "all" ? null : F("status"), Id("serviceId"), F("purpose"), F("result"), F("overdue") is { } o ? o == "true" : null), ct);
-                    var items = new List<WorkItemDto>();
-                    foreach (var id in findings.Where(f => f.WorkItem is not null).Select(f => f.WorkItem!.Id).Distinct()) items.AddRange(await work.WorkItemsAsync(null, null, id, ct));
+                    // No more of them than findings, which are held to the same limit.
+                    var items = await work.WorkItemsAsync(null, null, null, ct, [.. findings.Select(f => f.WorkItem?.Id).OfType<Guid>().Distinct()]);
                     return (ReportBuilders.OwnerActions(findings, items), Limited(("Findings", findings.Count, WorkQueryLimit)));
                 }
             case ReportKinds.EvidenceRegister:

@@ -12,7 +12,11 @@ namespace Cove.Data.Planning;
 
 public sealed record FactDto(Guid Id, string Kind, string SubjectType, string SubjectKey, string? Product, string? Release, IReadOnlyDictionary<string, string> Attributes,
     DateOnly? ValidFrom, DateOnly? ValidTo, string? Reference, string EvidenceState, DateTimeOffset? ObservedAt, Guid? SystemId, Guid? ServiceId, Guid? SegmentId, Guid? AssetId, string? UnresolvedReason);
-public sealed record FactFilter(string? Kind, string? SubjectType, string? SubjectKey, string? Product, Guid? ServiceId, Guid? SystemId, Guid? AssetId, bool UnresolvedOnly = false);
+public sealed record FactFilter(string? Kind, string? SubjectType, string? SubjectKey, string? Product, Guid? ServiceId, Guid? SystemId, Guid? AssetId, bool UnresolvedOnly = false)
+{
+    /// <summary>Only facts about these assets, applied before the list is cut.</summary>
+    public IReadOnlyCollection<Guid>? AssetIds { get; init; }
+}
 
 /// <param name="Source">Where the value comes from: "designation" (an owner's statement), "inventory" (the CMDB record) or null when nobody stated it.</param>
 public sealed record StatedValue(string? Value, string? Source);
@@ -98,11 +102,15 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
         if (filter.ServiceId is { } service) q = q.Where(f => f.ServiceId == service);
         if (filter.SystemId is { } system) q = q.Where(f => f.SystemId == system);
         if (filter.AssetId is { } asset) q = q.Where(f => f.AssetId == asset);
+        if (filter.AssetIds is { } assets) q = q.Where(f => f.AssetId != null && assets.Contains(f.AssetId.Value));
         if (filter.UnresolvedOnly) q = q.Where(f => f.UnresolvedReason != null);
         return [.. (await q.OrderBy(f => f.FactKind).ThenBy(f => f.SubjectKey).ThenBy(f => f.Product).ThenBy(f => f.Release).ThenBy(f => f.NativeKey).Take(limit).ToListAsync(ct)).Select(Dto)];
     }
 
-    private async Task<List<FactDto>> KindAsync(string kind, CancellationToken ct) => await FactsAsync(new FactFilter(kind, null, null, null, null, null, null), 20000, ct);
+    /// <summary>The most facts of one kind a page or a report reads. A list this long may have been cut.</summary>
+    public const int MaxFacts = 20_000;
+
+    private async Task<List<FactDto>> KindAsync(string kind, CancellationToken ct) => await FactsAsync(new FactFilter(kind, null, null, null, null, null, null), MaxFacts, ct);
 
     // ---------- Designation (FR-03) ----------
 
@@ -197,14 +205,18 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
     /// <summary>Editions in use and what is known about their support. A commitment nobody stated is reported as unknown, never as none.</summary>
     public async Task<List<LifecycleDto>> LifecycleAsync(CancellationToken ct)
     {
-        var deployed = (await db.Deployments.AsNoTracking().Where(d => d.RetiredAt == null).Select(d => new { d.Product, d.Release, Device = d.AssetNativeKey, d.EvidenceState }).ToListAsync(ct))
-            .Concat((await KindAsync(FactKinds.SoftwareInstall, ct)).Where(f => f.Product != null).Select(f => new { Product = f.Product!, f.Release, Device = f.SubjectKey, f.EvidenceState }));
-        var lifecycle = (await KindAsync(FactKinds.ProductLifecycle, ct)).Where(f => f.Product != null).GroupBy(f => (Product: f.Product!.ToLowerInvariant(), f.Release))
+        // Counted in the database: software inventory is one row for each product on each device. Its text columns compare whatever the letter case.
+        var installs = db.Deployments.AsNoTracking().Where(d => d.RetiredAt == null).Select(d => new { d.Product, d.Release, Device = d.AssetNativeKey, d.EvidenceState })
+            .Concat(db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SoftwareInstall && f.Product != null).Select(f => new { Product = f.Product!, f.Release, Device = f.SubjectKey, f.EvidenceState }));
+        static (string, string?) Edition(string product, string? release) => (product.ToLowerInvariant(), release?.ToLowerInvariant());
+        var deployed = await installs.GroupBy(d => new { d.Product, d.Release }).Select(g => new { g.Key.Product, g.Key.Release, Devices = g.Select(d => d.Device).Distinct().Count() }).ToListAsync(ct);
+        var states = (await installs.Select(d => new { d.Product, d.Release, d.EvidenceState }).Distinct().ToListAsync(ct)).ToLookup(d => Edition(d.Product, d.Release), d => d.EvidenceState);
+        var lifecycle = (await KindAsync(FactKinds.ProductLifecycle, ct)).Where(f => f.Product != null).GroupBy(f => Edition(f.Product!, f.Release))
             .ToDictionary(g => g.Key, g => g.OrderByDescending(f => f.ObservedAt).First());
-        var rows = deployed.GroupBy(d => (Product: d.Product.ToLowerInvariant(), d.Release)).Select(g =>
+        var rows = deployed.Select(d =>
         {
-            lifecycle.Remove(g.Key, out var l);
-            return Row(g.First().Product, g.Key.Release, g.Select(x => x.Device).Distinct(StringComparer.OrdinalIgnoreCase).Count(), [.. g.Select(x => x.EvidenceState).Distinct().Order(StringComparer.Ordinal)], l, true);
+            lifecycle.Remove(Edition(d.Product, d.Release), out var l);
+            return Row(d.Product, d.Release, d.Devices, [.. states[Edition(d.Product, d.Release)].Distinct().Order(StringComparer.Ordinal)], l, true);
         }).ToList();
         rows.AddRange(lifecycle.Values.Select(l => Row(l.Product!, l.Release, 0, [], l, false)));
         return [.. rows.OrderBy(r => r.Product, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Release, StringComparer.OrdinalIgnoreCase)];
@@ -281,12 +293,9 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
     /// <summary>Software inventory says for the devices that carry a service's segments. Installed is all it says: use at run time is established only by observation.</summary>
     public async Task<List<InstalledSoftwareDto>> InstalledSoftwareAsync(Guid? serviceId, CancellationToken ct)
     {
-        var facts = (await KindAsync(FactKinds.SoftwareInstall, ct)).AsEnumerable();
-        if (serviceId is { } id)
-        {
-            var assets = await ServiceConstraints.AssetsOnPathAsync(db, id, ct);
-            facts = facts.Where(f => f.AssetId is { } a && assets.Contains(a));
-        }
+        // The service is chosen before the list is cut.
+        var assets = serviceId is { } id ? await ServiceConstraints.AssetsOnPathAsync(db, id, ct) : null;
+        var facts = await FactsAsync(new FactFilter(FactKinds.SoftwareInstall, null, null, null, null, null, null) { AssetIds = assets }, MaxFacts, ct);
         return [.. facts.Select(f => new InstalledSoftwareDto(f.Id, f.AssetId, f.SubjectKey, f.Attributes.GetValueOrDefault("category"), f.Product, f.Release, f.Attributes.GetValueOrDefault("provider"),
             f.Attributes.GetValueOrDefault("lastInventoryAt"), f.EvidenceState, "notEstablished"))];
     }

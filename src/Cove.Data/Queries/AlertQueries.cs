@@ -33,7 +33,7 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
     public async Task<(List<CertificateAlert> Alerts, IReadOnlyList<CertificateDto> Certificates)> CertificateAlertsAsync(CancellationToken ct)
     {
         var alerts = await db.CertificateAlerts.AsNoTracking().OrderBy(a => a.DaysBefore).ThenBy(a => a.Name).ToListAsync(ct);
-        IReadOnlyList<CertificateDto> certificates = alerts.Count == 0 ? [] : [.. (await inventory.CertificatesAsync(null, alerts.Max(a => a.DaysBefore), null, ct)).Where(c => !c.Replaced)];
+        IReadOnlyList<CertificateDto> certificates = alerts.Count == 0 ? [] : await inventory.ExpiringAsync(alerts.Max(a => a.DaysBefore), ct);
         return (alerts, certificates);
     }
 

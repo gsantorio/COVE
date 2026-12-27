@@ -1,0 +1,337 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Cove.Data;
+using Cove.Data.Pipeline;
+using Cove.Data.Planning;
+using Cove.Data.Policy;
+using Cove.Data.Queries;
+using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
+using Cove.Domain.Vocabulary;
+using Cove.Reporting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cove.IntegrationTests;
+
+/// <summary>What the lists and figures say when a site is large, has been scanned more than once, or lost a connection.</summary>
+[Collection("cove")]
+[Trait("Category", "Integration")]
+public sealed class ReadSideTests(CoveFixture fx)
+{
+    /// <summary>To the microsecond, which is what the database keeps.</summary>
+    private static readonly DateTimeOffset Now = new(DateTimeOffset.UtcNow.Ticks / 10 * 10, TimeSpan.Zero);
+    private static DateTimeOffset Ago(double days) => Now.AddDays(-days);
+    private static string Sha(int n) => n.ToString("x64", CultureInfo.InvariantCulture);
+
+    private sealed class Lab(CoveFixture fx, Guid site)
+    {
+        public Guid Site => site;
+        public SourceInstance Source { get; } = NewSource("feed");
+        public SystemRecordEntity System { get; private set; } = null!;
+        public BusinessService Service { get; private set; } = null!;
+
+        public static SourceInstance NewSource(string code) => new() { Code = code, Name = code, AdapterKind = "cmdb.snapshot", PermittedEvidenceStates = "observed", CreatedAt = Ago(50) };
+        public T Known<T>(T e) where T : NativeEntity { e.SourceInstanceId = Source.Id; e.FirstKnownAt = e.UpdatedAt = Ago(50); return e; }
+
+        public static async Task<Lab> CreateAsync(CoveFixture fx)
+        {
+            await using var scope = fx.Factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+            var site = new Site { Code = "it-" + Guid.NewGuid().ToString("N")[..8], Name = "Test site", CreatedAt = Ago(60) };
+            db.Sites.Add(site);
+            await db.SaveChangesAsync();
+            var lab = new Lab(fx, site.Id);
+            lab.System = lab.Known(new SystemRecordEntity { NativeKey = "s1", Name = "Orders" });
+            lab.Service = lab.Known(new BusinessService { NativeKey = "v1", Name = "Orders web", SystemId = lab.System.Id });
+            await lab.AddAsync(lab.Source, lab.System, lab.Service);
+            return lab;
+        }
+
+        public async Task<T> RunAsync<T>(Func<IServiceProvider, CoveDbContext, Task<T>> work)
+        {
+            await using var scope = fx.Factory.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<SiteContext>().Set(site, "test", "user");
+            return await work(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<CoveDbContext>());
+        }
+
+        public Task AddAsync(params object[] rows) => RunAsync(async (_, db) => { db.AddRange(rows); return await db.SaveChangesAsync(); });
+
+        public Certificate Certificate(string sha, string name, DateTimeOffset end) => new() { Sha256 = sha, SubjectCommonName = name, Origin = "test", EvidenceState = "declared", SourceInstanceId = Source.Id, FirstKnownAt = Ago(40), UpdatedAt = Ago(40), NotAfter = end };
+
+        /// <summary>One look at a place that presented this certificate.</summary>
+        public object[] Seen(string sha, string host, DateTimeOffset at)
+        {
+            var raw = Raw(at);
+            return [raw, new CertificateUse { Sha256 = sha, Role = "serverLeaf", ChainPosition = 0, Hostname = host, Port = 443, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Scanner, ObservedAt = at, SourceInstanceId = Source.Id, SourceRevisionId = raw.Id }];
+        }
+
+        public object[] Flow(DateTimeOffset at, string classification, Guid? service = null, string? certificate = null, string process = "shop.exe", DateTimeOffset? retired = null)
+        {
+            var raw = Raw(at);
+            var flow = new Flow { SourceInstanceId = Source.Id, Lineage = "test", RunId = "run", FlowKey = raw.NativeKey, NativeKey = raw.NativeKey, Computer = "pc-01", MatchStatus = MatchStatus.Matched, ServiceId = service ?? Service.Id, FirstIngestedAt = at, MatchedAt = at, ObservedAt = at, RetiredAt = retired };
+            return
+            [
+                raw, flow, new FlowRevision
+                {
+                    FlowId = flow.Id, SourceRevisionId = raw.Id, IngestedAt = at, ObservedAt = at, Classification = classification, SelectedGroup = classification == CryptoClass.Classical ? "X25519" : "X25519MLKEM768", Protocol = "TLS", Sni = "orders.example.test", DestinationPort = 443,
+                    ProcessName = process, CertificateSha256 = certificate, HandshakeCompletion = HandshakeCompletion.EndpointConfirmed, PeerVerification = "unknown", ObservedRole = ObservedRole.Client, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Packet,
+                },
+            ];
+        }
+
+        private SourceRecordRevision Raw(DateTimeOffset at)
+        {
+            var key = Guid.NewGuid().ToString("N");
+            return new() { SourceInstanceId = Source.Id, RecordKind = "test", NativeKey = key, SourceRevision = "1", RevisionMethod = "test", ContentDigest = key, RowLocator = "row", Retained = "extract", ExtractJson = "{}", IngestedAt = at };
+        }
+    }
+
+    /// <summary>The commands the database was sent meanwhile that name this table.</summary>
+    private static async Task<List<string>> CommandsAsync(string table, Func<Task> work)
+    {
+        var texts = new ConcurrentQueue<string>();
+        using var all = DiagnosticListener.AllListeners.Subscribe(new Watch<DiagnosticListener>(source =>
+        {
+            if (source.Name == DbLoggerCategory.Name)
+                source.Subscribe(new Watch<KeyValuePair<string, object?>>(e => { if (e.Value is CommandEventData c && e.Key == RelationalEventId.CommandExecuting.Name) texts.Enqueue(c.Command.CommandText); }));
+        }));
+        await work();
+        return [.. texts.Where(t => t.Contains($"\"{table}\"", StringComparison.Ordinal))];
+    }
+
+    private sealed class Watch<T>(Action<T> on) : IObserver<T>
+    {
+        public void OnNext(T value) => on(value);
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+    }
+
+    [Fact]
+    public async Task A_certificate_that_ends_this_week_raises_its_alert_behind_thousands_that_expired()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var (soon, forgotten, replaced, next) = (Sha(900_001), Sha(900_002), Sha(900_003), Sha(900_004));
+        await lab.AddAsync(
+        [
+            .. Enumerable.Range(0, 2500).Select(i => lab.Certificate(Sha(i), $"old-{i}", Ago(400 + i))),
+            lab.Certificate(soon, "soon.example.test", Now.AddDays(5.5)),
+            // Expired long ago and still on a server.
+            lab.Certificate(forgotten, "forgotten.example.test", Ago(300)), .. lab.Seen(forgotten, "forgotten.example.test", Ago(1)),
+            lab.Certificate(replaced, "renewed.example.test", Now.AddDays(2)), .. lab.Seen(replaced, "renewed.example.test", Ago(9)), .. lab.Seen(next, "renewed.example.test", Ago(1)),
+            new CertificateAlert { Name = "Month", DaysBefore = 30, CreatedBy = "test", CreatedAt = Ago(1) },
+        ]);
+        var (firing, notices, listed) = await lab.RunAsync(async (sp, _) => (
+            (await sp.GetRequiredService<AlertQueries>().CertificateAlertsAsync(default)).Certificates,
+            await sp.GetRequiredService<AlertQueries>().PendingAsync(default),
+            await sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default)));
+        Assert.Equal(["forgotten.example.test", "soon.example.test"], firing.Select(c => c.SubjectCommonName));
+        Assert.Contains(notices, n => n.Title == "The certificate for soon.example.test expires in 5 days");
+        // The list is cut, and what it keeps is what is closest to its end.
+        Assert.Equal(InventoryQueries.MaxRows, listed.Count);
+        Assert.Superset(new HashSet<string?> { "soon.example.test", "forgotten.example.test", "renewed.example.test" }, listed.Select(c => c.SubjectCommonName).ToHashSet());
+        Assert.Equal(listed.Select(c => c.NotAfter).Order(), listed.Select(c => c.NotAfter));
+    }
+
+    [Fact]
+    public async Task A_certificate_is_listed_once_for_each_place_however_often_it_was_scanned()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        await lab.AddAsync([lab.Certificate(Sha(1), "orders.example.test", Now.AddDays(50)), .. Enumerable.Range(1, 40).SelectMany(day => lab.Seen(Sha(1), "a.example.test", Ago(day))), .. lab.Seen(Sha(1), "b.example.test", Ago(3))]);
+        var certificate = Assert.Single(await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default)));
+        Assert.Equal([("b.example.test", Ago(3)), ("a.example.test", Ago(1))], certificate.Uses.Select(u => (u.Hostname!, u.ObservedAt!.Value)));
+        Assert.All(certificate.Uses, u => Assert.Equal(("serverLeaf", 0, EvidenceState.Observed, ObservationMethod.Scanner, 443), (u.Role, u.ChainPosition, u.EvidenceState, u.Method, u.Port)));
+        Assert.Equal((41, "Seen in use 41 times.", false), (certificate.ObservedUses, certificate.Binding, certificate.Replaced));
+    }
+
+    [Fact]
+    public async Task Findings_count_the_last_failure_without_reading_the_connections_behind_it_and_the_report_reads_work_items_once()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var profile = new PolicyProfile { Key = "p", Name = "Policy", CreatedBy = "test", CreatedAt = Ago(20) };
+        var version = new PolicyVersion { ProfileId = profile.Id, Number = 1, Status = "retired", RulesJson = """{"schema":"cove.policy-rules/1","rules":[]}""", RegistryVersion = "1", CreatedBy = "test", CreatedAt = Ago(20) };
+        var rows = new List<object> { profile, version };
+        Finding Finding(string key, DateTimeOffset? floor)
+        {
+            var finding = new Finding { Key = key, ProfileId = profile.Id, RuleKey = "kx", PolicyFamily = "f", Purpose = CryptoFunction.KeyEstablishment, Title = key, Status = FindingStatus.Assigned, CurrentResult = AssessmentResult.Fail, FirstDetectedAt = Ago(9), LastAssessedAt = Ago(1), EvidenceFloor = floor };
+            var item = new WorkItem { Type = "upgrade", Title = key, Status = FindingStatus.Assigned, CreatedBy = "test", CreatedAt = Ago(5), UpdatedAt = Ago(5) };
+            rows.AddRange([finding, item, new WorkItemFinding { WorkItemId = item.Id, FindingId = finding.Id, LinkedAt = Ago(5) }]);
+            return finding;
+        }
+        // The list of connections is no list, so reading it at all would fail.
+        void Assessed(Finding f, string result, int failing, double made, double windowEnd) => rows.Add(new Assessment { PolicyVersionId = version.Id, RuleKey = "kx", Purpose = f.Purpose, SubjectKey = f.Key, FindingId = f.Id, Result = result, Reason = "test", SupportingJson = "not read here", FailingCount = failing, SampleCount = 9, Trigger = "import", CreatedBy = "test", CreatedAt = Ago(made), WindowFrom = Ago(windowEnd + 1), WindowTo = Ago(windowEnd), DataCutoff = Ago(made) });
+        var (plain, changed) = (Finding("plain", null), Finding("changed", Ago(4)));
+        Assessed(plain, AssessmentResult.Fail, 3, made: 6, windowEnd: 6);
+        Assessed(plain, AssessmentResult.Fail, 5, made: 3, windowEnd: 3);
+        Assessed(plain, AssessmentResult.InsufficientEvidence, 0, made: 1, windowEnd: 1);
+        // The newest check of the second one is about a window before the recorded change; the one after the change counts.
+        Assessed(changed, AssessmentResult.Fail, 7, made: 2, windowEnd: 2);
+        Assessed(changed, AssessmentResult.Fail, 9, made: 1, windowEnd: 6);
+        Finding("never failed", null);
+        await lab.AddAsync([.. rows]);
+
+        var findings = await lab.RunAsync((sp, _) => sp.GetRequiredService<WorkQueries>().FindingsAsync(new FindingFilter(null, null, null, null, null), default));
+        Assert.Equal([("changed", 7), ("never failed", 0), ("plain", 5)], findings.Select(f => (f.Title, f.SupportingCount)).Order());
+
+        var report = "";
+        var commands = await CommandsAsync("WorkItemEvents", async () => report = await lab.RunAsync(async (sp, _) =>
+        {
+            var parameters = new ReportParameters(Ago(2), Now, Now, null, null, null, new SortedDictionary<string, string>(StringComparer.Ordinal), new ReportGrant([], []));
+            var job = new ReportJob { SiteId = lab.Site, Kind = ReportKinds.OwnerActions, Format = "json", Status = ReportStatus.Running, RequestedBy = "test", CreatedAt = Now };
+            return Encoding.UTF8.GetString((await sp.GetRequiredService<ReportGenerator>().GenerateAsync(job, parameters, default)).Content);
+        }));
+        Assert.Single(commands);
+        Assert.Equal(3, JsonDocument.Parse(report).RootElement.GetProperty("sections").EnumerateArray().Single(s => s.GetProperty("key").GetString() == "workItems").GetProperty("rows").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_server_that_a_second_scan_finds_worse_is_listed_and_the_time_before_keeps_its_result()
+    {
+        var admin = await fx.SignInAsync("demo:admin");
+        var all = await fx.SignInAsync("demo:all");
+        var created = await admin.SendAsync(HttpMethod.Post, "east", "/api/v1/connectors", JsonContent.Create(new { code = "worse-scan", name = "Worse scan", adapterKind = "cove.tls-scan", authoritative = false }));
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var connector = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        try
+        {
+            static string Text(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+            async Task ScanAsync(string id, bool offered, double daysAgo)
+            {
+                var at = Text(Ago(daysAgo));
+                var file = $$"""{"schema":"cove.tls-scan/1","scanId":"{{id}}","scanner":"COVE TLS scan diver 1","tls":"OpenSSL 3.5.0","range":"10.79.0.0/24","startedAt":"{{at}}","hosts":[{"address":"10.79.0.9","hostname":"worse.example.test","endpoints":[{"port":443,"observedAt":"{{at}}","protocol":"TLSv1.3","groupsAccepted":[{{(offered ? "\"X25519MLKEM768\"," : "")}}"X25519"],"groupsRefused":[{{(offered ? "" : "\"X25519MLKEM768\"")}}]}]}]}""";
+                await all.ImportFileAsync("east", "worse-scan", "/upload/scan.json", bytes: Encoding.UTF8.GetBytes(file));
+            }
+            await ScanAsync("w-1", offered: true, daysAgo: 2);
+            await ScanAsync("w-2", offered: false, daysAgo: 0.1);
+
+            var (since, until) = (Text(Ago(1)), Text(DateTimeOffset.UtcNow));
+            async Task<JsonElement> ServerAsync(string query) => (await all.GetAsync("east", "/api/v1/capability" + query)).GetProperty("endpoints").EnumerateArray().Single(e => e.GetProperty("hostname").GetString() == "worse.example.test");
+            var before = await ServerAsync($"?from={Text(Ago(5))}&to={since}");
+            Assert.Equal(("offered", "nist", Text(Ago(2))), (before.GetProperty("status").GetString(), before.GetProperty("standard").GetString(), Text(before.GetProperty("lastTestedAt").GetDateTimeOffset())));
+            var shown = Assert.Single(before.GetProperty("evidence").EnumerateArray());
+            Assert.Equal("w-1", shown.GetProperty("scanId").GetString());
+            Assert.Contains("w-1", (await all.GetAsync("east", $"/api/v1/evidence/{shown.GetProperty("evidenceId").GetString()}")).GetRawText(), StringComparison.Ordinal);
+            Assert.Equal("negative", (await ServerAsync("")).GetProperty("status").GetString());
+
+            var worse = (await all.GetAsync("east", $"/api/v1/changes?since={since}&to={until}")).GetProperty("groups").EnumerateArray().Single(g => g.GetProperty("kind").GetString() == "worseServers");
+            Assert.Contains(worse.GetProperty("items").EnumerateArray(), i => i.GetProperty("name").GetString() == "worse.example.test:443");
+        }
+        finally
+        {
+            var preview = await admin.GetAsync("east", $"/api/v1/connectors/{connector}/removal");
+            await admin.SendAsync(HttpMethod.Post, "east", $"/api/v1/connectors/{connector}/removal", JsonContent.Create(new { name = preview.GetProperty("name").GetString(), version = preview.GetProperty("version").GetString() }));
+        }
+    }
+
+    [Fact]
+    public async Task Coverage_and_cryptographic_uses_of_a_past_period_use_the_scan_of_that_period()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        var run = new ImportRun { SourceInstanceId = lab.Source.Id, Mode = "commit", Status = ImportStatus.Succeeded, AdapterKind = "test", AdapterVersion = "1", RequestedBy = "test", CreatedAt = Ago(9) };
+        var address = new Endpoint { AssetId = server.Id, Hostname = "srv", Port = 443, Transport = "tcp", FirstKnownAt = Ago(50) };
+        var step = lab.Known(new ServiceSegment { NativeKey = "g", ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = "Step", TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetTransport = "tcp" });
+        await lab.AddAsync(server, address, step, run, new CoverageRequirement { Area = "scanner", FreshnessHours = 72 });
+        // The publisher as an import calls it: the second result of the same place overwrites the row of the first.
+        async Task PublishAsync(string id, string group, double daysAgo)
+        {
+            NormalizedRecord[] records =
+            [
+                new ScanResultRecord { NativeKey = "tls/srv/443", SourceRevision = id, RevisionMethod = "digest", ContentDigest = id, RowLocator = "1", ObservedAt = Ago(daysAgo), ScanId = id, PluginId = "p", ResultKind = ScanResultKinds.PqcOffered, OfferedGroups = ["X25519MLKEM768"], Port = 443, EvidenceState = EvidenceState.Offered, Method = ObservationMethod.Scanner },
+                new CipherInventoryRecord { NativeKey = "tls/srv/443", SourceRevision = id, RevisionMethod = "digest", ContentDigest = id, RowLocator = "2", ObservedAt = Ago(daysAgo), ScanId = id, PluginId = "p", ParserVersion = "1", FormatStatus = "synthetic", TargetHostname = "srv", Port = 443, Items = [new InventoryItem(CryptoFunction.KeyEstablishment, group, null, null)], EvidenceState = EvidenceState.Offered, Method = ObservationMethod.Scanner },
+            ];
+            await lab.RunAsync(async (sp, db) =>
+            {
+                await sp.GetRequiredService<RecordPublisher>().ApplyChunkAsync(run, lab.Source, [.. records.Select((r, i) => ((long)i, r))], Ago(daysAgo), new RecordPublisher.Result(), default);
+                await db.SaveChangesAsync();
+                return await db.ScanResults.ExecuteUpdateAsync(u => u.SetProperty(s => s.AssetId, server.Id).SetProperty(s => s.EndpointId, address.Id));
+            });
+        }
+        await PublishAsync("first", "secp521r1", 5);
+        await PublishAsync("second", "X448", 0.5);
+
+        var (then, thenKnown, now) = (new QueryWindow(Ago(6), Ago(4), Now), new QueryWindow(null, null, Ago(4)), new QueryWindow(null, null, Now));
+        async Task<(string, DateTimeOffset?, string, string)> AtAsync(QueryWindow w) => await lab.RunAsync(async (sp, _) =>
+        {
+            var system = Assert.Single((await sp.GetRequiredService<ScopeQueries>().CoverageAsync(w, default)).Systems);
+            var list = await sp.GetRequiredService<CbomQueries>().DetailAsync(new CbomRights(true, true, false), "system", lab.Service.Id, w, default);
+            return (system.Status, Assert.Single(system.Areas).LatestEvidenceAt, string.Join(' ', list!.Assets.Select(a => a.Name).Order(StringComparer.Ordinal)), Assert.Single(await sp.GetRequiredService<InventoryQueries>().CryptoUsesAsync(w, null, null, null, default)).Algorithm);
+        });
+        Assert.Equal(("full", Ago(5), "X25519MLKEM768 secp521r1", "secp521r1"), await AtAsync(then));
+        Assert.Equal(("full", Ago(5), "X25519MLKEM768 secp521r1", "secp521r1"), await AtAsync(thenKnown));
+        Assert.Equal(("full", Ago(0.5), "X25519MLKEM768 X448", "X448"), await AtAsync(now));
+    }
+
+    [Fact]
+    public async Task Software_is_counted_and_filtered_before_any_limit()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var web = lab.Known(new Asset { NativeKey = "web", Name = "web-01", SystemId = lab.System.Id });
+        EvidenceFact Installed(string device, string product, Guid? asset = null) => lab.Known(new EvidenceFact { NativeKey = device + "/" + product, FactKind = FactKinds.SoftwareInstall, SubjectType = FactSubjects.Asset, SubjectKey = device, Product = product, Release = "1.0", AssetId = asset, AttributesJson = "{}", EvidenceState = EvidenceState.Installed });
+        await lab.AddAsync(
+        [
+            web, lab.Known(new ServiceSegment { NativeKey = "g", ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = "Clients", TargetAssetId = web.Id, TargetAssetNativeKey = "web", TargetTransport = "tcp" }),
+            .. Enumerable.Range(0, 2010).SelectMany(d => Enumerable.Range(0, 10).Select(p => Installed($"app-{d:D5}", $"Product {p}"))),
+            Installed("web-01", "Web server", web.Id), Installed("web-01", "product 3", web.Id),
+            // The same product on the same device from the inventory of deployments counts the device once.
+            lab.Known(new Deployment { NativeKey = "d", AssetNativeKey = "WEB-01", Product = "Web Server", Release = "1.0", EvidenceState = EvidenceState.Declared }),
+        ]);
+        var (lifecycle, onPath) = await lab.RunAsync(async (sp, _) => (await sp.GetRequiredService<PlanningQueries>().LifecycleAsync(default), await sp.GetRequiredService<PlanningQueries>().InstalledSoftwareAsync(lab.Service.Id, default)));
+        Assert.Equal(11, lifecycle.Count);
+        var server = lifecycle.Single(l => l.Product.Equals("web server", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((1, true), (server.Devices, server.Deployed));
+        Assert.Equal([EvidenceState.Declared, EvidenceState.Installed], server.EvidenceStates);
+        Assert.Equal(2011, lifecycle.Single(l => l.Product.Equals("product 3", StringComparison.OrdinalIgnoreCase)).Devices);
+        Assert.Equal(["product 3", "Web server"], onPath.Select(i => i.Product));
+    }
+
+    [Fact]
+    public async Task Equal_connections_are_counted_in_the_database()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        await lab.AddAsync([.. Enumerable.Range(1, 30).SelectMany(i => lab.Flow(Ago(i / 100.0), CryptoClass.Classical)), .. lab.Flow(Ago(0.5), CryptoClass.Hybrid)]);
+        List<CryptoUseDto> uses = [];
+        var commands = await CommandsAsync("FlowRevisions", async () => uses = await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CryptoUsesAsync(new QueryWindow(Ago(2), Now, Now), null, null, null, default)));
+        var classical = uses.Single(u => u.Algorithm == "X25519");
+        Assert.Equal((30, Ago(0.3), Ago(0.01), "orders.example.test:443"), (classical.Count, classical.FirstSeen, classical.LastSeen, classical.Peer));
+        Assert.Equal(1, uses.Single(u => u.Algorithm == "X25519MLKEM768").Count);
+        Assert.Contains(commands, c => c.Contains("GROUP BY", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_only_a_removed_connection_saw_decides_nothing()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        var gone = lab.Certificate(Sha(2), "gone", Now.AddDays(9));
+        gone.RetiredAt = Now;
+        await lab.AddAsync(
+        [
+            server, new Endpoint { AssetId = server.Id, Hostname = "orders.example.test", Port = 443, Transport = "tcp", FirstKnownAt = Ago(40) }, lab.Certificate(Sha(1), "kept", Now.AddDays(9)), gone,
+            .. lab.Flow(Ago(1), CryptoClass.Classical, certificate: Sha(1)), .. lab.Flow(Ago(0.5), CryptoClass.Classical, certificate: Sha(2), process: "gone.exe", retired: Now),
+        ]);
+        var (evidence, freshness, changes) = await lab.RunAsync(async (sp, _) => (
+            await sp.GetRequiredService<ReadQueries>().SystemEvidenceAsync(new QueryWindow(Ago(2), Now, Now), default),
+            await sp.GetRequiredService<ReadQueries>().FreshnessAsync(new QueryWindow(Ago(2), Now, Now), default),
+            await sp.GetRequiredService<ChangeQueries>().ChangesAsync(Ago(2), Now, Now, true, false, default)));
+        Assert.Equal("kept", Assert.Single(Assert.Single(evidence).Certificates).SubjectCommonName);
+        Assert.Equal(Ago(1), freshness.LatestObservationAt);
+        Assert.Equal("shop.exe", Assert.Single(changes.Groups.Single(g => g.Kind == "programs").Items).Name);
+    }
+
+    [Fact]
+    public async Task The_service_with_the_most_to_do_is_first_whatever_its_name()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var zeta = lab.Known(new BusinessService { NativeKey = "zeta", Name = "zeta-payments" });
+        await lab.AddAsync([.. Enumerable.Range(0, 800).Select(i => lab.Known(new BusinessService { NativeKey = "n" + i, Name = $"alpha-{i:D4}" })), zeta]);
+        await lab.AddAsync(lab.Flow(Ago(1), CryptoClass.Classical, zeta.Id));
+        var readiness = await lab.RunAsync((sp, _) => sp.GetRequiredService<ReadQueries>().ReadinessAsync(new QueryWindow(Ago(2), Now, Now), default));
+        Assert.Equal(("zeta-payments", 802), (readiness.ServicesNeedingAction[0].Name, readiness.ServicesNeedingAction.Count));
+    }
+}

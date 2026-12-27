@@ -34,7 +34,7 @@ public sealed partial class ReadQueries
         var end = w.To ?? w.AsOf;
         var uses = (await db.CertificateUses.AsNoTracking().Where(u => u.Role == "serverLeaf" && u.Port != null && (u.Hostname != null || u.EndpointId != null) && (u.ObservedAt == null || u.ObservedAt < end))
                 .GroupBy(u => new { u.EndpointId, u.Hostname, u.Port, u.Sha256 }).Select(g => new { g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
-            .Concat((await db.FlowRevisions.AsNoTracking().Where(r => r.CertificateSha256 != null && r.Sni != null && r.DestinationPort != null && r.IngestedAt <= w.AsOf && (r.ObservedAt == null || r.ObservedAt < end))
+            .Concat((await db.FlowRevisions.AsNoTracking().Where(r => r.CertificateSha256 != null && r.Sni != null && r.DestinationPort != null && r.IngestedAt <= w.AsOf && (r.ObservedAt == null || r.ObservedAt < end) && db.Flows.Any(f => f.Id == r.FlowId))
                 .GroupBy(r => new { r.Sni, r.DestinationPort, r.CertificateSha256 }).Select(g => new { g.Key.Sni, g.Key.DestinationPort, g.Key.CertificateSha256, At = g.Max(r => r.ObservedAt) }).ToListAsync(ct))
                 .Select(r => new { EndpointId = (Guid?)null, Hostname = r.Sni, Port = r.DestinationPort, Sha256 = r.CertificateSha256!, r.At })).ToList();
         static string Address(string host, int port) => host.ToLowerInvariant() + ":" + port;

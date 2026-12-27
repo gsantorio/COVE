@@ -11,8 +11,8 @@ public sealed record CapabilityHistoryDto(WindowDto Window, DateOnly? RecordedSi
 /// <summary>
 /// The headline server figure day by day. A row holds what GET /capability answered when COVE last asked it that UTC day:
 /// after an import that changed servers or scan results, every hour, and one minute before midnight.
-/// Earlier days are not worked out afterwards. A repeated scan overwrites its previous result, and inventory keeps no
-/// dated population, so asking today about a day in the past would give an invented answer. Those days stay absent.
+/// Earlier days are not worked out afterwards. Inventory keeps no dated population, so asking today about a day in the past
+/// would give an invented answer. Those days stay absent.
 /// </summary>
 public sealed class CapabilityHistory(CoveDbContext db, ScopeQueries scope, IdentityReconciler identities, TimeProvider clock)
 {
