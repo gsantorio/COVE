@@ -143,6 +143,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 expireLater = certificates.Count(c => c.DaysToExpiry >= 365),
                 noEndDate = certificates.Count(c => c.DaysToExpiry is null),
                 replacedByANewerOneAndNotCounted = every.Count - certificates.Count,
+                onlyThoseClosestToTheirEndDateAreCounted = every.Count >= InventoryQueries.MaxRows,
             };
             if (names)
             {

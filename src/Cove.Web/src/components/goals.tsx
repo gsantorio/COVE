@@ -66,7 +66,7 @@ function GoalRow({ goal }: { goal: Goal }) {
   const late = isLate(goal);
   const none = noFigure(goal);
   const notes = [
-    progress.cut && 'Only the certificates that end soonest are counted.',
+    progress.cut && 'Only the certificates closest to their end date are counted.',
     leftOut.removed > 0 && `${plural(leftOut.removed, 'chosen system')} no longer in the inventory and not counted.`,
     leftOut.silent > 0 &&
       `${plural(leftOut.silent, 'chosen system')} ${leftOut.silent === 1 ? 'has' : 'have'} no known ${goal.measure === 'servers' ? 'server address' : 'certificate'}.`,

@@ -434,10 +434,11 @@ public sealed class CbomQueries(CoveDbContext db)
 
         // Certificates presented at an address of the service, and those its connections reported.
         var hosts = only is not null ? map.ByAddress.Where(a => a.Any(only.Contains)).Select(a => a.Key.Host).Distinct().ToList() : null;
-        var presented = await db.CertificateUses.AsNoTracking()
-            .Where(u => u.Hostname != null && u.Port != null && (hosts == null || hosts.Contains(u.Hostname)) && (w.From == null || u.ObservedAt >= w.From) && (w.To == null || u.ObservedAt < w.To)
-                && db.SourceRecordRevisions.Any(r => r.Id == u.SourceRevisionId && r.IngestedAt <= w.AsOf))
-            .GroupBy(u => new { Host = u.Hostname!, Port = u.Port!.Value, u.Sha256, u.EvidenceState }).Select(g => new { g.Key, First = g.Min(u => u.ObservedAt), Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
+        var atPlaces = db.CertificateUses.AsNoTracking().Where(u => u.Hostname != null && u.Port != null && (hosts == null || hosts.Contains(u.Hostname)));
+        var inWindow = atPlaces.Where(u => (w.From == null || u.ObservedAt >= w.From) && (w.To == null || u.ObservedAt < w.To) && db.SourceRecordRevisions.Any(r => r.Id == u.SourceRevisionId && r.IngestedAt <= w.AsOf));
+        var presented = await inWindow.Select(u => new { Host = u.Hostname!, Port = u.Port!.Value, u.Sha256, u.EvidenceState, First = u.ObservedAt, Last = u.ObservedAt })
+            .Concat(CertificateSightings.Between(db, atPlaces.Where(u => !inWindow.Any(i => i.Id == u.Id)), w.From, w.To, w.AsOf).Select(s => new { Host = s.Use.Hostname!, Port = s.Use.Port!.Value, s.Use.Sha256, s.Use.EvidenceState, s.First, s.Last }))
+            .GroupBy(u => new { u.Host, u.Port, u.Sha256, u.EvidenceState }).Select(g => new { g.Key, First = g.Min(u => u.First), Last = g.Max(u => u.Last) }).ToListAsync(ct);
         var certificateUses = presented.SelectMany(p => map.ByAddress[Address(p.Key.Host, p.Key.Port)].Where(s => only is null || only.Contains(s)).Select(s => (Service: s, p.Key.Sha256, State: p.Key.EvidenceState, Where: At(p.Key.Host, p.Key.Port), p.First, p.Last)))
             .Concat(flows.Where(x => x.Key.CertificateSha256 is not null).Select(x => (x.Key.Service, Sha256: x.Key.CertificateSha256!, State: x.Key.EvidenceState, Where: At(x.Key.Host, x.Key.DestinationPort), x.First, x.Last))).ToList();
         var shas = certificateUses.Select(u => u.Sha256.ToLowerInvariant()).Distinct().ToList();

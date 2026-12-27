@@ -791,7 +791,7 @@ const presented = (role: string, chainPosition: number, hostname: string): Parti
 const CERTIFICATES: S['Certificate'][] = [
   certificate(1201, 'payroll.example.test', {
     observedUses: 1,
-    binding: 'Seen in use once.',
+    binding: 'Seen in use at 1 place.',
     evidenceState: 'observed',
     source: 'Weekly TLS scan',
     uses: [

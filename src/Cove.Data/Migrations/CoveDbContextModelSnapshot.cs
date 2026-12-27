@@ -1471,6 +1471,8 @@ namespace Cove.Data.Migrations
 
                     b.HasIndex("SiteId", "Sha256");
 
+                    b.HasIndex("SiteId", "Hostname", "Port", "Sha256", "ObservedAt");
+
                     b.ToTable("CertificateUses");
                 });
 
@@ -2376,6 +2378,8 @@ namespace Cove.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SiteId", "FactKind", "AssetId");
+
                     b.HasIndex("SiteId", "SourceInstanceId", "NativeKey")
                         .IsUnique();
 
@@ -2767,6 +2771,8 @@ namespace Cove.Data.Migrations
 
                     b.HasIndex("SiteId", "ObservedAt");
 
+                    b.HasIndex("SiteId", "SegmentId");
+
                     b.HasIndex("SiteId", "SupersededById")
                         .HasFilter("\"SupersededById\" IS NOT NULL");
 
@@ -2932,6 +2938,9 @@ namespace Cove.Data.Migrations
                     b.HasIndex("SourceRevisionId")
                         .IsUnique();
 
+                    b.HasIndex("SiteId", "CertificateSha256")
+                        .HasFilter("\"CertificateSha256\" IS NOT NULL");
+
                     b.HasIndex("SiteId", "FlowId", "RevisionOrder", "IngestedAt");
 
                     b.HasIndex("SiteId", "Sni", "DestinationPort", "ObservedAt")
@@ -3083,6 +3092,8 @@ namespace Cove.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
 
                     b.HasIndex("SiteId", "Caller", "Operation", "Key")
                         .IsUnique();
@@ -5652,6 +5663,8 @@ namespace Cove.Data.Migrations
                     b.HasIndex("SourceInstanceId");
 
                     b.HasIndex("SiteId", "ImportRunId");
+
+                    b.HasIndex("SiteId", "SourceInstanceId", "RecordKind", "NativeKey", "ObservedAt");
 
                     b.HasIndex("SiteId", "SourceInstanceId", "SourceEpoch", "RecordKind", "NativeKey", "SourceRevision", "ContentDigest")
                         .IsUnique();

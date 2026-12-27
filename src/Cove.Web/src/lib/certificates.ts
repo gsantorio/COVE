@@ -75,9 +75,9 @@ export const addressesOf = (certificate: Certificate) => [
   ),
 ];
 
-/** A list that reached its limit lost the certificates that end last, so a figure from it says what it counts. */
+/** A list that reached its limit lost the certificates whose end is farthest from today, so a figure from it says what it counts. */
 export const cutText = (listed: number) =>
-  `Only the ${formatCount(listed)} that end soonest are counted. More certificates are on record.`;
+  `Only the ${formatCount(listed)} closest to their end date are counted. More certificates are on record.`;
 
 /** Quantum-safe needs both: its own key, and the signature its issuer put on it. Counts the certificates in use. */
 export function certificateTally(held: readonly Certificate[]) {
