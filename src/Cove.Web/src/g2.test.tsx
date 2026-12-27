@@ -406,11 +406,11 @@ describe('inventory, bills and sources', () => {
 describe('reports', () => {
   it('requests the selected window and lists the finished job', async () => {
     const { user, calls } = renderApp('/reports');
-    await user.selectOptions(await screen.findByLabelText('Format'), 'csv');
+    await user.selectOptions(await screen.findByLabelText('Format'), 'json');
     await user.click(screen.getByRole('button', { name: 'Request report' }));
     expect(await screen.findByRole('button', { name: 'Download rpt-000002' })).toBeVisible();
     const sent = calls('/api/v1/reports').find(({ request }) => request.method === 'POST');
-    expect(await sent?.request.json()).toMatchObject({ kind: 'readiness-summary', format: 'csv', from: '2026-12-01T00:00:00Z' });
+    expect(await sent?.request.json()).toMatchObject({ kind: 'executiveReadiness', format: 'json', from: '2026-12-01T00:00:00Z' });
   });
 });
 

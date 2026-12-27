@@ -7,7 +7,7 @@ import { DataTable, QueryView, type Column } from '../components/data';
 import { Refusal } from '../components/forms';
 import { StatusBadge } from '../components/status';
 import { ActionButton, Definition, Notice, PageTitle } from '../components/ui';
-import { can } from '../lib/access';
+import { can, eitherRole } from '../lib/access';
 import { formatUtc, formatWhen, label, plural, whenHeading } from '../lib/format';
 import { save } from '../lib/save';
 import { useScope } from '../lib/scope';
@@ -19,7 +19,13 @@ export function Reports() {
   return (
     <>
       <PageTitle title="Reports" />
-      {can(me, 'aggregates.read') ? <Everything /> : <Closed />}
+      {!can(me, 'aggregates.read') ? (
+        <Closed />
+      ) : !me.entitlements.export && can(me, 'reports.leadership') ? (
+        <ForLeaders />
+      ) : (
+        <Everything />
+      )}
     </>
   );
 }
@@ -35,11 +41,67 @@ function Closed() {
   );
 }
 
+/** The reports for leaders that are ready, for a reader who may fetch them and not request one. */
+function ForLeaders() {
+  const { site } = useScope();
+  const kinds = useQuery(reportKindsQuery(site));
+  const jobs = useQuery(reportsQuery(site));
+  const download = useDownload();
+  const titleOf = titles(kinds.data?.items);
+  return (
+    <QueryView query={jobs} subject="reports" showOrbit>
+      {({ items, makers = [] }) => {
+        const ready = items.filter(({ status }) => status === 'succeeded');
+        const making = items.some(({ status }) => status === 'queued' || status === 'running');
+        const who =
+          makers.length > 0
+            ? `Ask ${withArticle(eitherRole(makers))} in this site who has the right to create reports.`
+            : 'Nobody in this site has the right to create reports yet. An instance administrator gives it.';
+        return ready.length === 0 ? (
+          <Notice title={making ? 'A report is being made' : 'No finished report yet'}>
+            {making ? 'It appears here when it is ready.' : who}
+          </Notice>
+        ) : (
+          <div className="space-y-3">
+            <Refusal error={download.error} />
+            <DataTable
+              name="Finished reports table"
+              rows={ready}
+              rowKey={(row) => row.id}
+              columns={[
+                { header: 'Report', cell: (row) => <span className="font-medium">{titleOf(row.kind)}</span> },
+                { header: 'Finished', kind: 'tight', cell: (row) => formatWhen(row.finishedAt ?? row.requestedAt) },
+                {
+                  header: 'Covers',
+                  kind: 'wrap',
+                  cell: (row) => `${formatWhen(row.from)} to ${formatWhen(row.to)}`,
+                },
+                { header: 'File', cell: (row) => <Download job={row} download={download} text={row.format} /> },
+              ]}
+            />
+            <p className="text-muted">Need a newer one? {who}</p>
+          </div>
+        );
+      }}
+    </QueryView>
+  );
+}
+
+const withArticle = (text: string) => `${/^[aeiou]/.test(text) ? 'an' : 'a'} ${text}`;
+
+/** What the API calls the readers of a report, in words. */
+const AUDIENCE: Record<string, string> = { aggregate: 'Leaders', detail: 'Working teams' };
+
+const titles =
+  (kinds: readonly S['ReportKind'][] | undefined) =>
+  (kind: string): string =>
+    kinds?.find((candidate) => candidate.kind === kind)?.title ?? label(kind);
+
 function Everything() {
   const { site, me } = useScope();
   const kinds = useQuery(reportKindsQuery(site));
   const jobs = useQuery(reportsQuery(site));
-  const titleOf = (kind: string) => kinds.data?.items.find((candidate) => candidate.kind === kind)?.title ?? label(kind);
+  const titleOf = titles(kinds.data?.items);
   return (
     <div className="space-y-10">
       <section aria-labelledby="kinds" className="section">
@@ -57,7 +119,7 @@ function Everything() {
                   columns={[
                     { header: 'Report', cell: (row) => <span className="font-medium">{row.title}</span> },
                     { header: 'Contents', kind: 'wrap', cell: (row) => row.description },
-                    { header: 'For', cell: (row) => row.audience },
+                    { header: 'For', cell: (row) => AUDIENCE[row.audience] ?? row.audience },
                     { header: 'Formats', cell: (row) => row.formats.join(', ').toUpperCase() },
                   ]}
                 />
@@ -178,9 +240,9 @@ function RequestReport({ kinds }: { kinds: S['ReportKind'][] }) {
 
 const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(1)} KiB`);
 
-function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: string) => string }) {
-  const { me } = useScope();
-  const download = useSiteMutation(async (job: S['ReportJob'], site) => {
+/** Fetches one finished report. The server decides again on every call. */
+const useDownload = () =>
+  useSiteMutation(async (job: S['ReportJob'], site) => {
     const blob = await unwrap(
       api.GET('/reports/{id}/download', {
         params: { path: { id: job.id }, header: siteHeader(site) },
@@ -189,6 +251,32 @@ function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: strin
     );
     save(blob as Blob, job.fileName ?? `${job.id}.${job.format}`);
   });
+
+function Download({
+  job,
+  download,
+  text,
+}: {
+  job: S['ReportJob'];
+  download: ReturnType<typeof useDownload>;
+  text?: string;
+}) {
+  return (
+    <ActionButton
+      aria-label={`Download ${job.id}`}
+      pending={download.isPending && download.variables?.id === job.id}
+      doing="Preparing…"
+      disabled={download.isPending}
+      onClick={() => download.mutate(job)}
+    >
+      Download{text && ` ${text.toUpperCase()}`}
+    </ActionButton>
+  );
+}
+
+function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: string) => string }) {
+  const { me } = useScope();
+  const download = useDownload();
   const columns: Column<S['ReportJob']>[] = [
     {
       header: 'Report',
@@ -222,15 +310,7 @@ function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: strin
         ) : (
           <>
             {me.entitlements.export ? (
-              <ActionButton
-                aria-label={`Download ${row.id}`}
-                pending={download.isPending && download.variables?.id === row.id}
-                doing="Preparing…"
-                disabled={download.isPending}
-                onClick={() => download.mutate(row)}
-              >
-                Download
-              </ActionButton>
+              <Download job={row} download={download} />
             ) : (
               'Ready'
             )}

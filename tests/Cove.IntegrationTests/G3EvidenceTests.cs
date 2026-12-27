@@ -87,6 +87,21 @@ public sealed class G3EvidenceTests(CoveFixture fx)
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (exposure["HR Portal"].GetProperty("marginDays").ValueKind, exposure["HR Portal"].GetProperty("longLivedExposure").ValueKind));
         Assert.Equal("protectUntil or protectYears", exposure["HR Portal"].GetProperty("missingInputs")[0].GetString());
 
+        // An executive viewer gets the same systems, dates and gaps, and neither the data set nor the path.
+        var exec = await fx.SignInAsync("demo:exec.west");
+        var forLeaders = (await exec.GetAsync("west", "/api/v1/exposure?asOf=2026-12-01")).GetProperty("items").EnumerateArray().ToDictionary(e => e.GetProperty("subjectName").GetString()!);
+        Assert.Equal(exposure.Keys.Order(), forLeaders.Keys.Order());
+        foreach (var (name, row) in forLeaders)
+        {
+            Assert.Equal(exposure[name].GetProperty("marginDays").ToString(), row.GetProperty("marginDays").ToString());
+            Assert.Equal(exposure[name].GetProperty("missingInputs").ToString(), row.GetProperty("missingInputs").ToString());
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("dataSet").ValueKind);
+            Assert.True(row.GetProperty("exposedPath").ValueKind == JsonValueKind.Null || row.GetProperty("exposedPath").GetString() == "none");
+        }
+        // The impact owners state stands beside each system, and nothing stands where nobody stated one.
+        var impact = (await exec.GetAsync("west", "/api/v1/coverage?" + CoveFixture.Window)).GetProperty("systems").EnumerateArray().ToDictionary(s => s.GetProperty("name").GetString()!, s => s.GetProperty("impact").GetString());
+        Assert.Equal(("high", "moderate"), (impact["Payroll"], impact["HR Portal"]));
+
         // FR-25: an unstated support commitment is reported as unknown.
         var lifecycle = (await ana.GetAsync("west", "/api/v1/lifecycle")).GetProperty("items").EnumerateArray().ToList();
         var appliance = lifecycle.First(l => l.GetProperty("product").GetString() == "Example Gateway Appliance");

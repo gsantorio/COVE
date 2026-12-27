@@ -75,6 +75,7 @@ describe('dates in the top bar', () => {
     '/inventory/systems',
     '/inventory/endpoints',
     '/inventory/crypto',
+    '/inventory/exposure',
     '/cboms',
     `/cboms/system/${PAYROLL.id}`,
   ])('are shown on %s, which asks for them', async (path) => {
@@ -88,10 +89,7 @@ describe('dates in the top bar', () => {
       expect(datesUsedOn(path)).toEqual({ window: true, asOf: true });
   });
 
-  it('offer only the earlier date where nothing else counts', async () => {
-    expect(await datesAsked('/inventory/exposure')).toEqual([]);
-    expect(screen.queryByLabelText('Time window')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('What was known on (UTC)')).toBeVisible();
+  it('offer only the earlier date where nothing else counts', () => {
     for (const path of ['/matching', '/findings/fnd-000001'])
       expect(datesUsedOn(path)).toEqual({ window: false, asOf: true });
   });

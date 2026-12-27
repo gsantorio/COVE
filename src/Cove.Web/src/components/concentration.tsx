@@ -1,0 +1,87 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { capabilityQuery, coverageQuery } from '../api/queries';
+import { impactKey, impactsOf, impactText, NO_IMPACT, QUANTUM, quantumOf } from '../lib/concentration';
+import { formatCount } from '../lib/format';
+import { useScope, useScopedLink } from '../lib/scope';
+import { QueryView } from './data';
+import { TableRegion } from './ui';
+
+/** Where the exposure is: systems by business impact against key exchange. Every count opens the systems behind it. */
+export function Concentration() {
+  const scope = useScope();
+  const scoped = useScopedLink();
+  const coverage = useQuery(coverageQuery(scope));
+  const capability = useQuery(capabilityQuery(scope));
+  return (
+    <section aria-labelledby="concentration" className="mb-8 max-w-3xl space-y-2">
+      <h2 id="concentration">Where the exposure is</h2>
+      <QueryView query={coverage} subject="the systems">
+        {({ systems }) => (
+          <QueryView query={capability} subject="the server tests">
+            {({ endpoints }) => {
+              if (systems.length === 0) return <p className="text-muted">No systems yet.</p>;
+              const quantum = quantumOf(endpoints);
+              const impacts = impactsOf(systems);
+              return (
+                <>
+                  <p className="text-muted">
+                    Systems by business impact and key exchange. One address that is not quantum-safe counts the whole
+                    system as not quantum-safe.
+                  </p>
+                  <TableRegion label="Systems by impact and quantum status">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Business impact</th>
+                          {QUANTUM.map(({ value, text }) => (
+                            <th key={value} scope="col" className="text-right! whitespace-normal!">
+                              {text}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {impacts.map((impact) => {
+                          const own = systems.filter((system) => impactKey(system) === impact);
+                          return (
+                            <tr key={impact}>
+                              <th scope="row" className="text-left font-medium whitespace-normal!">
+                                {impactText(impact)}
+                              </th>
+                              {QUANTUM.map(({ value, text }) => {
+                                const count = own.filter((system) => quantum(system) === value).length;
+                                return (
+                                  <td key={value} className="text-right! tabular-nums">
+                                    {count === 0 ? (
+                                      <span className="text-quiet">0</span>
+                                    ) : (
+                                      <Link
+                                        className="link inline-flex min-h-[24px] min-w-[24px] items-center justify-end text-lg font-semibold"
+                                        to={scoped('/inventory/systems', { impact, quantum: value })}
+                                        aria-label={`${formatCount(count)}: ${impactText(impact)}, ${text.toLowerCase()}`}
+                                      >
+                                        {formatCount(count)}
+                                      </Link>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </TableRegion>
+                  {impacts.includes(NO_IMPACT) && (
+                    <p className="text-sm text-muted">Owners state the impact in the COVE template “designation”.</p>
+                  )}
+                </>
+              );
+            }}
+          </QueryView>
+        )}
+      </QueryView>
+    </section>
+  );
+}

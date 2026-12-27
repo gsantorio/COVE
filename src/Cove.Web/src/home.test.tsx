@@ -240,7 +240,23 @@ describe('the three counts of Home', () => {
     expect(screen.getByRole('main')).not.toHaveTextContent(/hidden for your role|not (included )?in your role/i);
     expect(await rows()).toHaveLength(2);
     const asked = requests.map((request) => new URL(request.url).pathname);
-    expect(asked.filter((path) => /certificates|traffic-groups|matches|exposure/.test(path))).toEqual([]);
+    expect(asked.filter((path) => /certificates|traffic-groups|matches/.test(path))).toEqual([]);
+    // Only a reader of the plan sees the biggest risk.
+    expect(asked.includes('/api/v1/exposure')).toBe(user === 'viewer.west');
+  });
+
+  it('gives an executive viewer the biggest risk an analyst sees, with its system, date and earliest fix', async () => {
+    const risk = async (user: string) => {
+      home({ user });
+      const card = (await screen.findByRole('heading', { name: 'Biggest risk' })).closest('section') as HTMLElement;
+      // The link differs: only some may set the threat date.
+      const text = card.textContent?.replace(within(card).getByRole('link').textContent ?? '', '');
+      cleanup();
+      return text;
+    };
+    const seen = await risk('viewer.west');
+    expect(seen).toMatch(/Payroll/);
+    expect(seen).toBe(await risk('analyst.west'));
   });
 
   it('shows the help desk certificates, which it may read, and not traffic', async () => {
@@ -326,7 +342,7 @@ describe('to fix', () => {
       certificates: Array.from({ length: 10 }, (_, index) => certificate(`c${index}`, { daysToExpiry: index })),
     });
     expect(await rows()).toHaveLength(8);
-    const more = screen.getByRole('link', { name: '2 more certificates' });
+    const more = screen.getByRole('link', { name: '3 more certificates' });
     expect(target(more).pathname).toBe('/certificates');
   });
 
@@ -346,8 +362,8 @@ describe('to fix', () => {
     await waitFor(async () =>
       expect((await rows()).map((row) => row.textContent)).toEqual([
         'System 1Certificate expires in 9 daysRenew itNo owner yet',
-        'elsewhere.example.testCertificate expires in 50 daysRenew itNo owner yet',
         'System 2Certificate expires in 60 daysRenew itNo owner yet',
+        'elsewhere.example.testCertificate expires in 50 days, not seen in useRenew or retire itNo owner yet',
       ]),
     );
     expect(target(screen.getByRole('link', { name: 'elsewhere.example.test' })).pathname).toBe('/certificates');
@@ -359,6 +375,22 @@ describe('to fix', () => {
       'mail.example.testCertificate expired 4 days agoRenew itNo owner yet',
     ]);
     expect(await next()).toHaveTextContent('Renew the certificate mail.example.test');
+  });
+
+  it('puts what is in use before an expired certificate nobody uses, and asks to renew or retire that one', async () => {
+    const idle = certificate('old.example.test', { daysToExpiry: -13 });
+    home({ endpoints: [endpoint(1, refuses)], certificates: [idle], firing: [
+      { certificateId: idle.id, subject: idle.id, notAfter: null, daysToExpiry: -13, addresses: [] },
+    ] });
+    await waitFor(async () => expect((await rows())[1]).toHaveTextContent('Certificate expired 13 days ago, not seen in use'));
+    expect((await rows())[0]).toHaveTextContent('System 1Not quantum-safe');
+    expect(await next()).not.toHaveTextContent('old.example.test');
+    cleanup();
+    home({ endpoints: [endpoint(1)], certificates: [idle], firing: [
+      { certificateId: idle.id, subject: idle.id, notAfter: null, daysToExpiry: -13, addresses: [] },
+    ] });
+    expect(await next()).toHaveTextContent('Renew or retire the certificate old.example.test');
+    expect(await next()).not.toHaveTextContent('Clients may refuse');
   });
 
   it('says who owns the system of a certificate, and that nobody owns one without a system', async () => {

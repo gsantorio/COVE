@@ -9,8 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Data.Queries;
 
 public sealed record AreaStatusDto(string Area, string Status, DateTimeOffset? LatestEvidenceAt, int FreshnessHours, IReadOnlyList<string> Gaps);
+/// <param name="Impact">The impact an owner stated in the template designation, as written. Null when nobody stated one.</param>
 public sealed record SystemCoverageDto(Guid Id, string Name, string? SystemClass, string? Criticality, OwnerDto? Owner, string Status, bool Excluded, string? ExclusionReference,
-    IReadOnlyList<AreaStatusDto> Areas, IReadOnlyList<string> Gaps, bool Discovered = false);
+    IReadOnlyList<AreaStatusDto> Areas, IReadOnlyList<string> Gaps, bool Discovered = false, string? Impact = null);
 public sealed record CoverageDto(WindowDto Window, int Population, int Excluded, int Eligible, int Full, int Partial, int Stale, int Unseen, Rate FullCoverage,
     IReadOnlyList<SystemCoverageDto> Systems, string Definition)
 {
@@ -147,6 +148,10 @@ public sealed class ScopeQueries(CoveDbContext db)
                             select new { SegmentId = g.Key!.Value, Latest = g.Max(x => x.ObservedAt) }).ToListAsync(ct)).ToDictionary(f => f.SegmentId, f => f.Latest);
         var owners = await OwnersAsync(systems.Select(s => s.Id).ToList(), w.AsOf, ct);
 
+        // The owner's statement, newest first, as the page Designations reads it.
+        var impacts = (await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.Designation && f.SystemId != null).Select(f => new { f.SystemId, f.ObservedAt, f.AttributesJson }).ToListAsync(ct))
+            .GroupBy(f => f.SystemId!.Value).ToDictionary(g => g.Key, g => JsonSerializer.Deserialize<Dictionary<string, string>>(g.OrderByDescending(f => f.ObservedAt).First().AttributesJson, Canonical.Json)?.GetValueOrDefault("impact"));
+
         var rows = new List<SystemCoverageDto>();
         foreach (var system in systems)
         {
@@ -190,7 +195,7 @@ public sealed class ScopeQueries(CoveDbContext db)
             foreach (var a in areas.Where(a => a.Status == "none")) systemGaps.Add(a.Area == "scanner" ? "No scan result yet." : "No traffic seen yet.");
             foreach (var a in areas.Where(a => a.Status == "stale")) systemGaps.Add($"The newest {(a.Area == "scanner" ? "scan" : "traffic seen")} is older than {Span(a.FreshnessHours)}.");
             exclusions.TryGetValue(system.Id, out var exclusion);
-            rows.Add(new SystemCoverageDto(system.Id, system.Name, system.SystemClass, system.Criticality, owners.GetValueOrDefault(system.Id), coverage, exclusion is not null, exclusion?.ApprovalReference, areas, systemGaps, system.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal)));
+            rows.Add(new SystemCoverageDto(system.Id, system.Name, system.SystemClass, system.Criticality, owners.GetValueOrDefault(system.Id), coverage, exclusion is not null, exclusion?.ApprovalReference, areas, systemGaps, system.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), impacts.GetValueOrDefault(system.Id)));
         }
         var eligible = rows.Where(r => !r.Excluded).ToList();
         int Count(string s) => eligible.Count(r => r.Status == s);

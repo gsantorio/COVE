@@ -138,13 +138,17 @@ describe('goals in the plan', () => {
     expect(item.getByText('1 not known')).toBeVisible();
   });
 
-  it('gives an executive viewer the counts, and no names or link', async () => {
+  it('gives an executive viewer the counts, a way on it may open, and no names', async () => {
     renderApp('/plan', { user: 'viewer.west' });
     const late = await row(LATE);
     expect(late.getByText('2 of 4')).toBeVisible();
     expect(late.getByText('3 chosen systems')).toBeVisible();
     expect(late.queryByText(/HR Portal/)).not.toBeInTheDocument();
-    expect(late.queryByRole('link')).not.toBeInTheDocument();
+    // Which systems were chosen is hidden, so the link says that it shows every server, not those of the goal.
+    const links = late.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('See every server that is not quantum-safe');
+    expect(links[0]).toHaveAttribute('href', expect.stringMatching(/^\/systems\?.*state=unsafe/));
   });
 
   it('says what a goal is when there is none, and who can add one', async () => {
@@ -154,10 +158,11 @@ describe('goals in the plan', () => {
 
   it('opens the systems, findings or certificates that are left', async () => {
     const { user, url } = renderApp('/plan');
-    await user.click((await row(LATE)).getByRole('link', { name: `See what is left of ${LATE}` }));
+    await user.click((await row(LATE)).getAllByRole('link')[0] as HTMLElement);
     expect(url().path).toBe('/systems');
     expect(await screen.findByText(/^What is left of the goal/)).toBeVisible();
-    expect(screen.getByRole('heading', { name: /^2 of 4 systems/ })).toBeVisible();
+    expect(url().params.get('state')).toBe('unsafe');
+    expect(screen.getByRole('heading', { name: /^1 of 4 systems/ })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Show every system' }));
     expect(url().params.has('goal')).toBe(false);
     expect(await screen.findByRole('heading', { name: /^4 systems/ })).toBeVisible();
@@ -225,7 +230,7 @@ describe('goals in the plan', () => {
     await user.click(panel.getByRole('button', { name: 'Add the goal' }));
     const added = await row('Two systems');
     expect(added.getByText('0 of 2')).toBeVisible();
-    await user.click(added.getByRole('link', { name: 'See what is left of Two systems' }));
+    await user.click(added.getAllByRole('link')[0] as HTMLElement);
     expect(await screen.findByRole('heading', { name: 'All certificates · 1 of 7 certificates' })).toBeVisible();
     expect(screen.getByText('No certificate known for HR Portal.')).toBeVisible();
     expect(screen.queryByText('Request failed')).not.toBeInTheDocument();

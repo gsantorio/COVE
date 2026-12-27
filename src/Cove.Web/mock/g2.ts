@@ -1,7 +1,8 @@
 // Dev and test only. Fictional gate G2 records, shaped like fixtures/payroll/expected.json. Each mock keeps its own copy.
+import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { PAYROLL, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
+import { PAYROLL, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
 import { TAKES_READ_ON, takesFor } from './takes.ts';
 
@@ -40,6 +41,14 @@ const SYSTEMS: [name: string, status: S['SystemCoverage']['status'], owner: stri
   ['Legacy Reporting', 'stale', null, 'Low'],
   ['Training Lab', 'unseen', null, 'Low'],
 ];
+/** From the owner statements of the sample file, as `g3.ts` reads them for Designations. */
+const IMPACT = Object.fromEntries(
+  facts.facts.flatMap((fact) =>
+    fact.kind === 'designation' && fact.subjectType === 'system' && 'impact' in fact.attributes
+      ? [[fact.subjectKey, String(fact.attributes.impact)]]
+      : [],
+  ),
+);
 export const SYSTEM_NAMES = SYSTEMS.map(([name]) => name);
 export const systemId = (name: string) => uuid(401 + SYSTEMS.findIndex((system) => system[0] === name));
 
@@ -62,6 +71,7 @@ function systems(state: State, seen: boolean): S['SystemCoverage'][] {
       name,
       systemClass: 'Business application',
       criticality,
+      impact: IMPACT[name] ?? null,
       owner: person ? owner(person) : null,
       status,
       excluded: approved !== undefined,
@@ -761,8 +771,8 @@ function createState(site: MockSite) {
     reports: only<S['ReportJob']>([
       {
         id: 'rpt-000001',
-        kind: 'readiness-summary',
-        format: 'csv',
+        kind: 'executiveReadiness',
+        format: 'pdf',
         status: 'succeeded',
         requestedBy: ANALYST,
         requestedAt: '2026-12-02T07:00:00Z',
@@ -770,7 +780,7 @@ function createState(site: MockSite) {
         from: FROM,
         to: TO,
         asOf: null,
-        fileName: 'cove-readiness-summary-west.csv',
+        fileName: 'cove-executive-readiness-rpt-000001.pdf',
         sizeBytes: 64,
         sha256: 'ab'.repeat(32),
         rowCount: 2,
@@ -1053,20 +1063,30 @@ const BOM_CRYPTO = (
   }),
 );
 
+const LEADERS = new Set(['executiveReadiness', 'baselineComparison']);
 const REPORT_KINDS: S['ReportKind'][] = [
   {
-    kind: 'readiness-summary',
-    title: 'Readiness summary',
-    description: 'How many systems are known, how many servers and connections are quantum-safe, and what the rules found.',
-    formats: ['html', 'csv', 'json'],
-    audience: 'Leadership',
+    kind: 'executiveReadiness',
+    title: 'Executive readiness',
+    description:
+      'One front page for leaders: how many servers accept quantum-safe key exchange, certificates, biggest risks, cost, finish dates and what is not known. The figures behind it follow.',
+    formats: ['pdf', 'json'],
+    audience: 'aggregate',
+  },
+  {
+    kind: 'baselineComparison',
+    title: 'Baseline comparison',
+    description:
+      'Two dated snapshots compared: what is seen now and was not before, changed policies, and connections that behave differently.',
+    formats: ['pdf', 'json'],
+    audience: 'aggregate',
   },
   {
     kind: 'findings',
     title: 'Findings and work',
     description: 'Open findings with owner, due date and evidence age.',
     formats: ['csv', 'json'],
-    audience: 'Service owners',
+    audience: 'detail',
   },
   {
     kind: 'migrationPlan',
@@ -2138,9 +2158,16 @@ export function createG2(more = false) {
         if (id === 'kinds') return list(REPORT_KINDS);
         if (!write && !id) {
           for (const job of state.reports) if (job.status === 'queued') Object.assign(job, { status: 'succeeded', finishedAt: now });
-          return list(state.reports);
+          // As in ReportEndpoints.cs: totals for everyone here, and who holds the right as roles, never as people.
+          const items = state.reports.filter(({ kind }) => can(me, 'detail.read') || LEADERS.has(kind));
+          const makers = USERS.filter((account) => account.export && account.sites.includes(site.ref.code)).flatMap(
+            ({ roles }) => roles.filter((role) => can({ roles: [role] }, 'plan.read')),
+          );
+          return json({ items, total: items.length, makers: [...new Set(makers)].sort() });
         }
-        if ((write || child === 'download') && !user.export) {
+        const leader = child === 'download' && can(me, 'reports.leadership');
+        const fetched = state.reports.find((candidate) => candidate.id === id);
+        if ((write || child === 'download') && !user.export && !(leader && fetched && LEADERS.has(fetched.kind))) {
           return fail(403, 'export_entitlement_required', 'Forbidden', 'Creating a report needs an account that may create and download reports.');
         }
         if (write) {

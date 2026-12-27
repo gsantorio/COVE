@@ -2764,7 +2764,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires the export entitlement (403 `forbidden`). Rechecked on every download. 409 `report_not_ready` until the job has succeeded. */
+        /** @description Requires the export entitlement (403 `forbidden`), or `reports.leadership` (executiveViewer) for a finished `executiveReadiness` or `baselineComparison`. Rechecked on every download, and every download is audited. 409 `report_not_ready` until the job has succeeded. */
         get: operations["downloadReport"];
         put?: never;
         post?: never;
@@ -2866,7 +2866,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). How long data must stay protected against how soon a replacement could be in place, and against the site's threat date when one is set. COVE assumes no date of its own. Data sets, lead times and fix dates are always today's; only the threat date can be read as it was. 422 `invalid_time`. */
+        /** @description Requires `plan.read` (executiveViewer, analyst, serviceOwner, dataSteward, reviewer, auditor). Without `detail.read`, `dataSet` is null, `exposedPath` is null unless it is `none`, a name that is not in the inventory of systems and services is replaced, and `detailHidden` is true. How long data must stay protected against how soon a replacement could be in place, and against the site's threat date when one is set. COVE assumes no date of its own. Data sets, lead times and fix dates are always today's; only the threat date can be read as it was. 422 `invalid_time`. */
         get: operations["listExposure"];
         put?: never;
         post?: never;
@@ -4683,6 +4683,8 @@ export interface components {
             discovered?: boolean;
             systemClass: string | null;
             criticality: string | null;
+            /** @description The impact an owner stated in the template `designation`, as written. Null when nobody stated one. */
+            impact?: string | null;
             owner: components["schemas"]["Owner"] | null;
             /** @enum {string} */
             status: "full" | "partial" | "stale" | "unseen";
@@ -6821,6 +6823,8 @@ export interface components {
             /** Format: date-time */
             knownAt: string;
             summary: components["schemas"]["ExposureSummary"];
+            /** @description True when data sets, paths and some names were left out for the caller's role. Null then means hidden, not that nobody stated it. */
+            detailHidden?: boolean;
         };
         ThreatDate: {
             /**
@@ -13145,6 +13149,8 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["ReportJob"][];
                         total: number;
+                        /** @description Roles that somebody holds in this site with the right to create reports, and that may read the reports for leaders. Roles, never people. */
+                        makers?: string[];
                     };
                 };
             };

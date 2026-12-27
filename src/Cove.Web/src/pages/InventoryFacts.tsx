@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Schemas } from '../api/client';
-import { designationsQuery, exposureQuery, lifecycleQuery, trainingQuery } from '../api/queries';
+import { capabilityQuery, designationsQuery, exposureQuery, lifecycleQuery, trainingQuery } from '../api/queries';
 import { FillInventory } from '../components/access';
+import { Concentration } from '../components/concentration';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
 import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
+import { EU_ROADMAP, euRisk, PQC_HANDBOOK } from '../lib/euRisk';
 import { formatDate, label, plural } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { missingText, spanText } from '../lib/threat';
@@ -262,64 +264,151 @@ function AfterThreat({ row, threat }: { row: S['Exposure']; threat: string | nul
   );
 }
 
-const exposureColumns = (threat: string | null): Column<S['Exposure']>[] => [
+const LEVELS = {
+  high: { text: 'High', tone: 'bad' },
+  medium: { text: 'Medium', tone: 'warn' },
+  low: { text: 'Low', tone: 'neutral' },
+} as const;
+
+/** The level and the inputs it came from. An input that is missing leaves no level, and is named. */
+function EuRisk({ row, endpoints }: { row: S['Exposure']; endpoints: readonly S['EndpointCapability'][] }) {
+  const { level, inputs, missing } = euRisk(row, endpoints, new Date().toISOString().slice(0, 10));
+  return (
+    <>
+      {level ? <Badge tone={LEVELS[level].tone}>{LEVELS[level].text}</Badge> : <Unknown text="Could not judge" />}
+      <div className="text-xs text-muted">
+        {level ? `${inputs.join(', ')}.` : `Missing: ${missing.join(', ')}.`}
+      </div>
+    </>
+  );
+}
+
+const exposureColumns = (
+  threat: string | null,
+  detail: boolean,
+  endpoints: readonly S['EndpointCapability'][] | undefined,
+): Column<S['Exposure']>[] => [
   {
-    header: 'Data',
+    header: 'System or service',
     kind: 'wrap',
     cell: (row) => (
       <>
-        <div className="font-medium">{row.dataSet ?? 'Data set not stated'}</div>
-        <div className="text-xs text-muted">
-          {row.subjectName} ({label(row.subjectKind).toLowerCase()})
-        </div>
+        <div className="font-medium">{row.subjectName}</div>
+        {detail && <div className="text-xs text-muted">{row.dataSet ?? 'Data set not stated'}</div>}
+        {/* The other missing inputs stand in their own columns. */}
+        {row.missingInputs
+          .filter((input) => input.startsWith('subject'))
+          .map((input) => (
+            <div key={input} className="text-xs text-warn">
+              Not matched to the inventory{input.slice('subject'.length)}
+            </div>
+          ))}
       </>
     ),
   },
   { header: 'After the threat date', kind: 'wrap', cell: (row) => <AfterThreat row={row} threat={threat} /> },
-  { header: 'Exposed path', kind: 'wrap', cell: (row) => row.exposedPath ?? <Unknown text="Not stated" /> },
+  ...(endpoints
+    ? [
+        {
+          header: 'Risk level, EU roadmap',
+          kind: 'wrap',
+          cell: (row) => <EuRisk row={row} endpoints={endpoints} />,
+        } satisfies Column<S['Exposure']>,
+      ]
+    : []),
+  ...(detail
+    ? [
+        {
+          header: 'Exposed path',
+          kind: 'wrap',
+          cell: (row) => row.exposedPath ?? <Unknown text="Not stated" />,
+        } satisfies Column<S['Exposure']>,
+      ]
+    : []),
   {
-    header: 'Protect until',
+    header: 'Secret until',
     kind: 'tight',
     cell: (row) => (row.protectUntil ? formatDate(row.protectUntil) : <Unknown text="Not stated" />),
   },
   {
-    header: 'Replacement takes',
+    header: 'Earliest fix',
     kind: 'tight',
-    cell: (row) => (row.replacementLeadDays === null ? <Unknown text="Not stated" /> : plural(row.replacementLeadDays, 'day')),
-  },
-  {
-    header: 'Earliest replacement',
-    kind: 'tight',
-    cell: (row) => (row.earliestReplacement ? formatDate(row.earliestReplacement) : <Unknown text="Not computed" />),
-  },
-  {
-    header: 'Margin',
-    kind: 'wrap',
     cell: (row) =>
-      row.marginDays === null ? (
-        <Unknown text="Not computed" />
-      ) : row.marginDays > 0 ? (
-        <span className={row.longLivedExposure && !threat ? 'font-semibold text-bad' : undefined}>
-          Must stay protected {plural(row.marginDays, 'day')} after the earliest replacement
-        </span>
+      row.earliestReplacement ? (
+        <>
+          {formatDate(row.earliestReplacement)}
+          {row.replacementLeadDays !== null && (
+            <div className="text-xs text-muted">takes {plural(row.replacementLeadDays, 'day')}</div>
+          )}
+        </>
       ) : (
-        `Protection ends ${plural(Math.abs(row.marginDays), 'day')} before the earliest replacement`
+        <Unknown text="Fix time not stated" />
       ),
   },
-  {
-    header: 'Missing inputs',
-    kind: 'wrap',
-    cell: (row) =>
-      row.missingInputs.length === 0 ? 'None' : <Unknown text={`Missing: ${row.missingInputs.map(label).join(', ')}`} />,
-  },
+  // With a threat date the second column answers this better.
+  ...(threat
+    ? []
+    : [
+        {
+          header: 'Secrecy after the fix',
+          kind: 'wrap',
+          cell: (row) =>
+            row.marginDays === null ? (
+              <Unknown text="Not known" />
+            ) : row.marginDays > 0 ? (
+              <span className={row.longLivedExposure ? 'font-semibold text-bad' : undefined}>
+                {spanText(Math.floor(row.marginDays / 30.4375), row.marginDays)} longer
+              </span>
+            ) : (
+              'Ends before the fix'
+            ),
+        } satisfies Column<S['Exposure']>,
+      ]),
 ];
 
+/** How the level is worked out, for whoever has to defend it. */
+function HowJudged() {
+  return (
+    <details className="mt-3">
+      <summary>How the EU risk level is judged</summary>
+      <div className="mt-2 max-w-[var(--cove-measure)] space-y-2 text-muted">
+        <p>
+          The{' '}
+          <a href={EU_ROADMAP} target="_blank" rel="noreferrer">
+            EU roadmap
+          </a>{' '}
+          of June 2025 (section 5) takes the score from figure 2.7 of the{' '}
+          <a href={PQC_HANDBOOK} target="_blank" rel="noreferrer">
+            PQC Migration Handbook
+          </a>
+          . Three inputs decide for data that travels:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Weakness: the weakest algorithm counts. A certificate that is not quantum-safe is enough, even when key
+            exchange is.
+          </li>
+          <li>Impact: highest when the data can be recorded and must stay secret for 10 years or more.</li>
+          <li>Effort: up to 2 years, up to 8 years, or longer.</li>
+        </ul>
+        <p>
+          Can be recorded and secret for 10 years or more: high. Secret for less: medium, or high when the fix takes over
+          8 years. Cannot be recorded: low, or medium when the fix takes over 8 years.
+        </p>
+      </div>
+    </details>
+  );
+}
+
 export function ExposureView() {
-  const { site, asOf } = useScope();
+  const scope = useScope();
+  const { site, asOf } = scope;
   const [params] = useUrlState();
   const query = useQuery(exposureQuery(site, day(params.get('replacementStart')), asOf));
+  const capability = useQuery(capabilityQuery(scope));
   return (
     <>
+      <Concentration />
       <QueryView query={query} subject="exposure" showOrbit>
         {(exposures) => (
           <>
@@ -330,18 +419,19 @@ export function ExposureView() {
               </Notice>
             ) : (
               <>
-                <p className="mb-2 text-muted">
-                  How long data must stay secret, how soon a fix could be in place, and what that means after the threat
-                  date.
-                </p>
                 <UrlFilters dates={[{ name: 'replacementStart', text: 'Replacement starts on, else today' }]} />
-                <Total count={exposures.items.length} one="data set" />
+                <Total count={exposures.items.length} one={exposures.detailHidden ? 'statement' : 'data set'} />
                 <DataTable
                   name="Exposure table"
-                  columns={exposureColumns(exposures.threatDate?.date ?? null)}
+                  columns={exposureColumns(
+                    exposures.threatDate?.date ?? null,
+                    !exposures.detailHidden,
+                    capability.data?.endpoints,
+                  )}
                   rows={exposures.items}
                   rowKey={(row) => row.factId}
                 />
+                {capability.data && <HowJudged />}
               </>
             )}
           </>

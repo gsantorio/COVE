@@ -70,8 +70,8 @@ export const useReader = (): Schemas['Me'] | undefined => use(ScopeContext)?.me;
  */
 const NO_DATES =
   /^\/(findings|work(\/.+)?|exceptions|readiness|plan(\/.+)?|dependencies\/facts|boms(\/.+)?|code(\/.+)?|cboms\/compare|cboms\/(supplier|code)\/.+|integrations|people|accounts|sign-in|profile|audit|words|about|inventory\/(assets|exclusions|merges|software|certificates|designations|lifecycle|training))$/;
-/** Pages that read no window, but do show something as it was known on an earlier date: a threat date, or a record. */
-const EARLIER_DATE_ONLY = /^\/(findings\/.+|matching|inventory\/exposure)$/;
+/** Pages that read no window, but do show something as it was known on an earlier date, such as a record. */
+const EARLIER_DATE_ONLY = /^\/(findings\/.+|matching)$/;
 
 /** Which of the scope's dates change anything on this page. */
 export function datesUsedOn(pathname: string): { window: boolean; asOf: boolean } {

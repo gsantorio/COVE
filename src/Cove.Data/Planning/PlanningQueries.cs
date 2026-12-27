@@ -51,7 +51,8 @@ public sealed record ThreatDatesDto(ThreatDateDto? Current, int Version, IReadOn
 /// <param name="NotStated">Systems in inventory for which nobody stated how long any data must stay secret. They are in no other count.</param>
 public sealed record ExposureSummaryDto(int Systems, int Exposed, int Safe, int CannotSay, int NotStated, int? LongestMonths, int? LongestDays);
 /// <param name="ThreatDate">The date in force at <paramref name="KnownAt"/>. Null when none was set then.</param>
-public sealed record ExposuresDto(IReadOnlyList<ExposureDto> Items, int Total, ThreatDateDto? ThreatDate, DateTimeOffset KnownAt, ExposureSummaryDto Summary);
+/// <param name="DetailHidden">True for a reader of totals: no data set, no path, and no name that the inventory of systems and services would not show.</param>
+public sealed record ExposuresDto(IReadOnlyList<ExposureDto> Items, int Total, ThreatDateDto? ThreatDate, DateTimeOffset KnownAt, ExposureSummaryDto Summary, bool DetailHidden = false);
 
 /// <param name="Late">Still open, and expected after its target date or after the deadline of a policy rule it serves.</param>
 public sealed record MilestoneDto(Guid Id, string Key, string Title, string Track, Guid? ServiceId, string? ServiceName, string? OwnerName, DateOnly TargetDate, DateOnly ForecastDate, DateOnly EarliestDate, int SlipDays,
@@ -235,12 +236,13 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
     /// against the site's threat date when somebody set one. COVE never assumes a date of its own: a missing input is named.
     /// </summary>
     /// <param name="knownAt">Picks the threat date in force then; null means now. Statements and lead times keep no past values, so they are today's.</param>
-    public async Task<ExposuresDto> ExposureAsync(DateOnly asOf, DateTimeOffset? knownAt, CancellationToken ct)
+    /// <param name="detail">False for a reader who may see systems and dates, and no single record. See <see cref="ExposuresDto"/>.</param>
+    public async Task<ExposuresDto> ExposureAsync(DateOnly asOf, DateTimeOffset? knownAt, CancellationToken ct, bool detail = true)
     {
         var at = knownAt ?? clock.GetUtcNow();
         var threat = await ThreatDateAsync(db, at, ct);
-        var systems = await db.Systems.AsNoTracking().ToDictionaryAsync(s => s.Id, s => new { s.Name, s.RetiredAt }, ct);
-        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, s => new { s.Name, s.SystemId }, ct);
+        var systems = await db.Systems.AsNoTracking().ToDictionaryAsync(s => s.Id, s => new { s.Name, s.RetiredAt, s.SystemClass }, ct);
+        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, s => new { s.Name, s.SystemId, s.RetiredAt }, ct);
         var rows = (await KindAsync(FactKinds.DataLifetime, ct)).Select(f =>
         {
             string? A(string name) => f.Attributes.TryGetValue(name, out var v) ? v : null;
@@ -260,7 +262,13 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
             var verdict = ThreatExposure.Judge(threat?.Date, until, earliest, path);
             // Two services of one system are one system.
             var counted = (service?.SystemId ?? f.SystemId ?? f.ServiceId)?.ToString() ?? "name:" + f.SubjectKey.ToUpperInvariant();
-            return (System: counted, Row: new ExposureDto(f.Id, f.SubjectType, name, f.SystemId, f.ServiceId, A("dataSet"), until, path, lead, earliest, margin, longLived, missing,
+            if (!detail)
+            {
+                var listed = service is not null ? service.RetiredAt is null : system is { RetiredAt: null } && system.SystemClass != Pipeline.TrafficDiscovery.OutsideClass;
+                if (!listed) name = NotNamed;
+                if (f.UnresolvedReason is not null) missing[^1] = "subject";
+            }
+            return (System: counted, Row: new ExposureDto(f.Id, f.SubjectType, name, f.SystemId, f.ServiceId, detail ? A("dataSet") : null, until, detail || path == "none" ? path : null, lead, earliest, margin, longLived, missing,
                 verdict.State, verdict.SecretAfterThreat, verdict.Months, verdict.Days, verdict.Missing));
         }).ToList();
         var states = rows.GroupBy(r => r.System, r => r.Row.ThreatState).ToDictionary(g => g.Key,
@@ -273,8 +281,11 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
         List<ExposureDto> items = [.. rows.Select(r => r.Row)
             .OrderBy(e => threat is null ? 0 : e.ThreatState switch { ThreatExposure.Exposed => 0, ThreatExposure.CannotSay => 1, _ => 2 }).ThenByDescending(e => e.ExposedDays ?? 0)
             .ThenBy(e => e.LongLivedExposure switch { true => 0, null => 1, false => 2 }).ThenByDescending(e => e.MarginDays ?? int.MinValue).ThenBy(e => e.SubjectName, StringComparer.OrdinalIgnoreCase)];
-        return new(items, items.Count, threat, at, summary);
+        return new(items, items.Count, threat, at, summary, !detail);
     }
+
+    /// <summary>In place of a name the reader's role does not show anywhere else: a machine, a retired system, or text that matched nothing.</summary>
+    public const string NotNamed = "Not named for your role";
 
     private static ThreatDateDto Dto(ThreatDate t) => new(t.Date, t.YearOnly, t.Basis, t.SetBy, t.SetAt);
 

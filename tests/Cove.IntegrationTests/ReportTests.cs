@@ -252,10 +252,47 @@ public sealed class ReportTests(CoveFixture fx)
             Assert.Equal(403, (int)(await DownloadAsync(exec, "west", id)).StatusCode);
             var listed = (await exec.GetAsync("west", "/api/v1/reports")).GetProperty("items").EnumerateArray().Select(j => j.GetProperty("kind").GetString()).Distinct();
             Assert.Empty(listed.Except(["executiveReadiness", "baselineComparison"]));
-            // Entitlement is read again at download: the one without it cannot fetch the finished file.
-            Assert.Equal(403, (int)(await DownloadAsync(plain, "west", executive.GetProperty("id").GetString()!)).StatusCode);
+            // An executive viewer fetches the finished report without the right to create one, and the audit log names them.
+            var ready = executive.GetProperty("id").GetString()!;
+            Assert.Equal(200, (int)(await DownloadAsync(plain, "west", ready)).StatusCode);
+            Assert.True(await InSiteAsync("west", (_, db, _) => db.AuditEvents.AnyAsync(a => a.Action == "report.downloaded" && a.Actor == "demo:exec.west" && a.DetailsJson!.Contains(ready))));
+            // A role that is neither an executive viewer nor holds the right stays refused, though it reads the plan.
+            foreach (var account in new[] { "demo:owner.west", "demo:review.west", "demo:steward.west" })
+                Assert.Equal(403, (int)(await DownloadAsync(await fx.SignInAsync(account), "west", ready)).StatusCode);
         }
         finally { await InSiteAsync("west", (_, db, _) => db.RoleBindings.Where(b => b.Subject == subject).ExecuteDeleteAsync()); }
+    }
+
+    [Fact]
+    public async Task An_executive_viewer_fetches_the_two_leadership_reports_and_no_other_kind()
+    {
+        var ana = await fx.SignInAsync("demo:ana.west");
+        var all = await fx.SignInAsync("demo:all");
+        var exec = await fx.SignInAsync("demo:exec.west");
+        async Task<string> Snapshot(string name) => (await (await ana.SendAsync(HttpMethod.Post, "west", "/api/v1/snapshots", JsonContent.Create(new { name, from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z" })))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var (baseline, current) = (await Snapshot("leadership baseline"), await Snapshot("leadership current"));
+        foreach (var kind in (await ana.GetAsync("west", "/api/v1/reports/kinds")).GetProperty("items").EnumerateArray())
+        {
+            var name = kind.GetProperty("kind").GetString()!;
+            var format = kind.GetProperty("formats")[0].GetString()!;
+            var body = name == "baselineComparison" ? new { kind = name, format, snapshotId = current, baselineSnapshotId = baseline } : Request(name, format);
+            var (job, _) = await RunAsync(name == "connectorHealth" ? all : ana, "west", body);
+            var fetched = (int)(await DownloadAsync(exec, "west", job.GetProperty("id").GetString()!)).StatusCode;
+            Assert.True(fetched == (name is "executiveReadiness" or "baselineComparison" ? 200 : 403), $"{name} -> {fetched}");
+            Assert.Equal(403, (int)(await PostAsync(exec, "west", body)).StatusCode);
+        }
+
+        // Another site's report stays out of reach.
+        var (east, _) = await RunAsync(await fx.SignInAsync("demo:eli.east"), "east", Request("executiveReadiness", "pdf"));
+        var id = east.GetProperty("id").GetString()!;
+        Assert.Equal(404, (int)(await DownloadAsync(exec, "west", id)).StatusCode);
+        Assert.Equal(403, (int)(await DownloadAsync(exec, "east", id)).StatusCode);
+
+        // Who can make one is told as roles, never as people.
+        var makers = (await exec.GetAsync("west", "/api/v1/reports")).GetProperty("makers").EnumerateArray().Select(m => m.GetString()!).ToList();
+        Assert.Contains(Roles.Analyst, makers);
+        Assert.Empty(makers.Except(Roles.All));
     }
 
     [Fact]
