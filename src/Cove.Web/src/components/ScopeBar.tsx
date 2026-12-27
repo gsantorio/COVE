@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Schemas } from '../api/client';
-import { formatUtc } from '../lib/format';
+import { formatMoment } from '../lib/format';
 import {
   datesUsedOn,
   DEMO_WINDOW,
@@ -211,7 +211,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
           </div>
         )}
         {earlier && scope.asOf && (
-          <p className="pb-2.5 font-medium text-warn">Showing only what was known on {formatUtc(scope.asOf)}</p>
+          <p className="pb-2.5 font-medium text-warn">Showing only what was known on {formatMoment(scope.asOf)}</p>
         )}
       </div>
     </>

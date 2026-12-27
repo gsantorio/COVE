@@ -60,7 +60,7 @@ describe('the words of a goal', () => {
     expect(daysText(goal({ daysLeft: 0 }))).toBe('Due today');
     expect(daysText(goal({ daysLeft: -12 }))).toBe('12 days over');
     expect(daysText(goal({ daysLeft: -12, met: true }))).toBe('Met');
-    expect(daysText(goal({ met: true, metOn: '2026-12-03' }))).toMatch(/^Met on .*2026/);
+    expect(daysText(goal({ met: true, metOn: '2026-12-03' }))).toBe('Met on Dec 3');
   });
 
   it('says when a goal is due and how far it is', () => {

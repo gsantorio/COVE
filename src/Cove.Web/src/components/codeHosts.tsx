@@ -4,7 +4,7 @@ import { type Schemas } from '../api/client';
 import { codeHostsQuery, removeCodeHost, saveCodeHost, testCodeHost } from '../api/codeSources';
 import { useRefreshSite, useSecretRequest, useSiteMutation } from '../api/mutations';
 import { can, eitherRole, rolesWith } from '../lib/access';
-import { formatUtc } from '../lib/format';
+import { formatMoment } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { Address } from './address';
 import { QueryView } from './data';
@@ -99,7 +99,7 @@ export function CodeHosts() {
                     {!row.tokenSet && <p className="text-xs text-muted">Public repositories only</p>}
                   </div>
                   <p className="text-xs text-muted">
-                    Changed {formatUtc(row.changedAt)} by {row.changedBy}
+                    Changed {formatMoment(row.changedAt)} by {row.changedBy}
                   </p>
                   <Icon name="ChevronRight" size={18} className="hidden text-quiet sm:block" />
                 </li>
@@ -169,7 +169,7 @@ function HostDetail({
         </Definition>
         <Definition term="Access">{tokenText(host)}</Definition>
         <Definition term="Changed">
-          {formatUtc(host.changedAt)} by {host.changedBy}
+          {formatMoment(host.changedAt)} by {host.changedBy}
         </Definition>
       </dl>
       {can(me, 'connectors.write') && (
