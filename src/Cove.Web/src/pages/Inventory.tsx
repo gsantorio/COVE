@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import type { Schemas } from '../api/client';
 import {
   applicationsQuery,
@@ -21,8 +21,10 @@ import { StatusBadge } from '../components/status';
 import { ASK_FOR_ACCESS, Badge, ErrorNotice, Notice, PageTitle } from '../components/ui';
 import { can, peopleWith, rolesWith } from '../lib/access';
 import { keyName } from '../lib/certificates';
+import { impactKey, impactsOf, impactText, QUANTUM, quantumOf } from '../lib/concentration';
 import { formatDate, formatUtc, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
+import { systemRows } from '../lib/systems';
 import { Exclusions, MergedMachines } from './InventoryDecisions';
 import { Designations, ExposureView, LifecycleView, TrainingView } from './InventoryFacts';
 
@@ -43,14 +45,14 @@ const MORE = [
   { path: '/inventory/certificates', text: 'Certificates' },
   { path: '/inventory/designations', text: 'Designations' },
   { path: '/inventory/lifecycle', text: 'Lifecycle' },
-  { path: '/inventory/exposure', text: 'Exposure' },
+  { path: '/inventory/exposure', text: 'Exposure', totals: true },
   { path: '/inventory/training', text: 'Training' },
 ];
 
 export function InventoryTabs() {
   const { me } = useScope();
   const detail = can(me, 'detail.read');
-  return <Tabs name="Inventory views" tabs={TABS.filter((tab) => !tab.detail || detail)} more={detail ? MORE : []} />;
+  return <Tabs name="Inventory views" tabs={TABS.filter((tab) => !tab.detail || detail)} more={detail ? MORE : can(me, 'plan.read') ? MORE.filter(({ totals }) => totals) : []} />;
 }
 
 const VIEWS: Record<string, () => ReactNode> = {
@@ -76,7 +78,7 @@ export const Inventory = () => (
 
 /** The views that only some of the readers of Inventory may open, and what each is called in a refusal. */
 const closedView = (tab: string) =>
-  [...TABS.filter(({ detail }) => detail), ...MORE]
+  [...TABS.filter(({ detail }) => detail), ...MORE.filter(({ totals }) => !totals)]
     .find(({ path }) => path === `/inventory/${tab}`)
     ?.text.toLowerCase();
 
@@ -84,7 +86,8 @@ function InventoryView() {
   const { tab = '' } = useParams();
   const { me } = useScope();
   const scoped = useScopedLink();
-  const closed = can(me, 'detail.read') ? undefined : closedView(tab);
+  const needed = tab === 'exposure' ? 'plan.read' : 'detail.read';
+  const closed = can(me, needed) ? undefined : tab === 'exposure' ? 'exposure' : closedView(tab);
   const View = VIEWS[tab];
   if (!View) return <Navigate to={scoped('/inventory/systems')} replace />;
   return (
@@ -92,7 +95,7 @@ function InventoryView() {
       <PageTitle title="Inventory" />
       <InventoryTabs />
       {closed ? (
-        <ErrorNotice error={refused(`${peopleWith(rolesWith('detail.read'))} can.`)} subject={`the ${closed}`} />
+        <ErrorNotice error={refused(`${peopleWith(rolesWith(needed))} can.`)} subject={`the ${closed}`} />
       ) : (
         <View />
       )}
@@ -146,6 +149,7 @@ function areaText({ area, status, latestEvidenceAt }: S['SystemCoverage']['areas
   return `${AREAS[area] ?? label(area)}: ${state}`;
 }
 
+const KEY_EXCHANGE = { unsafe: 'Not quantum-safe', untested: 'Not known if quantum-safe', safe: 'Quantum-safe key exchange' };
 const COVERAGE = ['full', 'partial', 'stale', 'unseen'];
 
 function Systems() {
@@ -153,13 +157,28 @@ function Systems() {
   const [params] = useUrlState();
   const wanted = params.get('coverage');
   const query = useQuery(coverageQuery(scope));
+  const capability = useQuery(capabilityQuery(scope));
+  const scoped = useScopedLink();
   const hidden = query.data?.detailHidden ?? false;
+  const quantum = quantumOf(capability.data?.endpoints ?? []);
+  const known = new Set(systemRows(capability.data?.endpoints ?? [], []).map(({ name }) => name));
+  const impact = params.get('impact');
+  const status = QUANTUM.find(({ value }) => value === params.get('quantum'))?.value;
   const columns: Column<S['SystemCoverage']>[] = [
     {
       header: 'System',
       cell: (row) => (
         <>
-          <div className="font-medium">{row.name}</div>
+          <div className="font-medium">
+            {known.has(row.name) ? (
+              <Link to={scoped('/systems', { system: row.name })}>{row.name}</Link>
+            ) : (
+              row.name
+            )}
+          </div>
+          {capability.data && (
+            <div className="text-xs text-muted">{known.has(row.name) ? KEY_EXCHANGE[quantum(row)] : 'No server address known'}</div>
+          )}
         </>
       ),
     },
@@ -177,7 +196,15 @@ function Systems() {
       ),
     },
     { header: 'Owner', cell: (row) => row.owner?.name ?? 'No owner on record' },
-    { header: 'Criticality', cell: (row) => row.criticality ?? 'Not recorded' },
+    {
+      header: 'Impact',
+      cell: (row) => (
+        <>
+          {row.impact ? impactText(impactKey(row)) : 'Not known'}
+          {row.criticality && <div className="text-xs text-muted">Criticality: {row.criticality}</div>}
+        </>
+      ),
+    },
     ...(hidden
       ? []
       : [
@@ -202,12 +229,26 @@ function Systems() {
   ];
   return (
     <>
-      <UrlFilters selects={[{ name: 'coverage', text: 'Coverage', options: codes([...COVERAGE, 'excluded']) }]} />
+      <UrlFilters
+        selects={[
+          { name: 'quantum', text: 'Key exchange', options: QUANTUM },
+          {
+            name: 'impact',
+            text: 'Impact',
+            options: impactsOf(query.data?.systems ?? []).map((value) => ({ value, text: impactText(value) })),
+          },
+          { name: 'coverage', text: 'Coverage', options: codes([...COVERAGE, 'excluded']) },
+        ]}
+      />
       <QueryView query={query} subject="systems" showOrbit>
         {(data) => {
           // A status counts eligible systems only, so these rows add up to the number that was opened.
           const rows = data.systems.filter(
-            (row) => !wanted || (wanted === 'excluded' ? row.excluded : !row.excluded && row.status === wanted),
+            (row) =>
+              (!wanted || (wanted === 'excluded' ? row.excluded : !row.excluded && row.status === wanted)) &&
+              (!impact || impactKey(row) === impact) &&
+              // Until the tests are read, nothing is left out for them.
+              (!status || !capability.data || quantum(row) === status),
           );
           return data.systems.length === 0 ? (
             <Notice title="No systems yet">

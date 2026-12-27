@@ -39,6 +39,7 @@ const ROLES = {
   'snapshots.write': ['analyst', 'dataSteward', 'reviewer', 'auditor'],
   'connectors.write': ['integrationOperator', 'platformAdministrator'],
   'plan.read': ['executiveViewer', 'analyst', 'serviceOwner', 'dataSteward', 'reviewer', 'auditor'],
+  'reports.leadership': ['executiveViewer'],
   'plan.write': ['analyst', 'serviceOwner', 'dataSteward'],
   'audit.read': ['platformAdministrator', 'auditor'],
   'people.read': ['platformAdministrator', 'auditor'],

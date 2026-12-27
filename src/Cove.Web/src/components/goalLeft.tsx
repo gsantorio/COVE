@@ -41,7 +41,7 @@ export function useGoalLeft(measure: Schemas['GoalMeasure']) {
           ? 'gone'
           : 'error'
         : undefined,
-    clear: () => patch({ goal: undefined }),
+    clear: () => patch({ goal: undefined, state: undefined }),
   };
 }
 

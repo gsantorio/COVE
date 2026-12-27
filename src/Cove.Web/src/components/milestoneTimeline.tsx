@@ -29,9 +29,18 @@ function standingOf(row: Milestone, today: string): Standing {
   return row.warnings.length > 0 ? 'unclear' : 'onTime';
 }
 
+/** A person marking work done is their word. Only evidence makes it done. */
+const PROOF: Record<NonNullable<Milestone['completion']>['evidence'], string> = {
+  supported: 'done, evidence agrees',
+  partial: 'marked done, partly shown',
+  contradicted: 'marked done, evidence disagrees',
+  none: 'marked done, no evidence',
+};
+
 /** What is written beside a milestone: the delay in days, or that there is none. */
 function delayText(row: Milestone, today: string): string {
   const { days, counting } = delayOf(row, today);
+  if (row.status === 'done' && row.completion) return PROOF[row.completion.evidence];
   const standing = standingOf(row, today);
   if (days > 0) return `${plural(days, 'day')} late${counting ? ' so far' : ''}`;
   return { late: 'after the policy deadline', unclear: 'dates do not fit', onTime: 'on time', done: 'marked done' }[
@@ -161,7 +170,7 @@ export function MilestoneTimeline({
       <ol className="border-t border-line @2xl:hidden" aria-label="Milestones by date">
         {rows.map(({ row, kind }) => (
           <li key={row.id} className="border-b border-line">
-            <button type="button" className="w-full py-2 text-left hover:bg-mist" onClick={() => onOpen(row.key)}>
+            <button type="button" data-milestone={row.key} className="w-full py-2 text-left hover:bg-mist" onClick={() => onOpen(row.key)}>
               <span className="block font-semibold">{row.title}</span>
               <span className="block text-sm text-muted">{kind}</span>
               <span className="block text-sm">
@@ -192,6 +201,7 @@ export function MilestoneTimeline({
               <li key={row.id} className="border-b border-line">
                 <button
                   type="button"
+                  data-milestone={row.key}
                   aria-label={text}
                   className="group grid w-full grid-cols-[15rem_minmax(0,1fr)] text-left hover:bg-mist"
                   onClick={() => onOpen(row.key)}

@@ -65,6 +65,23 @@ function GoalRow({ goal }: { goal: Goal }) {
   const parts = progressParts(goal);
   const late = isLate(goal);
   const none = noFigure(goal);
+  const servers = goal.measure === 'servers';
+  const detail = can(me, 'detail.read');
+  // On Systems the count opens its own state. The other lists open everything that is left.
+  const stateOf = (fill: string) => (fill === 'bg-classic' ? 'unsafe' : 'untested');
+  // A reader of totals may open Systems too, where a goal for the whole site counts exactly what the page lists.
+  const opens = detail
+    ? (fill: string) => scoped(LEFT_ON[goal.measure], { goal: goal.id, ...(servers && { state: stateOf(fill) }) })
+    : servers && goal.wholeSite && leftOut.excluded === 0
+      ? (fill: string) => scoped('/systems', { state: stateOf(fill) })
+      : undefined;
+  // Which systems were chosen is not for this role, so the way on is every server in that state, and says so.
+  const elsewhere =
+    opens || !servers || progress.done >= progress.total
+      ? undefined
+      : progress.notDone > 0
+        ? { to: scoped('/systems', { state: 'unsafe' }), text: 'See every server that is not quantum-safe' }
+        : { to: scoped('/systems', { state: 'untested' }), text: 'See every server without a current test' };
   const notes = [
     progress.cut && 'Only the certificates closest to their end date are counted.',
     leftOut.removed > 0 && `${plural(leftOut.removed, 'chosen system')} no longer in the inventory and not counted.`,
@@ -103,7 +120,13 @@ function GoalRow({ goal }: { goal: Goal }) {
             {parts.map(({ text, count, fill }) => (
               <li key={text} className="flex items-center gap-1.5">
                 <Mark fill={fill} />
-                {formatCount(count)} {text}
+                {fill !== 'bg-teal' && opens ? (
+                  <Link className="link inline-flex min-h-[24px] items-center" to={opens(fill)} aria-label={`${formatCount(count)} ${text}, ${goal.name}`}>
+                    {formatCount(count)} {text}
+                  </Link>
+                ) : (
+                  `${formatCount(count)} ${text}`
+                )}
               </li>
             ))}
           </ul>
@@ -123,13 +146,9 @@ function GoalRow({ goal }: { goal: Goal }) {
           {goal.ownerName ? `Owner: ${goal.ownerName}` : 'No owner stated'}
         </p>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {can(me, 'detail.read') && progress.done < progress.total && (
-            <Link
-              className="link inline-flex min-h-[24px] items-center"
-              to={scoped(LEFT_ON[goal.measure], { goal: goal.id })}
-              aria-label={`See what is left of ${goal.name}`}
-            >
-              See what is left
+          {elsewhere && (
+            <Link className="link inline-flex min-h-[24px] items-center" to={elsewhere.to}>
+              {elsewhere.text}
             </Link>
           )}
           {can(me, 'plan.write') && (

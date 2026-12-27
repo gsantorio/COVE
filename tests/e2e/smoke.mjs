@@ -135,7 +135,7 @@ check(apiFailures.length === 0, `no API call failed on the G2 pages (${apiFailur
 // Gate G3 views against the real API. The demo loader need not have imported owner statements or created a plan, so each
 // page is recognized by text that it shows only after its data loaded, with or without rows.
 apiFailures.length = 0;
-await visit('/plan', [/TLS schedule|No plan yet/], 'plan schedule', 'g3');
+await visit('/plan', [/what each milestone waits for|No plan yet/], 'plan schedule', 'g3');
 await visit('/plan/upgrades', ['Add a shared upgrade'], 'plan upgrades', 'g3');
 await visit('/plan/budget', ['Add a budget line'], 'plan budget', 'g3');
 await visit('/plan/obligations', [/No obligations in this site|Scope entries/], 'plan obligations', 'g3');

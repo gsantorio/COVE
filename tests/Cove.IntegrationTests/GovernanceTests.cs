@@ -202,6 +202,11 @@ public sealed class GovernanceTests(CoveFixture fx)
             Assert.True((await exec.GetAsync(null, path + CoveFixture.Window)).GetProperty("detailHidden").GetBoolean());
             Assert.False((await ana.GetAsync(null, path + CoveFixture.Window)).GetProperty("detailHidden").GetBoolean());
         }
+        // How long data stays exposed is part of the plan. A role that may not read the plan is refused.
+        Assert.True((await exec.GetAsync("west", "/api/v1/exposure")).GetProperty("detailHidden").GetBoolean());
+        Assert.False((await ana.GetAsync("west", "/api/v1/exposure")).GetProperty("detailHidden").GetBoolean());
+        foreach (var account in new[] { "demo:ops", "demo:helpdesk.west" })
+            Assert.Equal(403, await (await fx.SignInAsync(account)).StatusAsync("west", "/api/v1/exposure"));
     }
 
     [Fact]

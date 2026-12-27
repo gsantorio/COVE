@@ -38,7 +38,7 @@ The first page of `executiveReadiness` is made to be read in one minute. In JSON
 
 The page then lists what is not known. Its last two lines say that COVE sees only what is connected to it, and whether the figures come from live evidence or from sample files.
 
-The page holds the plan's cost and dates, so this report also needs permission to read the plan. It names at most three systems and their dates to people who may read summaries only.
+The page holds the plan's cost and dates, so this report also needs permission to read the plan. It shows the dates of at most three systems, and no system names.
 
 ## Goals in the executive report
 The section `goals` follows the front page when the site has goals. It shows at most the five most pressing: open ones by target date, so those past their date lead, then the ones that are met. The count is the one of `GET /goals`. The section names no system: the scope is "Whole site" or "3 chosen systems", and a rule is its title. The name of a goal is printed as somebody typed it.
@@ -110,6 +110,8 @@ Site, window (`from` inclusive, `to` exclusive), timezone (UTC), data cutoff (`a
 
 ## Access
 - Requesting and downloading need the export entitlement. Both are checked on each call.
+- One exception: an executive viewer downloads finished `executiveReadiness` and `baselineComparison` reports of the site without the entitlement (permission `reports.leadership`). Requesting, scheduling and every other kind stay refused.
+- `GET /reports` names in `makers` the roles that hold the right in this site, never the people.
 - Detail kinds also need detail access, plus the permission of the API route behind the data (findings, imports or connectors).
 - The site comes from the caller's session. A job of another site is reported as not found.
 - The worker checks the requester's role bindings again before it generates. If one was removed, the job fails with `authorization_changed`.

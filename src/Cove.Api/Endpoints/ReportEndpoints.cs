@@ -22,6 +22,8 @@ public static class ReportEndpoints
     public sealed record ScheduleChange(bool? Paused);
     public sealed record AcceptedDto(string Id, string Status, string StatusUrl);
     public sealed record ListDto<T>(IReadOnlyList<T> Items, int Total);
+    /// <param name="Makers">Roles that somebody holds in this site together with the right to create reports, and that may read the reports for leaders. Roles only, never people.</param>
+    public sealed record JobsDto(IReadOnlyList<ReportJobDto> Items, int Total, IReadOnlyList<string> Makers);
 
     /// <summary>A report shows nothing its reader could not read through the API, so each kind needs the permissions of the routes behind it.</summary>
     private static bool MayRead(Access access, ReportKindInfo kind) => access.Has(Permissions.ReadAggregates) && kind.Kind switch
@@ -39,6 +41,12 @@ public static class ReportEndpoints
             _ => true,
         }),
     };
+
+    /// <summary>The two reports written for leaders, by name: a new kind made of totals does not join them by itself.</summary>
+    private static bool ForLeaders(string kind) => kind is ReportKinds.ExecutiveReadiness or ReportKinds.BaselineComparison;
+
+    /// <summary>The right to create reports covers fetching them. Without it, a leader may fetch the finished reports for leaders and no other.</summary>
+    private static bool MayFetch(Access access, string kind) => access.Export || (ForLeaders(kind) && access.Has(Permissions.ReadLeadershipReports));
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -74,7 +82,9 @@ public static class ReportEndpoints
             var q = db.ReportJobs.AsNoTracking().Where(j => kinds.Contains(j.Kind));
             var total = await q.CountAsync(ct);
             var jobs = await q.OrderByDescending(j => j.Number).Take(200).ToListAsync(ct);
-            return Results.Ok(new ListDto<ReportJobDto>([.. jobs.Select(ReportJobDto.Of)], total));
+            var rights = await db.RoleBindings.AsNoTracking().Where(b => b.SiteId == access.ActiveSite.Id && b.ExportEntitlement && b.Role != Roles.Machine).Select(b => b.Role).Distinct().ToListAsync(ct);
+            var makers = rights.Where(r => Permissions.Allows(Permissions.ReadAggregates, [r]) && Permissions.Allows(Permissions.ReadPlan, [r])).Order(StringComparer.Ordinal).ToList();
+            return Results.Ok(new JobsDto([.. jobs.Select(ReportJobDto.Of)], total, makers));
         }).Require(Permissions.ReadAggregates);
 
         api.MapGet("/reports/{id}", async (string id, HttpContext http, CoveDbContext db, ISiteContext site, TimeProvider clock, CancellationToken ct) =>
@@ -89,7 +99,7 @@ public static class ReportEndpoints
             var access = http.Access();
             var job = await new ReportRequests(db, site, clock).FindAsync(id, ct);
             if (job is null) return Problems.NotFound(http);
-            if (!access.Export) return Problems.Forbidden(http, "Downloading a report needs an account that may create and download reports.");
+            if (!MayFetch(access, job.Kind)) return Problems.Forbidden(http, "Downloading this report needs an account that may create and download reports.");
             if (!MayRead(access, ReportCatalog.Find(job.Kind)!)) return Problems.Forbidden(http, "Your role does not allow this kind of report.");
             if (job.Status != ReportStatus.Succeeded) return Problems.Conflict(http, "report_not_ready", job.Status == ReportStatus.Failed ? "The report failed and has no file. Request it again." : "The report has not finished yet.");
             var content = await DirectoryReportStore.Open(options, http.RequestServices).ReadAsync(job.SiteId, job.ObjectRef!, ct);

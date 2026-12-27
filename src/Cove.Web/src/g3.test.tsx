@@ -20,7 +20,7 @@ describe('role visibility at gate G3', () => {
     const menu = await nav();
     expect(within(menu).getByRole('link', { name: 'Plan' })).toBeVisible();
     expect(within(menu).queryByRole('link', { name: 'Dependencies' })).not.toBeInTheDocument();
-    expect(await table('TLS schedule table')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Payroll clients on release 5.0' })).toBeInTheDocument();
     expect(screen.queryByText('Add a milestone')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download the plan' })).not.toBeInTheDocument();
     expect(calls('/api/v1/designations')).toHaveLength(0);
@@ -39,27 +39,27 @@ describe('role visibility at gate G3', () => {
 });
 
 describe('schedule', () => {
-  it('keeps the tracks apart and explains each date', async () => {
+  it('answers in the chart, and keeps every date in one folded table', async () => {
     renderApp('/plan');
-    for (const name of ['TLS', 'Key exchange', 'Signature']) expect(await table(`${name} schedule table`)).toBeVisible();
-    const client = await row('Key exchange schedule table', 'Payroll clients on release 5.0');
+    const client = await row('Milestones table', 'Payroll clients on release 5.0');
     // The gateway on 10 March, 7 days of lag and 30 days of work come after its own forecast of 31 March.
     expect(client).toHaveTextContent('2027-04-16');
     expect(client).toHaveTextContent('16 days late');
     expect(client).toHaveTextContent('gw-upgrade');
-    const next = await row('Key exchange schedule table', 'Hybrid group preferred everywhere');
+    expect(client.closest('details')).not.toHaveAttribute('open');
+    expect(client).toHaveTextContent('Key exchange');
+    const next = await row('Milestones table', 'Hybrid group preferred everywhere');
     expect(next).toHaveTextContent('On time');
-    expect(await row('Other milestones table', 'Hybrid pilot finished')).toHaveTextContent('Marked done, no evidence');
+    expect(await row('Milestones table', 'Hybrid pilot finished')).toHaveTextContent('Marked done, no evidence');
   });
 
   it('does not call a milestone on time when its dates do not fit together', async () => {
     renderApp('/plan?milestone=client-rollout');
     const panel = await screen.findByRole('dialog');
     expect(within(panel).getByText('Dates that do not fit together').parentElement).toHaveTextContent("takes 120 days' notice");
-    const line = await row('Key exchange schedule table', 'Payroll clients on release 5.0');
+    const line = await row('Milestones table', 'Payroll clients on release 5.0');
     expect(line).toHaveTextContent('Dates do not fit');
     expect(line).not.toHaveTextContent('On time');
-    expect(screen.getByText(/1 with dates that do not fit together/)).toBeVisible();
   });
 
   it('shows a milestone someone marks done as their word, not as evidence', async () => {
@@ -86,7 +86,7 @@ describe('schedule', () => {
 
   it('shows what a forecast moves before it can be saved, and needs a reason', async () => {
     const { user, calls } = renderApp('/plan');
-    await user.click(await screen.findByRole('button', { name: 'Payroll clients on release 5.0' }));
+    await user.click(within(await row('Milestones table', 'Payroll clients on release 5.0')).getByRole('button'));
     const panel = await screen.findByRole('dialog');
     const date = within(panel).getByLabelText('New forecast');
     await user.clear(date);
@@ -353,9 +353,9 @@ describe('inventory statements', () => {
   it('computes no margin when an input is missing', async () => {
     renderApp('/inventory/exposure?replacementStart=2026-12-02');
     const staff = await row('Exposure table', 'Staff records');
-    expect(staff).toHaveTextContent('Not computed');
-    expect(staff).toHaveTextContent('Missing: Protect until or protect years');
-    expect(await row('Exposure table', 'Payroll ledger')).toHaveTextContent('after the earliest replacement');
+    expect(staff).toHaveTextContent('Not stated');
+    expect(staff).toHaveTextContent('Could not judge');
+    expect(staff).toHaveTextContent('how long the data must stay secret');
   });
 
   it('shows who is missing which course', async () => {

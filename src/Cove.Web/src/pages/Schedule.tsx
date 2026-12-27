@@ -37,6 +37,10 @@ const TRACKS: { track: S['PlanTrack']; title: string }[] = [
   { track: 'serviceClosure', title: 'Service closure' },
   { track: 'other', title: 'Other milestones' },
 ];
+const kindOf = ({ track }: Milestone) =>
+  TRACKS.find((candidate) => candidate.track === track)?.title.replace(/ schedule$/, '') ?? label(track);
+/** More milestones than this do not fit on one screen. */
+const FILTER_FROM = 10;
 const STATUSES: S['MilestoneStatus'][] = ['planned', 'inProgress', 'done', 'cancelled'];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -95,10 +99,10 @@ export function Schedule() {
 
   return (
     <>
-      <PlanHeader>What must be done and by when, one schedule per kind of work.</PlanHeader>
+      <PlanHeader>What is due when, and whether it is on time.</PlanHeader>
       <Goals />
       <QueryView query={query} subject="the schedule" showOrbit>
-        {({ milestones, tracks }) => {
+        {({ milestones }) => {
           const services = [
             ...new Map(milestones.flatMap((row) => (row.serviceId ? [[row.serviceId, row.serviceName]] : []))),
           ];
@@ -108,11 +112,12 @@ export function Schedule() {
               (!service || row.serviceId === service) &&
               (!late || (isOpen(row) && (row.late || row.warnings.length > 0))),
           );
+          const inOrder = [...rows].sort((a, b) => a.targetDate.localeCompare(b.targetDate));
           const open = milestones.find((row) => row.key === selected);
           return (
             <div className="space-y-10">
-              {/* Nothing to filter in an empty plan. */}
-              <div className={milestones.length === 0 ? 'hidden' : 'pb-3'}>
+              {/* A plan that fits on one screen needs no filter, unless an address brought one along. */}
+              {(milestones.length > FILTER_FROM || rows.length < milestones.length) && (
                 <UrlFilters
                   selects={[
                     {
@@ -131,7 +136,7 @@ export function Schedule() {
                     { name: 'slip', text: 'Late', options: [{ value: 'late', text: 'Late or dates do not fit' }] },
                   ]}
                 />
-              </div>
+              )}
               <MilestoneTimeline
                 lanes={TRACKS.map(({ track, title }) => ({ title, rows: rows.filter((row) => row.track === track) }))}
                 today={today()}
@@ -143,17 +148,10 @@ export function Schedule() {
                   Add the first milestone: what must be done, for which service, and by when.
                 </Notice>
               )}
-              {/* Only kinds of work that have a milestone get a table. Five empty ones say nothing more than one. */}
-              {TRACKS.filter(({ track }) => milestones.some((row) => row.track === track)).map(({ track, title }) => (
-                <Track
-                  key={track}
-                  title={title}
-                  summary={tracks.find((candidate) => candidate.track === track)}
-                  all={milestones.filter((row) => row.track === track)}
-                  rows={rows.filter((row) => row.track === track)}
-                  onOpen={(key) => patch({ milestone: key })}
-                />
-              ))}
+              {milestones.length > 0 && rows.length === 0 && (
+                <Notice title="No milestone matches these filters">Clear or change a filter to see the others.</Notice>
+              )}
+              {rows.length > 0 && <AllDates rows={inOrder} onOpen={(key) => patch({ milestone: key })} />}
               {can(me, 'plan.write') && <AddMilestone />}
               {selected && (
                 <SidePanel
@@ -177,37 +175,20 @@ export function Schedule() {
   );
 }
 
-function Track({
-  title,
-  summary,
-  all,
-  rows,
-  onOpen,
-}: {
-  title: string;
-  summary: S['TrackSummary'] | undefined;
-  all: Milestone[];
-  rows: Milestone[];
-  onOpen: (key: string) => void;
-}) {
-  const heading = `track-${title.replaceAll(' ', '-').toLowerCase()}`;
-  const misfits = all.filter((row) => row.warnings.length > 0).length;
-  const unproven = all.filter((row) => row.status === 'done' && row.completion?.evidence !== 'supported').length;
+/** Everything the chart leaves out, in one table for all kinds of work. Closed until somebody asks for it. */
+function AllDates({ rows, onOpen }: { rows: Milestone[]; onOpen: (key: string) => void }) {
   const columns: Column<Milestone>[] = [
     {
       header: 'Milestone',
       kind: 'wrap',
       cell: (row) => (
         <>
-          <button
-            type="button"
-            className="link text-left font-medium"
-            data-milestone={row.key}
-            onClick={() => onOpen(row.key)}
-          >
+          <button type="button" className="link text-left font-medium" onClick={() => onOpen(row.key)}>
             {row.title}
           </button>
-          <div className="text-xs text-muted">{row.key}</div>
+          <div className="text-xs text-muted">
+            {kindOf(row)} · {row.key}
+          </div>
         </>
       ),
     },
@@ -217,33 +198,16 @@ function Track({
     { header: 'Due', kind: 'tight', cell: (row) => formatDate(row.targetDate) },
     { header: 'Forecast', kind: 'tight', cell: (row) => formatDate(row.forecastDate) },
     { header: 'Earliest', kind: 'tight', cell: (row) => formatDate(row.earliestDate) },
-    {
-      header: 'Against the due date',
-      cell: (row) => <Slip row={row} />,
-    },
-    {
-      header: 'Waits for',
-      kind: 'wrap',
-      cell: (row) => row.drivenBy ?? (row.status === 'done' ? 'Marked done' : 'Its own forecast'),
-    },
+    { header: 'Against the due date', cell: (row) => <Slip row={row} /> },
+    { header: 'Waits for', kind: 'wrap', cell: (row) => row.drivenBy ?? '–' },
   ];
   return (
-    <section aria-labelledby={heading} className="section">
-      <h2 id={heading}>{title}</h2>
-      {summary && summary.milestones > 0 && (
-        <p className="text-muted">
-          {plural(summary.milestones, 'milestone')}, {summary.late === 0 ? 'none' : summary.late} forecast late
-          {misfits > 0 && `, ${misfits} with dates that do not fit together`}
-          {unproven > 0 && `, ${unproven} marked done without full evidence`}. Planned to finish{' '}
-          {formatDate(summary.lastTargetDate)}; at the earliest {formatDate(summary.lastEarliestDate)}.
-        </p>
-      )}
-      {rows.length === 0 ? (
-        <p className="text-muted">No milestone of this kind matches the filters.</p>
-      ) : (
-        <DataTable name={`${title} table`} columns={columns} rows={rows} rowKey={(row) => row.id} />
-      )}
-    </section>
+    <details>
+      <summary>Owners, forecasts and what each milestone waits for</summary>
+      <div className="mt-3">
+        <DataTable name="Milestones table" columns={columns} rows={rows} rowKey={(row) => row.id} />
+      </div>
+    </details>
   );
 }
 

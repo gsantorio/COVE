@@ -46,7 +46,7 @@ public static class PlanEndpoints
         // "asOf" is the day a fix would start; "knownAt" is the moment whose threat date applies.
         api.MapGet("/exposure", async (HttpContext http, PlanningQueries q, TimeProvider clock, CancellationToken ct) =>
             !Common.TryTime(http.Request.Query["knownAt"], out var knownAt) ? Problems.Invalid(http, "invalid_time", "knownAt must be an ISO 8601 timestamp with an explicit offset or Z.")
-                : Results.Ok(await q.ExposureAsync(Day(http, "asOf") ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), knownAt?.ToUniversalTime(), ct))).Require(Permissions.ReadDetail);
+                : Results.Ok(await q.ExposureAsync(Day(http, "asOf") ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), knownAt?.ToUniversalTime(), ct, http.Access().Has(Permissions.ReadDetail)))).Require(Permissions.ReadPlan);
         // One date for the site and no names, so people who read the plan may see it. The site comes from the session, as everywhere.
         api.MapGet("/threat-date", async (PlanningQueries q, CancellationToken ct) => Results.Ok(await q.ThreatDatesAsync(ct))).Require(Permissions.ReadPlan);
         api.MapPut("/threat-date", async (ThreatDateChange body, PlanningService plan, PlanningQueries q, CancellationToken ct) =>

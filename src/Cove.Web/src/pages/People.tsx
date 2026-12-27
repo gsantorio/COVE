@@ -262,7 +262,10 @@ function Rules() {
                 <li>
                   Open source records: read the original record behind a figure. The audit trail records every opening.
                 </li>
-                <li>Create and download reports.</li>
+                <li>
+                  Create and download reports. An executive viewer downloads finished Executive readiness and Baseline
+                  comparison reports without it.
+                </li>
                 <li>
                   Approve: decide exceptions, exclusions, policies and obligations that someone else asked for. A
                   reviewer who has it can also verify and close work.

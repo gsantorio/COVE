@@ -153,7 +153,7 @@ describe('the next step for a certificate that renews itself', () => {
         items: [
           {
             ...{ id: 'a1', name: 'Early' },
-            firing: [{ certificateId: 'short', subject: name, notAfter: null, daysToExpiry: 2, addresses: [] }],
+            firing: [{ certificateId: 'short', subject: name, notAfter: null, daysToExpiry: 2, addresses: ['short-lived.example.test:443'] }],
           },
         ],
         sentOut: false,
@@ -251,7 +251,7 @@ describe('the forms of the plan', () => {
   it('open from buttons, and none is folded into the page', async () => {
     const { user } = renderApp('/plan?milestone=client-rollout');
     const panel = await screen.findByRole('dialog');
-    expect(document.querySelectorAll('main details, [role="dialog"] details')).toHaveLength(0);
+    expect(document.querySelectorAll('main details form, [role="dialog"] details')).toHaveLength(0);
     const open = within(panel).getByRole('button', { name: 'Move the target or change the owner' });
     // Its words go to a second line where the panel is narrower than they are.
     expect(open).toHaveClass('max-w-full', 'whitespace-normal');

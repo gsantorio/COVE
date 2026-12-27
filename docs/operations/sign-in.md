@@ -139,7 +139,7 @@ A group named `admins` at one provider has nothing to do with `admins` at anothe
 | `dataSteward` | Answers matching questions, writes policies |
 | `reviewer` | Checks and approves |
 | `auditor` | Reads everything but Connections, including the audit trail |
-| `executiveViewer` | Reads figures and the plan |
+| `executiveViewer` | Reads figures and the plan, and downloads finished Executive readiness and Baseline comparison reports |
 | `helpDesk` | Reads Home, Systems, Certificates and About with its glossary, nothing else |
 
 Three extras are given on top of a role: opening source records, creating and downloading reports, and approving what someone else asked for. The exact rights are in the console under **People and roles**.

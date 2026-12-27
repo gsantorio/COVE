@@ -694,7 +694,7 @@ const READS: Record<string, Permission> = {
   designations: 'detail.read',
   training: 'detail.read',
   lifecycle: 'detail.read',
-  exposure: 'detail.read',
+  exposure: 'plan.read',
   'threat-date': 'plan.read',
   'installed-software': 'detail.read',
   'build-dependencies': 'detail.read',
@@ -780,7 +780,20 @@ export function createG3() {
         const knownAt = params.get('knownAt') ?? now;
         const then = state.threatDates.find(({ setAt }) => Date.parse(setAt) <= Date.parse(knownAt));
         const threat = then?.date ? then : null;
-        return json(exposures(west(exposure(params.get('asOf') ?? '2026-12-02', threat?.date ?? null)), threat, knownAt));
+        const all = exposures(west(exposure(params.get('asOf') ?? '2026-12-02', threat?.date ?? null)), threat, knownAt);
+        const hidden = !can(me, 'detail.read');
+        return json({
+          ...all,
+          detailHidden: hidden,
+          items: hidden
+            ? all.items.map((row) => ({
+                ...row,
+                subjectName: row.systemId || row.serviceId ? row.subjectName : 'Not named for your role',
+                dataSet: null,
+                exposedPath: row.exposedPath === 'none' ? 'none' : null,
+              }))
+            : all.items,
+        } satisfies S['Exposures']);
       }
       case 'threat-date': {
         const [latest] = state.threatDates;

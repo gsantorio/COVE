@@ -52,6 +52,8 @@ public static class Permissions
     public const string WriteConnectors = "connectors.write";
     public const string ReadPlan = "plan.read";
     public const string WritePlan = "plan.write";
+    /// <summary>To fetch the two finished reports made for leaders. Requesting any report, and fetching any other, still takes the right to create reports.</summary>
+    public const string ReadLeadershipReports = "reports.leadership";
     public const string ReadAudit = "audit.read";
     public const string ReadPeople = "people.read";
     /// <summary>Asked for in addition to <see cref="WriteConnectors"/>. The source and diver routes test the role itself; GovernanceTests keeps the two in step.</summary>
@@ -84,6 +86,7 @@ public static class Permissions
         [WriteSnapshots] = [Roles.Analyst, Roles.DataSteward, Roles.Reviewer, Roles.Auditor],
         [WriteConnectors] = [Roles.IntegrationOperator, Roles.PlatformAdministrator],
         [ReadPlan] = [Roles.ExecutiveViewer, Roles.Analyst, Roles.ServiceOwner, Roles.DataSteward, Roles.Reviewer, Roles.Auditor],
+        [ReadLeadershipReports] = [Roles.ExecutiveViewer],
         [WritePlan] = [Roles.Analyst, Roles.ServiceOwner, Roles.DataSteward],
         // Owner's decision, 2026-12-25: connections are an administrator's matter. Whoever may not work on them does not read them either.
         [ReadConnectors] = [Roles.IntegrationOperator, Roles.PlatformAdministrator],
@@ -107,7 +110,8 @@ public static class Permissions
         (ReadAggregates, "See all figures, services, the inventory and reports made of totals"),
         (ReadConnectors, "See which connections bring information in, and whether they deliver"),
         (AskAssistant, "Ask COVE AI questions about what they can already see"),
-        (ReadPlan, "See the plan, goals, milestones, upgrades and budget"),
+        (ReadPlan, "See the plan, goals, milestones, upgrades, budget and how long data stays exposed"),
+        (ReadLeadershipReports, "Download finished Executive readiness and Baseline comparison reports without the right to create reports"),
         (ReadDetail, "See single connections, machines and bills of materials"),
         (ReadCode, "See code reviews: what was found, where, and the lines of code kept"),
         (ReadFindings, "See findings, work items, exceptions and rules"),

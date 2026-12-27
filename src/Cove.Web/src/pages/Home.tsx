@@ -92,7 +92,10 @@ function Summary() {
   // What a person can act on: the open questions on the Unplaced traffic page, so this page and that one agree.
   const unplaced = useQuery({ ...matchesQuery(scope.site, { status: 'open' }), enabled: detail });
   const alerts = useQuery({ ...certificateAlertsQuery(scope.site), enabled: seesCertificates });
-  const exposure = useQuery({ ...exposureQuery(scope.site, undefined, scope.asOf), enabled: detail });
+  const exposure = useQuery({
+    ...exposureQuery(scope.site, undefined, scope.asOf),
+    enabled: can(scope.me, 'plan.read'),
+  });
   const coverage = useQuery({ ...coverageQuery(scope), enabled: aggregates });
   const plan = useQuery({ ...scheduleQuery(scope.site), enabled: can(scope.me, 'plan.read') });
   // A goal is about today, so a look at the past says nothing of it.
@@ -355,7 +358,7 @@ function Summary() {
 
 /**
  * One thing to do: a silent source, then a certificate about to end, a server to upgrade, a certificate somebody asked
- * to hear about early, a server to test, and the rest. For what is in "To fix" that is the order of URGENCY.
+ * to hear about early, a server to test, a certificate nobody uses, and the rest. For what is in "To fix" that is the order of URGENCY.
  */
 function nextStep(
   fixes: readonly Fix[],
@@ -404,6 +407,7 @@ function nextStep(
   const early = first('alert');
   if (early) return renewal(early);
   const untested = at('untested');
+  const idle = first('unused');
   if (untested[0]) {
     const many = untested.length > 1;
     const count = plural(untested.length, 'server address', 'server addresses');
@@ -415,6 +419,7 @@ function nextStep(
       ? { title: many ? `Scan ${count}` : <>Scan {host}</>, text: why, ...scan }
       : { title: many ? `${count} need a scan` : <>{host} needs a scan</>, text: `${why} ${SCANS} can start one.` };
   }
+  if (idle) return renewal(idle);
   if (unplaced && unplaced.total > 0) {
     // The page asks two things: where some traffic belongs, and whether two records are one machine or system.
     const twins = unplaced.items.filter(({ aspect }) => aspect === 'sameAsset' || aspect === 'sameSystem').length;
@@ -447,7 +452,8 @@ function renewal(soon: Fix): Step {
   return {
     title: (
       <>
-        {check ? 'Check that' : 'Renew'} the {one ? 'certificate' : 'certificates'}{' '}
+        {check ? 'Check that' : soon.kind === 'unused' ? 'Renew or retire' : 'Renew'} the{' '}
+        {one ? 'certificate' : 'certificates'}{' '}
         {!system ? (
           <Host name={name} />
         ) : (
@@ -462,9 +468,11 @@ function renewal(soon: Fix): Step {
     text: `${one ? soon.why : soon.what}. ${
       check
         ? 'Software renews it, not a person. If that fails, clients refuse the connection once it ends.'
-        : days < 0
-          ? 'Clients may refuse the connection until it is renewed.'
-          : 'Renew it before clients refuse the connection.'
+        : soon.kind === 'unused'
+          ? 'No scan and no traffic shows a server that presents it.'
+          : days < 0
+            ? 'Clients may refuse the connection until it is renewed.'
+            : 'Renew it before clients refuse the connection.'
     }`,
     ...(system
       ? { to: '/systems', filter: { system: name }, action: 'See it in Systems' }
@@ -714,8 +722,11 @@ function Certificates({
 /** One row of "To fix": a system and one problem, with every address of it that has the same problem. */
 type Fix = {
   key: string;
-  /** `alert` is a certificate somebody asked to be told about, which COVE itself would not raise yet. */
-  kind: 'expiring' | 'unsafe' | 'alert' | 'untested';
+  /**
+   * `alert` is a certificate somebody asked to be told about, which COVE itself would not raise yet. `unused` is one
+   * that no source saw in use, however close its end is.
+   */
+  kind: 'expiring' | 'unsafe' | 'alert' | 'untested' | 'unused';
   /** The system's name, or the certificate's when no system presents it. */
   name: string;
   system: boolean;
@@ -730,8 +741,8 @@ type Fix = {
   of: number;
 };
 
-/** The order of the next step, so the first row and the bright button never disagree. */
-const URGENCY: Fix['kind'][] = ['expiring', 'unsafe', 'alert', 'untested'];
+/** The order of the next step, so the first row and the bright button never disagree. What is in use comes first. */
+const URGENCY: Fix['kind'][] = ['expiring', 'unsafe', 'alert', 'untested', 'unused'];
 
 /** For a certificate that software renews: nobody has to renew it, somebody has to look whether that worked. */
 const CHECK = 'Check that it renewed itself';
@@ -820,13 +831,19 @@ function fixesOf(
       }),
   ].filter(({ id }) => !raised.has(id));
   for (const { id, name, addresses, daysToExpiry } of due) {
-    const problem = {
-      ...certificateFix(
-        held.find((certificate) => certificate.id === id),
-        daysToExpiry,
-      ),
-      kind: daysToExpiry <= EXPIRY_WARNING_DAYS ? ('expiring' as const) : ('alert' as const),
-    };
+    const certificate = held.find((candidate) => candidate.id === id);
+    const fix = certificateFix(certificate, daysToExpiry);
+    const seen = addresses.length > 0 || (certificate?.uses.length ?? 0) > 0;
+    const problem = seen
+      ? { ...fix, kind: daysToExpiry <= EXPIRY_WARNING_DAYS ? ('expiring' as const) : ('alert' as const) }
+      : {
+          ...fix,
+          kind: 'unused' as const,
+          tone: 'warn' as const,
+          what: `${fix.what}, not seen in use`,
+          why: `It ${expiryText(daysToExpiry)} and was not seen in use`,
+          todo: fix.todo === CHECK ? CHECK : 'Renew or retire it',
+        };
     const seenAt = new Set(addresses.map((address) => address.toLowerCase()));
     const places = systems.flatMap((system) =>
       system.endpoints.flatMap(({ address }) => (seenAt.has(address.toLowerCase()) ? [{ system, address }] : [])),

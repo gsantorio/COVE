@@ -13,7 +13,9 @@ const TEXTS: Record<Permission, string> = {
   'aggregates.read': 'See all figures, services, the inventory and reports made of totals',
   'connectors.read': 'See which connections bring information in, and whether they deliver',
   'assistant.ask': 'Ask COVE AI questions about what they can already see',
-  'plan.read': 'See the plan, goals, milestones, upgrades and budget',
+  'plan.read': 'See the plan, goals, milestones, upgrades, budget and how long data stays exposed',
+  'reports.leadership':
+    'Download finished Executive readiness and Baseline comparison reports without the right to create reports',
   'detail.read': 'See single connections, machines and bills of materials',
   'code.read': 'See code reviews: what was found, where, and the lines of code kept',
   'findings.read': 'See findings, work items, exceptions and rules',
