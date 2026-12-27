@@ -131,6 +131,40 @@ public sealed class G3EvidenceTests(CoveFixture fx)
         Assert.Equal(2, gateway.Count);
         Assert.All(gateway, c => Assert.Equal(("sharedUpgrade", 0), (c.GetProperty("linkedBy").GetString(), c.GetProperty("devices").GetArrayLength())));
 
+        // The same statements from the side of the supplier: the dated promise first, then the one without an answer, each with the service it holds up.
+        await IngestAsync(ops, "cbom", "west-sbom", "cyclonedx/payroll-client-1.7.cdx.json", "succeeded");
+        var waiting = await ana.GetAsync("west", "/api/v1/suppliers/waiting");
+        var held = waiting.GetProperty("items").EnumerateArray().Where(w => w.GetProperty("supplier").GetString()!.StartsWith("Example ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["Example Payroll Software", "Example Gateway Vendor"], held.Select(w => w.GetProperty("supplier").GetString()));
+        var promised = held[0].GetProperty("products").EnumerateArray().First(p => p.GetProperty("response").GetString() == "plannedUpgrade");
+        Assert.Equal(("2027-03-31", "5.0.0", "2027-01-15", 120), (held[0].GetProperty("latestDate").GetString(), promised.GetProperty("targetRelease").GetString(), promised.GetProperty("followUpDate").GetString(), promised.GetProperty("noticeDays").GetInt32()));
+        Assert.Contains(services["Payroll"], promised.GetProperty("services").EnumerateArray().Select(s => s.GetProperty("id").GetString()));
+        var silent = Assert.Single(held[1].GetProperty("products").EnumerateArray());
+        Assert.Equal(("noResponse", "2026-12-01", JsonValueKind.Null), (silent.GetProperty("response").GetString(), silent.GetProperty("noAnswerSince").GetString(), silent.GetProperty("promisedDate").ValueKind));
+        Assert.Equal(DateOnly.Parse(waiting.GetProperty("asOf").GetString()!, System.Globalization.CultureInfo.InvariantCulture).DayNumber - new DateOnly(2026, 12, 1).DayNumber, silent.GetProperty("noAnswerDays").GetInt32());
+
+        // The request names what is in the bill of exactly this release, and says so where there is no bill.
+        var weak = promised.GetProperty("notQuantumSafe").EnumerateArray().Select(n => n.GetString()!).ToList();
+        Assert.NotEmpty(weak);
+        var bill = await ana.GetAsync("west", $"/api/v1/cboms/supplier/{promised.GetProperty("bomId").GetString()}?" + CoveFixture.Window);
+        Assert.Equal(bill.GetProperty("assets").EnumerateArray().Where(a => a.GetProperty("classification").GetString() == "classical" && a.GetProperty("assetType").GetString() == "algorithm").Select(a => a.GetProperty("name").GetString()).Order(StringComparer.OrdinalIgnoreCase), weak);
+        Assert.Contains($"Not quantum-safe, by your bill of materials: {string.Join(", ", weak)}.", held[0].GetProperty("request").GetString(), StringComparison.Ordinal);
+        Assert.Contains("We have no list of the cryptography in it.", held[1].GetProperty("request").GetString(), StringComparison.Ordinal);
+
+        // The day counts from the first record of no answer, however often the same file is delivered with a new date.
+        var later = File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures", "facts", "west", "facts.json")).Replace("\"generatedAt\": \"2026-12-01T18:00:00Z\"", "\"generatedAt\": \"2026-12-02T18:00:00Z\"", StringComparison.Ordinal);
+        await IngestAsync(ops, "facts", "west-facts", "facts/west/facts.json", "succeeded", bytes: Encoding.UTF8.GetBytes(later));
+        Assert.Equal("2026-12-01", (await ana.GetAsync("west", "/api/v1/suppliers/waiting")).GetProperty("items").EnumerateArray().First(w => w.GetProperty("supplier").GetString() == "Example Gateway Vendor").GetProperty("products")[0].GetProperty("noAnswerSince").GetString());
+
+        // An answer from the owner template is a supplier statement like any other, and the list has each letter once.
+        var statements = (await ana.GetAsync("west", "/api/v1/suppliers")).GetProperty("items").EnumerateArray().Select(s => (Reference: s.GetProperty("reference").GetString(), Kind: s.GetProperty("statementKind").GetString())).ToList();
+        Assert.Single(statements, s => s == ("SUP-EX-0007", "noResponse"));
+        Assert.Single(statements, s => s.Reference == "SUP-EX-0001");
+
+        Assert.Equal(403, await (await fx.SignInAsync("demo:exec.west")).StatusAsync("west", "/api/v1/suppliers/waiting"));
+        Assert.Equal(403, await ops.StatusAsync("west", "/api/v1/suppliers/waiting"));
+        Assert.Equal(0, (await (await fx.SignInAsync("demo:eli.east")).GetAsync("east", "/api/v1/suppliers/waiting")).GetProperty("total").GetInt32());
+
         var plan = Cove.Domain.Planning.PlanReader.Read(await (await ana.SendAsync(HttpMethod.Get, "west", "/api/v1/plan/export")).Content.ReadAsByteArrayAsync());
         Assert.Contains(plan.Constraints, c => c.Product == "Payroll Client" && c.CommittedDate == new DateOnly(2027, 3, 31));
 

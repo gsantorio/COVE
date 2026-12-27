@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Data.Planning;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
@@ -237,15 +238,31 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
             "A component listed here is a declared dependency of the artifact. It does not show that the code ran or that an algorithm was negotiated.");
     }
 
+    /// <summary>
+    /// What suppliers stated, from context files and from the owner template for a supplier's answer. A letter that arrived both ways is one
+    /// statement, by the same rule as <see cref="ServiceConstraints"/>.
+    /// </summary>
     public async Task<List<SupplierStatementDto>> SuppliersAsync(string? search, CancellationToken ct)
     {
-        var rows = await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null && (search == null || Search.Has(s.Supplier, search) || Search.Has(s.Product, search)))
-            .OrderBy(s => s.Supplier).ThenBy(s => s.Product).ThenBy(s => s.Release).Take(MaxRows).ToListAsync(ct);
+        const string claim = "A supplier statement is a claim about a release. It changes no observed or tested result.";
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var installed = await db.Deployments.AsNoTracking().Where(d => d.RetiredAt == null && d.AssetId != null).GroupBy(d => new { d.Product, d.Release }).Select(g => new { g.Key.Product, g.Key.Release, N = g.Count() }).ToListAsync(ct);
+        int Installed(string product, string? release) => installed.Where(i => string.Equals(i.Product, product, StringComparison.OrdinalIgnoreCase) && (release == null || i.Release == release)).Sum(i => i.N);
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-        return [.. rows.Select(s => new SupplierStatementDto(s.Id, s.Supplier, s.Product, s.Release, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Capability, s.Reference, s.FollowUpDate, s.EvidenceState, s.ObservedAt,
-            installed.Where(i => string.Equals(i.Product, s.Product, StringComparison.OrdinalIgnoreCase) && (s.Release == null || i.Release == s.Release)).Sum(i => i.N), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.CurrentRevisionId,
-            "A supplier statement is a claim about a release. It changes no observed or tested result."))];
+        var answers = (await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && f.Product != null && (f.ValidTo == null || f.ValidTo >= today)).ToListAsync(ct))
+            .Select(f => (Fact: f, Said: JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json) ?? [])).ToList();
+        var known = answers.Where(a => a.Fact.Reference is not null).Select(a => ServiceConstraints.SameLetter(a.Fact.Product!, a.Fact.Reference)).ToHashSet();
+        var rows = (await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null && (search == null || Search.Has(s.Supplier, search) || Search.Has(s.Product, search)))
+                .OrderBy(s => s.Supplier).ThenBy(s => s.Product).ThenBy(s => s.Release).Take(MaxRows).ToListAsync(ct))
+            .Where(s => s.Reference is null || !known.Contains(ServiceConstraints.SameLetter(s.Product, s.Reference)))
+            .Select(s => new SupplierStatementDto(s.Id, s.Supplier, s.Product, s.Release, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Capability, s.Reference, s.FollowUpDate, s.EvidenceState, s.ObservedAt,
+                Installed(s.Product, s.Release), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.CurrentRevisionId, claim))
+            .Concat(answers.Select(a => (a.Fact, A: a.Said.GetValueOrDefault("supplier") ?? "Not stated", a.Said))
+                .Where(a => search is null || a.A.Contains(search, StringComparison.OrdinalIgnoreCase) || a.Fact.Product!.Contains(search, StringComparison.OrdinalIgnoreCase))
+                .Select(a => new SupplierStatementDto(a.Fact.Id, a.A, a.Fact.Product!, a.Fact.Release, a.Said.GetValueOrDefault("response") ?? "other", a.Said.GetValueOrDefault("targetRelease"),
+                    ServiceConstraints.Date(a.Said.GetValueOrDefault("committedDate")), a.Said.GetValueOrDefault("explanation"), a.Fact.Reference, ServiceConstraints.Date(a.Said.GetValueOrDefault("nextReviewDate")),
+                    a.Fact.EvidenceState, a.Fact.ObservedAt, Installed(a.Fact.Product!, a.Fact.Release), sources.GetValueOrDefault(a.Fact.SourceInstanceId, ""), a.Fact.CurrentRevisionId, claim)));
+        return [.. rows.OrderBy(s => s.Supplier, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Product, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Release, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Id).Take(MaxRows)];
     }
 
     /// <summary>What one connection shows. An older suite also names the key exchange and the server's kind of key. They count only where nothing more exact was reported.</summary>

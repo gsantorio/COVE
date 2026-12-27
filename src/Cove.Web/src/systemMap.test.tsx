@@ -135,7 +135,7 @@ describe('the map of a service on Dependencies', () => {
       expect.stringMatching(/12 of 12 connections not quantum-safe.*Outside service/),
       expect.stringMatching(/^Timekeeping.*System of this site\. 24 of 24 connections quantum-safe\./),
     ]);
-    for (const product of rows('Software and suppliers')) expect(product).toContain('Not known if quantum-safe');
+    for (const product of rows('Software and suppliers').filter((text) => !text.startsWith('and '))) expect(product).toContain('Not known if quantum-safe');
     expect(map.getByText(/5 more connections had nothing to judge/)).toBeVisible();
   });
 
@@ -163,8 +163,7 @@ describe('the map of a service on Dependencies', () => {
     expect(to('payroll.example.test')).toMatch(/^\/certificates#certificate-/);
     expect(to('1. Clients → gateway')).toMatch(/^\/services\/.*segment=.*#observations$/);
     expect(to('Timekeeping')).toMatch(/^\/dependencies\?service=/);
-    // Suppliers lists no statement about this product, so it opens the table that has one.
-    expect(to('Payroll Client 4.2.0')).toMatch(/^\/dependencies\?service=.*#constraints$/);
+    expect(to('Payroll Client 4.2.0')).toBe('/boms/suppliers?search=Payroll+Client');
   });
 
   it('opens Suppliers for a product that page has a statement about', () => {
@@ -177,7 +176,7 @@ describe('the map of a service on Dependencies', () => {
 
   it('moves the focus to a table of the page', async () => {
     const { user, map } = await openMap();
-    await user.click(map.getByRole('link', { name: 'Example Crypto Module 3.1.4' }));
+    await user.click(map.getByRole('link', { name: /^and 1 more, software and suppliers/ }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Installed software' })).toHaveFocus());
     expect(screen.getByLabelText('Service')).toHaveValue(PAYROLL);
   });

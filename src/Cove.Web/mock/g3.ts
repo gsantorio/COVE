@@ -13,6 +13,8 @@ const STEWARD = 'demo|steward.west';
 const REVIEWER = 'demo|reviewer.west';
 const PLANNED_AT = '2026-12-02T09:00:00Z';
 const DAY = 86_400_000;
+/** The day every age and notice of this file counts from. */
+const TODAY = '2026-12-02';
 
 const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -261,47 +263,219 @@ function installed(site: MockSite, serviceId: string | null): S['InstalledSoftwa
     }));
 }
 
-/** Payroll's client is installed on ws-011; its gateway is known only from the shared upgrade. The other services use neither. */
-function constraints(serviceId: string): S['ServiceConstraint'][] {
-  if (serviceId !== PAYROLL.id) return [];
-  const products: Record<string, S['ServiceConstraint']['linkedBy']> = {
-    'Payroll Client 4.2.0': 'installed',
-    'Example Gateway Appliance 11.3': 'sharedUpgrade',
-  };
-  return [...ofKind('supplierResponse'), ...ofKind('changePath')].flatMap((fact) => {
-    const name = `${fact.product} ${fact.release}`;
-    const linkedBy = products[name];
-    if (!linkedBy) return [];
-    const { leadDays, committedDate, supplier, response, targetRelease } = fact.attributes;
+const CLAIM = 'A supplier statement is a claim about a release. It changes no observed or tested result.';
+
+/** What suppliers said: one statement of a context file, and every answer in the owner template. The page Suppliers lists these. */
+const STATEMENTS: S['SupplierStatement'][] = [
+  {
+    id: uuid(1401),
+    supplier: 'Example Software Ltd (fictional)',
+    product: 'Payroll Backend',
+    release: '7.3.0',
+    statementKind: 'plannedUpgrade',
+    targetRelease: '8.0.0',
+    committedDate: null,
+    capability: 'Hybrid key exchange',
+    reference: 'SUP-EX-0011',
+    followUpDate: '2027-02-01',
+    evidenceState: 'claimed',
+    statedAt: '2026-10-15T00:00:00Z',
+    deployedOn: 1,
+    source: 'Context files',
+    evidenceId: null,
+    note: CLAIM,
+  },
+  ...ofKind('supplierResponse').map(
+    ({ id, product, release, attributes, reference, evidenceState, observedAt }): S['SupplierStatement'] => ({
+      id,
+      supplier: attributes.supplier ?? 'Not stated',
+      product: product ?? '',
+      release,
+      statementKind: attributes.response ?? 'other',
+      targetRelease: attributes.targetRelease ?? null,
+      committedDate: attributes.committedDate ?? null,
+      capability: attributes.explanation ?? null,
+      reference,
+      followUpDate: attributes.nextReviewDate ?? null,
+      evidenceState,
+      statedAt: observedAt,
+      deployedOn: product === 'Payroll Client' ? 1 : 0,
+      source: 'Owner templates',
+      evidenceId: null,
+      note: CLAIM,
+    }),
+  ),
+];
+
+/** What ties a product to a service: Payroll runs the client on ws-011 and the backend on app-payroll-01. The gateway is known only from the shared upgrade, which names both services. */
+type Tie = { linkedBy: S['ServiceConstraint']['linkedBy']; devices: string[] };
+const GATEWAY: Record<string, Tie> = { 'Example Gateway Appliance 11.3': { linkedBy: 'sharedUpgrade', devices: [] } };
+const USES: Record<string, Record<string, Tie>> = {
+  [PAYROLL.id]: {
+    'Payroll Client 4.2.0': { linkedBy: 'installed', devices: ['ws-011'] },
+    'Payroll Backend 7.3.0': { linkedBy: 'installed', devices: ['app-payroll-01'] },
+    ...GATEWAY,
+  },
+  [TIMEKEEPING.id]: GATEWAY,
+};
+
+/** The one place that says what holds a service up. Dependencies, Suppliers and the dates of the Plan all read it. */
+function constraints(serviceId: string | null): S['ServiceConstraint'][] {
+  const uses = USES[serviceId ?? ''];
+  if (!serviceId || !uses) return [];
+  const row = (
+    { id, product, release, reference, evidenceState }: Pick<S['EvidenceFact'], 'id' | 'product' | 'release' | 'reference' | 'evidenceState'>,
+    more: Partial<S['ServiceConstraint']> & Pick<S['ServiceConstraint'], 'kind' | 'summary'>,
+  ): S['ServiceConstraint'][] => {
+    const tie = uses[`${product} ${release}`];
+    if (!tie) return [];
     return [
       {
-        id: fact.id,
+        id,
         serviceId,
-        serviceName: PAYROLL.name,
-        kind: fact.kind as S['ServiceConstraint']['kind'],
-        product: fact.product ?? '',
-        release: fact.release,
-        linkedBy,
-        devices: linkedBy === 'installed' ? ['ws-011'] : [],
-        summary: leadDays
-          ? `Changing ${name} takes ${leadDays} days' notice.`
-          : response === 'noResponse'
-            ? `${supplier} has not answered about ${name}.`
-            : `${name} needs release ${targetRelease}. ${supplier} promises it for ${committedDate}.`,
-        function: fact.attributes.function ?? null,
-        supplier: supplier ?? null,
-        response: response ?? null,
-        targetRelease: targetRelease ?? null,
-        committedDate: committedDate ?? null,
-        leadDays: leadDays ? Number(leadDays) : null,
-        earliestDate: committedDate ?? (leadDays ? addDays('2026-12-02', Number(leadDays)) : null),
-        reference: fact.reference,
-        evidenceState: fact.evidenceState,
+        serviceName: [PAYROLL, TIMEKEEPING].find(({ id: own }) => own === serviceId)?.name ?? '',
+        product: product ?? '',
+        release,
+        ...tie,
+        function: null,
+        supplier: null,
+        response: null,
+        targetRelease: null,
+        committedDate: null,
+        leadDays: null,
+        earliestDate: null,
+        reference,
+        evidenceState,
         holdsUp: true,
+        ...more,
       },
     ];
-  });
+  };
+  return [
+    ...STATEMENTS.flatMap((said) => {
+      const name = `${said.product} ${said.release}`;
+      const use = FACTS.find(({ id }) => id === said.id)?.attributes.function ?? null;
+      const about = use ? ` (${use.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)})` : '';
+      return row(said, {
+        kind: 'supplierResponse',
+        summary:
+          said.statementKind === 'noResponse'
+            ? `${said.supplier} has not answered about ${name}${about}.`
+            : `${name} needs release ${said.targetRelease}${about}. ${said.supplier} ${said.committedDate ? `promises it for ${said.committedDate}` : 'has given no date'}.`,
+        function: use,
+        supplier: said.supplier,
+        response: said.statementKind,
+        targetRelease: said.targetRelease,
+        committedDate: said.committedDate,
+        earliestDate: said.committedDate,
+      });
+    }),
+    ...ofKind('changePath').flatMap((fact) => {
+      const days = Number(fact.attributes.leadDays);
+      return row(fact, {
+        kind: 'changePath',
+        summary: `Changing ${fact.product} ${fact.release} takes ${days} days' notice.`,
+        leadDays: days,
+        earliestDate: addDays(TODAY, days),
+      });
+    }),
+  ];
 }
+
+/** As PlanSchedule of the server: work on a service is not done before the latest date a statement about its products allows. */
+const notBefore = ({ serviceId, track }: Pick<StoredMilestone, 'serviceId' | 'track'>) =>
+  track === 'other'
+    ? undefined
+    : constraints(serviceId)
+        .flatMap(({ earliestDate }) => earliestDate ?? [])
+        .sort()
+        .at(-1);
+
+/** As SupplierWaits and SupplierRequest of the server. */
+function waiting(west: boolean): S['SuppliersWaiting'] {
+  const limits = west ? [PAYROLL, TIMEKEEPING].flatMap(({ id }) => constraints(id)) : [];
+  const items = STATEMENTS.flatMap((said): S['SupplierWait'][] => {
+    const holds = limits.filter(({ id }) => id === said.id);
+    if (holds.length === 0) return [];
+    const silent = said.statementKind === 'noResponse';
+    const notices = limits.flatMap(({ leadDays, product }) => (leadDays && product === said.product ? [leadDays] : []));
+    // The bill on this page is of exactly this product and release. The two others have none.
+    const algorithms = said.product === 'Payroll Backend' ? ['RSA-2048', 'X25519'] : null;
+    const answer = silent
+      ? 'We have no answer from you yet.'
+      : said.committedDate
+        ? `You promised release ${said.targetRelease} for ${said.committedDate}.`
+        : `You announced release ${said.targetRelease} without a date.`;
+    return [
+      {
+        supplier: said.supplier,
+        latestDate: said.committedDate,
+        products: [
+          {
+            id: said.id,
+            product: said.product,
+            release: said.release,
+            function: holds[0]?.function ?? null,
+            response: said.statementKind as S['WaitedProduct']['response'],
+            targetRelease: said.targetRelease,
+            promisedDate: said.committedDate,
+            noAnswerSince: silent ? '2026-09-07' : null,
+            noAnswerDays: silent ? daysBetween('2026-09-07', TODAY) : null,
+            followUpDate: said.followUpDate,
+            noticeDays: notices.length > 0 ? Math.max(...notices) : null,
+            reference: said.reference,
+            evidenceState: said.evidenceState,
+            services: holds.map(({ serviceId, serviceName }) => ({ id: serviceId, name: serviceName })),
+            bomId: algorithms && uuid(1301),
+            notQuantumSafe: algorithms,
+          },
+        ],
+        request: [
+          `Subject: Post-quantum support in ${said.product} ${said.release}`,
+          '',
+          'Hello,',
+          '',
+          'We are moving to post-quantum cryptography and need your answer about:',
+          '',
+          `${said.product} ${said.release} (reference ${said.reference})`,
+          `- ${answer}`,
+          algorithms
+            ? `- Not quantum-safe, by your bill of materials: ${algorithms.join(', ')}.`
+            : '- We have no list of the cryptography in it.',
+          `- Waiting for it: ${holds.map(({ serviceName }) => serviceName).join(', ')}.`,
+          '',
+          'Please tell us:',
+          '1. Which release supports ML-KEM for key exchange and ML-DSA for signatures?',
+          '2. Is that on by default, or a setting?',
+          '3. Is the cryptographic module validated? If so, under which certificate?',
+          '4. Can you send a cryptographic bill of materials (CBOM)?',
+          '5. How do you sign firmware and updates?',
+          '6. By what date will each of these be available?',
+          '',
+          'Please answer by [date].',
+          '',
+          'Thank you.',
+        ].join('\n'),
+      },
+    ];
+  }).sort((a, b) => (b.latestDate ?? '').localeCompare(a.latestDate ?? '') || age(b) - age(a));
+  return {
+    asOf: TODAY,
+    items,
+    total: items.length,
+    withoutService: 0,
+    purchaseClause: [
+      'Products bought after [date] must support ML-KEM (FIPS 203) for key exchange and ML-DSA (FIPS 204) for signatures, on by default or by a documented setting.',
+      '',
+      'The supplier must:',
+      '- name the first release that supports both;',
+      '- state whether the cryptographic module is validated;',
+      '- provide a cryptographic bill of materials (CBOM) with each release;',
+      '- state how firmware and updates are signed, and by when with a post-quantum algorithm.',
+    ].join('\n'),
+  };
+}
+const age = ({ products }: S['SupplierWait']) => products[0]?.noAnswerDays ?? -1;
 
 const buildDependencies = (): S['BuildDependency'][] =>
   ofKind('buildDependency').map((fact, index) => {
@@ -475,7 +649,11 @@ function createState(site: MockSite) {
       { subjectId: PAYROLL.id, ...assignment(4403, { responsibility: 'technical', ownerName: 'Sam Ortiz' }) },
     ]),
     milestones: only([
-      milestone(4001, 'gw-upgrade', 'Gateway accepts hybrid groups', 'tls', '2027-02-15', { status: 'inProgress', forecastDate: '2027-03-10' }),
+      milestone(4001, 'gw-upgrade', 'Gateway accepts hybrid groups', 'tls', '2027-02-15', {
+        status: 'inProgress',
+        forecastDate: '2027-03-10',
+        warnings: ["A change to Example Gateway Appliance 11.3 takes 270 days' notice. Asked for today, that is 2027-08-29, after the due date of 2027-02-15."],
+      }),
       milestone(4002, 'client-rollout', 'Payroll clients on release 5.0', 'keyEstablishment', '2027-03-31', {
         durationDays: 30,
         warnings: ["A change to Payroll Client 4.2.0 takes 120 days' notice. Asked for today, that is 2027-04-01, after the due date of 2027-03-31."],
@@ -546,6 +724,8 @@ function compute(milestones: StoredMilestone[], links: PlanLink[]): S['Milestone
     let drivenBy: string | null = null;
     const incoming = links.filter(({ dependent }) => dependent === row.key);
     if (row.status !== 'done' && row.status !== 'cancelled') {
+      const limit = notBefore(row);
+      if (limit && limit > earliestDate) earliestDate = limit;
       for (const { prerequisite, lagDays } of incoming) {
         const other = milestones.find(({ key }) => key === prerequisite);
         if (!other || other.status === 'cancelled') continue;
@@ -703,6 +883,7 @@ const READS: Record<string, Permission> = {
   upgrades: 'plan.read',
   budget: 'plan.read',
   plan: 'plan.read',
+  suppliers: 'detail.read',
 };
 
 /** Answers gate G3 routes. Undefined means the route belongs to someone else. */
@@ -749,6 +930,12 @@ export function createG3() {
     }
 
     switch (resource) {
+      case 'suppliers': {
+        if (id === 'waiting') return json(waiting(state.west));
+        const wanted = (params.get('search') ?? '').toLowerCase();
+        const items = west(STATEMENTS).filter(({ supplier, product }) => `${supplier}\n${product}`.toLowerCase().includes(wanted));
+        return json({ items, total: items.length, cut: false });
+      }
       case 'facts': {
         if (id === 'kinds') return json(KINDS);
         const kind = params.get('kind');

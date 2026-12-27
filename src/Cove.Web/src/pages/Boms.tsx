@@ -6,6 +6,7 @@ import { ConnectionsLink, Gate } from '../components/access';
 import { classText } from '../components/crypto';
 import { DataTable, QueryView, Tabs, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
+import { SupplierWaits } from '../components/supplierWaits';
 import { UploadFile } from '../components/upload';
 import { Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can } from '../lib/access';
@@ -88,6 +89,7 @@ function BomList() {
   return (
     <>
       <PageTitle title="Suppliers" />
+      <SupplierWaits />
       <BomTabs />
       <QueryView query={query} subject="bills of materials" showOrbit>
         {({ items }) =>
@@ -264,6 +266,7 @@ function StatementList() {
   return (
     <>
       <PageTitle title="Suppliers" />
+      <SupplierWaits />
       <BomTabs />
       <UrlFilters search={{ name: 'search', text: 'Supplier or product' }} />
       <QueryView query={query} subject="supplier statements" showOrbit>

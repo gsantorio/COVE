@@ -357,6 +357,15 @@ public sealed class CbomQueries(CoveDbContext db)
         static string Named(string name, string? version) => version is null ? name : $"{name} {version}";
     }
 
+    /// <summary>The names of the algorithms in each bill that are not quantum-safe, judged as in its cryptography list. A bill without cryptography is left out: it says nothing.</summary>
+    public async Task<Dictionary<Guid, IReadOnlyList<string>>> NotQuantumSafeAsync(List<Guid> bills, CancellationToken ct)
+    {
+        if (bills.Count == 0) return [];
+        var rows = await Parts(bills).Select(c => new { c.DocumentId, Type = c.CryptoAssetType!, c.Name, c.Primitive, Set = c.ParameterSetIdentifier, Detail = c.CryptoAssetType == CbomAssetType.Algorithm ? c.DetailJson : null }).ToListAsync(ct);
+        return rows.GroupBy(r => r.DocumentId).ToDictionary(g => g.Key, IReadOnlyList<string> (g) => [.. g.Where(r => r.Detail is not null)
+            .Select(r => Declared(r.Type, r.Name, r.Primitive, r.Set, Canonical.Deserialize(r.Detail!) as BomComponentRecord, "")).Where(a => Cbom.Rank(a) == 0).DistinctBy(a => a.Key).Select(a => a.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]);
+    }
+
     /// <summary>The one rule for what a part of a bill is and how it is judged, for a single part and for as many as have these fields in common.</summary>
     /// <param name="record">What the bill says beyond these fields. It can change the name and the key, never the verdict.</param>
     private static CbomAsset Declared(string type, string name, string? primitive, string? set, BomComponentRecord? record, string where)

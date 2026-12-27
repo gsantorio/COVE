@@ -1,7 +1,7 @@
 How to read this: "More → Records → CBOMs" is a path in the menu. A page without a role behind it is open to everyone but the help desk, which sees only Home, Systems, Certificates, About and Profile. "Readers of details" are the analyst, service owner, data steward, reviewer and auditor.
 
 MAIN PAGES
-Home: how many servers accept quantum-safe key exchange, what changed, and what to do next. "All figures" there shows the rest.
+Home: how many servers accept quantum-safe key exchange, what changed, what to do next. "All figures" shows the rest.
 Systems: the servers that people and programs connect to, each with its test result and what it takes to fix it: a setting, an upgrade or replacement.
 Certificates: every known certificate, soonest to end first. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
 Traffic: the encryption that computers really used, connection by connection. For readers of details.
@@ -14,22 +14,22 @@ Reports: request and download reports, such as Executive readiness, Owner action
 
 MORE → RECORDS
 Inventory: all systems, services and server addresses. Readers of details also see certificates, machines, exclusions, merged machines, applications, cryptographic uses, designations, lifecycle (when support ends), training, and exposure (whether data stays secret past the threat date).
-Dependencies: what one service relies on, one service at a time. For readers of details.
-Suppliers: bills of materials and supplier statements, for readers of details. An integration operator uploads files there.
+Dependencies: what one service relies on. For readers of details.
+Suppliers: who holds up work, since when, what they promised and which services wait. "Write a request" gives a text to copy; COVE sends nothing. Below: bills of materials and statements. For readers of details. An integration operator uploads files there.
 Code: reviews of source code, one row for each project with its newest review. For readers of details and the platform administrator; an integration operator sees only the ways to send code in. There are three ways to review code:
 1. "Upload source code": a zip.
 2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".
 3. "Pipeline keys": an integration operator or platform administrator makes a key, and a build pipeline sends each version with it.
-An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with the problem and how to fix it, keys written in the code, what is weak today, libraries that do cryptography, and what changed since the review before. "Review again" reads the same code with today's rules. Findings download as CSV with the right to create reports.
-CBOMs: lists of the cryptography in a product, in code or in a system. They come from suppliers, from code reviews, or from COVE itself, which makes one for each system it has evidence for. To compare two, tick "Compare" beside both and choose "Compare these two". A list can be downloaded with the extra right to create reports. Readers of details see all; the platform administrator sees those from code.
+An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with its problem and fix, keys written in the code, what is weak today, cryptographic libraries, and what changed since the review before. "Review again" reads the same code with today's rules. Findings download as CSV with the right to create reports.
+CBOMs: lists of the cryptography in a product, code or a system. They come from suppliers, from code reviews, or from COVE itself, which makes one for each system with evidence. To compare two, tick "Compare" beside both. A list downloads with the right to create reports. Readers of details see all; the platform administrator sees those from code.
 Unplaced traffic: traffic COVE cannot match to a system. A data steward or reviewer says where it belongs. For readers of details.
 
 MORE → ADMIN
 Connections: what brings information into COVE, such as network scans by a diver (a small script run on a host), Zeek, Tenable, certificate sources and file deliveries. "Set up COVE AI" is here too: the provider, the key, and whether it gets counts only or names as well. For the integration operator and platform administrator; only the platform administrator adds connections and sets up COVE AI.
 Accounts: add people, give them roles in each site, reset passwords and two-step sign-in. For the root administrator and instance administrators only, as are the next two.
 Sign-in: providers for single sign-on, the roles their groups give, sign-in with a password, and two-step for everyone with a password.
-Server certificate: COVE's own certificate, which browsers check, and the certificate authorities this server trusts. It is not the page Certificates.
-Compare sites: all sites side by side. Shown to people with more than one site.
+Server certificate: COVE's own certificate, which browsers check, and the certificate authorities this server trusts. Not the page Certificates.
+Compare sites: all sites side by side, for people with more than one.
 People and roles: what each role may do in this site. The platform administrator and auditor also see who has which role.
 Audit trail: who did what. For the platform administrator and auditor.
 
@@ -39,7 +39,7 @@ About: at the foot of the menu. The version, and the glossary, which explains th
 Profile: open it from your name at the top of the page. Your own name, password, two-step sign-in and preferences. Who signs in through a provider keeps name and password there.
 
 LIMITS TO TELL PEOPLE ABOUT
-COVE only watches and tests. It changes nothing on the systems it watches; people make the fixes.
+COVE only watches and tests. It changes nothing on those systems; people make the fixes.
 Evidence comes only from what is connected. "Not covered yet" on Connections lists what no connection reads.
 A code review reads patterns in the text of the code. It can miss uses, and it skips test folders and tests. No finding is no proof that code is safe.
 "Could not judge", "not tested" and "not known" mean unknown, never safe.

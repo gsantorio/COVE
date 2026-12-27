@@ -1369,8 +1369,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Search matches supplier or product. */
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Statements from context files and answers from the owner template `supplierResponse`; a letter that arrived both ways is listed once. Search matches supplier or product. */
         get: operations["listSuppliers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suppliers/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing. */
+        get: operations["listSuppliersWaiting"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5412,6 +5429,69 @@ export interface components {
             /** Format: uuid */
             evidenceId: string | null;
             note: string;
+        };
+        SuppliersWaiting: {
+            /**
+             * Format: date
+             * @description The day the ages count to.
+             */
+            asOf: string;
+            items: components["schemas"]["SupplierWait"][];
+            total: number;
+            /** @description Statements that would hold work up, about products that no service on record uses. They are not in `items`. */
+            withoutService: number;
+            /** @description A starting point for a purchase clause, the same for every site. Not legal advice. */
+            purchaseClause: string;
+        };
+        SupplierWait: {
+            supplier: string;
+            /**
+             * Format: date
+             * @description The latest date promised for any of the products.
+             */
+            latestDate: string | null;
+            products: components["schemas"]["WaitedProduct"][];
+            /** @description A request to this supplier, for a person to correct and send. The line with `[date]` is left for that person. */
+            request: string;
+        };
+        WaitedProduct: {
+            /**
+             * Format: uuid
+             * @description The supplier's statement.
+             */
+            id: string;
+            product: string;
+            release: string | null;
+            function: string | null;
+            /** @enum {string} */
+            response: "plannedUpgrade" | "noResponse" | "notSupported";
+            targetRelease: string | null;
+            /** Format: date */
+            promisedDate: string | null;
+            /**
+             * Format: date
+             * @description For `noResponse`: the day a missing answer was first on record, without another answer since.
+             */
+            noAnswerSince: string | null;
+            noAnswerDays: number | null;
+            /** Format: date */
+            followUpDate: string | null;
+            /** @description The longest notice an owner stated for a change to this product. */
+            noticeDays: number | null;
+            reference: string | null;
+            evidenceState: components["schemas"]["EvidenceState"];
+            services: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+            /**
+             * Format: uuid
+             * @description The newest bill of materials of exactly this product and release that lists cryptography.
+             */
+            bomId: string | null;
+            /** @description The algorithms in that bill that are not quantum-safe. Null without such a bill, which means not known. */
+            notQuantumSafe: string[] | null;
         };
         CryptoUse: {
             function: string;
@@ -10020,6 +10100,30 @@ export interface operations {
                         total: number;
                         cut: components["schemas"]["Cut"];
                     };
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    listSuppliersWaiting: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppliersWaiting"];
                 };
             };
             403: components["responses"]["Problem"];

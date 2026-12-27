@@ -63,6 +63,7 @@ public static class CoveDataExtensions
         services.AddSingleton<Planning.INoticeSink>(sp => sp.GetRequiredService<Planning.MockNoticeSink>());
         services.AddScoped<InventoryQueries>();
         services.AddScoped<CbomQueries>();
+        services.AddScoped<Planning.SupplierWaits>();
         services.AddScoped<Policy.PolicyEvaluator>();
         services.AddScoped<Policy.WorkflowService>();
         services.AddScoped<Policy.SnapshotService>();

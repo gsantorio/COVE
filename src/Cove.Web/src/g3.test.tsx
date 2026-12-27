@@ -43,12 +43,11 @@ describe('schedule', () => {
     renderApp('/plan');
     for (const name of ['TLS', 'Key exchange', 'Signature']) expect(await table(`${name} schedule table`)).toBeVisible();
     const client = await row('Key exchange schedule table', 'Payroll clients on release 5.0');
-    // The gateway on 10 March, 7 days of lag and 30 days of work come after its own forecast of 31 March.
-    expect(client).toHaveTextContent('2027-04-16');
-    expect(client).toHaveTextContent('16 days late');
+    // The gateway needs 270 days' notice, so not before 29 August. 7 days of lag and 30 days of work follow.
+    expect(client).toHaveTextContent('2027-10-05');
+    expect(client).toHaveTextContent('188 days late');
     expect(client).toHaveTextContent('gw-upgrade');
-    const next = await row('Key exchange schedule table', 'Hybrid group preferred everywhere');
-    expect(next).toHaveTextContent('On time');
+    expect(await row('Signature schedule table', 'Client updates signed with ML-DSA')).toHaveTextContent('On time');
     expect(await row('Other milestones table', 'Hybrid pilot finished')).toHaveTextContent('Marked done, no evidence');
   });
 
@@ -59,7 +58,8 @@ describe('schedule', () => {
     const line = await row('Key exchange schedule table', 'Payroll clients on release 5.0');
     expect(line).toHaveTextContent('Dates do not fit');
     expect(line).not.toHaveTextContent('On time');
-    expect(screen.getByText(/1 with dates that do not fit together/)).toBeVisible();
+    // This one, and the gateway on its own track.
+    expect(screen.getAllByText(/1 with dates that do not fit together/)).toHaveLength(2);
   });
 
   it('shows a milestone someone marks done as their word, not as evidence', async () => {
@@ -90,13 +90,13 @@ describe('schedule', () => {
     const panel = await screen.findByRole('dialog');
     const date = within(panel).getByLabelText('New forecast');
     await user.clear(date);
-    await user.type(date, '2027-04-25');
+    await user.type(date, '2027-10-15');
     expect(within(panel).queryByRole('button', { name: 'Save forecast' })).not.toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Preview the effect' }));
     const effect = await within(panel).findByRole('region', { name: 'Affected milestones table' });
     const moved = within(effect).getByText('Hybrid group preferred everywhere').closest('tr');
     expect(moved).toHaveTextContent('Ines Marchetti');
-    expect(moved).toHaveTextContent('9 days later');
+    expect(moved).toHaveTextContent('10 days later');
     expect(moved).toHaveTextContent('Late');
     const patches = () => calls('/api/v1/milestones/00000000-0000-4000-8000-000000004002').filter(({ request }) => request.method === 'PATCH');
     expect(patches()).toHaveLength(0);
@@ -108,7 +108,7 @@ describe('schedule', () => {
     await user.type(within(panel).getByLabelText('Reason'), 'Supplier release moved');
     await user.click(within(panel).getByRole('button', { name: 'Save forecast' }));
     expect(await within(panel).findByText('Forecast saved')).toBeVisible();
-    expect(await lastBody(patches())).toEqual({ forecastDate: '2027-04-25', reason: 'Supplier release moved', version: '4002' });
+    expect(await lastBody(patches())).toEqual({ forecastDate: '2027-10-15', reason: 'Supplier release moved', version: '4002' });
   });
 
   it('withdraws the preview when the date changes again', async () => {
@@ -292,6 +292,8 @@ describe('dependencies', () => {
     expect(limits).toHaveTextContent('needs release 5.0.0');
     expect(limits).toHaveTextContent('Installed on ws-011');
     expect(limits).toHaveTextContent('has not answered about Example Gateway Appliance 11.3');
+    // The page Suppliers reads the same statements, so the two never disagree about who holds this service up.
+    expect(limits).toHaveTextContent('Payroll Backend 7.3.0 needs release 8.0.0. Example Software Ltd (fictional) has given no date.');
   });
 
   it('switches the service through the address and does not carry facts over', async () => {
@@ -705,7 +707,7 @@ describe('applications', () => {
     );
   });
 
-  it('says how to connect before asking for anything, and keeps two applications with the same kind of file apart', async () => {
+  it('says how to connect under the form, and keeps two applications with the same kind of file apart', async () => {
     const { user, calls } = renderApp('/integrations?site=west', { user: 'admin.both' });
     // Applications that are not connected are grouped by what they cover.
     const certificates = await screen.findByRole('list', { name: 'Not connected: Certificates' });
