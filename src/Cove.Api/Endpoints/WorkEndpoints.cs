@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Api.Assistant;
 using Cove.Api.Auth;
 using Cove.Connectors.Abstractions;
 using Cove.Data;
@@ -151,10 +152,10 @@ public static class WorkEndpoints
                 Common.Bounded(query["result"], 40), query["overdue"].Count == 0 ? null : query["overdue"] == "true")
             { Among = among }, ct), WorkQueries.MaxRows));
         }).Require(Permissions.ReadFindings);
-        api.MapGet("/findings/{id}", async (string id, HttpContext http, WorkQueries q, WorkflowService work, CancellationToken ct) =>
+        api.MapGet("/findings/{id}", async (string id, HttpContext http, WorkQueries q, WorkflowService work, TicketDrafts tickets, CancellationToken ct) =>
         {
             await work.ExpireDueAsync(ct);
-            return await q.FindingAsync(id, ct) is { } dto ? Results.Ok(dto) : Problems.NotFound(http);
+            return await q.FindingAsync(id, ct) is { } dto ? Results.Ok(await tickets.WithTicketAsync(http.Access(), dto, ct)) : Problems.NotFound(http);
         }).Require(Permissions.ReadFindings);
         api.MapPost("/findings/{id}/work-items", async (string id, WorkItemRequest body, HttpContext http, WorkQueries q, WorkflowService work, CancellationToken ct) =>
         {
@@ -167,6 +168,14 @@ public static class WorkEndpoints
         }).Require(Permissions.WriteWork);
         api.MapGet("/work-items", async (HttpContext http, WorkQueries q, CancellationToken ct) =>
             Results.Ok(List(await q.WorkItemsAsync(Common.Bounded(http.Request.Query["status"], 40), Common.Bounded(http.Request.Query["assignee"], 256), null, ct), WorkQueries.MaxRows))).Require(Permissions.ReadFindings);
+        // Work on a system that a test found not quantum-safe and that no rule covers.
+        api.MapPost("/work-items", async (SystemWorkRequest body, HttpContext http, WorkQueries q, WorkflowService work, CancellationToken ct) =>
+        {
+            var (item, created) = await work.StartSystemWorkAsync(body, ct);
+            var dto = (await q.WorkItemsAsync(null, null, item.Id, ct))[0];
+            http.Response.Headers.Location = "/api/v1/work-items/" + dto.PublicId;
+            return Results.Json(dto, statusCode: created ? 201 : 200);
+        }).Require(Permissions.WriteWork).Require(Permissions.ReadDetail);
         api.MapGet("/work-items/{id}", async (string id, HttpContext http, WorkQueries q, CancellationToken ct) =>
             await q.FindWorkItemAsync(id, ct) is { } item ? Results.Ok((await q.WorkItemsAsync(null, null, item.Id, ct))[0]) : Problems.NotFound(http)).Require(Permissions.ReadFindings);
         api.MapPost("/work-items/{id}/transitions", async (string id, TransitionRequest body, HttpContext http, WorkQueries q, WorkflowService work, CancellationToken ct) =>

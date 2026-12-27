@@ -1,18 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import type { Schemas } from '../api/client';
-import { serviceQuery } from '../api/queries';
+import { certificatesQuery, serviceQuery } from '../api/queries';
 import { Address } from '../components/address';
 import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
 import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
+import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
 import { RemoveDiscovered } from '../components/discovered';
 import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { can } from '../lib/access';
 import { NONE, releaseLabel } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
+import { endText, expiring, expiryTone, presentedAt } from '../lib/systems';
 import { CodeOfSystem } from './code/OfSystem';
 import { ResponsibilitySection } from './Responsibility';
 
@@ -46,8 +48,15 @@ export function ServiceDetail() {
       ) : (
         <div className="space-y-10" aria-busy={query.isPlaceholderData}>
           <Detail data={query.data} release={release} />
-          {can(scope.me, 'detail.read') && <ResponsibilitySection key={`${scope.site} ${id}`} serviceId={id} />}
           <ObservationExplorer serviceId={id} segments={query.data.segments} />
+          {can(scope.me, 'detail.read') && (
+            <div className="folds">
+              <details>
+                <summary>Responsibility and its history</summary>
+                <ResponsibilitySection key={`${scope.site} ${id}`} serviceId={id} />
+              </details>
+            </div>
+          )}
           <ScopeCaption
             title="Where these connections come from"
             window={query.data.window}
@@ -87,6 +96,7 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
           <Definition term="Lifecycle">{data.lifecycle ?? NONE}</Definition>
           <Definition term="System">{data.system?.name ?? NONE}</Definition>
         </dl>
+        <Open data={data} />
         {can(me, 'detail.read') && (
           <p className="mb-4">
             <Link className="link" to={scoped('/dependencies', { service: data.id })}>
@@ -137,6 +147,64 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
     </>
   );
 }
+
+/** What waits for someone here: findings, the work on them, and a certificate that ends soon. */
+function Open({ data }: { data: Schemas['ServiceDetail'] }) {
+  const { site, me } = useScope();
+  const scoped = useScopedLink();
+  const all = useOpenWork();
+  const seesCertificates = can(me, 'certificates.read');
+  const certificates = useQuery({ ...certificatesQuery(site, {}), enabled: seesCertificates });
+  if (!all) return null;
+  const findings = all.findings.filter((finding) => finding.serviceId === data.id);
+  const ids = new Set(findings.map(({ id }) => id));
+  const items = all.items.filter(
+    (item) =>
+      (item.systemName !== undefined && item.systemName !== null && item.systemName === data.system?.name) ||
+      item.findings.some(({ id }) => ids.has(id)),
+  );
+  const presented = presentedAt(certificates.data?.items ?? []);
+  const addresses = data.segments.flatMap(({ target }) =>
+    target.hostname ? [`${target.hostname}:${target.port}`.toLowerCase()] : [],
+  );
+  const held = [...new Map(addresses.flatMap((at) => presented.get(at) ?? []).map((one) => [one.id, one])).values()];
+  return (
+    <section aria-labelledby="open" className="panel mb-4 space-y-2 px-4 py-3">
+      <h2 id="open">Open work</h2>
+      {findings.length + items.length > 0 ? (
+        <OpenWorkList findings={findings} items={items} />
+      ) : (
+        <p className="text-muted">
+          {all.cut ? 'The list of open work is too long to be complete here.' : 'No open finding or work item.'}{' '}
+          <Link className="link" to={scoped('/findings')}>
+            All findings
+          </Link>
+        </p>
+      )}
+      {held.map((certificate) => (
+        <p key={certificate.id}>
+          Certificate{' '}
+          <Link
+            className="link"
+            to={scoped('/certificates', { contains: certificate.subjectCommonName ?? undefined })}
+          >
+            {certificate.subjectCommonName ?? 'without a name'}
+          </Link>
+          {certificate.daysToExpiry !== null && (
+            <span
+              className={expiring(certificate) ? `font-semibold ${ENDS[expiryTone(certificate.daysToExpiry)]}` : 'text-muted'}
+            >
+              {' '}
+              {endText(certificate)}
+            </span>
+          )}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+const ENDS = { bad: 'text-bad', warn: 'text-warn' } as const;
 
 function ReleaseFilter({ releases, selected }: { releases: Schemas['ClientRelease'][]; selected: string | undefined }) {
   const [, patch] = useUrlState();

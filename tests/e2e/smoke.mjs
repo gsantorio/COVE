@@ -146,10 +146,13 @@ await visit('/inventory/lifecycle', [/No product releases in this site|\d+ produ
 await visit('/inventory/exposure', [/No data lifetime is stated|\d+ data sets?/], 'exposure', 'g3');
 await visit('/inventory/training', [/No training is recorded|missing a required course/], 'training', 'g3');
 await visit('/inventory/merges', [/No machines are merged|\d+ merges?/], 'merged machines', 'g3');
-await visit('/findings/fnd-000001', ['Priority factors', 'Override the priority'], 'finding priority', 'g3');
+await visit('/findings/fnd-000001', ['Priority factors'], 'finding priority', 'g3');
+await page.getByText('Priority factors', { exact: true }).click();
+await page.getByText('Override the priority').first().waitFor();
 await visit('/administration', ['Not available yet'], 'administration', 'g3');
 await page.goto(`${base}/services?${W}`);
 await page.locator('main').getByRole('link', { name: 'Payroll', exact: true }).first().click();
+await page.getByText('Responsibility and its history').click();
 await page.getByRole('heading', { name: 'Responsibility', exact: true }).waitFor();
 await page.getByText('Program owner').first().waitFor();
 await page.screenshot({ path: `${shots}/live-g3-service-responsibility.png`, fullPage: true });

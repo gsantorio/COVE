@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Data.Queries;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
@@ -7,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Data.Policy;
 
 public sealed record WorkItemRequest(string? Type, string? Title, string? Assignee, string? AssigneeName, DateOnly? DueDate, string? RequestKey);
+/// <param name="EndpointId">One server address of the system, as the capability list names it.</param>
+public sealed record SystemWorkRequest(Guid EndpointId, string? Type, string? Title, string? Assignee, string? AssigneeName, DateOnly? DueDate);
 public sealed record TransitionRequest(string To, string? Version, string? Note, string? Assignee, string? AssigneeName, DateOnly? DueDate, string? Blockers,
     string? ChangeReference, DateTimeOffset? ChangeRecordedAt);
 public sealed record ExceptionRequest(Guid FindingId, string Justification, string? CompensatingMeasures, string? ResidualExposure, DateOnly? ReviewDate, DateTimeOffset ExpiresAt);
@@ -18,7 +21,7 @@ public sealed record ExclusionRequest(Guid SystemId, string Reason, DateTimeOffs
 /// (no self-approval, fresh evidence after the change, one current decision) is enforced here and again by
 /// database constraints, not only in the console.
 /// </summary>
-public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimeProvider clock, PolicyEvaluator evaluator)
+public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimeProvider clock, PolicyEvaluator evaluator, ScopeQueries scope)
 {
     /// <summary>The longest an exception or a scope exclusion may last before someone has to look at it again.</summary>
     private const int MaxDays = 366;
@@ -62,6 +65,7 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         var type = request.Type ?? "investigation";
         if (!WorkTypes.Contains(type)) throw WorkflowException.Invalid("invalid_type", "Work type must be one of: " + string.Join(", ", WorkTypes) + ".");
         if (request.RequestKey is { Length: > 128 }) throw WorkflowException.Invalid("invalid_request_key", "The request key holds 128 characters at most.");
+        if (WorkSubjects.Parse(request.RequestKey) is not null) throw WorkflowException.Invalid("invalid_request_key", "This request key is kept for work that starts from a system. Use another one.");
 
         async Task<WorkItem?> ExistingAsync()
         {
@@ -100,9 +104,73 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
             var winner = await ExistingAsync() ?? throw WorkflowException.Conflict("conflict", "The work item could not be created. Retry.");
             return (winner, false);
         }
-        if (request.Assignee is not null)
+        if (Trim(request.Assignee, 256) is not null)
             item = await TransitionAsync(item.Id, new TransitionRequest(FindingStatus.Assigned, Version(item.RowVersion), null, request.Assignee, request.AssigneeName, request.DueDate, null, null, null), false, ct);
         return (item, true);
+    }
+
+    /// <summary>
+    /// Starts work on a system that a test found not quantum-safe, where no rule has opened a finding. It is an ordinary work item without
+    /// a finding, and it closes only on a new test. A system has one at a time: asking again returns it.
+    /// </summary>
+    public async Task<(WorkItem Item, bool Created)> StartSystemWorkAsync(SystemWorkRequest request, CancellationToken ct)
+    {
+        var type = request.Type ?? "investigation";
+        if (!WorkTypes.Contains(type)) throw WorkflowException.Invalid("invalid_type", "Work type must be one of: " + string.Join(", ", WorkTypes) + ".");
+        // Before anything is written: the item would otherwise be left behind without its assignee.
+        if (Trim(request.Assignee, 256) is not null && request.DueDate is null) throw WorkflowException.Invalid("due_date_required", "Set a due date.");
+        var now = clock.GetUtcNow();
+        var servers = (await scope.CapabilityAsync(new QueryWindow(null, null, now), ct)).Endpoints;
+        var chosen = servers.FirstOrDefault(e => e.EndpointIds.Contains(request.EndpointId)) ?? throw WorkflowException.NotFound("Server address");
+        var subject = WorkSubjects.Of(chosen);
+        var prefix = subject.Prefix;
+
+        Task<WorkItem?> ActiveAsync() => db.WorkItems.Where(w => w.RequestKey != null && w.RequestKey.StartsWith(prefix) && w.Status != FindingStatus.VerifiedClosed).OrderBy(w => w.Number).FirstOrDefaultAsync(ct);
+        if (await ActiveAsync() is { } existing) return (existing, false);
+        if (!servers.Any(e => WorkSubjects.Of(e) == subject && e.Status is "negative" or "conflicting"))
+            throw WorkflowException.Conflict("nothing_to_fix", "No current test shows that this system is not quantum-safe, so there is nothing to start work on.");
+
+        var item = new WorkItem
+        {
+            Type = type,
+            Title = Trim(request.Title, 400) ?? $"Make {chosen.SystemName ?? chosen.AssetName} quantum-safe",
+            Status = FindingStatus.Open,
+            // The number makes the key of each round of work its own, and the unique index keeps two people from starting the same round.
+            RequestKey = prefix + (await db.WorkItems.CountAsync(w => w.RequestKey != null && w.RequestKey.StartsWith(prefix), ct) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            CreatedBy = site.Actor,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.WorkItems.Add(item);
+        db.WorkItemEvents.Add(new WorkItemEvent { WorkItemId = item.Id, At = now, Actor = site.Actor, Action = "created", ToStatus = item.Status, Note = Trim($"Started from the system {chosen.SystemName ?? chosen.AssetName}.", 2000) });
+        Audit("workItem.created", "workItem", item.Id.ToString(), new { subject.Kind, subject.Id });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            return (await ActiveAsync() ?? throw WorkflowException.Conflict("conflict", "The work item could not be created. Retry."), false);
+        }
+        if (Trim(request.Assignee, 256) is not null)
+            item = await TransitionAsync(item.Id, new TransitionRequest(FindingStatus.Assigned, Version(item.RowVersion), null, request.Assignee, request.AssigneeName, request.DueDate, null, null, null), false, ct);
+        return (item, true);
+    }
+
+    /// <summary>
+    /// Work that started from a system closes when a scan made after the change finds every server address of that system quantum-safe.
+    /// One that was retired closes when nothing connects to it any more.
+    /// </summary>
+    private async Task VerifySystemAsync(WorkItem item, WorkSubject subject, DateTimeOffset changedAt, DateTimeOffset now, CancellationToken ct)
+    {
+        subject = await WorkSubjects.CurrentAsync(db, subject, ct);
+        var servers = (await scope.CapabilityAsync(new QueryWindow(null, null, now), ct)).Endpoints.Where(e => WorkSubjects.Of(e) == subject).ToList();
+        if (servers.Count == 0 && item.Type == "retirement") return;
+        if (servers.Count == 0) throw WorkflowException.Conflict("stale_evidence", "This system has no server address in scope any more, so no test can confirm the change.");
+        static string Named(EndpointCapabilityDto e) => PolicyEvidence.Address(e.Hostname ?? e.AssetName, e.Port);
+        var after = servers.ToLookup(e => e.Evidence.Count > 0 && e.Evidence[0].ObservedAt > changedAt);
+        if (after[true].Where(e => e.Status != "offered").Select(Named).ToList() is { Count: > 0 } failing)
+            throw WorkflowException.Conflict("verification_failed", $"The newest scan after the change does not find quantum-safe key exchange on {string.Join(", ", failing)}.");
+        if (after[false].Select(Named).ToList() is { Count: > 0 } untested)
+            throw WorkflowException.Conflict("stale_evidence", $"No scan made after the change has tested {string.Join(", ", untested)}.");
     }
 
     private async Task LinkAsync(WorkItem item, Finding finding, CancellationToken ct)
@@ -167,6 +235,7 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         if (string.Equals(item.Implementer, site.Actor, StringComparison.OrdinalIgnoreCase) || string.Equals(item.Assignee, site.Actor, StringComparison.OrdinalIgnoreCase))
             throw WorkflowException.Conflict("self_approval", "The person who implemented or was assigned the change cannot verify it.");
         if (item.ChangeRecordedAt is not { } changedAt) throw WorkflowException.Conflict("change_not_recorded", "No change has been recorded for this work item.");
+        if (WorkSubjects.Parse(item.RequestKey) is { } subject) await VerifySystemAsync(item, subject, changedAt, now, ct);
         foreach (var finding in findings)
         {
             var versionId = await (from v in db.PolicyVersions where v.ProfileId == finding.ProfileId && v.Status == "active" select (Guid?)v.Id).FirstOrDefaultAsync(ct)

@@ -14,6 +14,14 @@ export const TAKES = [
 
 export type Needed = (typeof TAKES)[number]['value'];
 
+/** The kind of work that fits what a server needs, to start a work item with. */
+export const WORK_FOR: Record<Needed, Schemas['WorkType']> = {
+  settingOnly: 'configurationChange',
+  upgrade: 'upgrade',
+  replace: 'replacement',
+  notKnown: 'investigation',
+};
+
 /** Null for a server that is quantum-safe or has no current test. One without an answer is not known, never fine. */
 export function neededBy(endpoint: Endpoint): Needed | null {
   if (stateOf(endpoint) !== 'unsafe') return null;

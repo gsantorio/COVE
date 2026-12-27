@@ -275,7 +275,7 @@ describe('one word for one thing', () => {
 
   it('does not list the order of the priority factors by their code names', async () => {
     renderApp('/findings/fnd-000001?site=west');
-    await screen.findByRole('heading', { name: 'Priority factors' });
+    await screen.findByText('Priority factors');
     expect(document.body).not.toHaveTextContent(/Considered in this order|highValue/);
   });
 
@@ -288,10 +288,10 @@ describe('one word for one thing', () => {
     const show = async (missing: boolean) => {
       const factors = priority.factors.map((factor) => ({ ...factor, value: missing ? null : 'yes', missing }));
       const answer = { ...body, summary: { ...body.summary, priority: { ...priority, factors } } };
-      renderApp('/findings/fnd-000001?site=west', {
+      const { user } = renderApp('/findings/fnd-000001?site=west', {
         override: (_, { pathname }) => (pathname === path ? Response.json(answer) : undefined),
       });
-      await screen.findByRole('heading', { name: 'Priority factors' });
+      await user.click(await screen.findByText('Priority factors'));
     };
     await show(true);
     expect(screen.getByText('A missing input counts last and is never guessed.')).toBeVisible();

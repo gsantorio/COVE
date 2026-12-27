@@ -231,6 +231,10 @@ const RULES: S['PolicyRule'][] = [
     deadline: '2028-12-31',
   },
 ];
+/** What the sample says about the second finding: an earlier check, because no traffic of Timekeeping is in the sample. */
+const TIMEKEEPING = '1 of 4 connections on this path uses a key exchange method the rule does not accept (X25519).';
+const TIMEKEEPING_AT = '2026-11-20T06:30:00Z';
+const TIMEKEEPING_SEEN = '2026-11-19T15:22:40Z';
 
 const policyVersion = (number: number, status: S['PolicyVersion']['status']): S['PolicyVersion'] => {
   const approved = status !== 'draft';
@@ -315,7 +319,7 @@ function assess(number: number, extra: Partial<S['Assessment']> = {}): S['Assess
 
 const ORDERING = 'highValue, longLivedSensitivity, identityDependency, affectedServices, deadlineSlack, changeLeadTime';
 
-const priority = (rank: number, highValue: boolean | null): S['Priority'] => ({
+const priority = (rank: number, highValue: boolean | null, slack = '119 days'): S['Priority'] => ({
   rank,
   override: null,
   ordering: ORDERING,
@@ -324,12 +328,49 @@ const priority = (rank: number, highValue: boolean | null): S['Priority'] => ({
     { factor: 'longLivedSensitivity', value: null, missing: true },
     { factor: 'identityDependency', value: 'no', missing: false },
     { factor: 'affectedServices', value: '1', missing: false },
-    { factor: 'deadlineSlack', value: '119 days', missing: false },
+    { factor: 'deadlineSlack', value: slack, missing: false },
     { factor: 'changeLeadTime', value: '30 days', missing: false },
   ],
 });
 
 type Finding = S['FindingDetail'];
+
+const machine = (name: string, program: string, release: string, connections: number, lastSeenAt: string, observationId: string | null): S['FindingMachine'] => ({
+  ...{ name, role: 'client', program, release, connections, lastSeenAt, observationId },
+});
+
+/** The server writes this text from the same fields, in the same order. */
+function ticketOf({ summary: f, nextAction: next, machines, assessments }: Finding, address: string): S['FindingTicket'] {
+  return {
+    title: f.title,
+    body: [
+      'What is wrong',
+      assessments[0]?.reason ?? 'The rule is not met.',
+      `Last seen: ${f.lastFailureObservedAt?.slice(0, 10) ?? 'not known'}.`,
+      `Finding ${f.publicId}, rule ${f.ruleKey}, to be met by ${f.policyDeadline}. The policy is made up for a demonstration.`,
+      '',
+      'Why it matters',
+      'Traffic recorded today could be read later with a quantum computer.',
+      '',
+      'Where',
+      `System: ${f.systemName}`,
+      `Service: ${f.serviceName}, path step ${f.segmentName}`,
+      `Server address: ${address}`,
+      'Machines to change:',
+      ...(machines ?? []).map((m) => `- ${m.name} (${m.program}, ${m.release?.replace('|', ' ')})`),
+      `Owner: ${f.owner?.name ?? 'none on record'}`,
+      '',
+      'What to do',
+      next?.action ?? 'not known',
+      ...(next?.knownGoodVersions.length ? [`Known to work: ${next.knownGoodVersions.join(', ')}.`] : []),
+      `Finish by ${f.deadline}.${f.overdue ? ' That date has passed.' : ''}`,
+      `If it goes wrong: ${next?.rollback}`,
+      '',
+      'How to check it is fixed',
+      next?.validation ?? 'not known',
+    ].join('\n'),
+  };
+}
 
 function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partial<Finding> = {}): Finding {
   return {
@@ -363,6 +404,7 @@ function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partia
       reviewReasons: [],
       policyDeadline: '2027-03-31',
       dateWarnings: [],
+      systemName: 'Payroll',
       ...changes,
     },
     nextAction: {
@@ -391,6 +433,8 @@ function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partia
     exceptions: [],
     evidenceFloor: null,
     version: String(800 + id),
+    machines: [machine('batch-pay-01', 'java.exe', 'OpenJDK|17.0.9', 2, '2026-12-01T14:41:27.515Z', uuid(1008))],
+    machineCount: 1,
     ...rest,
   };
 }
@@ -403,7 +447,7 @@ const NEXT: Record<S['FindingStatus'], S['FindingStatus'][]> = {
   verifiedClosed: [],
 };
 
-type Work = Omit<S['WorkItem'], 'findings' | 'allowedTransitions'> & { findingId: string };
+type Work = Omit<S['WorkItem'], 'findings' | 'allowedTransitions'> & { findingId: string | null };
 
 function workItem(id: number, changes: Partial<Work>): Work {
   return {
@@ -548,7 +592,9 @@ function createState(site: MockSite) {
     assessments: only(assess(1)),
     findings: only([
       finding(1, { supportingCount: 2 }),
-      finding(2, {
+      finding(
+        2,
+        {
         title: 'Timekeeping clients must use quantum-safe key exchange',
         serviceId: uuid(102),
         serviceName: 'Timekeeping',
@@ -556,11 +602,55 @@ function createState(site: MockSite) {
         segmentName: 'Clients → web',
         clientGroup: 'office-workstations',
         owner: null,
+        ruleKey: 'kx-timekeeping',
+        systemName: 'Timekeeping',
+        firstDetectedAt: TIMEKEEPING_AT,
+        lastAssessedAt: TIMEKEEPING_AT,
+        lastFailureObservedAt: TIMEKEEPING_SEEN,
         deadline: '2026-11-30',
+        policyDeadline: '2026-11-30',
+        priority: priority(2, null, '-2 days'),
         overdue: true,
         supportingCount: 1,
-        reviewReasons: ['No owner on record'],
-      }),
+        reviewReasons: ['No corrective work has been requested.'],
+      },
+        {
+          nextAction: {
+            action: 'Update the browser on the affected workstation.',
+            rationale:
+              "1 connection on 'Clients → web' of Timekeeping uses a method this rule does not accept. That shows what was used, not why.",
+            impactedVersions: ['Firefox 115.9.0'],
+            knownGoodVersions: ['Firefox 140.0.0'],
+            changeOwner: 'Owner of the client release.',
+            validation:
+              'After the change, at least 3 new connections from the same client group on the same path must use an accepted method and be confirmed as completed, with none contradicting.',
+            rollback: 'Restore the previous version from the software repository.',
+          },
+          machines: [machine('wks-time-07', 'firefox.exe', 'Firefox|115.9.0', 1, TIMEKEEPING_SEEN, null)],
+          assessments: assess(1, { createdAt: TIMEKEEPING_AT, windowFrom: '2026-11-19T00:00:00Z', windowTo: '2026-11-20T00:00:00Z', dataCutoff: TIMEKEEPING_AT })
+            .slice(0, 1)
+            .map((row) => ({
+              ...row,
+              id: uuid(690),
+              ruleKey: 'kx-timekeeping',
+              reason: TIMEKEEPING,
+              gaps: [],
+              supportingFlowIds: [],
+              sampleCount: 4,
+              failingCount: 1,
+              serviceId: uuid(102),
+              segmentId: uuid(203),
+              clientGroup: 'office-workstations',
+              findingId: uuid(802),
+            })),
+          history: [
+            {
+              ...{ at: TIMEKEEPING_AT, actor: 'policy evaluation', kind: 'detected', fromStatus: null, toStatus: 'open' },
+              ...{ note: TIMEKEEPING, knownAsOf: TIMEKEEPING_AT, details: null },
+            },
+          ],
+        },
+      ),
     ]),
     work: only([
       workItem(1, {
@@ -1346,6 +1436,7 @@ export function createG2(more = false) {
         if (!write) {
           return json({
             ...found,
+            ticket: ticketOf(found, found.summary.systemName === 'Payroll' ? 'payroll.example.test:443' : 'timekeeping.example.test:443'),
             summary: viewSummary(found),
             exceptions: state.exceptions.filter((exception) => exception.findingId === found.summary.id),
             evidenceFloor: state.work.find((item) => item.findingId === found.summary.id)?.changeRecordedAt ?? null,
@@ -1379,6 +1470,28 @@ export function createG2(more = false) {
       }
 
       case 'work-items': {
+        if (!id && write) {
+          const servers = capability(state, window, true, true, more).endpoints;
+          const chosen = servers.find(({ endpointId }) => endpointId === body.endpointId);
+          if (!chosen) return missing();
+          const name = chosen.systemName ?? chosen.assetName;
+          const active = state.work.find((item) => item.systemName === name && item.status !== 'verifiedClosed');
+          if (active) return json(viewWork(active));
+          if (!servers.some((server) => server.systemName === name && server.status === 'negative'))
+            return fail(409, 'nothing_to_fix', 'Conflict', 'No current test shows that this system is not quantum-safe, so there is nothing to start work on.');
+          const started = workItem(state.work.length + 1, {
+            type: (body.type as S['WorkType'] | undefined) ?? 'investigation',
+            title: (body.title as string | undefined) ?? `Make ${name} quantum-safe`,
+            createdBy: user.subject,
+            createdAt: now,
+            updatedAt: now,
+            findingId: null,
+            systemName: name,
+            history: [{ at: now, actor: user.subject, action: 'created', fromStatus: null, toStatus: 'open', note: `Started from the system ${name}.` }],
+          });
+          state.work.push(started);
+          return json(viewWork(started), 201);
+        }
         if (!id) {
           return list(state.work.filter((item) => isStatus(item.status) && is('assignee', item.assignee)).map(viewWork));
         }

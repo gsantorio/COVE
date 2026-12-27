@@ -82,6 +82,45 @@ public sealed class TicketDraftTextTests
         Assert.DoesNotContain("orchid", sent, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Two machines, the second named after a person.</summary>
+    private static TicketSubject WithMachines(TicketSubject subject) => subject with
+    {
+        Finding = subject.Finding with { Machines = [new("batch-orchid-01", "client", "java.exe", "OrchidClient|4.1", 2, Day, null), new("pc-sam-orchid", "client", null, null, 1, Day, null)], MachineCount = 12 },
+    };
+
+    [Fact]
+    public void The_ticket_needs_no_model_and_answers_what_where_which_machines_and_by_when()
+    {
+        var text = TicketDrafts.Text(WithMachines(Subject()));
+        Assert.Equal(text, TicketDrafts.Text(WithMachines(Subject())));
+        Assert.All([
+            "What is wrong\n2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).\nLast seen: 2026-12-01.\n",
+            "Finding fnd-000077, rule kx-orchid, to be met by 2027-03-31.", "System: Orchid Suite", "Service: Orchid, path step Clients → orchid gateway", "Server address: gw.orchid.example.test:443",
+            "- batch-orchid-01 (java.exe, OrchidClient 4.1)", "- pc-sam-orchid", "- and 10 more", "Owner: Dana Orchid", "What to do\nCompare the affected client.", "Finish by 2027-03-31.", "How to check it is fixed\nAfter the change,"],
+            part => Assert.Contains(part, text));
+        Assert.All(["-1]", "Typed", "demo:"], part => Assert.DoesNotContain(part, text));
+    }
+
+    [Fact]
+    public void A_ticket_with_nothing_known_says_so()
+    {
+        var text = TicketDrafts.Text(Subject([], owner: "") with { System = null, Address = null, Rule = null });
+        Assert.All(["The rule is not met.", "Server address: not known", "Machines to change: not known", "Owner: none on record"], part => Assert.Contains(part, text));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_model_gets_the_ticket_and_never_the_name_of_a_client_machine(bool shared)
+    {
+        var facts = TicketDrafts.Facts(WithMachines(Subject()), names: shared);
+        var sent = Plain(facts);
+        Assert.Contains("\"ticket\":\"What is wrong", sent);
+        Assert.Contains("[MACHINE-1]", sent);
+        Assert.All(["batch-orchid-01", "pc-sam-orchid", "dana"], name => Assert.DoesNotContain(name, sent, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Change pc-sam-orchid.", facts.StandIns.Restore("Change [MACHINE-2]."));
+    }
+
     [Fact]
     public async Task Without_a_draft_the_words_fit_a_draft_and_not_a_question()
     {
@@ -92,8 +131,8 @@ public sealed class TicketDraftTextTests
             var connection = new AssistantConnection { Provider = "litellm", BaseUrl = "http://models.example.test", Model = "local-model", ChangedBy = "test" };
             return TicketDrafts.Explain((await Assert.ThrowsAsync<AssistantException>(() => client.AskAsync(connection, "Draft.", [new("user", "Draft.")], CancellationToken.None))).Message);
         }
-        const string way = "Draft again, or write the ticket from the finding.";
-        Assert.Equal("The model declined to write this ticket. " + way, await SaidAsync("""{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}"""));
+        const string way = "Try again, or use the ticket as it is.";
+        Assert.Equal("The model declined to rewrite this ticket. " + way, await SaidAsync("""{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}"""));
         Assert.Equal("The provider answered without any text. " + way, await SaidAsync("""{"choices":[{"message":{"content":" "},"finish_reason":"stop"}]}"""));
         Assert.DoesNotContain("conversation", await SaidAsync("{}", HttpStatusCode.BadRequest));
         // What says nothing of a question stays as it is.
@@ -341,6 +380,18 @@ public sealed class TicketDraftTests(CoveFixture fx) : IAsyncLifetime
         Assert.All(["Payroll", _address, "MarmotClient 1.2", "[OWNER-1]"], text => Assert.Contains(text, sent));
         Assert.All(["Dana Whitfield", "quokka", "Typed by a person", "demo:"], text => Assert.DoesNotContain(text, sent, StringComparison.OrdinalIgnoreCase));
         Assert.Contains("Dana Whitfield", draft.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public async Task The_finding_carries_its_ticket_without_a_model()
+    {
+        var finding = await (await SignInAsync("demo:audit.west")).GetAsync("west", "/api/v1/findings/" + _finding);
+        var ticket = finding.GetProperty("ticket");
+        Assert.Equal("Own title of marmot-rule", ticket.GetProperty("title").GetString());
+        Assert.All(["Payroll", _address, "(X25519)", "Compare the affected client's supported groups.", "Dana Whitfield"], text => Assert.Contains(text, ticket.GetProperty("body").GetString()));
+        Assert.Equal(0, finding.GetProperty("machineCount").GetInt32());
+        Assert.Equal("Payroll", finding.GetProperty("summary").GetProperty("systemName").GetString());
+        Assert.Empty(_provider.Seen);
     }
 
     /// <summary>The first three may ask COVE AI and may not read findings. The help desk may do neither.</summary>

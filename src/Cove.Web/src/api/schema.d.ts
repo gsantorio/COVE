@@ -1456,7 +1456,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Requires `assistant.ask` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Asks the site's provider for the text of a ticket about this finding. COVE creates, sends and keeps no ticket. The provider gets this finding only. Unless names are shared it gets stand-ins such as [SYSTEM-1], and the server puts the names back. 409 `assistant_not_set_up`, 429 `rate_limited` (shared with questions, 10 a minute per person), 502 `assistant_no_answer` with the reason in plain words. */
+        /** @description Requires `assistant.ask` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Asks the site's provider to rewrite the `ticket` of this finding, which needs no provider. COVE creates, sends and keeps no ticket. The provider gets this finding only. Unless names are shared it gets stand-ins such as [SYSTEM-1], and the server puts the names back. 409 `assistant_not_set_up`, 429 `rate_limited` (shared with questions, 10 a minute per person), 502 `assistant_no_answer` with the reason in plain words. */
         post: operations["draftTicket"];
         delete?: never;
         options?: never;
@@ -1491,7 +1491,8 @@ export interface paths {
         /** @description Requires `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Ordered by due date. */
         get: operations["listWorkItems"];
         put?: never;
-        post?: never;
+        /** @description Requires `work.write` and `detail.read` (analyst, serviceOwner, dataSteward, reviewer). Starts work on a system that a test found not quantum-safe, where no rule has opened a finding. A system has one active item: 201 when created, 200 with the existing one otherwise. It closes only when a scan made after the change finds every server address of the system quantum-safe (409 `stale_evidence`, `verification_failed`). 404 when the address is not in scope, 409 `nothing_to_fix` when no current test shows a problem, 422 `invalid_type`, `assignee_required`, `due_date_required`. */
+        post: operations["startSystemWork"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5660,6 +5661,8 @@ export interface components {
             policyDeadline: string | null;
             /** @description Dates that contradict each other, in plain words. */
             dateWarnings: string[];
+            /** @description The system of the service, as the capability list names it. Null when the service belongs to none. */
+            systemName?: string | null;
         };
         /** @description Immutable. */
         Assessment: {
@@ -5776,6 +5779,37 @@ export interface components {
              */
             evidenceFloor: string | null;
             version: string;
+            /** @description The machines to change, as the last failing check saw them. Null without `detail.read`. */
+            machines?: components["schemas"]["FindingMachine"][] | null;
+            /** @description How many there are, also when the list stops at 50. */
+            machineCount?: number | null;
+            /** @description Text of a ticket, written from the finding's own fields without a model. For a person to copy; it is sent nowhere. Null for a closed finding and without `detail.read`. */
+            ticket?: components["schemas"]["FindingTicket"] | null;
+        };
+        FindingMachine: {
+            name: string;
+            /**
+             * @description client: its own software chose the method. server: the setting or the certificate is the server's, or its newest scan offers nothing quantum-safe.
+             * @enum {string}
+             */
+            role: "client" | "server";
+            program: string | null;
+            /** @description Written product|release. */
+            release: string | null;
+            /** @description Those that broke the rule in that check. 0 for a server that only a scan or a certificate describes. */
+            connections: number;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            /**
+             * Format: uuid
+             * @description The newest of those connections.
+             */
+            observationId: string | null;
+        };
+        FindingTicket: {
+            title: string;
+            /** @description Plain text. */
+            body: string;
         };
         FindingRef: {
             /** Format: uuid */
@@ -5830,6 +5864,22 @@ export interface components {
             /** @description Statements that can delay a change to the services of these findings. `blockers` holds only what a person entered. */
             constraints: components["schemas"]["ServiceConstraint"][];
             dateWarnings: string[];
+            /** @description The system this work was started from, as the capability list names it. Null for work requested for a finding. */
+            systemName?: string | null;
+        };
+        /** @description type defaults to investigation, title to "Make <system> quantum-safe". An assignee needs a due date. */
+        SystemWorkRequest: {
+            /**
+             * Format: uuid
+             * @description One server address of the system. The work covers all of them.
+             */
+            endpointId: string;
+            type?: components["schemas"]["WorkType"];
+            title?: string;
+            assignee?: string;
+            assigneeName?: string;
+            /** Format: date */
+            dueDate?: string;
         };
         /** @description type defaults to investigation, title to the finding title. An assignee needs a due date. */
         WorkItemRequest: {
@@ -10438,6 +10488,46 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+        };
+    };
+    startSystemWork: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemWorkRequest"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItem"];
+                };
+            };
+            /** @description created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItem"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     getWorkItem: {

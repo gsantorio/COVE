@@ -1,0 +1,167 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Cove.Data;
+using Cove.Data.Pipeline;
+using Cove.Data.Policy;
+using Cove.Data.Queries;
+using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
+using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Cove.IntegrationTests;
+
+/// <summary>Work that starts from a system a scan found not quantum-safe, where no rule has opened a finding.</summary>
+[Collection("cove")]
+[Trait("Category", "Integration")]
+public sealed class SystemWorkTests(CoveFixture fx)
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+    private Guid _site;
+    private SourceInstance _source = null!;
+    private SystemRecordEntity _system = null!;
+    private BusinessService _service = null!, _loose = null!;
+
+    private async Task<T> AsAsync<T>(string actor, Func<IServiceProvider, CoveDbContext, Task<T>> work)
+    {
+        await using var scope = fx.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<SiteContext>().Set(_site, actor, "user");
+        return await work(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<CoveDbContext>());
+    }
+
+    private T Known<T>(T e) where T : NativeEntity { e.SourceInstanceId = _source.Id; e.FirstKnownAt = e.UpdatedAt = Now.AddDays(-50); return e; }
+
+    private async Task SiteAsync()
+    {
+        await using (var scope = fx.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+            var site = new Site { Code = "sw-" + Guid.NewGuid().ToString("N")[..8], Name = "Test site", CreatedAt = Now.AddDays(-60) };
+            db.Sites.Add(site);
+            await db.SaveChangesAsync();
+            _site = site.Id;
+        }
+        _source = new SourceInstance { Code = "scan", Name = "Scan", AdapterKind = "cmdb.snapshot", PermittedEvidenceStates = "tested", CreatedAt = Now.AddDays(-50) };
+        _system = Known(new SystemRecordEntity { NativeKey = "s", Name = "Orders" });
+        _service = Known(new BusinessService { NativeKey = "v", Name = "Orders web", SystemId = _system.Id });
+        _loose = Known(new BusinessService { NativeKey = "l", Name = "Shared" });
+        await AddAsync(_source, _system, _service, _loose);
+    }
+
+    private Task AddAsync(params object[] rows) => AsAsync("setup", async (_, db) => { db.AddRange(rows); return await db.SaveChangesAsync(); });
+
+    private async Task<Endpoint> ServerAsync(string name, bool ofSystem, string? kind)
+    {
+        var asset = Known(new Asset { NativeKey = name, Name = name, SystemId = ofSystem ? _system.Id : null });
+        var endpoint = new Endpoint { AssetId = asset.Id, Hostname = name + ".example.test", Port = 443, Transport = "TCP", Protocol = "TLS", FirstKnownAt = Now.AddDays(-50) };
+        await AddAsync(asset, endpoint, Known(new ServiceSegment { NativeKey = name, ServiceId = (ofSystem ? _service : _loose).Id, ServiceNativeKey = ofSystem ? "v" : "l", Name = name, InitiatorClientGroup = "clients", TargetAssetNativeKey = name, TargetAssetId = asset.Id, TargetEndpointId = endpoint.Id, TargetHostname = endpoint.Hostname, TargetPort = 443, TargetTransport = "TCP" }));
+        if (kind is not null) await ScanAsync(endpoint, kind, Now.AddHours(-5));
+        return endpoint;
+    }
+
+    private Task ScanAsync(Endpoint at, string kind, DateTimeOffset when) => AddAsync(Known(new ScanResult
+    {
+        NativeKey = Guid.NewGuid().ToString("N"),
+        RecordKind = RecordKinds.ScanResult,
+        ScanId = "scan-" + when.ToUnixTimeSeconds(),
+        PluginId = "p",
+        ResultKind = kind,
+        EvidenceState = EvidenceState.Tested,
+        EndpointId = at.Id,
+        AssetId = at.AssetId,
+        ObservedAt = when,
+        OfferedGroupsJson = kind == ScanResultKinds.PqcOffered ? "[\"X25519MLKEM768\"]" : "[\"X25519\"]",
+    }));
+
+    private Task<(WorkItem Item, bool Created)> StartAsync(Endpoint at, string? type = null, string? assignee = null, DateOnly? due = null) =>
+        AsAsync("ana", (sp, _) => sp.GetRequiredService<WorkflowService>().StartSystemWorkAsync(new SystemWorkRequest(at.Id, type, null, assignee, null, due), default));
+
+    private Task<WorkItem> MoveAsync(Guid id, string actor, string to, DateTimeOffset? changedAt = null, bool mayVerify = false) => AsAsync(actor, async (sp, db) =>
+    {
+        var version = WorkflowService.Version((await db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == id)).RowVersion);
+        return await sp.GetRequiredService<WorkflowService>().TransitionAsync(id, new TransitionRequest(to, version, null, null, null, null, null, changedAt is null ? null : "CHG-1", changedAt), mayVerify, default);
+    });
+
+    private async Task<string> RefusedAsync(Func<Task> act) => (await Assert.ThrowsAsync<WorkflowException>(act)).Code;
+
+    [Fact]
+    public async Task A_system_has_one_item_at_a_time_named_after_it_and_recorded()
+    {
+        await SiteAsync();
+        var web = await ServerAsync("web-01", true, ScanResultKinds.PqcNotOffered);
+        var api = await ServerAsync("api-01", true, ScanResultKinds.PqcOffered);
+        var lone = await ServerAsync("lone-01", false, ScanResultKinds.PqcNotOffered);
+
+        var (first, created) = await StartAsync(web, "upgrade");
+        Assert.Equal((true, "upgrade", "Make Orders quantum-safe", FindingStatus.Open), (created, first.Type, first.Title, first.Status));
+        // Another address of the same system is the same work.
+        var (again, second) = await StartAsync(api);
+        Assert.Equal((first.Id, false), (again.Id, second));
+        // A machine of no system stands for itself.
+        var (other, _) = await StartAsync(lone, assignee: "sam", due: new DateOnly(2027, 3, 1));
+        Assert.Equal(("Make lone-01 quantum-safe", FindingStatus.Assigned), (other.Title, other.Status));
+
+        await AsAsync("ana", async (sp, db) =>
+        {
+            var shown = await sp.GetRequiredService<WorkQueries>().WorkItemsAsync(null, null, null, default);
+            Assert.Equal([("Make Orders quantum-safe", "Orders", 0), ("Make lone-01 quantum-safe", "lone-01", 0)], shown.OrderBy(w => w.PublicId).Select(w => (w.Title, w.SystemName!, w.Findings.Count)));
+            var audited = await db.AuditEvents.AsNoTracking().Where(e => e.Action == "workItem.created" && e.ResourceId == first.Id.ToString()).SingleAsync();
+            Assert.Contains(_system.Id.ToString(), audited.DetailsJson);
+            Assert.False(await db.Findings.AnyAsync());
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Work_starts_only_where_a_test_shows_a_problem()
+    {
+        await SiteAsync();
+        var untested = await ServerAsync("web-01", false, null);
+        var safe = await ServerAsync("web-02", false, ScanResultKinds.PqcOffered);
+        var bad = await ServerAsync("web-03", false, ScanResultKinds.PqcNotOffered);
+        Assert.Equal("nothing_to_fix", await RefusedAsync(() => StartAsync(untested)));
+        Assert.Equal("nothing_to_fix", await RefusedAsync(() => StartAsync(safe)));
+        Assert.Equal("invalid_type", await RefusedAsync(() => StartAsync(bad, "prayer")));
+        Assert.Equal("due_date_required", await RefusedAsync(() => StartAsync(bad, assignee: "sam")));
+        Assert.Equal(0, await AsAsync("ana", (_, db) => db.WorkItems.CountAsync()));
+    }
+
+    [Fact]
+    public async Task It_closes_only_when_a_scan_after_the_change_finds_every_address_quantum_safe()
+    {
+        await SiteAsync();
+        var web = await ServerAsync("web-01", true, ScanResultKinds.PqcNotOffered);
+        var api = await ServerAsync("api-01", true, ScanResultKinds.PqcOffered);
+        var (item, _) = await StartAsync(web, assignee: "sam", due: new DateOnly(2027, 3, 1));
+        await MoveAsync(item.Id, "sam", FindingStatus.InProgress);
+        await MoveAsync(item.Id, "sam", FindingStatus.AwaitingVerification, Now.AddHours(-3));
+        Task CloseAsync() => MoveAsync(item.Id, "rita", FindingStatus.VerifiedClosed, mayVerify: true);
+
+        // No scan since the change, then one that still fails, then one address left without a new scan.
+        Assert.Equal("stale_evidence", await RefusedAsync(CloseAsync));
+        await ScanAsync(web, ScanResultKinds.PqcNotOffered, Now.AddHours(-2));
+        Assert.Equal("verification_failed", await RefusedAsync(CloseAsync));
+        await ScanAsync(web, ScanResultKinds.PqcOffered, Now.AddHours(-1));
+        Assert.Equal("stale_evidence", await RefusedAsync(CloseAsync));
+        await ScanAsync(api, ScanResultKinds.PqcOffered, Now.AddHours(-1));
+        await CloseAsync();
+        Assert.Equal("nothing_to_fix", await RefusedAsync(() => StartAsync(web)));
+
+        // Worse again later: a new round of work, not the closed one.
+        await ScanAsync(web, ScanResultKinds.PqcNotOffered, Now.AddMinutes(-5));
+        var (next, created) = await StartAsync(web);
+        Assert.True(created);
+        Assert.NotEqual(item.Id, next.Id);
+    }
+
+    [Fact]
+    public async Task Only_roles_that_may_do_work_and_read_details_can_start_it()
+    {
+        var body = new { endpointId = Guid.NewGuid() };
+        foreach (var user in new[] { "demo:audit.west", "demo:exec.west" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await (await fx.SignInAsync(user)).SendAsync(HttpMethod.Post, "west", "/api/v1/work-items", JsonContent.Create(body))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await (await fx.SignInAsync("demo:ana.west")).SendAsync(HttpMethod.Post, "west", "/api/v1/work-items", JsonContent.Create(body))).StatusCode);
+    }
+}

@@ -101,7 +101,7 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
       )}
 
       <section aria-labelledby="linked" className="section">
-        <h2 id="linked">Findings this change addresses</h2>
+        <h2 id="linked">{item.systemName ? 'System this change addresses' : 'Findings this change addresses'}</h2>
         <ul className="panel divide-y divide-line">
           {item.findings.map((finding) => (
             <li key={finding.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -112,7 +112,19 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
               <StatusBadge value={finding.status} />
             </li>
           ))}
-          {item.findings.length === 0 && <li className="px-3 py-2 text-muted">No finding is linked.</li>}
+          {item.systemName && (
+            <li className="px-3 py-2">
+              <Link className="link" to={scoped('/systems', { system: item.systemName })}>
+                {item.systemName}
+              </Link>
+              <span className="text-muted">
+                {item.status === 'verifiedClosed'
+                  ? ''
+                  : '. This work started from a scan, not from a finding. A scan after the change has to find every address quantum-safe.'}
+              </span>
+            </li>
+          )}
+          {item.findings.length === 0 && !item.systemName && <li className="px-3 py-2 text-muted">No finding is linked.</li>}
         </ul>
       </section>
 
@@ -231,8 +243,10 @@ function Step({
       <h3>{title}</h3>
       {verify && (
         <p className="text-muted">
-          Needs a reviewer who did not do the work, and evidence observed after the recorded change that satisfies the
-          rule.
+          Needs a reviewer who did not do the work, and{' '}
+          {item.systemName
+            ? 'a scan made after the recorded change that finds every address quantum-safe.'
+            : 'evidence observed after the recorded change that satisfies the rule.'}
         </p>
       )}
       {verify && !canVerify(me) ? (
