@@ -1,6 +1,6 @@
 // Dev and test only. COVE's own certificate and the authorities it trusts. Every name, key and fingerprint is made up.
 import type { components } from '../src/api/schema.d.ts';
-import { uuid } from './data.ts';
+import { NOW as SAMPLE_NOW, uuid } from './data.ts';
 
 type S = components['schemas'];
 type Facts = S['ServerCertificateFacts'];
@@ -20,7 +20,7 @@ export type OwnCertificate =
 
 const ADDRESS = 'cove.example.test';
 const DAY = 86_400_000;
-const NOW = Date.parse('2026-12-02T12:00:00Z');
+const NOW = Date.parse(SAMPLE_NOW);
 const at = (days: number) => new Date(NOW + days * DAY).toISOString().replace('.000Z', 'Z');
 const print = (n: number) => `${n.toString(16).padStart(2, '0')}5e0c4a`.repeat(8).slice(0, 64);
 const pem = (kind: string, n: number) =>

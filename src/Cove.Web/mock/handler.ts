@@ -5,8 +5,8 @@ import { createAccounts, type Setup } from './accounts.ts';
 import { createAssistant } from './assistant.ts';
 import { createCboms } from './cboms.ts';
 import { createCode } from './code.ts';
-import { SITES, USERS, uuid, type MockFlow, type MockService, type MockSite, type MockUser } from './data.ts';
-import { createG2, SYSTEM_NAMES, systemId } from './g2.ts';
+import { OUTSIDE_ID, SITES, TODAY, USERS, withOutgoing, type MockFlow, type MockService, type MockSite, type MockUser } from './data.ts';
+import { createG2, machinesOf, SYSTEM_NAMES, systemId } from './g2.ts';
 import { createG3 } from './g3.ts';
 import { createGoals } from './goals.ts';
 import { governance } from './governance.ts';
@@ -193,6 +193,8 @@ function summary(site: MockSite, flow: MockFlow): S['ObservationSummary'] {
 }
 
 function facts(flow: MockFlow): S['Fact'][] {
+  // Without TLS there is nothing of it to tell.
+  if (flow.protection === 'notEncrypted' || flow.protection === 'none') return [];
   const common = { evidenceState: 'observed', method: 'packet', role: 'client' } as const;
   const unknown = flow.classification === 'unknown';
   return [
@@ -249,30 +251,40 @@ function withoutMachines(service: S['ServiceDetail']): S['ServiceDetail'] {
   };
 }
 
-/** What the machines of Payroll connected to: a system of this site, an outside service and a name nobody has placed. */
-function connectedFrom(site: MockSite, serviceId: string): S['TrafficGroups'] {
-  const none = { quantumSafe: 0, notQuantumSafe: 0, unreadable: 0, notEncrypted: 0 };
-  const to = (name: string, own: Partial<S['TrafficGroup']>): S['TrafficGroup'] => {
-    const counts = { ...none, ...own };
-    const connections = counts.quantumSafe + counts.notQuantumSafe + counts.unreadable + counts.notEncrypted;
-    return { name, serviceId: null, systemName: null, outside: false, connections, ...counts };
-  };
-  const timekeeping = site.services.find(({ name }) => name === 'Timekeeping');
-  const known = timekeeping && site.services[0]?.id === serviceId;
+const trafficCounts = (flows: MockFlow[]): S['TrafficCounts'] => {
+  const count = (value: S['Protection']) => flows.filter((flow) => flow.protection === value).length;
   return {
-    own: { ...none, none: 0, quantumSafe: known ? 24 : 0 },
-    outside: { ...none, none: 0, notQuantumSafe: known ? 12 : 0 },
-    unmatched: { ...none, none: known ? 5 : 0, notEncrypted: known ? 3 : 0 },
+    quantumSafe: count('quantumSafe'),
+    notQuantumSafe: count('notQuantumSafe'),
+    unreadable: count('unreadable'),
+    notEncrypted: count('notEncrypted'),
+    none: count('none'),
+  };
+};
+
+/** What the machines of a service connected to in the window, counted from the same connections as Traffic and Services. */
+function connectedFrom(site: MockSite, serviceId: string, inWindow: MockFlow[]): S['TrafficGroups'] {
+  const service = site.services.find(({ id }) => id === serviceId);
+  const machines = service ? machinesOf(service.name) : [];
+  const flows = inWindow.filter((flow) => machines.includes(flow.client.name ?? '') && flow.serviceId !== serviceId);
+  const nameOf = (flow: MockFlow) =>
+    site.services.find(({ id }) => id === flow.serviceId)?.name ?? flow.server.name ?? 'No destination recorded';
+  return {
+    own: trafficCounts(flows.filter((flow) => flow.serviceId && flow.serviceId !== OUTSIDE_ID)),
+    outside: trafficCounts(flows.filter((flow) => flow.serviceId === OUTSIDE_ID)),
+    unmatched: trafficCounts(flows.filter((flow) => !flow.serviceId)),
     inbound: 0,
     byDay: [],
-    destinations: known
-      ? [
-          to('Timekeeping', { serviceId: timekeeping.id, systemName: 'Timekeeping', quantumSafe: 24 }),
-          to('bank.example.test', { serviceId: uuid(190), systemName: 'bank.example.test', outside: true, notQuantumSafe: 12 }),
-          to('ns1.example.test', { connections: 5 }),
-          to('ledger-old.example.test', { notEncrypted: 3 }),
-        ]
-      : [],
+    destinations: [...Map.groupBy(flows, nameOf)]
+      .map(([name, own]): S['TrafficGroup'] => {
+        const { quantumSafe, notQuantumSafe, unreadable, notEncrypted } = trafficCounts(own);
+        const to = own[0]?.serviceId ?? null;
+        return {
+          ...{ name, serviceId: to, systemName: to && name, outside: to === OUTSIDE_ID, connections: own.length },
+          ...{ quantumSafe, notQuantumSafe, unreadable, notEncrypted },
+        };
+      })
+      .sort((a, b) => b.connections - a.connections),
     moreDestinations: 0,
     programs: [],
     morePrograms: 0,
@@ -349,6 +361,7 @@ export function createMock(
     handle,
   };
 
+  const sites = options.everyAnswer ? SITES.map(withOutgoing) : SITES;
   const g2 = createG2(options.everyAnswer);
   const g3 = createG3();
   const assistant = createAssistant();
@@ -435,7 +448,7 @@ export function createMock(
       );
 
     const wanted = request.headers.get('X-Cove-Site') ?? user.sites[0];
-    const site = SITES.find((candidate) => candidate.ref.code === wanted && user.sites.includes(candidate.ref.code));
+    const site = sites.find((candidate) => candidate.ref.code === wanted && user.sites.includes(candidate.ref.code));
     if (!site) return problem(403, 'site_forbidden', 'Not authorized for this site');
     if (path === '/auth/session') return json(me(user, site));
     if (!path.startsWith('/api/v1/')) return notFound();
@@ -444,7 +457,7 @@ export function createMock(
     const window: S['Window'] = {
       from: params.get('from'),
       to: params.get('to'),
-      asOf: asOf ?? '2026-12-02T00:00:00Z',
+      asOf: asOf ?? `${TODAY}T00:00:00Z`,
       timezone: 'UTC',
     };
     const time = (value: string | null | undefined) => Date.parse(value ?? '');
@@ -485,7 +498,8 @@ export function createMock(
       case 'me':
         return json(me(user, site));
       case 'readiness': {
-        const scoped = inWindow.filter((flow) => flow.matchStatus === 'matched');
+        const matched = inWindow.filter((flow) => flow.matchStatus === 'matched');
+        const scoped = matched.filter((flow) => flow.serviceId !== OUTSIDE_ID);
         return json({
           window,
           freshness: freshness(site),
@@ -497,7 +511,7 @@ export function createMock(
               ({ keySelection: { classical, unknown }, segmentCount, unobservedSegments }) =>
                 classical + unknown + unobservedSegments > 0 || segmentCount === 0,
             ),
-          unresolvedObservations: inWindow.length - scoped.length,
+          unresolvedObservations: inWindow.length - matched.length,
         } satisfies S['Readiness']);
       }
       case 'services': {
@@ -524,7 +538,7 @@ export function createMock(
         const from = params.get('fromServiceId');
         const details = can(user, 'detail.read');
         if (from && !details) return problem(403, 'forbidden', 'Forbidden');
-        if (from) return json(connectedFrom(site, from));
+        if (from) return json(connectedFrom(site, from, inWindow));
         const seen = inWindow.map((item) => summary(site, item));
         const fold = (nameOf: (flow: S['ObservationSummary']) => string, linked: boolean) => {
           const groups = new Map<string, S['TrafficGroup']>();
@@ -534,7 +548,7 @@ export function createMock(
               name,
               serviceId: linked ? (flow.serviceId ?? null) : null,
               systemName: linked && flow.serviceId ? name : null,
-              outside: false,
+              outside: linked && flow.serviceId === OUTSIDE_ID,
               connections: 0,
               quantumSafe: 0,
               notQuantumSafe: 0,
@@ -545,23 +559,17 @@ export function createMock(
             if (flow.protection === 'quantumSafe') group.quantumSafe += 1;
             if (flow.protection === 'notQuantumSafe') group.notQuantumSafe += 1;
             if (flow.protection === 'unreadable') group.unreadable += 1;
+            if (flow.protection === 'notEncrypted') group.notEncrypted += 1;
             groups.set(name, group);
           }
           return [...groups.values()].sort((a, b) => b.connections - a.connections);
         };
-        const counts = (flows: S['ObservationSummary'][]): S['TrafficCounts'] => ({
-          quantumSafe: flows.filter((flow) => flow.protection === 'quantumSafe').length,
-          notQuantumSafe: flows.filter((flow) => flow.protection === 'notQuantumSafe').length,
-          unreadable: flows.filter((flow) => flow.protection === 'unreadable').length,
-          notEncrypted: 0,
-          none: 0,
-        });
         const service = (flow: S['ObservationSummary']) =>
           site.services.find((candidate) => candidate.id === flow.serviceId)?.name;
         return json({
-          own: counts(seen.filter((flow) => flow.serviceId)),
-          outside: counts([]),
-          unmatched: counts(seen.filter((flow) => !flow.serviceId)),
+          own: trafficCounts(inWindow.filter((flow) => flow.serviceId && flow.serviceId !== OUTSIDE_ID)),
+          outside: trafficCounts(inWindow.filter((flow) => flow.serviceId === OUTSIDE_ID)),
+          unmatched: trafficCounts(inWindow.filter((flow) => !flow.serviceId)),
           inbound: 0,
           // Like the server: without details only the systems of the site, and no program.
           destinations: fold(
@@ -576,7 +584,7 @@ export function createMock(
             .filter(Boolean)
             .sort()
             .map((day) => {
-              const of = seen.filter((flow) => flow.serviceId && (flow.observedAt ?? '').startsWith(day));
+              const of = seen.filter((flow) => flow.serviceId && flow.serviceId !== OUTSIDE_ID && (flow.observedAt ?? '').startsWith(day));
               return {
                 day,
                 quantumSafe: of.filter((flow) => flow.protection === 'quantumSafe').length,

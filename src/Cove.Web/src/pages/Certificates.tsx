@@ -26,6 +26,7 @@ import {
   adviceOn,
   BY_ISSUER,
   certificateTally,
+  declaredOnly,
   countByIssuer,
   firingOnce,
   inUse,
@@ -39,7 +40,7 @@ import {
   TIME_LEFT,
   timeLeftOf,
 } from '../lib/certificates';
-import { formatCount, formatDate, formatUtc, plural } from '../lib/format';
+import { formatCount, formatDayOf, plural } from '../lib/format';
 import { threatText } from '../lib/threat';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import {
@@ -72,7 +73,7 @@ function Alerts({ alerts, sentOut }: { alerts: readonly Alert[]; sentOut: boolea
           {sentOut
             ? 'Shown here and on Home, and sent once to the address set for this console.'
             : 'Shown here and on Home. Whoever runs this console can add an address to send them to.'}{' '}
-          A certificate that expired more than 30 days ago counts only if it was seen in use.
+          A certificate that expired more than 30 days ago counts only if it was seen on a server, or an export puts it on one.
         </>
       }
     >
@@ -178,7 +179,7 @@ function Alerts({ alerts, sentOut }: { alerts: readonly Alert[]; sentOut: boolea
 function NoThreatDate() {
   const { me, asOf } = useScope();
   const scoped = useScopedLink();
-  if (asOf) return `No threat date was set on ${formatUtc(asOf)}.`;
+  if (asOf) return `No threat date was set on ${formatDayOf(asOf)}.`;
   return (
     <>
       Your site has not set a threat date, the day from which it assumes a quantum computer can read recorded traffic.
@@ -269,7 +270,7 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
                   {authority.issuer?.kind === 'public' && ` · ${issuerText(authority)}`}
                 </span>
               </span>
-              <span>Ends {formatDate(authority.notAfter)}</span>
+              <span>Ends {formatDayOf(authority.notAfter)}</span>
             </li>
           );
         })}
@@ -314,22 +315,27 @@ function Issuers({ certificates, selected }: { certificates: readonly Schemas['C
       </span>
     );
   });
+  // An authority's own certificate is not one of these, so it is counted beside them: together they are the whole list.
+  const authorities = inUse(certificates).filter(isIssuing).length;
   return (
     <p>
-      Issued by: {shared} · {own} · {unknown}.{' '}
+      Issued by: {shared} · {own} · {unknown}
+      {authorities > 0 && ` · ${authorities === 1 ? '1 is an authority' : `${formatCount(authorities)} are authorities`}`}.{' '}
       {certificates.some(({ renewalLimitDays, replaced }) => renewalLimitDays != null && !replaced) && <>{shorter}.</>}
     </p>
   );
 }
 
 /** What is known of the next certificate, the one thing to do, and what that rests on. */
-function NextStep({ certificate }: { certificate: Schemas['Certificate'] }) {
+function NextStep({ certificate, name }: { certificate: Schemas['Certificate']; name: string }) {
   const advice = adviceOn(certificate);
   const limit = certificate.renewalLimitDays;
   if (!advice && limit == null) return null;
   return (
     <details className="pt-1 text-sm font-normal">
-      <summary>The next one</summary>
+      <summary>
+        When you renew<span className="sr-only"> for {name}</span>
+      </summary>
       <div className="space-y-1.5 pt-1">
         {limit != null && (
           <p>
@@ -517,6 +523,13 @@ export function Certificates() {
                   <tbody {...ROLES.group} className={BLOCK.body}>
                     {rows.map(({ certificate, addresses, owners }) => {
                       const days = certificate.daysToExpiry;
+                      const name = nameOf(
+                        certificate.subjectCommonName,
+                        certificate.subjectAlternativeNames,
+                        addresses,
+                      );
+                      const declared = declaredOnly(certificate);
+                      const seen = addresses.filter((address) => !declared.has(address));
                       return (
                         <tr
                           key={certificate.id}
@@ -526,17 +539,11 @@ export function Certificates() {
                           className={`scroll-my-24 -outline-offset-3 ${BLOCK.row} ${hash === rowHash(certificate.id) ? 'bg-selected @max-4xl:px-2' : ''}`}
                         >
                           <td {...ROLES.cell} className={`font-semibold ${BLOCK.cell} @max-4xl:order-1`}>
-                            <Address
-                              text={nameOf(
-                                certificate.subjectCommonName,
-                                certificate.subjectAlternativeNames,
-                                addresses,
-                              )}
-                            />
+                            <Address text={name} />
                             {isIssuing(certificate) && (
                               <span className="block pt-0.5 text-xs font-normal text-muted">
                                 Certificate authority
-                                {addresses.length > 0 && ', sent by the servers it signed for'}
+                                {seen.length > 0 && ', sent by the servers it signed for'}
                               </span>
                             )}
                             {outlives.has(certificate.id) && (
@@ -547,18 +554,27 @@ export function Certificates() {
                                   : 'Plan a quantum-safe successor.'}
                               </span>
                             )}
-                            <NextStep certificate={certificate} />
+                            <NextStep certificate={certificate} name={name} />
                           </td>
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-3`}>
-                            {addresses.length > 0 ? (
+                            {seen.length > 0 && (
                               <>
                                 <Said>On </Said>
                                 <span className="font-mono">
-                                  <Addresses of={addresses} />
+                                  <Addresses of={seen} />
                                 </span>
                               </>
-                            ) : (
-                              <span className="text-sm text-muted">Not seen in use</span>
+                            )}
+                            {declared.size > 0 && (
+                              <span className="block text-sm text-muted">
+                                Declared on{' '}
+                                <span className="font-mono">
+                                  <Addresses of={[...declared]} />
+                                </span>
+                              </span>
+                            )}
+                            {seen.length === 0 && (
+                              <span className="block text-sm text-muted">Not seen in use</span>
                             )}
                           </td>
                           {seesOwners && (
@@ -584,7 +600,7 @@ export function Certificates() {
                             {...ROLES.cell}
                             className={`${BLOCK.cell} @max-4xl:order-2 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-baseline @max-4xl:gap-x-3 @4xl:whitespace-nowrap`}
                           >
-                            {formatDate(certificate.notAfter)}
+                            {formatDayOf(certificate.notAfter)}
                             {/* A date far away is not a status, and neither is the last day of one that renews itself. */}
                             {days != null &&
                               (timeLeftOf(certificate) === 'renews' || days > 90 ? (
@@ -633,7 +649,7 @@ export function Certificates() {
                         · was on <Addresses of={addressesOf(certificate)} />
                       </>
                     )}
-                    {certificate.notAfter && ` · ended ${formatDate(certificate.notAfter)}`}
+                    {certificate.notAfter && ` · ended ${formatDayOf(certificate.notAfter)}`}
                   </li>
                 ))}
               </ul>

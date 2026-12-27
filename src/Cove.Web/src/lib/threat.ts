@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatDate, plural } from './format';
+import { formatDayOf, plural } from './format';
 
 type Exposure = Schemas['Exposure'];
 
@@ -9,7 +9,7 @@ export const HARVEST =
 
 /** The date as it was given: a year alone stays a year. */
 export const threatText = ({ date, yearOnly }: Pick<Schemas['ThreatDate'], 'date' | 'yearOnly'>): string =>
-  date === null ? 'Not set' : yearOnly ? date.slice(0, 4) : formatDate(date);
+  date === null ? 'Not set' : yearOnly ? date.slice(0, 4) : formatDayOf(date);
 
 /** "6 years and 11 months", or days when it is less than a month. */
 export function spanText(months: number | null, days: number | null): string {

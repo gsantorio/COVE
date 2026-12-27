@@ -8,7 +8,7 @@ import { ConfirmButton, FieldRow, Form, Refusal, TextField } from '../../compone
 import { CopyButton } from '../../components/howTo';
 import { FormInPlace, FormPanel } from '../../components/openForm';
 import { useFocusOnArrival } from '../../components/twoStep';
-import { formatUtc } from '../../lib/format';
+import { formatMoment } from '../../lib/format';
 import { useScope } from '../../lib/scope';
 import { SystemField } from './SystemField';
 import { SAME_PROJECT } from './words';
@@ -101,12 +101,12 @@ function KeyRow({ row }: { row: Key }) {
           <p className="font-semibold">{row.name}</p>
           {about && <p className="text-muted">{about}</p>}
           <p className="text-xs text-muted">
-            Made {formatUtc(row.createdAt)} by {row.createdBy}
+            Made {formatMoment(row.createdAt)} by {row.createdBy}
           </p>
           <p className="text-xs text-muted">
-            {row.lastUsedAt ? `Last used ${formatUtc(row.lastUsedAt)}` : 'Never used'}
+            {row.lastUsedAt ? `Last used ${formatMoment(row.lastUsedAt)}` : 'Never used'}
           </p>
-          {row.revokedAt && <p className="text-xs text-muted">Revoked {formatUtc(row.revokedAt)}</p>}
+          {row.revokedAt && <p className="text-xs text-muted">Revoked {formatMoment(row.revokedAt)}</p>}
         </div>
         {!row.revokedAt && (
           <ConfirmButton

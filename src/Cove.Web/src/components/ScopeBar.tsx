@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Schemas } from '../api/client';
-import { formatUtc } from '../lib/format';
+import { formatMoment } from '../lib/format';
 import {
   datesUsedOn,
   DEMO_WINDOW,
@@ -123,7 +123,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
           className={`glass topbar-glass [@media(max-height:600px)]:hidden ${stuck ? '' : 'hidden'} ${open ? 'max-md:hidden' : ''}`}
         />
         {/* Beside COVE AI's column the row is narrow again: the notice and the account take a second line. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 md:min-h-13 md:py-1.5 lg:flex-nowrap xl:[:root:has(.ai-panel)_&]:flex-wrap">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:max-[66rem]:gap-x-2 md:min-h-13 md:py-1.5 lg:flex-nowrap xl:[:root:has(.ai-panel)_&]:flex-wrap">
           <section aria-label="Scope" className="min-w-0 flex-1 lg:flex-initial">
             <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
               <p className="min-w-0">
@@ -145,7 +145,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
             </div>
             <div
               id="scope-controls"
-              className={`flex-wrap items-center gap-x-4 gap-y-2 md:flex ${open ? 'flex pb-3' : 'hidden'}`}
+              className={`flex-wrap items-center gap-x-4 gap-y-2 lg:max-[66rem]:gap-x-2 md:flex ${open ? 'flex pb-3' : 'hidden'}`}
             >
               <label className={BESIDE}>
                 <span className="field-label mb-0!">Site</span>
@@ -191,11 +191,11 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
             </div>
           </section>
           {/*
-           * Where the row is short of room, it is the demo notice that takes a second line. The group stays level with
+           * Just above 1024px the gaps are smaller too. Where the row is short of room, it is the demo notice that takes a second line. The group stays level with
            * the first line of fields: it is as tall as one, and the negative margin keeps a two-line notice from pushing.
            */}
           {children && (
-            <div className="ml-auto flex min-h-10 shrink-[99999] items-center gap-3 self-start *:-my-1.5">
+            <div className="ml-auto flex min-h-10 shrink-[99999] items-center gap-3 self-start lg:max-[66rem]:gap-x-2 *:-my-1.5">
               {children}
             </div>
           )}
@@ -211,7 +211,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
           </div>
         )}
         {earlier && scope.asOf && (
-          <p className="pb-2.5 font-medium text-warn">Showing only what was known on {formatUtc(scope.asOf)}</p>
+          <p className="pb-2.5 font-medium text-warn">Showing only what was known on {formatMoment(scope.asOf)}</p>
         )}
       </div>
     </>

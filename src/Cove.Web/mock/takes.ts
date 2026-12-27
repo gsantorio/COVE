@@ -6,6 +6,18 @@ type Basis = S['TakesBasis'];
 
 export const TAKES_READ_ON = '2026-12-27';
 
+/**
+ * What runs each server, in the one place: Systems and the software that an answer rests on both read it. The service desk
+ * has no software on record, and the two servers of Payroll and Timekeeping are listed as Linux in the inventory.
+ */
+export const OPERATING_SYSTEMS: Record<string, string | undefined> = {
+  'gw-payroll-01': 'Linux',
+  'web-time-01': 'Linux',
+  'web-hr-01': 'Linux (Ubuntu)',
+  'web-int-01': 'Red Hat Enterprise Linux 9.4',
+  'srv-arc-01': 'Windows Server 2012 R2 Standard',
+};
+
 const basis = (extra: Partial<Basis> & Pick<Basis, 'product' | 'found' | 'verdict' | 'sourceUrl'>): Basis => ({
   version: null,
   where: 'operatingSystem',
@@ -42,7 +54,7 @@ const TAKES: Record<string, S['WhatItTakes']> = {
     basis: [
       basis({
         product: 'Red Hat Enterprise Linux',
-        found: 'Red Hat Enterprise Linux 9.4',
+        found: OPERATING_SYSTEMS['web-int-01'] ?? '',
         version: '9.4',
         verdict: 'upgrade',
         canFrom: '9.7 or 10.1',
@@ -57,7 +69,7 @@ const TAKES: Record<string, S['WhatItTakes']> = {
     basis: [
       basis({
         product: 'Windows Server 2012',
-        found: 'Windows Server 2012 R2 Standard',
+        found: OPERATING_SYSTEMS['srv-arc-01'] ?? '',
         verdict: 'replace',
         sourceUrl: 'https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2012-r2',
       }),

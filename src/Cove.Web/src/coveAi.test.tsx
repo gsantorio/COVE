@@ -173,7 +173,7 @@ describe('Escape', () => {
     const { user } = open('/plan?site=west');
     await user.click(await pill());
     await box();
-    const [mark] = await screen.findAllByRole('button', { name: /: due 2027/ });
+    const [mark] = await screen.findAllByRole('button', { name: /: due .*2027/ });
     act(() => mark?.focus());
     expect(document.querySelector('main [data-tip]')).toBeInTheDocument();
     await user.keyboard('{Escape}');

@@ -1,7 +1,7 @@
 // Dev and test only. Accounts, sign-in, providers and profiles, kept in memory. Every name, password and code is made up.
 import type { components } from '../src/api/schema.d.ts';
 import { rolesWith } from '../src/lib/access.ts';
-import { SITES, USERS, uuid, type MockUser } from './data.ts';
+import { NOW, SITES, USERS, uuid, type MockUser } from './data.ts';
 import { createServerCertificate, type OwnCertificate } from './serverCertificate.ts';
 
 type S = components['schemas'];
@@ -13,7 +13,6 @@ export const MOCK_SETUP_CODE = 'ABCD-EFGH-JKMN-PQRS';
 export const MOCK_CODE = '123456';
 const RECOVERY = Array.from({ length: 10 }, (_, index) => `code-${String(index).padStart(4, '0')}-made-upup`);
 
-const NOW = '2026-12-02T12:00:00Z';
 const HUMAN = () => rolesWith('home.read');
 const NOTHING = { evidence: false, export: false, approval: false };
 const EVERYTHING = { evidence: true, export: true, approval: true };

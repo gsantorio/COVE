@@ -2,8 +2,8 @@
 // fictional.
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith } from '../src/lib/access.ts';
-import { CODE_SCAN_ID, EARLIER_SCAN_ID } from './code.ts';
-import { PAYROLL, TIMEKEEPING, uuid } from './data.ts';
+import { CODE_SCAN_ID, EARLIER_FINDINGS, EARLIER_SCAN_ID, FINDINGS } from './code.ts';
+import { NOW, PAYROLL, TIMEKEEPING, uuid } from './data.ts';
 import type { G2Context } from './g2.ts';
 
 type S = components['schemas'];
@@ -17,7 +17,6 @@ export const WAREHOUSE_ID = uuid(151);
 
 const KINDS: Kind[] = ['supplier', 'code', 'system'];
 const NEEDS = { supplier: 'detail.read', code: 'code.read', system: 'detail.read' } as const;
-const NOW = '2026-12-26T12:00:00Z';
 
 /** The server's reason for each of these. */
 const PROTOCOL = 'This names a protocol version. It does not say which algorithms are used.';
@@ -85,29 +84,34 @@ const EARLIER_BILL = [
 
 // --- a project, in two reviews ----------------------------------------------------------------------
 
-const JAVA = 'api/src/main/java/example/';
-const inCode = (...[type, name, use, classification, where, more]: Parameters<typeof asset>) =>
-  asset(type, name, use, classification, where, { origin: 'code', ...more });
-const BOTH_REVIEWS = [
-  inCode('algorithm', 'RSA', 'encryption', 'classical', `${JAVA}ApiSecurity.java:31`, { places: 2 }),
-  inCode('algorithm', 'EC', 'keyGeneration', 'classical', `${JAVA}ApiSecurity.java:47`),
-  inCode('algorithm', 'SHA256withECDSA', 'signature', 'classical', `${JAVA}ApiSecurity.java:62`, { places: 3 }),
-  inCode('algorithm', 'Algorithm not named', 'signature', 'unknown', `${JAVA}ApiSecurity.java:78`, {
-    unknownReason: 'The algorithm is in a variable. A review does not follow a value to where it is set.',
-  }),
-  inCode('algorithm', 'MD5', 'hash', 'hash', 'jobs/export/checksum.py:12', { weak: true }),
-  inCode('algorithm', 'SHA-256', 'hash', 'hash', `${JAVA}PayslipDigest.java:15`, { places: 2 }),
-  inCode('algorithm', 'AES/GCM/NoPadding', 'encryption', 'symmetric', `${JAVA}ApiSecurity.java:24`),
-];
-const REVIEW = [
-  ...BOTH_REVIEWS,
-  inCode('algorithm', 'ML-KEM-768', 'keyExchange', 'postQuantum', `${JAVA}KeyExchange.java:19`),
-  inCode('key', 'Key written in the code', 'hardCodedKey', null, 'api/src/main/resources/server.pem:1'),
-];
-const EARLIER_REVIEW = [
-  ...BOTH_REVIEWS,
-  inCode('algorithm', 'DH', 'keyExchange', 'classical', `${JAVA}KeyExchange.java:19`),
-];
+/** Each asset comes from the findings of the review itself, so the two pages cannot disagree about a place or a count. */
+const PROTOCOLS: Record<string, string> = { 'TLSv1.2': 'TLS 1.2', 'TLSv1.3': 'TLS 1.3', TLSv1_2: 'TLS 1.2', VersionTLS13: 'TLS 1.3' };
+function assetsOf(findings: S['CodeFinding'][]): Asset[] {
+  const assets = new Map<string, Asset>();
+  for (const { path, line, function: use, algorithm, keyBits, classification, weakness, unknownReason } of findings) {
+    const key = use === 'hardCodedKey';
+    // As `CodeBom` of the server: a line that names several is one use of each, and the keys in one file are one asset.
+    for (const written of key ? ['Key written in the code'] : (algorithm?.split(', ') ?? ['Algorithm not named'])) {
+      const protocol = PROTOCOLS[written];
+      const name = protocol ?? (keyBits ? `${written} (${keyBits} bits)` : written);
+      const made = asset(
+        key ? 'key' : protocol ? 'protocol' : 'algorithm',
+        name,
+        protocol ? null : use,
+        key ? null : (classification ?? 'unknown'),
+        `${path}:${line}`,
+        { origin: 'code', weak: weakness !== null, unknownReason },
+      );
+      if (key) made.key = keyOf('key', path, use);
+      const known = assets.get(made.key);
+      if (known) known.places += 1;
+      else assets.set(made.key, made);
+    }
+  }
+  return [...assets.values()];
+}
+const REVIEW = assetsOf(FINDINGS);
+const EARLIER_REVIEW = assetsOf(EARLIER_FINDINGS);
 
 // --- what was seen on the systems -------------------------------------------------------------------
 
@@ -144,8 +148,12 @@ const SEEN: Record<string, Asset[]> = {
     seen('2026-08-14T06:00:00Z', '2026-11-20T06:00:00Z', 'algorithm', 'RSA', 'keyEstablishment', 'classical', GATEWAY),
   ],
   [TIMEKEEPING.id]: [
-    seen('2026-09-02T06:00:00Z', LAST, 'algorithm', 'X25519', 'keyEstablishment', 'classical', TIME),
-    seen('2026-09-02T06:00:00Z', LAST, 'certificate', 'timekeeping.example.test', null, 'classical', TIME),
+    // The last connection to it that the sample holds, the one its finding is about.
+    seen('2026-09-02T06:00:00Z', '2026-11-19T15:22:40Z', 'algorithm', 'X25519', 'keyEstablishment', 'classical', TIME),
+    seen('2026-11-20T06:00:00Z', LAST, 'algorithm', 'X25519MLKEM768', 'keyEstablishment', 'hybrid', TIME, {
+      evidenceState: 'offered',
+    }),
+    seen('2026-09-02T06:00:00Z', LAST, 'certificate', 'timekeeping.example.test', null, 'postQuantum', TIME),
     seen('2026-09-02T06:00:00Z', LAST, 'algorithm', 'AES-128-GCM', 'dataProtection', 'symmetric', TIME),
   ],
   // More than one answer holds, so that the cut can be seen.

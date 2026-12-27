@@ -77,7 +77,7 @@ describe('Systems', () => {
     renderApp('/systems', { everyAnswer: true, user: 'viewer.west' });
     const intranet = await system('Intranet');
     expect(intranet).toHaveTextContent('What it takes: An upgrade');
-    expect(intranet).not.toHaveTextContent('Red Hat');
+    expect(intranet).not.toHaveTextContent('Upgrade to Red Hat');
     expect(intranet).not.toHaveTextContent('What this rests on');
   });
 });

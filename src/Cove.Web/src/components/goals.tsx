@@ -5,7 +5,7 @@ import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { coverageQuery, goalsQuery, policiesQuery, siteHeader } from '../api/queries';
 import { can, peopleWith, rolesWith } from '../lib/access';
-import { formatCount, formatDate, plural } from '../lib/format';
+import { formatCount, formatDayOf, plural } from '../lib/format';
 import { daysText, isLate, noFigure, progressParts, progressText, UNITS } from '../lib/goals';
 import { useScope, useScopedLink } from '../lib/scope';
 import { RulesLink } from './access';
@@ -140,10 +140,10 @@ function GoalRow({ goal }: { goal: Goal }) {
       <div className="min-w-0 space-y-1">
         <p>
           <span className={late ? 'font-semibold text-bad' : 'font-semibold'}>{daysText(goal)}</span>
-          <span className="block text-sm text-muted">Target {formatDate(goal.targetDate)}</span>
+          <span className="block text-sm text-muted">Target {formatDayOf(goal.targetDate)}</span>
         </p>
         <p className="text-sm [overflow-wrap:anywhere] text-muted">
-          {goal.ownerName ? `Owner: ${goal.ownerName}` : 'No owner stated'}
+          {goal.ownerName ? `Owner: ${goal.ownerName}` : 'No owner on record'}
         </p>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {elsewhere && (
@@ -173,7 +173,7 @@ function GoalRow({ goal }: { goal: Goal }) {
         >
           <div className="space-y-6">
             <p className="text-sm text-muted">
-              Made by {goal.createdBy} on {formatDate(goal.createdAt.slice(0, 10))}.
+              Made by {goal.createdBy} on {formatDayOf(goal.createdAt.slice(0, 10))}.
             </p>
             <GoalForm goal={goal} onSaved={() => setOpen(false)} />
             <DeleteGoal goal={goal} />

@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { addressesOf, endings, endsAfter, nameOf, quantumState } from '../lib/certificates';
-import { formatCount, formatDate, plural } from '../lib/format';
+import { formatCount, formatDayOf, plural } from '../lib/format';
 import { threatText } from '../lib/threat';
 import { useWidth } from '../lib/width';
 import { Address } from './address';
@@ -174,7 +174,7 @@ export function CertificateYears({
             <Link
               key={ending.certificate.id}
               to={to(ending.certificate)}
-              aria-label={`${certificateName(ending.certificate)} ends ${formatDate(ending.end)}, ${STATE[quantumState(ending.certificate)]}`}
+              aria-label={`${certificateName(ending.certificate)} ends ${formatDayOf(ending.end)}, ${STATE[quantumState(ending.certificate)]}`}
               data-dot={amber(ending) ? 'outlives' : ''}
               className={`pointer-events-auto absolute -ml-1.5 size-[12px] rounded-full border-6 [--reach:12px] before:absolute before:-inset-y-(--reach) before:-right-[min(var(--reach),var(--right))] before:-left-[min(var(--reach),var(--left))] before:-z-1 pointer-coarse:[--reach:22px] ${amber(ending) ? 'keep-color border-classic' : 'border-muted'}`}
               style={
@@ -247,7 +247,7 @@ function DotName({ ending: { certificate, end } }: { ending: Ending }) {
       <span className="block font-semibold">
         <Address text={certificateName(certificate)} />
       </span>
-      ends {formatDate(end)}, {STATE[quantumState(certificate)]}
+      ends {formatDayOf(end)}, {STATE[quantumState(certificate)]}
     </>
   );
 }

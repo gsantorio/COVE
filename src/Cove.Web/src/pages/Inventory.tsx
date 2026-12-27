@@ -22,7 +22,7 @@ import { ASK_FOR_ACCESS, Badge, ErrorNotice, Notice, PageTitle } from '../compon
 import { can, peopleWith, rolesWith } from '../lib/access';
 import { keyName } from '../lib/certificates';
 import { impactKey, impactsOf, impactText, QUANTUM, quantumOf } from '../lib/concentration';
-import { formatDate, formatUtc, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
+import { clockName, formatDay, formatDayOf, formatMoment, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { systemRows } from '../lib/systems';
 import { Exclusions, MergedMachines } from './InventoryDecisions';
@@ -197,7 +197,7 @@ function Systems() {
     },
     { header: 'Owner', cell: (row) => row.owner?.name ?? 'No owner on record' },
     {
-      header: 'Impact',
+      header: 'Business impact',
       cell: (row) => (
         <>
           {row.impact ? impactText(impactKey(row)) : 'Not known'}
@@ -234,7 +234,7 @@ function Systems() {
           { name: 'quantum', text: 'Key exchange', options: QUANTUM },
           {
             name: 'impact',
-            text: 'Impact',
+            text: 'Business impact',
             options: impactsOf(query.data?.systems ?? []).map((value) => ({ value, text: impactText(value) })),
           },
           { name: 'coverage', text: 'Coverage', options: codes([...COVERAGE, 'excluded']) },
@@ -377,7 +377,7 @@ const ASSET_COLUMNS: Column<S['Asset']>[] = [
         </div>
         <div className="text-xs text-muted">{row.assetClass}</div>
         {row.mergedInto && <Badge>Merged into another record</Badge>}
-        {row.retiredAt && <Badge>Retired {formatDate(row.retiredAt)}</Badge>}
+        {row.retiredAt && <Badge>Retired {formatDayOf(row.retiredAt)}</Badge>}
         {row.discovered && !row.retiredAt && (
           <div className="mt-1 space-y-2">
             <DiscoveredBadge />
@@ -446,7 +446,7 @@ const APPLICATION_COLUMNS: Column<S['Application']>[] = [
         <div className="font-medium">{row.name}</div>
         <div className="text-xs text-muted">{row.systemClass}</div>
         {row.excluded && <Badge>Excluded from scope</Badge>}
-        {row.retiredAt && <Badge>Retired {formatDate(row.retiredAt)}</Badge>}
+        {row.retiredAt && <Badge>Retired {formatDayOf(row.retiredAt)}</Badge>}
       </>
     ),
   },
@@ -458,7 +458,7 @@ const APPLICATION_COLUMNS: Column<S['Application']>[] = [
   {
     header: 'Data sensitive until',
     kind: 'tight',
-    cell: (row) => (row.dataSensitivityEndDate ? formatDate(row.dataSensitivityEndDate) : 'Not recorded'),
+    cell: (row) => (row.dataSensitivityEndDate ? formatDayOf(row.dataSensitivityEndDate) : 'Not recorded'),
   },
   { header: 'Services', kind: 'number', cell: (row) => row.services },
   { header: 'Machines', kind: 'number', cell: (row) => row.assets },
@@ -587,8 +587,8 @@ function CryptoUses() {
                 rowKey={(_, index) => String(index)}
               />
               <p className="mt-2 text-xs text-muted">
-                Observed uses cover {formatUtc(scope.from)} to {formatUtc(scope.to)} (end excluded). Algorithms declared
-                in a bill of materials are separate rows and do not show use.
+                Observed uses cover {formatDay(scope.from)} to {formatDay(scope.to)} ({clockName()}, end excluded).
+                Algorithms declared in a bill of materials are separate rows and do not show use.
               </p>
             </>
           )
@@ -603,7 +603,7 @@ function Expiry({ certificate }: { certificate: S['Certificate'] }) {
   if (days === null) return 'Not recorded';
   return (
     <>
-      {formatDate(notAfter)}
+      {formatDayOf(notAfter)}
       <div
         className={days < 0 ? 'font-semibold text-bad' : days <= 30 ? 'font-semibold text-warn' : 'text-xs text-muted'}
       >
@@ -660,7 +660,8 @@ const CERTIFICATE_COLUMNS: Column<S['Certificate']>[] = [
           items={row.uses.map((use) => (
             <>
               <Address text={`${use.hostname ?? 'Unknown host'}${use.port === null ? '' : `:${use.port}`}`} />,{' '}
-              {label(use.role).toLowerCase()}, {formatUtc(use.observedAt)}
+              {label(use.role).toLowerCase()},{' '}
+              {use.evidenceState === 'declared' ? 'declared, not seen in use' : formatMoment(use.observedAt)}
             </>
           ))}
         />

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { obligationLibraryQuery, siteHeader } from '../api/queries';
-import { formatDate, label } from '../lib/format';
+import { formatDayOf, label } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { QueryView } from './data';
 import { Refusal } from './forms';
@@ -58,7 +58,7 @@ function Row({ entry }: { entry: Entry }) {
     <div className="min-w-0">
       <div className="font-medium">{entry.title}</div>
       <div className="text-xs text-muted">
-        {entry.date ? formatDate(entry.date) : entry.when}, {entry.issuer}
+        {entry.date ? formatDayOf(entry.date) : entry.when}, {entry.issuer}
       </div>
       <details className="mt-1 text-xs">
         <summary aria-label={`Details of ${entry.title}`}>Details</summary>
@@ -87,7 +87,7 @@ function Row({ entry }: { entry: Entry }) {
                 </a>
               </span>
             ))}
-            . Read on {formatDate(entry.readOn)}.
+            . Read on {formatDayOf(entry.readOn)}.
           </p>
         </div>
       </details>

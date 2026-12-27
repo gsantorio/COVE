@@ -13,12 +13,14 @@ const signInAs = process.env.LAYOUT_SIGN_IN ?? 'Sign in as Full access (demo)';
 const scope = process.env.LAYOUT_SITE ?? 'site=west&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z';
 const at = (path) => base + path + (scope ? `?${scope}` : '');
 
-// Small phone, phone, phone on its side, tablet, small laptop, desktop, large desktop, ultra-wide, 4K.
+// Small phone, phone, phone on its side, tablet, tablet on its side (the narrowest with the menu beside the page),
+// small laptop, desktop, large desktop, ultra-wide, 4K.
 const SIZES = [
   [320, 568],
   [390, 844],
   [844, 390],
   [768, 1024],
+  [1024, 768],
   [1280, 600],
   [1440, 900],
   [1920, 1080],

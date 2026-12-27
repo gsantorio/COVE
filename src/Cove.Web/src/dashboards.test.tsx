@@ -560,7 +560,7 @@ describe('the plan at a glance', () => {
     const { user, url } = renderApp('/plan');
     const lanes = await screen.findByRole('list', { name: 'Milestones by due date' });
     await user.click(
-      within(lanes).getByRole('button', { name: /^Gateway accepts hybrid groups, TLS: due 2027-02-15.*late/ }),
+      within(lanes).getByRole('button', { name: /^Gateway accepts hybrid groups, TLS: due Feb 15, 2027.*late/ }),
     );
     expect(url().params.get('milestone')).toBe('gw-upgrade');
   });

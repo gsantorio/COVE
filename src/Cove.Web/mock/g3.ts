@@ -4,8 +4,8 @@ import library from '../../Cove.Data/Planning/obligation-library.json' with { ty
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { PAYROLL, TIMEKEEPING, uuid, type MockSite } from './data.ts';
-import { assetId, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
+import { inDays, NOW, PAYROLL, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
+import { assetId, INSTALLED, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 
 type S = components['schemas'];
 
@@ -14,10 +14,8 @@ const STEWARD = 'demo|steward.west';
 const REVIEWER = 'demo|reviewer.west';
 const PLANNED_AT = '2026-12-02T09:00:00Z';
 const DAY = 86_400_000;
-/** The day every age and notice of this file counts from. */
-const TODAY = '2026-12-02';
 
-const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
+const addDays = (date: string, days: number) => inDays(days, date);
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const distinct = <T>(values: T[]) => [...new Set(values)];
 
@@ -139,12 +137,16 @@ function training(): S['Training'] {
   };
 }
 
+/** What an owner stated about a product on a machine. */
+const factOf = (device: string, product: string) =>
+  ofKind('softwareInstall').find((fact) => fact.subjectKey === device && fact.product === product);
+
 /** Installed releases, from inventory and owner statements, joined with what is stated about their lifecycle. */
 function lifecycle(): S['Lifecycle'][] {
-  const deployed = [
-    ...ofKind('softwareInstall').map((fact) => ({ product: fact.product ?? '', release: fact.release, state: 'declared' })),
-    { product: 'Example Gateway Appliance', release: '11.3', state: 'installed' },
-  ];
+  const deployed = INSTALLED.map(({ device, product, release }) => ({
+    ...{ product, release },
+    state: factOf(device, product) ? 'declared' : 'installed',
+  }));
   const stated = ofKind('productLifecycle');
   const same = (a: { product: string | null; release: string | null }, b: { product: string | null; release: string | null }) =>
     a.product === b.product && a.release === b.release;
@@ -208,7 +210,8 @@ function exposures(rows: S['Exposure'][], threatDate: S['ThreatDate'] | null, kn
       exposed: count('exposed'),
       safe: count('safe'),
       cannotSay: count('cannotSay'),
-      notStated: rows.length === 0 ? 0 : SYSTEM_NAMES.filter((name) => !states.has(name)).length,
+      // A system whose owner stated a day in its designation is not one that nobody spoke for.
+      notStated: rows.length === 0 ? 0 : SYSTEM_NAMES.filter((name) => !states.has(name) && !SECRET_UNTIL[name]).length,
       longestMonths: threatDate ? (items[0]?.exposedMonths ?? null) : null,
       longestDays: threatDate ? (items[0]?.exposedDays ?? null) : null,
     },
@@ -248,18 +251,16 @@ function installed(site: MockSite, serviceId: string | null): S['InstalledSoftwa
   const segments = site.services.filter(({ id }) => id === serviceId).flatMap((service) => service.segments);
   const clients = segments.some(({ initiator }) => initiator.label === 'payroll-clients') ? [assetId('ws-011')] : [];
   const assets = [...segments.flatMap(({ initiator, target }) => [initiator.assetId, target.assetId]), ...clients];
-  return ofKind('softwareInstall')
-    .filter((fact) => serviceId === null || (fact.assetId !== null && assets.includes(fact.assetId)))
-    .map((fact) => ({
-      factId: fact.id,
-      assetId: fact.assetId,
-      device: fact.subjectKey,
-      category: fact.attributes.category ?? null,
-      product: fact.product,
-      release: fact.release,
-      provider: fact.attributes.provider ?? null,
-      lastInventoryAt: fact.attributes.lastInventoryAt ?? null,
-      evidenceState: fact.evidenceState,
+  return INSTALLED.map((row, index) => ({ ...row, fact: factOf(row.device, row.product), assetId: assetId(row.device) ?? null, index }))
+    .filter((row) => serviceId === null || (row.assetId !== null && assets.includes(row.assetId)))
+    .map(({ device, product, release, fact, index, ...row }) => ({
+      factId: fact?.id ?? uuid(3900 + index),
+      assetId: row.assetId,
+      ...{ device, product, release },
+      category: fact?.attributes.category ?? null,
+      provider: fact?.attributes.provider ?? null,
+      lastInventoryAt: fact?.attributes.lastInventoryAt ?? null,
+      evidenceState: fact?.evidenceState ?? 'installed',
       runtimeUse: 'notEstablished',
     }));
 }
@@ -300,7 +301,7 @@ const STATEMENTS: S['SupplierStatement'][] = [
       followUpDate: attributes.nextReviewDate ?? null,
       evidenceState,
       statedAt: observedAt,
-      deployedOn: product === 'Payroll Client' ? 1 : 0,
+      deployedOn: INSTALLED.filter((row) => row.product === product && row.release === release).length,
       source: 'Owner templates',
       evidenceId: null,
       note: CLAIM,
@@ -308,16 +309,16 @@ const STATEMENTS: S['SupplierStatement'][] = [
   ),
 ];
 
-/** What ties a product to a service: Payroll runs the client on ws-011 and the backend on app-payroll-01. The gateway is known only from the shared upgrade, which names both services. */
+/** What ties a product to a service: Payroll runs the client on ws-011, the backend on app-payroll-01 and the gateway on gw-payroll-01. Timekeeping is tied to the gateway only by the shared upgrade, which names both services. */
 type Tie = { linkedBy: S['ServiceConstraint']['linkedBy']; devices: string[] };
-const GATEWAY: Record<string, Tie> = { 'Example Gateway Appliance 11.3': { linkedBy: 'sharedUpgrade', devices: [] } };
+const GATEWAY = 'Example Gateway Appliance 11.3';
 const USES: Record<string, Record<string, Tie>> = {
   [PAYROLL.id]: {
     'Payroll Client 4.2.0': { linkedBy: 'installed', devices: ['ws-011'] },
     'Payroll Backend 7.3.0': { linkedBy: 'installed', devices: ['app-payroll-01'] },
-    ...GATEWAY,
+    [GATEWAY]: { linkedBy: 'installed', devices: ['gw-payroll-01'] },
   },
-  [TIMEKEEPING.id]: GATEWAY,
+  [TIMEKEEPING.id]: { [GATEWAY]: { linkedBy: 'sharedUpgrade', devices: [] } },
 };
 
 /** The one place that says what holds a service up. Dependencies, Suppliers and the dates of the Plan all read it. */
@@ -901,7 +902,7 @@ export function createG3() {
     const state = states.get(site.ref.code) ?? createState(site);
     states.set(site.ref.code, state);
     const write = request.method !== 'GET';
-    const now = new Date().toISOString();
+    const now = NOW;
     const me = {
       roles: user.roles,
       entitlements: { evidence: user.evidence, export: user.export ?? false, approval: user.approval ?? false },

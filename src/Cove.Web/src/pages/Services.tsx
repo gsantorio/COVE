@@ -47,7 +47,7 @@ function ServiceList() {
         </>
       ),
     },
-    { header: 'Business impact', cell: (service) => service.businessImpact ?? NONE },
+    { header: 'Criticality', cell: (service) => service.businessImpact ?? NONE },
     {
       header: 'Path steps',
       cell: (service) => (

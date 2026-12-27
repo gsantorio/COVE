@@ -62,7 +62,7 @@ describe('GitHub and GitLab on Connections', () => {
     renderApp('/integrations', { user: 'admin.both' });
     const rows = within(await screen.findByRole('list', { name: 'GitHub and GitLab' })).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent(/GitHub.*github\.com.*Token set, ends in demo.*2026-11-10.*Pat Lindqvist/);
+    expect(rows[0]).toHaveTextContent(/GitHub.*github\.com.*Token set, ends in demo.*Nov 10.*Pat Lindqvist/);
     expect(rows[1]).toHaveTextContent(/GitLab in the plant.*No token.*Public repositories only/);
     expect(screen.getByText(
         'Connect one to review a repository without a zip file. The code itself is not kept. Only the lines where something is found are kept, without quoted text other than algorithm names.',
@@ -380,11 +380,11 @@ describe('pipeline keys', () => {
     const list = within(panel.getByRole('list', { name: 'Pipeline keys' })).getAllByRole('listitem');
     expect(list).toHaveLength(1);
     expect(list[0]).toHaveTextContent(
-      /Payroll.*Payroll, github\.com\/example\/payroll.*Made 2026-11-15.*Sam Ortiz.*Last used 2026-11-18/,
+      /Payroll.*Payroll, github\.com\/example\/payroll.*Made Nov 15.*Sam Ortiz.*Last used Nov 18/,
     );
     await user.click(panel.getByText('Revoked'));
     const revoked = within(panel.getByRole('list', { name: 'Revoked keys' }));
-    expect(revoked.getByRole('listitem')).toHaveTextContent(/Shift planner, Ruby.*Never used.*Revoked 2026-10-20/);
+    expect(revoked.getByRole('listitem')).toHaveTextContent(/Shift planner, Ruby.*Never used.*Revoked Oct 20/);
     expect(revoked.queryByRole('button')).not.toBeInTheDocument();
   });
 

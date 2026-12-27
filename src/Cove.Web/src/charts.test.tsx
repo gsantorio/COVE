@@ -188,12 +188,12 @@ describe('when certificates end', () => {
   });
 
   it.each([
-    ['2036-06-15', 'marginLeft', '49.78%'],
-    ['2038-06-15', 'marginRight', '40.7%'],
+    ['Jun 15, 2036', 'marginLeft', '49.78%'],
+    ['Jun 15, 2038', 'marginRight', '40.7%'],
   ])('keeps a full threat date of %s inside a narrow plot', (date, side, share) => {
     vi.useFakeTimers({ now: Date.parse('2026-12-24T10:00:00Z'), toFake: ['Date'] });
     plotWidth(288);
-    render(<CertificateYears certificates={held} threat={{ date, yearOnly: false }} />);
+    render(<CertificateYears certificates={held} threat={{ date: new Date(`${date} UTC`).toISOString().slice(0, 10), yearOnly: false }} />);
     // It takes the wider side of the line, and the date goes to its own line, whole, where the words do not fit.
     const name = screen.getByText(/^Threat date/);
     expect(name.style[side as 'marginLeft']).toBe(share);
@@ -244,10 +244,10 @@ describe('when certificates end', () => {
       <CertificateYears certificates={held} threat={{ date: '2035-01-01', yearOnly: true }} />,
     );
     await user.tab();
-    const first = screen.getByRole('link', { name: 'soon ends 2027-06-01, not quantum-safe' });
+    const first = screen.getByRole('link', { name: 'soon ends Jun 1, 2027, not quantum-safe' });
     expect(first).toHaveFocus();
     expect(first).toHaveAttribute('href', '/certificates#certificate-soon');
-    expect(container.querySelector('.sheet')).toHaveTextContent('soonends 2027-06-01, not quantum-safe');
+    expect(container.querySelector('.sheet')).toHaveTextContent('soonends Jun 1, 2027, not quantum-safe');
     await user.keyboard('{Escape}');
     expect(container.querySelector('.sheet')).toBeNull();
     expect(screen.getAllByRole('link')).toHaveLength(4);
@@ -524,7 +524,7 @@ describe('the plan in words', () => {
     ]);
     expect(
       within(rows[2] as HTMLElement).getByRole('button', {
-        name: 'Clients, Key exchange: due 2027-04-15, earliest 2027-09-20, 158 days late',
+        name: 'Clients, Key exchange: due Apr 15, 2027, earliest Sep 20, 2027, 158 days late',
       }),
     ).toBeInTheDocument();
   });

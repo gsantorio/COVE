@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatUtc } from '../lib/format';
+import { formatMoment } from '../lib/format';
 import { useScope } from '../lib/scope';
 
 /** Source and scope for a figure, taken from the window the server actually applied. */
@@ -22,9 +22,9 @@ export function ScopeCaption({
       <summary>{title}</summary>
       {definition && <p className="mt-1">{definition}</p>}
       <p className="mt-1">
-        From {source}, in {me.activeSite.name}, between {window.from ? formatUtc(window.from) : 'the first record'} and{' '}
-        {window.to ? formatUtc(window.to) : 'the latest record'}
-        {asOf ? `, as known on ${formatUtc(window.asOf)}` : ''}.
+        From {source}, in {me.activeSite.name}, between {window.from ? formatMoment(window.from) : 'the first record'} and{' '}
+        {window.to ? formatMoment(window.to) : 'the latest record'}
+        {asOf ? `, as known on ${formatMoment(window.asOf)}` : ''}.
       </p>
     </details>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Schemas } from '../api/client';
-import { formatCount, formatDate, plural } from '../lib/format';
+import { formatCount, formatDayOf, plural } from '../lib/format';
 import { useTip } from './tip';
 
 type Milestone = Schemas['Milestone'];
@@ -81,10 +81,10 @@ export function planHeadline(
 
 const dates = (row: Milestone, today: string) =>
   row.status === 'done'
-    ? `due ${formatDate(row.targetDate)}, marked done ${formatDate(row.completedOn)}`
+    ? `due ${formatDayOf(row.targetDate)}, marked done ${formatDayOf(row.completedOn)}`
     : [
-        `due ${formatDate(row.targetDate)}`,
-        `earliest ${formatDate(row.earliestDate)}`,
+        `due ${formatDayOf(row.targetDate)}`,
+        `earliest ${formatDayOf(row.earliestDate)}`,
         delayText(row, today),
         row.warnings.length > 0 && standingOf(row, today) === 'late' && 'dates do not fit',
       ]
@@ -174,7 +174,7 @@ export function MilestoneTimeline({
               <span className="block font-semibold">{row.title}</span>
               <span className="block text-sm text-muted">{kind}</span>
               <span className="block text-sm">
-                Due {formatDate(row.targetDate)} ·{' '}
+                Due {formatDayOf(row.targetDate)} ·{' '}
                 <span className={TONE[standingOf(row, today)]}>{delayText(row, today)}</span>
               </span>
             </button>

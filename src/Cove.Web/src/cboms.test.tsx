@@ -70,8 +70,8 @@ describe('the list of CBOMs', () => {
     );
     expect(row('From a code review')).toHaveTextContent('0123456');
     // Red, and before the rest: it is the one thing to act on today.
-    expect(within(row('From a code review')).getByText('1 key in the code')).toHaveClass('badge-bad');
-    expect(row('From a code review')).toHaveTextContent('1 key in the code3 not quantum-safe');
+    expect(within(row('From a code review')).getByText('2 keys in the code')).toHaveClass('badge-bad');
+    expect(row('From a code review')).toHaveTextContent('2 keys in the code13 not quantum-safe');
     expect(rows.filter((one) => one.textContent.includes('From a code review'))).toHaveLength(1);
     expect(row('Made from what was seen')).toHaveTextContent('And what its code and its suppliers declare');
     expect(screen.getByText(/time window at the top changes only the lists made from what was seen/)).toBeVisible();
@@ -184,16 +184,16 @@ describe('one CBOM', () => {
     renderApp(SYSTEM);
     const answered = await result();
     expect(within(answered).getByRole('heading', { level: 2 })).toHaveTextContent(
-      '1 key is written in the code, and 7 of 22 cryptographic assets are not quantum-safe',
+      '2 keys are written in the code, and 17 of 39 cryptographic assets are not quantum-safe',
     );
     const verdicts = within(answered).getByRole('list', { name: 'Assets by verdict' });
     expect(within(verdicts).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      ...['Quantum-safe 5', 'Key in the code 1', 'Not quantum-safe 7', 'Weak today 1', 'Not known 3', 'Not at risk 5'],
+      ...['Quantum-safe 6', 'Keys in the code 2', 'Not quantum-safe 17', 'Weak today 1', 'Not known 5', 'Not at risk 8'],
     ]);
     const origins = within(answered).getByRole('list', { name: 'Assets by where they came from' });
     expect(within(origins).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       expect.stringMatching(/^Seen on its servers 6.*2 not quantum-safe/),
-      expect.stringMatching(/^Found in its code 9.*1 key in the code/),
+      expect.stringMatching(/^Found in its code 26.*2 keys in the code/),
       expect.stringMatching(/^Declared by a supplier 7/),
     ]);
 
@@ -204,14 +204,16 @@ describe('one CBOM', () => {
     const rows = rowsOf(assets);
     // What has to be replaced today is not left at the end, among what is not at risk.
     expect(rows[0]).toHaveTextContent('Act now');
-    // One algorithm from two origins is two rows, each with its own state.
+    // One algorithm from several origins is as many rows, each with its own state. Two uses in the code are two.
     const same = rows.filter((row) => /^X25519Algorithm/.test(row.textContent));
     expect(same.map((row) => within(row).getAllByRole('cell')[3]?.textContent)).toEqual([
       'ObservedSeen on its servers',
+      'DeclaredFound in its code: Payroll',
+      'DeclaredFound in its code: Payroll',
       'DeclaredDeclared by a supplier: Payroll Backend 7.3.0',
     ]);
     expect(same[0]).toHaveTextContent('payroll.example.test:443+1 more');
-    const source = within(same[1] as HTMLElement).getByRole('link', { name: 'Payroll Backend 7.3.0' });
+    const source = within(same[3] as HTMLElement).getByRole('link', { name: 'Payroll Backend 7.3.0' });
     expect(source.getAttribute('href')).toMatch(new RegExp(`^/boms/${BILL_ID}`));
     const code = within(rows[0] as HTMLElement).getByRole('link', { name: 'Payroll' });
     expect(code.getAttribute('href')).toMatch(new RegExp(`^/code/${CODE_SCAN_ID}`));
@@ -219,7 +221,7 @@ describe('one CBOM', () => {
 
   it.each([
     ['supplier', BILL_ID, 'Payroll Backend 7.3.0', '2 of 7', 'Open the bill of materials', '7.2.0, Aug 30, 2026'],
-    ['code', CODE_SCAN_ID, 'Payroll', '3 of 9', 'Open the code review', 'release-6, Nov 18, 2026'],
+    ['code', CODE_SCAN_ID, 'Payroll', '13 of 26', 'Open the code review', 'release-6, Nov 18, 2026'],
   ])('of kind %s: the same table, without dates nobody has', async (kind, id, name, share, link, version) => {
     renderApp(`/cboms/${kind}/${id}?site=west`);
     expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible();
@@ -338,7 +340,7 @@ describe('comparing two CBOMs', () => {
 
   it('says so when one side is empty, and when a part was cut', async () => {
     renderApp(`${SYSTEM.replace(`/system/${PAYROLL.id}`, '/compare')}&leftKind=system&leftId=${PAYROLL.id}&leftAsOf=2026-01-02T00:00:00Z&rightKind=system&rightId=${PAYROLL.id}`);
-    expect(await result()).toHaveTextContent('22 added, 0 gone, 0 the same');
+    expect(await result()).toHaveTextContent('39 added, 0 gone, 0 the same');
     expect(screen.getByText('The list for Payroll on Jan 2, 2026 is empty, so everything counts as added.')).toBeVisible();
     cleanup();
     const both = await answer<S['CbomComparison']>(BILLS.replace('site=west&', ''));
@@ -416,7 +418,8 @@ describe('comparing two CBOMs', () => {
     const { added, same } = await answer<S['CbomComparison']>(
       `/cboms/compare?leftKind=supplier&leftId=${BILL_ID}&rightKind=code&rightId=${CODE_SCAN_ID}`,
     );
-    expect(same).toBe(2);
+    // AES-256-GCM, SHA-256, TLS 1.3, X25519 and ML-KEM-768.
+    expect(same).toBe(5);
     expect(added.map(({ name }) => name)).not.toContain('ML-KEM-768');
   });
 

@@ -23,7 +23,7 @@ import { SidePanel } from '../components/SidePanel';
 import { StatusBadge } from '../components/status';
 import { ActionButton, Badge, Definition, Notice, type Tone } from '../components/ui';
 import { can } from '../lib/access';
-import { formatDate, label, plural } from '../lib/format';
+import { formatDayOf, label, plural } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { List } from './Inventory';
 
@@ -193,11 +193,11 @@ function AllDates({ rows, onOpen }: { rows: Milestone[]; onOpen: (key: string) =
       ),
     },
     { header: 'Service', cell: (row) => row.serviceName ?? 'No service' },
-    { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner stated' },
+    { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner on record' },
     { header: 'Status', cell: (row) => <MilestoneStatus row={row} /> },
-    { header: 'Due', kind: 'tight', cell: (row) => formatDate(row.targetDate) },
-    { header: 'Forecast', kind: 'tight', cell: (row) => formatDate(row.forecastDate) },
-    { header: 'Earliest', kind: 'tight', cell: (row) => formatDate(row.earliestDate) },
+    { header: 'Due', kind: 'tight', cell: (row) => formatDayOf(row.targetDate) },
+    { header: 'Forecast', kind: 'tight', cell: (row) => formatDayOf(row.forecastDate) },
+    { header: 'Earliest', kind: 'tight', cell: (row) => formatDayOf(row.earliestDate) },
     { header: 'Against the due date', cell: (row) => <Slip row={row} /> },
     { header: 'Waits for', kind: 'wrap', cell: (row) => row.drivenBy ?? '–' },
   ];
@@ -240,13 +240,13 @@ function MilestoneDetail({ milestone, all }: { milestone: Milestone; all: Milest
         <Definition term="Track">{label(milestone.track)}</Definition>
         <Definition term="Status">
           <MilestoneStatus row={milestone} />
-          {milestone.completedOn && ` on ${formatDate(milestone.completedOn)}`}
+          {milestone.completedOn && ` on ${formatDayOf(milestone.completedOn)}`}
         </Definition>
-        <Definition term="Owner">{milestone.ownerName ?? 'No owner stated'}</Definition>
-        <Definition term="Target">{formatDate(milestone.targetDate)}</Definition>
-        <Definition term="Forecast">{formatDate(milestone.forecastDate)}</Definition>
+        <Definition term="Owner">{milestone.ownerName ?? 'No owner on record'}</Definition>
+        <Definition term="Target">{formatDayOf(milestone.targetDate)}</Definition>
+        <Definition term="Forecast">{formatDayOf(milestone.forecastDate)}</Definition>
         <Definition term="Earliest">
-          {formatDate(milestone.earliestDate)}
+          {formatDayOf(milestone.earliestDate)}
           {isOpen(milestone) &&
             (milestone.slipDays !== 0 || milestone.warnings.length === 0) &&
             `, ${slipText(milestone.slipDays).toLowerCase()}`}
@@ -282,15 +282,15 @@ const SLIP: Column<S['SlipEffect']>[] = [
       </>
     ),
   },
-  { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner stated' },
-  { header: 'Target', kind: 'tight', cell: (row) => formatDate(row.targetDate) },
-  { header: 'Earliest now', kind: 'tight', cell: (row) => formatDate(row.earliestBefore) },
+  { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner on record' },
+  { header: 'Target', kind: 'tight', cell: (row) => formatDayOf(row.targetDate) },
+  { header: 'Earliest now', kind: 'tight', cell: (row) => formatDayOf(row.earliestBefore) },
   {
     header: 'Revised earliest',
     kind: 'tight',
     cell: (row) => (
       <>
-        <span className="font-medium">{formatDate(row.earliestAfter)}</span>
+        <span className="font-medium">{formatDayOf(row.earliestAfter)}</span>
         <div className="text-xs">
           {days(row.movedDays)} {row.movedDays > 0 ? 'later' : 'earlier'}
         </div>
@@ -365,11 +365,11 @@ function Forecast({ milestone }: { milestone: Milestone }) {
           {({ items }) => (
             <>
               {items.length === 0 ? (
-                <Notice title="No earliest date changes">A forecast of {previewed} moves nothing.</Notice>
+                <Notice title="No earliest date changes">A forecast of {formatDayOf(previewed)} moves nothing.</Notice>
               ) : (
                 <>
                   <p role="status" className="font-medium">
-                    A forecast of {previewed} moves {plural(items.length, 'milestone')}. Nothing is saved yet.
+                    A forecast of {formatDayOf(previewed)} moves {plural(items.length, 'milestone')}. Nothing is saved yet.
                   </p>
                   <DataTable name="Affected milestones table" columns={SLIP} rows={items} rowKey={(row) => row.key} />
                 </>
@@ -397,7 +397,7 @@ function Forecast({ milestone }: { milestone: Milestone }) {
       {update.data && !previewed && (
         <Notice alert tone="info" title="Forecast saved">
           {plural(update.data.affected.length, 'earliest date')} changed. The target date stays{' '}
-          {formatDate(update.data.milestone.targetDate)}.
+          {formatDayOf(update.data.milestone.targetDate)}.
         </Notice>
       )}
     </section>

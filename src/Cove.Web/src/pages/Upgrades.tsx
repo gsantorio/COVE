@@ -19,7 +19,7 @@ import { FormPanel } from '../components/openForm';
 import { KEY_HINT, PlanHeader } from '../components/plan';
 import { Badge, Definition, Notice } from '../components/ui';
 import { can } from '../lib/access';
-import { formatUtc, formatWhen, label, whenHeading } from '../lib/format';
+import { clockName, formatDay, formatWhen, label, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { toScopeText, useScope, useUrlState } from '../lib/scope';
 
@@ -76,7 +76,7 @@ export function Upgrades() {
   );
 }
 
-const windowText = (start: string | null, end: string | null) => `${formatUtc(start)} to ${formatUtc(end)}`;
+const windowText = (start: string | null, end: string | null) => `${formatDay(start)} to ${formatDay(end)} ${clockName()}`;
 
 const CONSUMERS: Column<S['UpgradeConsumer']>[] = [
   { header: 'Service', cell: (row) => <span className="font-medium">{row.serviceName}</span> },
@@ -92,7 +92,7 @@ const CONSUMERS: Column<S['UpgradeConsumer']>[] = [
         <Badge tone="warn">No window</Badge>
       ),
   },
-  { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner stated' },
+  { header: 'Owner', cell: (row) => row.ownerName ?? 'No owner on record' },
   { header: 'Note', kind: 'wrap', cell: (row) => row.note ?? 'None' },
 ];
 
@@ -110,7 +110,7 @@ function UpgradeCard({ upgrade }: { upgrade: Upgrade }) {
         <Definition term="Product">
           {[upgrade.product ?? 'Not stated', upgrade.targetRelease].filter(Boolean).join(' ')}
         </Definition>
-        <Definition term="Owner">{upgrade.ownerName ?? 'No owner stated'}</Definition>
+        <Definition term="Owner">{upgrade.ownerName ?? 'No owner on record'}</Definition>
         <Definition term="Common window">
           {upgrade.commonWindowStart
             ? windowText(upgrade.commonWindowStart, upgrade.commonWindowEnd)

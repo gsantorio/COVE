@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatCount } from './format';
+import { formatCount, formatDayOf } from './format';
 import { isAuthority } from './systems';
 
 type Certificate = Schemas['Certificate'];
@@ -96,7 +96,7 @@ export function issuerText({ issuer }: Certificate): string {
 export function adviceOn(certificate: Certificate): string | undefined {
   if (isIssuing(certificate) || quantumState(certificate) !== 'classical') return undefined;
   if (certificate.issuer?.kind === 'public')
-    return 'Nothing to buy yet: the rules for public TLS certificates allow only RSA and elliptic-curve keys (read 2026-12-27). Keep key exchange quantum-safe, and automate renewal.';
+    return `Nothing to buy yet: the rules for public TLS certificates allow only RSA and elliptic-curve keys (read ${formatDayOf('2026-12-27')}). Keep key exchange quantum-safe, and automate renewal.`;
   if (certificate.issuer?.kind === 'own')
     return `${certificate.issuer.certain ? 'Your own authority' : 'If this authority is yours, it'} can issue ML-DSA certificates once its software supports them. Test that, and plan the new hierarchy.`;
   return 'Ask whoever issued it whether and when they can issue a quantum-safe one.';
@@ -109,12 +109,19 @@ export const nameOf = (
   addresses: readonly string[],
 ) => subject ?? alternatives[0] ?? (addresses[0] ? `Certificate on ${addresses[0]}` : 'Unnamed certificate');
 
-/** Where a source saw the certificate presented, as host:port. */
+/** Where the certificate is, as host:port: seen there, or declared by an export (`declaredOnly`). */
 export const addressesOf = (certificate: Certificate) => [
   ...new Set(
     certificate.uses.flatMap((use) => (use.hostname && use.port != null ? [`${use.hostname}:${use.port}`] : [])),
   ),
 ];
+
+/** The addresses that only an export puts it at. Nobody saw it in use there, so they never read as presented. */
+export function declaredOnly(certificate: Certificate): ReadonlySet<string> {
+  const seen = { ...certificate, uses: certificate.uses.filter((use) => use.evidenceState !== 'declared') };
+  const at = new Set(addressesOf(seen));
+  return new Set(addressesOf(certificate).filter((address) => !at.has(address)));
+}
 
 /** A list that reached its limit lost the certificates whose end is farthest from today, so a figure from it says what it counts. */
 export const cutText = (listed: number) =>

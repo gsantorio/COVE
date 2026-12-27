@@ -102,7 +102,38 @@ function ReviewBody({ detail }: { detail: S['CodeScanDetail'] }) {
   return (
     <div className="space-y-8">
       <div>
-        <PageTitle title={summary.name} aside={can(me, 'code.scan') && <ReviewAgain scan={summary} />}>
+        <PageTitle
+          title={summary.name}
+          aside={
+            <div className="flex flex-wrap items-center gap-3">
+              {(detail.findingsKept > 0 || detail.libraries.length > 0) && (
+                <>
+                  {me.entitlements.export && (
+                    <>
+                      <DownloadFindings summary={summary} format="csv" />
+                      <DownloadFindings summary={summary} format="sarif" />
+                    </>
+                  )}
+                  <Link className="btn" to={scoped(`/cboms/code/${summary.id}`)}>
+                    Open as cryptography list (CBOM)
+                  </Link>
+                  {/* The same file as on that page, so that a review has one CBOM and not two. */}
+                  <DownloadCbom
+                    cbom={{
+                      kind: 'code',
+                      id: summary.id,
+                      name: summary.name,
+                      version: summary.repository?.ref ?? null,
+                      asOf: summary.uploadedAt,
+                      mayExport: me.entitlements.export,
+                    }}
+                  />
+                </>
+              )}
+              {can(me, 'code.scan') && <ReviewAgain scan={summary} />}
+            </div>
+          }
+        >
           {summary.system && `System: ${summary.system.name}. `}
           <Origin summary={summary} />
         </PageTitle>
@@ -159,33 +190,7 @@ function ReviewBody({ detail }: { detail: S['CodeScanDetail'] }) {
         {detail.earlier > 0 && <Earlier summary={summary} count={detail.earlier} />}
       </div>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {(detail.findingsKept > 0 || detail.libraries.length > 0) && (
-            <>
-              {me.entitlements.export && (
-                <>
-                  <DownloadFindings summary={summary} format="csv" />
-                  <DownloadFindings summary={summary} format="sarif" />
-                </>
-              )}
-              <Link className="btn" to={scoped(`/cboms/code/${summary.id}`)}>
-                Open as cryptography list (CBOM)
-              </Link>
-              {/* The same file as on that page, so that a review has one CBOM and not two. */}
-              <DownloadCbom
-                cbom={{
-                  kind: 'code',
-                  id: summary.id,
-                  name: summary.name,
-                  version: summary.repository?.ref ?? null,
-                  asOf: summary.uploadedAt,
-                  mayExport: me.entitlements.export,
-                }}
-              />
-            </>
-          )}
-          {summary.mayDelete && <DeleteReview pending={remove.isPending} onConfirm={() => remove.mutate()} />}
-        </div>
+        {summary.mayDelete && <DeleteReview pending={remove.isPending} onConfirm={() => remove.mutate()} />}
         <Refusal error={remove.error} />
         <p className="text-xs text-muted">Rules {detail.ruleSetVersion}.</p>
       </div>
