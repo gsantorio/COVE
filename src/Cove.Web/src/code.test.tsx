@@ -858,14 +858,20 @@ describe('one review', () => {
     });
     await user.click(await screen.findByRole('button', { name: 'Download CSV' }));
     await waitFor(() => expect(names).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Download SARIF' }));
+    await waitFor(() => expect(names).toHaveLength(2));
     await user.click(screen.getByRole('button', { name: 'Download CBOM' }));
     await waitFor(() =>
       expect(names).toEqual([
         'cove-code-payroll-2026-12-02.csv',
+        'cove-code-payroll-2026-12-02.sarif',
         'cove-cbom-payroll-0123456-2026-12-02.cdx.json',
       ]),
     );
-    expect(calls(`${SCANS}/${CODE_SCAN_ID}/export`).map(({ url }) => url.searchParams.get('format'))).toEqual(['csv']);
+    expect(calls(`${SCANS}/${CODE_SCAN_ID}/export`).map(({ url }) => url.searchParams.get('format'))).toEqual([
+      'csv',
+      'sarif',
+    ]);
     // The file of the CBOM page. The one of the review counts by algorithm only, so its numbers are others.
     expect(calls(`/api/v1/cboms/code/${CODE_SCAN_ID}/export`)).toHaveLength(1);
     click.mockRestore();

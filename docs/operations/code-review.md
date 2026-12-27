@@ -226,9 +226,29 @@ Reviews with the same name are one project. Upper and lower case, and spaces aro
 Who may read code reviews, and may create and download reports, can download a review:
 
 - **CSV**: one row for each finding, then one for each library. The problem, what to do (`advice`) and the standard have a column each. When the review is not complete, a last row says why.
-- **CBOM**, a cryptography list (cryptography bill of materials) that other tools can read: a CycloneDX 1.6 file. It is the file of the [CBOM page](cboms.md) and has the same count: one asset for each algorithm, use and key size with every place it was found, one for each file with a key in it, and one for each kind of use without a name. Each library is a component. What each asset says is in `cove:code:problem`, `cove:code:advice` and `cove:code:standard`. A very long list of algorithms is kept only up to 200 characters. The file counts such lists in `cove:code:listsCut` and says in `cove:code:notComplete` that names are missing. A library that one file declares without a version takes the version another file gives it, as with `Directory.Packages.props`, when there is only one. It holds no line of code. A script can also ask for `/api/v1/code-scans/{id}/export?format=cbom`. That file has one asset for each algorithm, and only counts keys in the code and uses without a name.
+- **SARIF**: SARIF 2.1.0, which code hosts and editors read to show a finding on its line. See [below](#the-sarif-file).
+- **CBOM**, a cryptography list (cryptography bill of materials) that other tools can read: a CycloneDX file, version 1.6 or 1.7, as you choose. It is the file of the [CBOM page](cboms.md) and has the same count: one asset for each algorithm, use and key size with every place it was found, one for each file with a key in it, and one for each kind of use without a name. Each library is a component. What each asset says is in `cove:code:problem`, `cove:code:advice` and `cove:code:standard`. A very long list of algorithms is kept only up to 200 characters. The file counts such lists in `cove:code:listsCut` and says in `cove:code:notComplete` that names are missing. A library that one file declares without a version takes the version another file gives it, as with `Directory.Packages.props`, when there is only one. It holds no line of code. A script can also ask for `/api/v1/code-scans/{id}/export?format=cbom`. That file has one asset for each algorithm, and only counts keys in the code and uses without a name.
 
 Each download is recorded in the audit trail, with its format and the number of findings, or of assets for a CBOM.
+
+### The SARIF file
+
+It has one result for each finding that needs work, with the path, the line and the same words as the page. Like the CSV, it names files and lines and never holds a line of code. What is quantum-safe or not at risk is no result, and libraries are not in the file: they are in the CSV and the CBOM.
+
+| Level | Finding |
+|---|---|
+| `error` | Weak today, also when it is not quantum-safe as well; or a key in the code |
+| `warning` | Not quantum-safe |
+| `note` | Not known: COVE could not judge it. It is not a sign that nothing is wrong |
+
+- The tool is `COVE`, and its version is the version of the rules. Each rule that found something is listed once.
+- Paths are relative to the root of the zip, so they fit a code host only when the zip has the repository at its root.
+- `partialFingerprints` keeps a finding the same one when lines move. It rests on the path, the rule, what it is, the algorithm, and which of several such findings in the file it is. It does not use the line. A file that is moved or renamed, or another finding of the same kind added above it in the file, makes a code host see a new one.
+- The line is known and the column is not, so a finding covers its whole line.
+- When the review is not complete, the file says why, in `toolExecutionNotifications`. Code hosts do not all show that.
+- The tests check the file against the official JSON schema. It has not been uploaded to a real code host.
+
+[A pipeline can hand the file to a code host](code-hosts-and-pipelines.md#4-show-the-findings-in-a-code-host).
 
 ## Limits
 

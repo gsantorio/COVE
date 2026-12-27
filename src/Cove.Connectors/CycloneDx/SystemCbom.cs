@@ -15,14 +15,14 @@ namespace Cove.Connectors.CycloneDx;
 public sealed record SystemCbomSource(Guid Id, string Name, IReadOnlyList<CbomAsset> Assets, DateTimeOffset? From, DateTimeOffset? To, DateTimeOffset AsOf, bool Complete, IReadOnlyList<string> LeftOut);
 
 /// <summary>
-/// Writes a system's cryptography list as CycloneDX 1.6: one cryptographic asset for each row of the list, each with how COVE knows it and
+/// Writes a system's cryptography list as CycloneDX: one cryptographic asset for each row of the list, each with how COVE knows it and
 /// where it comes from. The same algorithm known in two ways is two components, because one state is never promoted into another.
 /// </summary>
 public static class SystemCbom
 {
     private const string Root = "system";
 
-    public static BomExport Export(SystemCbomSource system, string identitySeed, DateTimeOffset createdAt)
+    public static BomExport Export(SystemCbomSource system, string identitySeed, DateTimeOffset createdAt, string spec = CycloneDxSchemas.V16)
     {
         var key = $"system/{system.Id:N}";
         var places = new Dictionary<string, IReadOnlyList<BomPlace>>(StringComparer.Ordinal);
@@ -81,14 +81,14 @@ public static class SystemCbom
             RevisionMethod = "source",
             ContentDigest = digest,
             RowLocator = Root,
-            SpecVersion = CycloneDxSchemas.V16,
+            SpecVersion = spec,
             RootBomRef = Root,
             ComponentCount = components.Count,
             DependencyCount = 1,
             EvidenceState = EvidenceState.Declared,
         };
         var dependency = new BomDependencyRecord { NativeKey = key + "#uses", SourceRevision = "1", RevisionMethod = "source", ContentDigest = "", RowLocator = Root, DocumentKey = key, Ref = Root, DependsOn = [.. components.Skip(1).Select(c => c.BomRef)] };
-        return CycloneDxExporter.Export(new(document, components, [dependency]), new(CycloneDxSchemas.V16, identitySeed, createdAt, places, Tool: "COVE"));
+        return CycloneDxExporter.Export(new(document, components, [dependency]), new(spec, identitySeed, createdAt, places, Tool: "COVE"));
     }
 
     private static string? Shown(string? text) => text is null ? null : CodeBom.Safe(text);

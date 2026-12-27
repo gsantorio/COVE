@@ -162,7 +162,12 @@ function ReviewBody({ detail }: { detail: S['CodeScanDetail'] }) {
         <div className="flex flex-wrap items-center gap-3">
           {(detail.findingsKept > 0 || detail.libraries.length > 0) && (
             <>
-              {me.entitlements.export && <DownloadCsv summary={summary} />}
+              {me.entitlements.export && (
+                <>
+                  <DownloadFindings summary={summary} format="csv" />
+                  <DownloadFindings summary={summary} format="sarif" />
+                </>
+              )}
               <Link className="btn" to={scoped(`/cboms/code/${summary.id}`)}>
                 Open as cryptography list (CBOM)
               </Link>
@@ -484,24 +489,24 @@ function EarlierTable({ summary }: { summary: S['CodeScan'] }) {
 
 // --- files --------------------------------------------------------------------------------------
 
-function DownloadCsv({ summary }: { summary: S['CodeScan'] }) {
+function DownloadFindings({ summary, format }: { summary: S['CodeScan']; format: 'csv' | 'sarif' }) {
   const { site } = useScope();
   const download = useMutation({
     mutationFn: async () => {
       const blob = await unwrap(
         api.GET('/code-scans/{id}/export', {
-          params: { path: { id: summary.id }, header: siteHeader(site), query: { format: 'csv' } },
+          params: { path: { id: summary.id }, header: siteHeader(site), query: { format } },
           parseAs: 'blob',
         }),
       );
       const words = summary.name.toLowerCase().match(/[a-z0-9]+/g) ?? ['review'];
-      save(blob as unknown as Blob, `cove-code-${words.join('-')}-${summary.uploadedAt.slice(0, 10)}.csv`);
+      save(blob as unknown as Blob, `cove-code-${words.join('-')}-${summary.uploadedAt.slice(0, 10)}.${format}`);
     },
   });
   return (
     <>
       <ActionButton pending={download.isPending} doing="Preparing…" onClick={() => download.mutate()}>
-        Download CSV
+        Download {format.toUpperCase()}
       </ActionButton>
       <Refusal error={download.error} />
     </>

@@ -49,6 +49,8 @@ public sealed record CbomAsset(string Key, string AssetType, string Name, string
     DateTimeOffset? FirstSeen, DateTimeOffset? LastSeen, string? UnknownReason, CbomSource? Source)
 {
     [JsonIgnore] public CbomCertificate? Certificate { get; init; }
+    /// <summary>Where the bill itself says this was found, and in how many places. Null: it does not say.</summary>
+    [JsonIgnore] public (string First, int Count)? Stated { get; init; }
     /// <summary>How many assets of the list this stands for. More than one only where the database counted them and the list shows no single one.</summary>
     [JsonIgnore] public int Count { get; init; } = 1;
     [JsonIgnore] public bool IsKeyInCode => AssetType == CbomAssetType.Key && Classification is null;

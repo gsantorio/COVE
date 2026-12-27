@@ -16,13 +16,12 @@ public sealed record CodeBomSource(Guid Id, string Name, DateTimeOffset Reviewed
 public sealed record CodeAsset<T>(string Key, string AssetType, string Name, string Function, string? Classification, bool Weak, string? UnknownReason, IReadOnlyList<T> Rows);
 
 /// <summary>
-/// Writes a review as CycloneDX 1.6: one cryptographic asset for each algorithm with the places it was found, and each library as a
+/// Writes a review as CycloneDX: one cryptographic asset for each algorithm with the places it was found, and each library as a
 /// component. A key in the code and a use without a name are no algorithm, so they are only counted.
 /// </summary>
 public static partial class CodeBom
 {
     private const string Root = "code";
-    private const string Spec = CycloneDxSchemas.V16;
     /// <summary>A protocol version is an asset of its own kind.</summary>
     private static readonly HashSet<string> ProtocolRules = [.. CodeRules.Current.Rules.Where(r => r.Read == "protocol").Select(r => r.Id)];
 
@@ -82,7 +81,7 @@ public static partial class CodeBom
         : UsesOf(finding);
 
     /// <param name="eachUse">One component for each of <see cref="AssetsOf"/>, so that the document has as many assets as the list says.</param>
-    public static BomExport Export(CodeBomSource review, string identitySeed, DateTimeOffset createdAt, bool eachUse = false)
+    public static BomExport Export(CodeBomSource review, string identitySeed, DateTimeOffset createdAt, bool eachUse = false, string spec = CycloneDxSchemas.V16)
     {
         var key = $"code-review/{review.Id:N}";
         var places = new Dictionary<string, IReadOnlyList<BomPlace>>(StringComparer.Ordinal);
@@ -161,14 +160,14 @@ public static partial class CodeBom
             RevisionMethod = "source",
             ContentDigest = review.Id.ToString("N"),
             RowLocator = "review",
-            SpecVersion = Spec,
+            SpecVersion = spec,
             RootBomRef = Root,
             ComponentCount = components.Count,
             DependencyCount = 1,
             EvidenceState = Domain.Vocabulary.EvidenceState.Declared,
         };
         var dependency = new BomDependencyRecord { NativeKey = key + "#uses", SourceRevision = "1", RevisionMethod = "source", ContentDigest = "", RowLocator = Root, DocumentKey = key, Ref = Root, DependsOn = refs };
-        return CycloneDxExporter.Export(new(document, components, [dependency]), new(Spec, identitySeed, createdAt, places));
+        return CycloneDxExporter.Export(new(document, components, [dependency]), new(spec, identitySeed, createdAt, places));
     }
 
     /// <summary>

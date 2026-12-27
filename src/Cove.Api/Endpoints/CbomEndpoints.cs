@@ -66,6 +66,10 @@ public static class CbomEndpoints
 
     private static IResult UnknownKind(HttpContext http) => Problems.Invalid(http, "invalid_kind", "kind is supplier, code or system.");
 
+    /// <summary>The CycloneDX version of a download. 1.6 when none is asked for: more tools read it.</summary>
+    internal static bool TrySpec(HttpContext http, out string spec) => CycloneDxSchemas.IsSupported(spec = http.Request.Query["specVersion"].ToString() is { Length: > 0 } asked ? asked : CycloneDxSchemas.V16);
+    internal static IResult UnknownSpec(HttpContext http) => Problems.Invalid(http, "bom_not_exportable", "Choose CycloneDX 1.6 or 1.7.");
+
     private static async Task<IResult> CompareAsync(HttpContext http, CbomQueries q, TimeProvider clock, CancellationToken ct)
     {
         var w = Common.Window(http, clock);
@@ -91,6 +95,7 @@ public static class CbomEndpoints
     {
         if (!CbomKind.All.Contains(kind)) return UnknownKind(http);
         if (!http.Access().Export) return Problems.Forbidden(http, "Downloading a cryptography list needs an account that may create and download reports.");
+        if (!TrySpec(http, out var spec)) return UnknownSpec(http);
         var w = Window(http, clock);
         if (w.Error is not null) return w.Error;
         // Whether the list exists for this caller is decided in one place, for the page and for the file.
@@ -101,14 +106,14 @@ public static class CbomEndpoints
         {
             export = kind switch
             {
-                CbomKind.Supplier => await bills.ExportBomAsync(id, CycloneDxSchemas.V16, now, ct),
-                CbomKind.Code => await reviews.ExportAsync(id, ct) is { } review ? CodeBom.Export(review.Review, $"{review.SiteId:N}/{id:N}/cbom", now, eachUse: true) : null,
-                _ => SystemCbom.Export(new(id, found.Summary.Name, found.Assets, w.Value!.From, w.Value.To, w.Value.AsOf, found.Summary.Complete, found.LeftOut), $"{site.SiteId:N}/{id:N}/cbom", now),
+                CbomKind.Supplier => await bills.ExportBomAsync(id, spec, now, ct),
+                CbomKind.Code => await reviews.ExportAsync(id, ct) is { } review ? CodeBom.Export(review.Review, $"{review.SiteId:N}/{id:N}/cbom", now, eachUse: true, spec) : null,
+                _ => SystemCbom.Export(new(id, found.Summary.Name, found.Assets, w.Value!.From, w.Value.To, w.Value.AsOf, found.Summary.Complete, found.LeftOut), $"{site.SiteId:N}/{id:N}/cbom", now, spec),
             };
         }
         catch (BomExportException ex) { return Problems.Invalid(http, "bom_not_exportable", ex.Message); }
         if (export is null) return Problems.NotFound(http);
-        db.AuditEvents.Add(Audit.Event(site, now, "cbom.exported", "cbom", id.ToString(), http.TraceIdentifier, new { kind, assets = found.Assets.Count, bytes = export.Json.Length }));
+        db.AuditEvents.Add(Audit.Event(site, now, "cbom.exported", "cbom", id.ToString(), http.TraceIdentifier, new { kind, spec, assets = found.Assets.Count, bytes = export.Json.Length }));
         await db.SaveChangesAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";

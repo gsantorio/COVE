@@ -93,6 +93,67 @@ public class CycloneDxImportTests
     }
 
     [Theory]
+    [InlineData("1.6")]
+    [InlineData("1.7")]
+    public async Task The_list_of_a_scanner_of_images_is_read_in_full(string spec)
+    {
+        var rows = await Read.Bom($"image-scan-{spec}.cdx.json");
+        Assert.All(rows, r => Assert.Null(r.Rejection));
+        // The value of the public key and what stood beside a place are nowhere in what is kept.
+        Assert.DoesNotContain("PLANTED", Read.Everything(rows));
+        Assert.DoesNotContain(Convert.ToBase64String(Encoding.ASCII.GetBytes("PLANTED"))[..6], Read.Everything(rows));
+
+        var model = Read.Model(rows);
+        Assert.Equal((14, 5), (model.Components.Count, model.Dependencies.Count));
+        Assert.Empty(model.Document.UnresolvedReferences);
+        Assert.Null(model.Document.RootName);
+        Assert.Contains("rootComponent: not stated by the document", model.Document.Uncertainty);
+        BomComponentRecord Of(string? bomRef) => model.Component(bomRef!);
+
+        var certificate = model.Components.Single(c => c.Name.StartsWith("CN=shop.", StringComparison.Ordinal));
+        Assert.Equal(("RSA-PKCS1-1.5-SHA-256-2048", "public-key"), (Of(certificate.SignatureAlgorithmRef).Name, Of(certificate.SubjectPublicKeyRef).RelatedMaterialType));
+        Assert.Equal(("algorithm", "RSA-2048", "pke"), (Of(Of(certificate.SubjectPublicKeyRef).RelatedMaterialAlgorithmRef).CryptoAssetType, Of(Of(certificate.SubjectPublicKeyRef).RelatedMaterialAlgorithmRef).Name, Of(Of(certificate.SubjectPublicKeyRef).RelatedMaterialAlgorithmRef).Primitive));
+        Assert.Equal(("etc/ssl/certs/shop.crt", 2), (certificate.FirstPlace, certificate.Places));
+        Assert.Equal(new DateTimeOffset(2027, 6, 1, 0, 0, 0, TimeSpan.Zero), certificate.CertificateNotAfter);
+        Assert.Contains("cryptoProperties.relatedCryptoMaterialProperties.value: not retained (the value of a public-key is not needed)", Of(certificate.SubjectPublicKeyRef).Uncertainty);
+
+        var code = model.Components.Single(c => c.Name.StartsWith("ECDSA", StringComparison.Ordinal));
+        Assert.EndsWith("/ReceiptSigner.java:41", code.FirstPlace);
+        Assert.Equal((3, "secp256r1"), (code.Places, code.Curve));
+        Assert.Equal(("tls", "1.2", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"), model.Components.Where(c => c.CryptoAssetType == "protocol").Select(c => (c.ProtocolType!, c.ProtocolVersion!, Assert.Single(c.CipherSuites))).Single());
+        // It goes out again in either version, and the import of that is the same.
+        foreach (var target in new[] { "1.6", "1.7" })
+        {
+            var again = await Read.Model(CycloneDxExporter.Export(model, new(target, "seed", DateTimeOffset.UnixEpoch)).Json);
+            Assert.Equal(model.Components.Select(c => (c.BomRef, c.Name, c.FirstPlace, c.Places)).Order(), again.Components.Select(c => (c.BomRef, c.Name, c.FirstPlace, c.Places)).Order());
+            if (target == spec) Assert.True(BomComparer.Compare(model, again).IsEquivalent);
+        }
+    }
+
+    [Theory]
+    [InlineData("private-key", "QUJD", true)]
+    [InlineData("secret-key", "QUJD", true)]
+    [InlineData("unknown", "QUJD", true)]
+    [InlineData("public-key", "-----BEGIN PRIVATE KEY-----", true)]
+    [InlineData("public-key", "QUJD", false)]
+    public async Task Only_the_value_of_a_public_key_is_left_out_and_any_other_refused(string type, string value, bool refused)
+    {
+        var rows = await Read.Bom(Read.Small($$$$"""[{"type":"cryptographic-asset","bom-ref":"k","name":"k","cryptoProperties":{"assetType":"related-crypto-material","relatedCryptoMaterialProperties":{"type":"{{{{type}}}}","value":"{{{{value}}}}"}}}]"""));
+        Assert.Equal(refused ? ErrorCodes.ProhibitedContent : null, rows[2].Rejection?.Code);
+        Assert.DoesNotContain(value, Read.Everything(rows));
+    }
+
+    [Fact]
+    public async Task Of_the_places_an_odd_one_is_left_out_and_a_very_long_list_is_cut()
+    {
+        var places = string.Join(",", Enumerable.Range(1, 700).Select(i => $$"""{"location":"src/a{{i}}.c","line":{{i}}}"""));
+        var model = Read.Model(await Read.Bom(Read.Small($$$$"""[{"type":"library","bom-ref":"a","name":"a","evidence":{"occurrences":[{"location":"password=PLANTED"},{"location":"{{{{new string('x', 401)}}}}"},{{{{places}}}}]}}]""")));
+        var component = model.Component("a");
+        Assert.Equal(("src/a1.c:1", 500), (component.FirstPlace, component.Places));
+        Assert.Equal(["evidence.occurrences: not retained (looks like a secret)", "evidence.occurrences: not retained (not a usable place)", "evidence.occurrences: not retained (only the first 500 are kept, 200 occurrences)"], component.Uncertainty);
+    }
+
+    [Theory]
     [InlineData("malformed/duplicate-bom-ref.cdx.json", ErrorCodes.MalformedDocument)]
     [InlineData("malformed/unsupported-spec-1.4.cdx.json", ErrorCodes.UnsupportedSchema)]
     [InlineData("malformed/unsupported-spec-2.0.cdx.json", ErrorCodes.UnsupportedSchema)]

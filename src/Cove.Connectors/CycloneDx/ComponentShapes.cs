@@ -10,6 +10,8 @@ internal static class ComponentShapes
     public const int MaxRef = 320;
     public const int MaxName = 400;
     public const int MaxPurl = 1000;
+    /// <summary>Of an algorithm that stands in thousands of files, the first places are enough.</summary>
+    public const int MaxPlaces = 500;
 
     /// <summary>Reference types kept as inert text. COVE never opens them.</summary>
     public static readonly IReadOnlyList<string> ReferenceTypes =
@@ -62,9 +64,11 @@ internal static class ComponentShapes
             ("externalReferences", List(Object(("url", Value), ("type", Value), ("hashes", List(Hash))), RefuseReference)),
             ("components", Elsewhere),
             ("cryptoProperties", Object(("assetType", Value), ("algorithmProperties", algorithm), ("certificateProperties", certificate),
-                ("relatedCryptoMaterialProperties", Object(("type", Value), ("id", Value), ("size", Value), ("value", Prohibited))),
+                ("relatedCryptoMaterialProperties", Object([("type", Value), ("id", Value), ("size", Value), ("algorithmRef", Reference),
+                    .. Only17(("relatedCryptographicAssets", RelatedAssets)), ("value", ProhibitedUnless("type", "public-key"))])),
                 ("protocolProperties", protocol), ("oid", Value))),
-            ("properties", List(Object(("name", Value), ("value", Value)), RefuseProperty)), ("tags", List(Value))]);
+            ("properties", List(Object(("name", Value), ("value", Value)), RefuseProperty)), ("tags", List(Value)),
+            ("evidence", Object(("occurrences", List(Object(("location", Place), ("line", Value)), RefusePlace, MaxPlaces))))]);
     }
 
     private static string? RefuseProperty(JsonElement item, CopyContext context)
@@ -73,6 +77,13 @@ internal static class ComponentShapes
         // On export the import policy has been applied already, but a secret is refused at every step.
         var allowed = context.Properties?.Allows(name) ?? !SensitiveText.NamesSecret(name);
         return allowed ? null : "outside the extension property allowlist";
+    }
+
+    /// <summary>A place is left out by itself: one odd path is no reason to lose the asset.</summary>
+    private static string? RefusePlace(JsonElement item, CopyContext context)
+    {
+        var location = item.GetProperty("location").GetString()!;
+        return location.Length is 0 or > MaxName || location.Any(char.IsControl) ? "not a usable place" : SensitiveText.IsSensitivePlace(location) ? "looks like a secret" : null;
     }
 
     /// <summary>Keeps plain http(s) addresses and BOM-Links. User information and queries can carry credentials.</summary>

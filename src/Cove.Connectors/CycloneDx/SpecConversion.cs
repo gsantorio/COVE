@@ -30,6 +30,7 @@ internal static class SpecConversion
         Deprecated(crypto?["algorithmProperties"] as JsonObject, "cryptoProperties.algorithmProperties", "curve");
         foreach (var field in new[] { "signatureAlgorithmRef", "subjectPublicKeyRef", "certificateExtension" })
             Deprecated(crypto?["certificateProperties"] as JsonObject, "cryptoProperties.certificateProperties", field);
+        Deprecated(crypto?["relatedCryptoMaterialProperties"] as JsonObject, "cryptoProperties.relatedCryptoMaterialProperties", "algorithmRef");
         var protocol = crypto?["protocolProperties"] as JsonObject;
         Deprecated(protocol, "cryptoProperties.protocolProperties", "cryptoRefArray");
         foreach (var field in new[] { "encr", "prf", "integ", "ke", "auth" })

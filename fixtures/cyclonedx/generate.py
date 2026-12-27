@@ -8,9 +8,11 @@ every run produces the same bytes. Python 3.10+, standard library only.
     python3 fixtures/cyclonedx/generate.py --out DIR   # writes the same files to DIR
 """
 import argparse
+import base64
 import copy
 import hashlib
 import json
+import uuid
 from pathlib import Path
 
 ROOT = "pkg:generic/payroll-client@4.2.0"
@@ -171,7 +173,85 @@ def no_identity():
     return bom
 
 
+def scan(spec):
+    """What a scanner of images and folders writes: no described product, random references, places in files, and the value of a public key.
+
+    The shape follows the public source and documentation of the CBOMkit tools (read on 2026-12-27). The content is made up.
+    """
+    v17 = spec == "1.7"
+    ref = lambda label: str(uuid.UUID(digest(f"scan|{label}")[:32]))
+    at = lambda location, line=None, context=None: {"location": location, **({"line": line} if line else {}), **({"additionalContext": context} if context else {})}
+    related = lambda **targets: {"relatedCryptographicAssets": [{"type": kind, "ref": ref(target)} for kind, target in targets.items()]}
+    family = lambda name: {"algorithmFamily": name} if v17 else {}
+    crt, tls, java = "etc/ssl/certs/shop.crt", "etc/ssl/openssl.cnf", "app/src/main/java/com/example/shop/checkout/payment/provider/implementation/signature/verification/internal/support/ReceiptSigner.java"
+    # Not a key: a DER header and a made-up filling, so that it has the length and the look of one.
+    public = base64.b64encode(b"\x30\x82\x01\x22" + b"PLANTED-PLANTED-30 " * 15).decode()
+
+    def asset(label, name, kind, properties, *places, oid=None):
+        field = {"algorithm": "algorithmProperties", "certificate": "certificateProperties", "protocol": "protocolProperties",
+                 "related-crypto-material": "relatedCryptoMaterialProperties"}[kind]
+        return {"type": "cryptographic-asset", "bom-ref": ref(label), "name": name, "evidence": {"occurrences": list(places)},
+                "cryptoProperties": {"assetType": kind, field: properties, **({"oid": oid} if oid else {})}}
+
+    def public_key(label, name, size, algorithm_label, *places):
+        properties = {"type": "public-key", "size": size, "format": "DER", "value": public}
+        # The current tools write both forms in 1.7, older ones only the new one.
+        properties |= related(algorithm=algorithm_label) if v17 else {"algorithmRef": ref(algorithm_label)}
+        return asset(label, name, "related-crypto-material", properties, *places)
+
+    def certificate(label, subject, key, signature, *places):
+        properties = {"subjectName": subject, "issuerName": "CN=Example Test Issuing CA,O=Example", "notValidBefore": "2026-06-01T02:00:00+02:00",
+                      "notValidAfter": "2027-06-01T02:00:00+02:00", "certificateFormat": "X.509"}
+        properties |= {"certificateFileExtension": "crt", **related(algorithm=signature, publicKey=key)} if v17 else \
+            {"certificateExtension": "crt", "signatureAlgorithmRef": ref(signature), "subjectPublicKeyRef": ref(key)}
+        return asset(label, subject, "certificate", properties, *places)
+
+    suite = {"name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "algorithms": [ref("ecdhe"), ref("aes")], "identifiers": ["0xC0", "0x2F"]}
+    protocol = {"type": "tls", "version": "1.2", "cipherSuites": [suite]}
+    if v17:
+        suite["tlsGroups"] = ["X25519MLKEM768", "x25519"]
+        protocol["relatedCryptographicAssets"] = [{"type": "algorithm", "ref": r} for r in suite["algorithms"]]
+    else:
+        protocol["cryptoRefArray"] = suite["algorithms"]
+    curve = {"curve": "secp256r1", **({"ellipticCurve": "secg/secp256r1"} if v17 else {})}
+    components = [
+        asset("sha256", "SHA-256", "algorithm", {"primitive": "hash", **family("SHA-2"), "parameterSetIdentifier": "256", "cryptoFunctions": ["digest"]}, at(crt), at("etc/ssl/certs/next.crt")),
+        asset("rsa-signature", "RSA-PKCS1-1.5-SHA-256-2048", "algorithm", {"primitive": "signature", **family("RSASSA-PKCS1"), "parameterSetIdentifier": "2048", "padding": "pkcs1v15"}, at(crt), oid="1.2.840.113549.1.1.11"),
+        asset("rsa", "RSA-2048", "algorithm", {"primitive": "pke", "parameterSetIdentifier": "2048"}, at(crt), oid="1.2.840.113549.1.1.1"),
+        public_key("rsa-key", "RSA-2048", 2048, "rsa", at(crt)),
+        certificate("shop", "CN=shop.example.test,O=Example", "rsa-key", "rsa-signature", at(crt), at("opt/shop/conf/shop.crt")),
+        asset("ml-dsa", "ML-DSA-65", "algorithm", {"primitive": "signature", **family("ML-DSA"), "parameterSetIdentifier": "65"}, at("etc/ssl/certs/next.crt"), oid="2.16.840.1.101.3.4.3.18"),
+        public_key("ml-dsa-key", "ML-DSA-65", 15616, "ml-dsa", at("etc/ssl/certs/next.crt")),
+        certificate("next", "CN=next.example.test,O=Example", "ml-dsa-key", "ml-dsa", at("etc/ssl/certs/next.crt")),
+        asset("private", "RSA-2048", "related-crypto-material", {"type": "private-key", "size": 2048, "format": "PEM", "securedBy": {"mechanism": "Software", "algorithmRef": ref("aes")}}, at("etc/ssl/private/shop.pem", 1)),
+        asset("ecdhe", "ECDHE-secp256r1", "algorithm", {"primitive": "key-agree", **family("ECDH"), **curve}, at(tls)),
+        asset("aes", "AES-128-GCM", "algorithm", {"primitive": "ae", **family("AES"), "parameterSetIdentifier": "128", "mode": "gcm"}, at(tls)),
+        asset("tls", "TLSv1.2", "protocol", protocol, at(tls)),
+        # Source code: one asset with every place, and what stands on the line as context.
+        asset("ecdsa", "ECDSA-secp256r1-SHA-256", "algorithm", {"primitive": "signature", **family("ECDSA"), **curve, "cryptoFunctions": ["sign"]},
+              at(java, 41, planted(31)), at(java, 88, planted(32)), at("app/tools/seal.py", 7)),
+        {"type": "file", "bom-ref": ref("config"), "name": "openssl.cnf", "properties": [{"name": "theia:openssl:MinProtocol", "value": "TLSv1.2"}], "evidence": {"occurrences": [at(tls)]}},
+    ]
+    return {
+        "$schema": f"http://cyclonedx.org/schema/bom-{spec}.schema.json",
+        "bomFormat": "CycloneDX", "specVersion": spec, "serialNumber": f"urn:uuid:{ref('document ' + spec)}", "version": 1,
+        "metadata": {"timestamp": "2026-12-01T08:00:00Z", "lifecycles": [{"phase": "post-build"}],
+                     "tools": {"services": [{"provider": {"name": "Example Tools"}, "name": "Example scanner", "version": "1.0.0"}]},
+                     "properties": [{"name": "commit", "value": digest("commit")[:40]}]},
+        "components": components,
+        "dependencies": [
+            {"ref": ref("rsa-signature"), "dependsOn": [ref("rsa"), ref("sha256")]},
+            {"ref": ref("rsa-key"), "dependsOn": [ref("rsa")]},
+            {"ref": ref("shop"), "dependsOn": [ref("rsa-key"), ref("rsa-signature")]},
+            {"ref": ref("next"), "dependsOn": [ref("ml-dsa-key"), ref("ml-dsa")]},
+            {"ref": ref("tls"), "dependsOn": [ref("ecdhe"), ref("aes")]},
+        ],
+    }
+
+
 def documents():
+    for spec in ("1.6", "1.7"):
+        yield f"image-scan-{spec}.cdx.json", scan(spec)
     yield "payroll-client-1.6.cdx.json", payroll("1.6")
     yield "payroll-client-1.7.cdx.json", payroll("1.7")
     corrected = payroll("1.6")

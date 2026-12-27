@@ -335,7 +335,7 @@ export function createCboms() {
     if (!found) return missing();
     if (child === 'export')
       return user.export
-        ? new Response(JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6', components: [] }), {
+        ? new Response(JSON.stringify({ bomFormat: 'CycloneDX', specVersion: params.get('specVersion') ?? '1.6', components: [] }), {
             headers: {
               'Content-Type': 'application/vnd.cyclonedx+json',
               'Content-Disposition': 'attachment; filename=cove-cbom-example.cdx.json',

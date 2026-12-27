@@ -32,7 +32,7 @@ public sealed class CycloneDxAdapter : IFileAdapter
     private static readonly AdapterDescriptor Descriptor = new()
     {
         Kind = Kind,
-        AdapterVersion = "1.0.0",
+        AdapterVersion = "1.1.0",
         SupportedSchemaVersions = ["CycloneDX 1.6", "CycloneDX 1.7"],
         AcceptedContentTypes = ["application/vnd.cyclonedx+json", "application/json"],
         RecordKinds = [RecordKinds.BomDocument, RecordKinds.BomComponent, RecordKinds.BomDependency],

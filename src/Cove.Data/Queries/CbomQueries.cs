@@ -301,20 +301,29 @@ public sealed class CbomQueries(CoveDbContext db)
             .GroupBy(c => c).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         var certificates = (await all.Where(c => c.CryptoAssetType == CbomAssetType.Certificate).Select(c => new { c.DocumentId, c.BomRef, c.Name, Known = c.FirstKnownAt <= asOf, c.DetailJson }).ToListAsync(ct))
             .Select(c => (Row: c, Record: Canonical.Deserialize(c.DetailJson) as BomComponentRecord)).ToList();
-        var refs = certificates.SelectMany(c => new[] { c.Record?.SubjectPublicKeyRef, c.Record?.SignatureAlgorithmRef }).OfType<string>().Distinct().ToList();
+        // A certificate names its key, and the key names its algorithm.
+        var keyRefs = certificates.Select(c => c.Record?.SubjectPublicKeyRef).OfType<string>().Distinct().ToList();
+        var algorithmOf = (keyRefs.Count == 0 ? [] : await all.Where(c => c.CryptoAssetType == RelatedMaterial && keyRefs.Contains(c.BomRef)).Select(c => new { c.DocumentId, c.BomRef, c.DetailJson }).ToListAsync(ct))
+            .ToDictionary(k => (k.DocumentId, k.BomRef), k => (Canonical.Deserialize(k.DetailJson) as BomComponentRecord)?.RelatedMaterialAlgorithmRef);
+        string? KeyRef(Guid bill, string? key) => key is null ? null : algorithmOf.GetValueOrDefault((bill, key)) ?? key;
+        var refs = certificates.SelectMany(c => new[] { KeyRef(c.Row.DocumentId, c.Record?.SubjectPublicKeyRef), c.Record?.SignatureAlgorithmRef }).OfType<string>().Distinct().ToList();
         var algorithms = (refs.Count == 0 ? [] : await all.Where(c => c.CryptoAssetType == CbomAssetType.Algorithm && refs.Contains(c.BomRef)).Select(c => new { c.DocumentId, c.BomRef, c.Name, c.Primitive, Set = c.ParameterSetIdentifier }).ToListAsync(ct))
             .ToLookup(a => (a.DocumentId, a.BomRef), a => InventoryQueries.Declared(a.Name, a.Primitive, a.Set).Algorithm);
         return counted.Select(c => new Part(c.Key.DocumentId, Declared(c.Key.Type, c.Key.Name, c.Key.Primitive, c.Key.Set, null, "") with { Count = c.Count }, c.Key.Known, $"{c.Key.Type}\n{c.Key.Name}\n{c.Key.Primitive}\n{c.Key.Set}"))
             .Concat(certificates.Select(c =>
             {
                 AlgorithmClass? Of(string? bomRef) => bomRef is null ? null : algorithms[(c.Row.DocumentId, bomRef)].FirstOrDefault();
-                var (key, signature) = (Of(c.Record?.SubjectPublicKeyRef), Of(c.Record?.SignatureAlgorithmRef));
+                var (key, signature) = (Of(KeyRef(c.Row.DocumentId, c.Record?.SubjectPublicKeyRef)), Of(c.Record?.SignatureAlgorithmRef));
                 var verdict = Cbom.OfCertificate(key, signature);
                 return new Part(c.Row.DocumentId, Declared(CbomAssetType.Certificate,
                     Cbom.CanonicalCertificate(c.Record?.CertificateSubject ?? c.Row.Name, c.Record?.CertificateIssuer, c.Record?.CertificateNotAfter),
-                    c.Row.Name, null, verdict, key?.Weakness is not null || signature?.Weakness is not null, verdict == CryptoClass.Unknown ? "The bill does not say which algorithms this certificate uses." : null, c.Row.BomRef), c.Row.Known, null);
+                    c.Row.Name, null, verdict, key?.Weakness is not null || signature?.Weakness is not null, verdict == CryptoClass.Unknown ? "The bill does not say which algorithms this certificate uses." : null, c.Row.BomRef) with
+                { Stated = StatedIn(c.Record) }, c.Row.Known, null);
             })).ToLookup(p => p.Bill);
     }
+
+    private const string RelatedMaterial = "related-crypto-material";
+    private static (string, int)? StatedIn(BomComponentRecord? record) => record?.FirstPlace is { } first ? (first, record.Places) : null;
 
     private IQueryable<BomComponent> Parts(List<Guid> bills) => db.BomComponents.AsNoTracking().Where(c => bills.Contains(c.DocumentId) && c.RetiredAt == null && c.CryptoAssetType != null);
 
@@ -341,13 +350,15 @@ public sealed class CbomQueries(CoveDbContext db)
                 .OrderBy(c => c.Group == last).ThenBy(c => c.Row.BomRef).ThenBy(c => c.Row.Id).Take(most).Select(c => c.Row);
         }
         found.AddRange((await rows.Select(c => new { c.DocumentId, c.BomRef, Type = c.CryptoAssetType!, c.Name, c.Primitive, Set = c.ParameterSetIdentifier, c.DetailJson }).ToListAsync(ct))
-            .Select(c => (c.DocumentId, Declared(c.Type, c.Name, c.Primitive, c.Set, Canonical.Deserialize(c.DetailJson) as BomComponentRecord, c.BomRef))));
+            .Select(c => (c.DocumentId, c, Record: Canonical.Deserialize(c.DetailJson) as BomComponentRecord))
+            .Select(x => (x.DocumentId, Declared(x.c.Type, x.c.Name, x.c.Primitive, x.c.Set, x.Record, x.c.BomRef) with { Stated = StatedIn(x.Record) })));
         return await PlacedAsync(found, ct);
     }
 
     /// <summary>
     /// Says where each part is: the component of the bill that holds it, or that the bill says provides it, by name. The bill's own reference,
-    /// which stands there before, tells a reader nothing, so without such a component the place is empty.
+    /// which stands there before, tells a reader nothing, so without such a component it is the first place in the files
+    /// that the bill states, or empty.
     /// </summary>
     private async Task<List<(Guid Bill, CbomAsset Asset)>> PlacedAsync(List<(Guid Bill, CbomAsset Asset)> found, CancellationToken ct)
     {
@@ -363,7 +374,8 @@ public sealed class CbomQueries(CoveDbContext db)
         var places = holders.Select(h => (h.DocumentId, h.BomRef, Place: Named(h.Name, h.Version)))
             .Concat(providers.SelectMany(p => JsonSerializer.Deserialize<List<string>>(p.Provides, Canonical.Json)!.Select(r => (p.DocumentId, BomRef: r, Place: Named(p.Name, p.Version)))))
             .Distinct().OrderBy(p => p.Place, StringComparer.Ordinal).ToLookup(p => (p.DocumentId, p.BomRef), p => p.Place);
-        return [.. found.Select(f => (f.Bill, f.Asset with { Where = places[(f.Bill, f.Asset.Where)].FirstOrDefault() ?? "", Places = Math.Max(1, places[(f.Bill, f.Asset.Where)].Count()) }))];
+        return [.. found.Select(f => (f.Bill, places[(f.Bill, f.Asset.Where)].ToList() is { Count: > 0 } held ? f.Asset with { Where = held[0], Places = held.Count }
+            : f.Asset with { Where = f.Asset.Stated?.First ?? "", Places = f.Asset.Stated?.Count ?? 1 }))];
 
         static string Named(string name, string? version) => version is null ? name : $"{name} {version}";
     }

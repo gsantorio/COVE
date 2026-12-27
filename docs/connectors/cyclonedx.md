@@ -2,7 +2,7 @@
 
 Imports CycloneDX JSON 1.6 and 1.7, for both CBOM and ordinary SBOM files, and exports a derived BOM in either version. Everything in a BOM is `declared`: a listed library is a dependency of an artifact. It is never proof that code ran or that an algorithm was negotiated.
 
-**Verification: fixtures only.** Not tested against BOMs from real build tools. See [Unverified](#unverified).
+**Verification: fixtures only.** One fixture has the shape that the public source and documentation of the CBOMkit tools describe; its content is made up. Not tested against BOMs from real tools. See [Unverified](#unverified).
 
 ## Schemas
 
@@ -60,6 +60,7 @@ Rows come in this order: one `bomDocument`, one `bomComponent` for each componen
 - `ArtifactDigest` is the root component's first SHA-2 or SHA-3 digest, SHA-256 preferred. MD5, SHA-1 and others are kept on the component but do not identify an artifact.
 - `ComponentCount` and `DependencyCount` count what the document contains, including rejected rows.
 - `UnresolvedReferences` lists refs used by dependencies or cryptographic properties that no accepted component defines. This includes refs to rejected components, to services and to other documents. It is not an error.
+- A certificate names its signature algorithm and its key by reference, and a key its algorithm. Version 1.7 says this in one list, `relatedCryptographicAssets`. COVE takes an entry from it when there is only one of its kind.
 - Dependency cycles are allowed and noted on the document.
 
 ## Kept fields
@@ -74,13 +75,14 @@ Anything not listed is dropped, and its field name is noted in `Uncertainty`. Th
 | Algorithms | All fields, including the 1.7 family and elliptic curve |
 | Protocols | All fields, including cipher suites, TLS groups, signature schemes and IKEv2 transforms |
 | Certificates | All fields except `certificateExtensions` and the reasons in `certificateState` |
-| Related material | `type`, `id` and `size` only |
+| Related material | `type`, `id`, `size`, `algorithmRef` and `relatedCryptographicAssets` |
+| Evidence | `occurrences` only, and of each only `location` and `line`. The first 500 of a component |
 | References | `url`, `type` and `hashes`, for the types below |
 | Properties | Names that start with an allowed prefix |
 
 - **Reference types:** advisories, attestation, bom, certification-report, distribution, documentation, exploitability-statement, issue-tracker, license, release-notes, source-distribution, support, vcs, vulnerability-assertion, website. The address must be plain `http(s)` without user information or a query, or a BOM-Link. It is stored as text and never opened.
 - **Extension properties:** `cove.cyclonedx-properties/1` allows `cdx:` and `cove:`. Add up to 20 prefixes with `{"allowedPropertyPrefixes": ["example:"]}` in the manifest options. A name that mentions a password, secret, token, credential or key is dropped even when its prefix is allowed.
-- **Dropped with everything inside:** `description`, `author`, `authors`, `copyright`, `evidence`, `pedigree`, `releaseNotes`, `modelCard`, `data`, license texts, `signature`, and at document level `services`, `vulnerabilities`, `annotations`, `compositions`, `formulation`, `declarations`, `definitions`, `citations`, `properties` and `externalReferences`.
+- **Dropped with everything inside:** `description`, `author`, `authors`, `copyright`, `pedigree`, `releaseNotes`, `modelCard`, `data`, license texts, `signature`, and at document level `services`, `vulnerabilities`, `annotations`, `compositions`, `formulation`, `declarations`, `definitions`, `citations`, `properties` and `externalReferences`.
 
 `PermittedJson` holds the kept fields of one component in a fixed order, without its nested components.
 
@@ -88,11 +90,13 @@ Anything not listed is dropped, and its field name is noted in `Uncertainty`. Th
 
 | Content | Result |
 |---|---|
-| `relatedCryptoMaterialProperties.value`, for any material type | Component rejected, `prohibited_content` |
+| `relatedCryptoMaterialProperties.value` of a `public-key` | Dropped and noted. The component is kept |
+| `relatedCryptoMaterialProperties.value` of any other type, or one that says it is a private key | Component rejected, `prohibited_content` |
+| `evidence.occurrences[].location` that looks like a secret, is empty or is longer than 400 characters | That place is dropped and noted. The component is kept |
 | Kept text that looks like a secret: PEM header, known token formats, `password=`, user information in an address, long encoded blobs | Component or dependency rejected, `prohibited_content` |
 | `securedBy`, attachments, properties outside the allowlist | Dropped |
 
-A public key's `value` is rejected as well, because COVE needs only its metadata. The rejection names the field, never the value. Children of a rejected component are kept, with a note.
+COVE needs only the metadata of a public key: its size and the algorithm it names. Neither a note nor a rejection holds the value. What a tool writes beside a place (`additionalContext`, `symbol`) can be a line of code and is dropped. Children of a rejected component are kept, with a note.
 
 Recognizing secrets in free text is best effort. A short key pasted into a name cannot be told from a name.
 
@@ -106,13 +110,13 @@ A document `signature` sets `HadSignature`. COVE neither verifies nor keeps it.
 - The result is checked against the bundled schema. An invalid result raises an error and is never returned.
 - Only existing records are written. Missing components, a missing parent and a missing root are reported as losses. Edges to undefined components are kept and reported.
 - Content that the import left out is repeated in the report as a loss.
-- `evidence.occurrences` is written only for a code review, where COVE found the places itself. The import does not keep it.
+- `evidence.occurrences` is written with the places the import kept, or those a code review found.
 - Document-level metadata that has no COVE field, such as the lineage properties of a derived BOM, is lost when that BOM is imported again.
 
 | Conversion | Recorded as |
 |---|---|
 | Same version | No conversion. Kept fields are written unchanged |
-| 1.6 to 1.7 | No loss. Fields that 1.7 deprecates are kept and noted: `curve`, `signatureAlgorithmRef`, `subjectPublicKeyRef`, `certificateExtension`, `cryptoRefArray`, IKEv2 reference lists |
+| 1.6 to 1.7 | No loss. Fields that 1.7 deprecates are kept and noted: `curve`, `signatureAlgorithmRef`, `subjectPublicKeyRef`, `algorithmRef` of related material, `certificateExtension`, `cryptoRefArray`, IKEv2 reference lists |
 | 1.7 to 1.6, dropped | `algorithmFamily`, `versionRange`, `isExternal`, TLS groups and signature schemes, certificate serial number, fingerprint, state and lifecycle dates, `relatedCryptographicAssets`, IKEv2 names, key lengths and groups, BLAKE3 and Streebog digests, a license expression next to other licenses |
 | 1.7 to 1.6, changed | `ellipticCurve` moves to `curve`, `certificateFileExtension` to `certificateExtension`. Primitive `key-wrap` and newer protocol types become `other`. SPDX identifiers unknown to 1.6 become license names |
 
@@ -120,7 +124,7 @@ A document `signature` sets `HadSignature`. COVE neither verifies nor keeps it.
 
 ## Unverified
 
-- No BOM from a real tool has been imported. Tools that write invalid addresses or repeat the root component under `components` will have their files refused.
+- No BOM from a real tool has been imported. Files that the CBOMkit tools write name no product, so the console shows their serial number: [name it before you send it](../operations/code-hosts-and-pipelines.md#5-send-the-list-of-another-tool). Tools that write invalid addresses or repeat the root component under `components` will have their files refused.
 - During development, the 160 JSON test files of the two specification releases were run once through import and export. All files marked invalid were refused. One file marked valid, `valid-citations-1.7.json`, was also refused, because it defines `workflow-1` twice. These files are not in this repository, and no test repeats the run.
 - Exports have been checked only with the bundled schemas and COVE's own import, not with another CycloneDX tool.
 - Matching a BOM to a deployed release belongs to the pipeline.

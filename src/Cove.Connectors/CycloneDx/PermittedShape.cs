@@ -34,25 +34,33 @@ internal sealed class PermittedShape
     private readonly (string Name, PermittedShape Shape)[] _fields;
     private readonly bool _prohibited;
     private readonly bool _elsewhere;
+    private readonly int _maxItems;
+    private readonly (string Field, string Value)? _harmlessWhen;
+    private readonly bool _place;
     private readonly Func<JsonElement, CopyContext, string?>? _refuseItem;
 
     private PermittedShape(bool scalar = false, int maxLength = int.MaxValue, PermittedShape? items = null,
         (string, PermittedShape)[]? fields = null, bool prohibited = false, bool elsewhere = false,
-        Func<JsonElement, CopyContext, string?>? refuseItem = null) =>
-        (_scalar, _maxLength, _items, _fields, _prohibited, _elsewhere, _refuseItem) =
-        (scalar, maxLength, items, fields ?? [], prohibited, elsewhere, refuseItem);
+        Func<JsonElement, CopyContext, string?>? refuseItem = null, int maxItems = int.MaxValue, (string, string)? harmlessWhen = null, bool place = false) =>
+        (_scalar, _maxLength, _items, _fields, _prohibited, _elsewhere, _refuseItem, _maxItems, _harmlessWhen, _place) =
+        (scalar, maxLength, items, fields ?? [], prohibited, elsewhere, refuseItem, maxItems, harmlessWhen, place);
 
     public static readonly PermittedShape Value = new(scalar: true);
 
     /// <summary>The presence of this field refuses the whole row.</summary>
     public static readonly PermittedShape Prohibited = new(prohibited: true);
 
+    /// <summary>As <see cref="Prohibited"/>, but only left out where the field beside it has this value.</summary>
+    public static PermittedShape ProhibitedUnless(string field, string value) => new(prohibited: true, harmlessWhen: (field, value));
+
     /// <summary>Handled by the caller, so it is neither copied nor reported as left out.</summary>
     public static readonly PermittedShape Elsewhere = new(elsewhere: true);
 
     public static PermittedShape Text(int maxLength) => new(scalar: true, maxLength: maxLength);
-    public static PermittedShape List(PermittedShape items, Func<JsonElement, CopyContext, string?>? refuseItem = null) =>
-        new(items: items, refuseItem: refuseItem);
+    /// <summary>A path or an address that the caller has checked with <see cref="SensitiveText.IsSensitivePlace"/>: its slashes hold names and no encoded text.</summary>
+    public static readonly PermittedShape Place = new(scalar: true, place: true);
+    public static PermittedShape List(PermittedShape items, Func<JsonElement, CopyContext, string?>? refuseItem = null, int maxItems = int.MaxValue) =>
+        new(items: items, refuseItem: refuseItem, maxItems: maxItems);
     public static PermittedShape Object(params (string, PermittedShape)[] fields) => new(fields: fields);
     /// <summary>A value that is either a plain reference or an object, as in IKEv2 transforms.</summary>
     public static PermittedShape ValueOr(params (string, PermittedShape)[] fields) => new(scalar: true, fields: fields);
@@ -78,6 +86,8 @@ internal sealed class PermittedShape
                 return CopyObject(value, path, context);
             case JsonValueKind.Array when _items is not null:
                 return CopyList(value, path, context);
+            case JsonValueKind.String when _place:
+                return JsonValue.Create(value.GetString()!);
             case JsonValueKind.String when _scalar:
                 return JsonValue.Create(CheckText(value.GetString()!, path, Math.Min(_maxLength, context.MaxStringLength)));
             case JsonValueKind.Number when _scalar:
@@ -105,19 +115,27 @@ internal sealed class PermittedShape
     {
         var result = new JsonObject();
         foreach (var (name, shape) in _fields)
-            if (!shape._elsewhere && value.TryGetProperty(name, out var field) && shape.Copy(field, Join(path, name), context) is { } copy)
-                result[name] = copy;
+        {
+            if (shape._elsewhere || !value.TryGetProperty(name, out var field)) continue;
+            if (shape._harmlessWhen is { } when && value.TryGetProperty(when.Field, out var beside) && beside.ValueKind == JsonValueKind.String && beside.ValueEquals(when.Value) && !NamesPrivateKey(field))
+                context.Omit(Join(path, name), $"the value of a {when.Value} is not needed");
+            else if (shape.Copy(field, Join(path, name), context) is { } copy) result[name] = copy;
+        }
         foreach (var property in value.EnumerateObject())
             if (!_fields.Any(f => f.Name == property.Name)) context.Omit(Join(path, property.Name), NotAllowlisted);
         return result.Count > 0 ? result : null;
     }
+
+    /// <summary>A private key that calls itself public is still refused.</summary>
+    private static bool NamesPrivateKey(JsonElement value) => value.ValueKind != JsonValueKind.String || value.GetString()!.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase);
 
     private JsonArray? CopyList(JsonElement value, string path, CopyContext context)
     {
         var result = new JsonArray();
         foreach (var item in value.EnumerateArray())
         {
-            if (_refuseItem?.Invoke(item, context) is { } why) context.Omit(path, why);
+            if (result.Count >= _maxItems) context.Omit(path, $"only the first {_maxItems} are kept");
+            else if (_refuseItem?.Invoke(item, context) is { } why) context.Omit(path, why);
             else if (_items!.Copy(item, path + "[]", context) is { } copy) result.Add(copy);
         }
         return result.Count > 0 || value.GetArrayLength() == 0 ? result : null;
