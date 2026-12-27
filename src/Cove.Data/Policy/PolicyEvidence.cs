@@ -141,7 +141,8 @@ public sealed class PolicyEvidence
     /// <summary>Protocol versions and cipher suites a scan states: the lines of an inventory, or the version one test handshake ended on.</summary>
     private static List<string> Offered(string? itemsJson, string? extract)
     {
-        if (itemsJson is not null)
+        // A result of one test (it has an extract) speaks for the version it ended on. What else it saw on offer is shown, not judged.
+        if (itemsJson is not null && extract is null)
             return [.. (JsonSerializer.Deserialize<List<InventoryItem>>(itemsJson, Canonical.Json) ?? []).Where(i => i.Function is CryptoFunction.ProtocolVersion or CryptoFunction.DataProtection).Select(i => i.Name)];
         if (extract is null) return [];
         try

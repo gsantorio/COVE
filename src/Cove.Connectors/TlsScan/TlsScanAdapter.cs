@@ -20,6 +20,8 @@ namespace Cove.Connectors.TlsScan;
 /// names its software and often its operating system, and the key exchange methods it offered.
 /// Since diver 4 a host may be a public name a person listed for the diver (<c>public: true</c>). Such a host is
 /// known by its name, not by the address it answered from, and may carry one TLS endpoint on port 443 and nothing else.
+/// Since diver 5 an endpoint may state the signature of its handshake, and an SSH server its ciphers and MACs. Both are
+/// read from what the diver received anyway, and both are optional: a document of an older diver has neither.
 /// </summary>
 public sealed class TlsScanAdapter : IFileAdapter
 {
@@ -40,7 +42,7 @@ public sealed class TlsScanAdapter : IFileAdapter
     private static readonly AdapterDescriptor Descriptor = new()
     {
         Kind = Kind,
-        AdapterVersion = "1.3.0",
+        AdapterVersion = "1.4.0",
         SupportedSchemaVersions = [Schema],
         AcceptedContentTypes = ["application/json"],
         RecordKinds = [RecordKinds.System, RecordKinds.Service, RecordKinds.Asset, RecordKinds.ServiceSegment, RecordKinds.ScanResult, RecordKinds.Certificate, RecordKinds.CertificateUse],
@@ -54,7 +56,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             "schema", "scanId", "scanner", "tls", "range", "startedAt", "hosts[].address", "hosts[].hostname", "hosts[].hostnameSource",
             "hosts[].openUnread", "hosts[].public",
             "hosts[].endpoints[].port", "hosts[].endpoints[].observedAt", "hosts[].endpoints[].protocol",
-            "hosts[].endpoints[].cipher", "hosts[].endpoints[].group", "hosts[].endpoints[].starttls", "hosts[].endpoints[].sni",
+            "hosts[].endpoints[].cipher", "hosts[].endpoints[].group", "hosts[].endpoints[].signature", "hosts[].endpoints[].starttls", "hosts[].endpoints[].sni",
             "hosts[].endpoints[].chain[].sha256", "hosts[].endpoints[].chain[].subject", "hosts[].endpoints[].chain[].issuer",
             "hosts[].endpoints[].chain[].notBefore", "hosts[].endpoints[].chain[].notAfter", "hosts[].endpoints[].chain[].keyAlgorithm",
             "hosts[].endpoints[].chain[].keyBits", "hosts[].endpoints[].chain[].signatureAlgorithm", "hosts[].endpoints[].chain[].serial",
@@ -65,6 +67,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             "hosts[].endpoints[].certificate.keyBits", "hosts[].endpoints[].certificate.signatureAlgorithm",
             "hosts[].endpoints[].certificate.serial", "hosts[].endpoints[].certificate.names",
             "hosts[].ssh[].port", "hosts[].ssh[].observedAt", "hosts[].ssh[].banner", "hosts[].ssh[].kex", "hosts[].ssh[].hostKeys",
+            "hosts[].ssh[].ciphers", "hosts[].ssh[].macs",
         ],
     };
 
@@ -308,6 +311,9 @@ public sealed class TlsScanAdapter : IFileAdapter
         // The list also carries markers that are not methods (strict key exchange, extension info). They are left out.
         var methods = SshNames(server, "kex").Where(m => !m.StartsWith("kex-strict-", StringComparison.Ordinal) && !m.StartsWith("ext-info-", StringComparison.Ordinal)).ToList();
         var hostKeys = SshNames(server, "hostKeys");
+        var ciphers = SshNames(server, "ciphers");
+        var macs = SshNames(server, "macs");
+        List<InventoryItem> items = [.. Listed(CryptoFunction.HandshakeAuthentication, hostKeys), .. Listed(CryptoFunction.DataProtection, ciphers), .. Listed(CryptoFunction.Hash, macs)];
         var offered = methods.Any(IsPostQuantum);
         var kind = methods.Count == 0 ? ScanResultKinds.Other : offered ? ScanResultKinds.PqcOffered : ScanResultKinds.PqcNotOffered;
 
@@ -317,12 +323,15 @@ public sealed class TlsScanAdapter : IFileAdapter
         if (kind == ScanResultKinds.Other) reasons.Add("result: the server identified itself but its key exchange offer was not read, so nothing is known about its methods");
         var weak = methods.Where(m => m.Contains("sha1", StringComparison.OrdinalIgnoreCase)).ToList();
         if (weak.Count > 0) reasons.Add($"weak: the server still offers {string.Join(", ", weak)}, which rest on SHA-1 and should be switched off whatever else is done");
+        if (Weak(CryptoFunction.HandshakeAuthentication, hostKeys) is { } oldKeys) reasons.Add($"weak: host key method {oldKeys}");
+        if (Weak(CryptoFunction.DataProtection, ciphers) is { } oldCiphers) reasons.Add($"weak: cipher {oldCiphers}");
+        if (Weak(CryptoFunction.Hash, macs) is { } oldMacs) reasons.Add($"weak: MAC {oldMacs}");
         if (hostKeys.Count > 0)
         {
             var quantumSafeKeys = hostKeys.Where(SshBanner.PostQuantumHostKey).ToList();
             reasons.Add(quantumSafeKeys.Count > 0
                 ? $"authentication: the server proves who it is with {string.Join(", ", hostKeys)}. Of these, {string.Join(", ", quantumSafeKeys)} is post-quantum"
-                : $"authentication: the server proves who it is with {string.Join(", ", hostKeys)}. None of these is post-quantum. That is the normal case today and there is nothing to do yet: forging a host key needs a quantum computer at the moment of the login");
+                : $"authentication: the server proves who it is with {string.Join(", ", hostKeys)}. None of these is post-quantum. Recorded sessions are not at risk from this: forging a host key needs a quantum computer at the moment of the login. Plan the change: OpenSSH 10.6 and later support ssh-mldsa44-ed25519");
         }
         if (SshBanner.Advice(banner, methods) is { } advice) reasons.Add("advice: " + advice);
 
@@ -345,6 +354,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             Port = port,
             Transport = "TCP",
             Service = "SSH",
+            Items = items,
             PluginId = SshPlugin,
             PluginName = "SSH key exchange methods offered",
             PluginVersion = "1",
@@ -356,6 +366,16 @@ public sealed class TlsScanAdapter : IFileAdapter
             Uncertainty = reasons,
         };
         return Stamp(record, TenableDigest.ScanResult(record));
+    }
+
+    private static IEnumerable<InventoryItem> Listed(string function, IEnumerable<string> names) => names.Distinct(StringComparer.Ordinal).Select(n => new InventoryItem(function, n, null, AlgorithmRegistry.Ssh));
+
+    /// <summary>The names on a list that are a problem today, each group with its reason. Null when none is.</summary>
+    private static string? Weak(string function, IReadOnlyList<string> names)
+    {
+        var weak = names.Distinct(StringComparer.Ordinal).Select(n => (Name: n, Reason: AlgorithmRegistry.ClassifySsh(function, n).WeaknessReason)).Where(n => n.Reason is not null)
+            .GroupBy(n => n.Reason).Select(g => $"{string.Join(", ", g.Select(n => n.Name))}. {g.Key}").ToList();
+        return weak.Count == 0 ? null : string.Join(" Also ", weak);
     }
 
     private static IReadOnlyList<string> SshNames(FieldReader server, string name)
@@ -373,6 +393,24 @@ public sealed class TlsScanAdapter : IFileAdapter
             throw RowRejectedException.Invalid(endpoint.PathOf("observedAt"), "is not an ISO 8601 time with a zone");
         return at;
     }
+
+    /// <summary>The signature the server made in the handshake: a TLS name (rsa_pss_rsae_sha256), or a kind and a hash (RSA-PSS+SHA256).</summary>
+    private static string? Signature(FieldReader endpoint)
+    {
+        var name = endpoint.Text("signature");
+        if (name is null) return null;
+        return name.Length <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '+') ? name : throw RowRejectedException.Invalid(endpoint.PathOf("signature"), "is not the name of a signature");
+    }
+
+    /// <summary>
+    /// Before TLS 1.3 a handshake shows only how large a Diffie-Hellman group is. Divers up to version 4 called every such group
+    /// ffdhe and its size, which names one exact group; it is read as the size it is.
+    /// </summary>
+    private static string? Group(string? chosen, bool older) =>
+        older && chosen is not null && chosen.StartsWith("ffdhe", StringComparison.OrdinalIgnoreCase) && chosen[5..].All(char.IsAsciiDigit) ? "DH-" + chosen[5..] : chosen;
+
+    /// <summary>SSL 2.0 to TLS 1.1 and DTLS 1.0: RFC 6176, RFC 7568 and RFC 8996 end their use.</summary>
+    private static bool Deprecated(string? protocol) => AlgorithmRegistry.TlsVersion(protocol, null) is "SSL 2.0" or "SSL 3.0" or "TLS 1.0" or "TLS 1.1";
 
     private static IReadOnlyList<string> Groups(FieldReader endpoint, string name)
     {
@@ -398,13 +436,14 @@ public sealed class TlsScanAdapter : IFileAdapter
         var refused = Groups(endpoint, "groupsRefused");
         var protocol = endpoint.Text("protocol");
         var cipher = endpoint.Text("cipher");
-        var chosen = endpoint.Text("group");
         var starttls = endpoint.Text("starttls");
         var sni = endpoint.Text("sni");
         // Only TLS 1.3 can carry a quantum-safe group. A scan that reports one accepted under an older version was
         // answered with a key exchange that used no group at all (RSA key transport, or plain Diffie-Hellman), so the
         // claim is dropped and the server is recorded as not accepting it.
         var older = protocol is not null && protocol != "TLSv1.3";
+        var chosen = Group(endpoint.Text("group"), older);
+        var signature = Signature(endpoint);
         if (older)
         {
             refused = [.. refused.Concat(accepted.Where(IsPostQuantum)).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -425,7 +464,21 @@ public sealed class TlsScanAdapter : IFileAdapter
         if (older) reasons.Add($"result: the server speaks {protocol} at most. Quantum-safe key exchange needs TLS 1.3, so this server cannot accept it until it is upgraded");
         else if (kind == ScanResultKinds.PqcNotOffered) reasons.Add("result: a scanner negative is limited to the tested path and time. It does not show that post-quantum key exchange is unsupported elsewhere");
         if (older && cipher is not null && KeyTransport(cipher)) reasons.Add($"key exchange: the server chose {cipher}, which uses RSA key transport. There is no forward secrecy: whoever gets the server's key later, or a quantum computer, can read every recorded connection");
-        if (protocol is "TLSv1" or "TLSv1.0" or "TLSv1.1" or "SSLv3") reasons.Add($"weak: {protocol} is no longer considered safe, quantum computers aside");
+        var agreed = chosen is null ? null : AlgorithmRegistry.ClassifyGroup(chosen);
+        if (agreed?.WeaknessReason is { } small) reasons.Add($"weak: the server agreed its key with {chosen}. {small}");
+        if (signature is not null)
+        {
+            var signed = AlgorithmRegistry.ClassifySignature(signature);
+            if (signed.WeaknessReason is { } old) reasons.Add($"weak: the server signed the handshake with {signature}. {old}");
+            reasons.Add($"authentication: the server proved who it is with {signature}, which is " + (signed.Classification switch
+            {
+                CryptoClass.Classical => "not quantum-safe. Recorded traffic is not at risk from this: forging it needs a quantum computer at the moment of the connection",
+                CryptoClass.Unknown => "a signature that is not known here",
+                _ when signed.Standing == AlgorithmStanding.ObsoleteDraft => "a withdrawn draft",
+                _ => "quantum-safe",
+            }));
+        }
+        if (Deprecated(protocol)) reasons.Add($"weak: {protocol} is no longer considered safe, quantum computers aside");
         if (kind == ScanResultKinds.Other) reasons.Add("result: the scanner's TLS library could not offer a post-quantum group, so this endpoint was not tested for one");
         if (protocol is null) reasons.Add("protocol: the handshake did not report a protocol version");
         // What the owner of the server can do, in one sentence. Key exchange is a setting of the server's TLS software;
@@ -434,10 +487,16 @@ public sealed class TlsScanAdapter : IFileAdapter
         else if (kind == ScanResultKinds.PqcNotOffered) reasons.Add("advice: the server speaks TLS 1.3 and refused every quantum-safe group it was offered. Update its TLS software or add X25519MLKEM768 to its list of groups; OpenSSL offers it from version 3.5. Its certificate does not have to change for this");
         else if (offered && chosen is not null && !IsPostQuantum(chosen)) reasons.Add("advice: put a quantum-safe group such as X25519MLKEM768 first in the server's list of groups, so that clients which support it use it");
 
+        // A group the test did not offer alone, such as plain Diffie-Hellman, is on no other list.
+        List<InventoryItem> items = [];
+        if (signature is not null) items.Add(new(CryptoFunction.HandshakeAuthentication, signature, null, null));
+        if (chosen is not null && agreed!.Family == "DH" && !accepted.Contains(chosen, StringComparer.OrdinalIgnoreCase)) items.Add(new(CryptoFunction.KeyEstablishment, chosen, null, null));
+
         var context = (
             publicFrom is null
                 ? FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to {address} port {port} from inside {scan.Range}, offering one key-exchange group at a time. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}.")
                 : FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to the public name {name} on port {port}, which answered from {publicFrom}, offering one key-exchange group at a time. A person listed this name for the scan. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}."))
+            + " Other groups were not tested."
             + (starttls is null ? "" : $" The service was first asked to switch to TLS, the way a {starttls} client does (STARTTLS).")
             + (sni is null ? " No name was sent, so a server that chooses its certificate by name answered with its default." : $" The name {sni} was sent, as a client would send it.");
         var record = new ScanResultRecord
@@ -457,6 +516,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             Port = port,
             Transport = "TCP",
             Service = protocol,
+            Items = items,
             PluginId = Plugin,
             PluginName = "Key-exchange groups accepted",
             PluginVersion = "1",
@@ -546,12 +606,11 @@ public sealed class TlsScanAdapter : IFileAdapter
 /// <summary>What the line an SSH server sends before login says about the machine. Only what it states; nothing guessed.</summary>
 public static class SshBanner
 {
-    /// <summary>The software part of "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13": everything after the protocol version.</summary>
-    /// <summary>Host key methods that are post-quantum. The names are from IETF drafts; no released OpenSSH offers one.</summary>
-    public static bool PostQuantumHostKey(string method) =>
-        method.Contains("mldsa", StringComparison.OrdinalIgnoreCase) || method.Contains("ml-dsa", StringComparison.OrdinalIgnoreCase)
-        || method.Contains("slhdsa", StringComparison.OrdinalIgnoreCase) || method.Contains("slh-dsa", StringComparison.OrdinalIgnoreCase)
-        || method.Contains("sphincs", StringComparison.OrdinalIgnoreCase) || method.Contains("falcon", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Host key methods that are post-quantum, alone or in a hybrid. OpenSSH 10.4 (July 2026) added ssh-mldsa44-ed25519 as an experiment
+    /// that is off by default, and 10.6 (October 2026) switched it on: https://www.openssh.org/releasenotes.html.
+    /// </summary>
+    public static bool PostQuantumHostKey(string method) => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifySsh(CryptoFunction.HandshakeAuthentication, method).Classification);
 
     /// <summary>The OpenSSH version a banner states, as (major, minor); null for other software or an unreadable version.</summary>
     public static (int Major, int Minor)? OpenSshVersion(string? banner)
@@ -572,7 +631,7 @@ public static class SshBanner
     {
         if (methods.Count == 0) return null;
         if (methods.Any(m => m.Contains("mlkem", StringComparison.OrdinalIgnoreCase)))
-            return "nothing to do on this server. It offers ML-KEM, the NIST standard. A login uses it only when the client offers it too, which OpenSSH clients do from version 9.9";
+            return "nothing to do about key exchange on this server. It offers ML-KEM, the NIST standard. A login uses it only when the client offers it too, which OpenSSH clients do from version 9.9";
         if (methods.Any(m => m.Contains("sntrup", StringComparison.OrdinalIgnoreCase)))
             return "the server offers sntrup761, which protects recorded logins but is not a NIST standard. OpenSSH 9.9 and later add ML-KEM; plan that upgrade if you are held to NIST algorithms";
         return OpenSshVersion(banner) switch
@@ -583,6 +642,7 @@ public static class SshBanner
         };
     }
 
+    /// <summary>The software part of "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13": everything after the protocol version.</summary>
     public static string Software(string banner)
     {
         var parts = banner.Split('-', 3);

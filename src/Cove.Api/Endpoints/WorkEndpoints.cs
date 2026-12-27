@@ -16,6 +16,8 @@ public static class WorkEndpoints
 {
     /// <param name="Cut">The list stops at a fixed limit and reached it, so there may be more than it holds.</param>
     public sealed record ListDto<T>(IReadOnlyList<T> Items, int Total, bool Cut);
+    /// <param name="OutlivingAuthorities">Only with the whole list, for readers of details, when a threat date is set.</param>
+    public sealed record CertificateListDto(IReadOnlyList<CertificateDto> Items, int Total, bool Cut, OutlivingAuthoritiesDto? OutlivingAuthorities);
     public sealed record EvaluateBody(DateTimeOffset From, DateTimeOffset To, DateTimeOffset? AsOf, string? SnapshotId, bool Simulate);
     public sealed record PolicyDraftBody(string ProfileKey, string? Name, string? Description, string? OwnerName, string? Reference, bool Fictional, JsonElement Rules, string? Reasoning);
     public sealed record PolicyActionBody(string? Version, DateTimeOffset? EffectiveFrom, string? Reason);
@@ -64,6 +66,8 @@ public static class WorkEndpoints
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
             var dto = await takes.AddAsync(await q.CapabilityAsync(w.Value!, ct), ct);
+            // Whose certificate it is belongs to those who read certificates. Everyone may know whether it is quantum-safe.
+            if (!http.Access().Has(Permissions.ReadCertificates)) dto = dto with { Endpoints = [.. dto.Endpoints.Select(e => e with { Authentication = e.Authentication?.StateOnly() })] };
             return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto with { DetailHidden = true, Endpoints = [.. dto.Endpoints.Select(e => e with { Evidence = [], Takes = WhatItTakesQueries.VerdictOnly(e.Takes) })] });
         }).Require(Permissions.ReadHome);
 
@@ -94,10 +98,16 @@ public static class WorkEndpoints
         // Scanned servers that match nothing in inventory. Without this they would only be a number on one import.
         api.MapGet("/scan-results/not-in-inventory", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
             !Common.TryId(http, "connectorId", out var s, out var refused) ? refused! : Results.Ok(await q.ScannedOutsideInventoryAsync(s, null, ct))).Require(Permissions.ReadDetail);
-        api.MapGet("/certificates", async (HttpContext http, InventoryQueries q, GoalQueries goals, CancellationToken ct) =>
+        api.MapGet("/certificates", async (HttpContext http, InventoryQueries q, AuthorityQueries authorities, GoalQueries goals, CancellationToken ct) =>
         {
             var (among, refused) = await LeftOfGoalAsync(http, goals, GoalMeasure.Certificates, ct);
-            return refused ?? Results.Ok(List(await q.CertificatesAsync(Common.Bounded(http.Request.Query["search"], 200), int.TryParse(http.Request.Query["expiringWithinDays"], out var d) ? Math.Clamp(d, 0, 36500) : null, null, ct, among), InventoryQueries.MaxRows));
+            if (refused is not null) return refused;
+            var search = Common.Bounded(http.Request.Query["search"], 200);
+            int? within = int.TryParse(http.Request.Query["expiringWithinDays"], out var d) ? Math.Clamp(d, 0, 36500) : null;
+            var list = List(await q.CertificatesAsync(search, within, null, ct, among), InventoryQueries.MaxRows);
+            // The long list is cut at those that end last, which is where authorities stand, so they come beside the whole list.
+            var whole = search is not { Length: > 0 } && within is null && among is null && http.Access().Has(Permissions.ReadDetail);
+            return Results.Ok(new CertificateListDto(list.Items, list.Total, list.Cut, whole ? await authorities.OutlivingAsync(ct) : null));
         }).Require(Permissions.ReadCertificates);
         api.MapGet("/boms", async (InventoryQueries q, CancellationToken ct) => Results.Ok(List(await q.BomsAsync(null, ct), 1000))).Require(Permissions.ReadDetail);
         api.MapGet("/boms/{id:guid}", async (Guid id, HttpContext http, InventoryQueries q, CancellationToken ct) =>

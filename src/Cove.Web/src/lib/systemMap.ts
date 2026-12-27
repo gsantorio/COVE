@@ -7,8 +7,10 @@ import {
   expiring,
   expiryTone,
   isSsh,
+  exchangeText,
   keyExchangeText,
   presentedAt,
+  proofText,
   standalone,
   stateOf,
 } from './systems';
@@ -120,7 +122,7 @@ type Verdict = { tone: MapTone; state: string };
 /** What Systems says about one address. The map has no rule of its own for this. */
 const verdictOf = (endpoint: Endpoint): Verdict => ({
   tone: ({ safe: 'good', unsafe: 'warn', untested: 'unknown' } as const)[stateOf(endpoint)],
-  state: keyExchangeText(endpoint),
+  state: exchangeText(endpoint),
 });
 
 const NOT_LISTED: Verdict = { tone: 'unknown', state: 'Not known' };
@@ -216,6 +218,7 @@ function addressNode(
     lines: [
       ...on,
       ...(isSsh(endpoint) ? ['SSH login'] : []),
+      ...(proofText(endpoint) ? [`${isSsh(endpoint) ? 'Host keys' : 'Certificate'}: ${proofText(endpoint)?.toLowerCase()}`] : []),
       ...(tests.length > 1
         ? [
             new Set(tests.map(stateOf)).size > 1

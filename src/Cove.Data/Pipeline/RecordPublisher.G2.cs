@@ -41,7 +41,7 @@ public sealed partial class RecordPublisher
                     {
                         e.ScanId = r.ScanId; e.Repository = r.Repository; e.PluginId = r.PluginId; e.PluginName = r.PluginName; e.PluginVersion = r.PluginVersion;
                         e.ResultKind = r.ResultKind; e.TargetHostname = r.TargetHostname; e.TargetAddress = r.TargetAddress; e.Port = r.Port; e.Transport = r.Transport;
-                        e.Severity = r.Severity; e.State = r.State; e.OfferedGroupsJson = Json(r.OfferedGroups); e.TestContext = r.TestContext;
+                        e.Severity = r.Severity; e.State = r.State; e.OfferedGroupsJson = Json(r.OfferedGroups); e.ItemsJson = Json(r.Items); e.TestContext = r.TestContext;
                         e.NotesJson = r.Uncertainty.Count == 0 ? null : Json(r.Uncertainty.Take(16).Select(note => note.Length <= 600 ? note : note[..600]).ToList());
                         e.AttachmentName = r.AttachmentName; e.AttachmentPresent = r.AttachmentPresent; e.EvidenceState = r.EvidenceState; e.ObservedAt = r.ObservedAt;
                         Current(e, revision, order, observed);

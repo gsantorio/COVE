@@ -27,6 +27,11 @@ public sealed record ScanResultRecord : NormalizedRecord
     public required string ResultKind { get; init; }
     /// <summary>Names exactly as the scanner reported them. Classification happens later, against the registry.</summary>
     public IReadOnlyList<string> OfferedGroups { get; init; } = [];
+    /// <summary>
+    /// What else the same connections showed, by function: the signature of a TLS handshake, or the host keys, ciphers and MACs an SSH
+    /// server lists. An SSH name has <see cref="Classification.AlgorithmRegistry.Ssh"/> as its protocol. Empty when the source reports none.
+    /// </summary>
+    public IReadOnlyList<InventoryItem> Items { get; init; } = [];
     /// <summary>The scanner's own description of what and how it tested, limited to permitted text.</summary>
     public string? TestContext { get; init; }
     /// <summary>current or mitigated, when the source distinguishes them.</summary>

@@ -271,6 +271,72 @@ public class TlsScanAdapterTests
         Assert.Null(records.OfType<AssetRecord>().First().OperatingSystem);
     }
 
+    [Fact]
+    public async Task The_signature_of_the_handshake_is_its_own_fact_beside_the_key_exchange()
+    {
+        ScanResultRecord First(IReadOnlyList<AdapterRow> rows) => rows.Select(r => r.Record).OfType<ScanResultRecord>().First();
+        async Task<ScanResultRecord> Signed(string name) => First(await Adapter.ReadText(Changed(scan => scan["hosts"]![0]!["endpoints"]![0]!["signature"] = name)));
+        var classical = await Signed("rsa_pss_rsae_sha256");
+        Assert.Equal(ScanResultKinds.PqcOffered, classical.ResultKind);
+        Assert.Equal((CryptoFunction.HandshakeAuthentication, "rsa_pss_rsae_sha256"), (classical.Items.Single().Function, classical.Items.Single().Name));
+        Assert.Contains(classical.Uncertainty, u => u.StartsWith("authentication:", StringComparison.Ordinal));
+        Assert.DoesNotContain(classical.Uncertainty, u => u.StartsWith("weak:", StringComparison.Ordinal));
+        // What an older TLS library prints, joined by the script, and a hash that is weak today.
+        Assert.Contains((await Signed("RSA+SHA1")).Uncertainty, u => u.StartsWith("weak:", StringComparison.Ordinal) && u.Contains("SHA-1", StringComparison.Ordinal));
+        // A document of an older script has no such field. It is read as before, and nothing is claimed.
+        var before = First(await Adapter.ReadText(Example));
+        Assert.Empty(before.Items);
+        Assert.DoesNotContain(before.Uncertainty, u => u.StartsWith("authentication:", StringComparison.Ordinal));
+        Assert.Contains(await Adapter.ReadText(Changed(scan => scan["hosts"]![0]!["endpoints"]![0]!["signature"] = "a b<script>")), r => r.Rejection is not null);
+    }
+
+    [Theory]
+    [InlineData("ffdhe1024", "TLSv1.2", "DH-1024", true)]
+    [InlineData("DH-1024", "TLSv1.2", "DH-1024", true)]
+    [InlineData("ffdhe2048", "TLSv1.2", "DH-2048", false)]
+    [InlineData("ffdhe2048", "TLSv1.3", "ffdhe2048", false)]
+    public async Task A_group_known_only_by_its_size_is_not_given_the_name_of_an_exact_group(string sent, string protocol, string said, bool weak)
+    {
+        var rows = await Adapter.ReadText(Changed(scan =>
+        {
+            var endpoint = scan["hosts"]![0]!["endpoints"]![1]!;
+            (endpoint["group"], endpoint["protocol"], endpoint["cipher"]) = (sent, protocol, "DHE-RSA-AES128-SHA");
+        }));
+        var result = rows.Select(r => r.Record).OfType<ScanResultRecord>().Single(r => r.Port == 8443);
+        Assert.Equal(said, result.Items.Single(i => i.Function == CryptoFunction.KeyEstablishment).Name);
+        Assert.Equal(weak, result.Uncertainty.Any(u => u.StartsWith("weak:", StringComparison.Ordinal) && u.Contains("DH-1024", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("SSLv2")]
+    [InlineData("SSLv3")]
+    [InlineData("TLSv1.1")]
+    [InlineData("DTLSv1")]
+    public async Task An_old_protocol_version_is_weak_today(string protocol)
+    {
+        var rows = await Adapter.ReadText(Changed(scan => scan["hosts"]![0]!["endpoints"]![1]!["protocol"] = protocol));
+        Assert.Contains(rows.Select(r => r.Record).OfType<ScanResultRecord>().Single(r => r.Port == 8443).Uncertainty, u => u.StartsWith("weak: " + protocol, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_host_keys_ciphers_and_macs_of_a_greeting_are_kept_and_the_weak_ones_are_named()
+    {
+        async Task<ScanResultRecord> Ssh(string extra, string hostKeys = "\"ssh-ed25519\",\"rsa-sha2-512\"") => (await Adapter.ReadText(WithSsh("SSH-2.0-OpenSSH_10.0", "\"mlkem768x25519-sha256\"")
+            .Replace("\"hostKeys\":[\"ssh-ed25519\",\"rsa-sha2-512\"]", "\"hostKeys\":[" + hostKeys + "]" + extra, StringComparison.Ordinal))).Select(r => r.Record).OfType<ScanResultRecord>().Single(r => r.Service == "SSH");
+        var full = await Ssh(",\"ciphers\":[\"aes256-ctr\",\"aes128-cbc\"],\"macs\":[\"hmac-sha2-256\",\"hmac-md5\"]", "\"ssh-ed25519\",\"ssh-rsa\"");
+        Assert.Equal(["ssh-ed25519", "ssh-rsa", "aes256-ctr", "aes128-cbc", "hmac-sha2-256", "hmac-md5"], full.Items.Select(i => i.Name));
+        var weak = full.Uncertainty.Where(u => u.StartsWith("weak:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, weak.Count);
+        Assert.All(new[] { "ssh-rsa", "aes128-cbc", "hmac-md5" }, name => Assert.Contains(weak, u => u.Contains(name, StringComparison.Ordinal)));
+        // OpenSSH 10.6 has a post-quantum host key method on by default, so the text no longer says that none exists.
+        Assert.Contains(full.Uncertainty, u => u.StartsWith("authentication:", StringComparison.Ordinal) && u.Contains("OpenSSH 10.6", StringComparison.Ordinal) && u.Contains("ssh-mldsa44-ed25519", StringComparison.Ordinal));
+        Assert.Contains((await Ssh("", "\"ssh-mldsa44-ed25519\",\"ssh-ed25519\"")).Uncertainty, u => u.StartsWith("authentication:", StringComparison.Ordinal) && u.Contains("Of these, ssh-mldsa44-ed25519 is post-quantum", StringComparison.Ordinal));
+        // An older script sent no ciphers and no MACs: nothing is claimed about them.
+        var before = await Ssh("");
+        Assert.Equal(["ssh-ed25519", "rsa-sha2-512"], before.Items.Select(i => i.Name));
+        Assert.DoesNotContain(before.Uncertainty, u => u.StartsWith("weak:", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("SSH-2.0-OpenSSH_8.4p1 Debian-5+deb11u3", "Linux (Debian)")]
     [InlineData("SSH-2.0-OpenSSH_9.2p1 Raspbian-2+deb12u3", "Linux (Raspberry Pi OS)")]
@@ -282,7 +348,7 @@ public class TlsScanAdapterTests
         Assert.Equal(expected, SshBanner.OperatingSystem(banner));
 
     [Theory]
-    [InlineData("SSH-2.0-OpenSSH_10.0p2 Debian-7", "mlkem768x25519-sha256,curve25519-sha256", "nothing to do on this server")]
+    [InlineData("SSH-2.0-OpenSSH_10.0p2 Debian-7", "mlkem768x25519-sha256,curve25519-sha256", "nothing to do about key exchange on this server")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "sntrup761x25519-sha512@openssh.com,curve25519-sha256", "not a NIST standard")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "curve25519-sha256", "probably switched off")]
     [InlineData("SSH-2.0-OpenSSH_8.4p1 Debian-5", "curve25519-sha256", "older than 9.0")]

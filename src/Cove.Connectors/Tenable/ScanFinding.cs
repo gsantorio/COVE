@@ -149,7 +149,9 @@ internal static class TenableDigest
         ("pluginId", r.PluginId), ("pluginName", r.PluginName), ("pluginVersion", r.PluginVersion), ("severity", r.Severity),
         ("resultKind", r.ResultKind), ("offeredGroups", r.OfferedGroups), ("testContext", r.TestContext), ("state", r.State),
         ("attachmentName", r.AttachmentName), ("attachmentId", r.AttachmentId), ("attachmentPresent", r.AttachmentPresent),
-        ("evidenceState", r.EvidenceState), ("method", r.Method));
+        ("evidenceState", r.EvidenceState), ("method", r.Method),
+        // Left out when empty, so a source without them keeps its digests.
+        ("items", r.Items.Count == 0 ? null : r.Items.Select(i => $"{i.Function}|{i.Name}|{i.RawId}|{i.ProtocolVersion}")));
 
     public static string CipherInventory(CipherInventoryRecord r) => Canonical.Digest(
         ("kind", RecordKinds.CipherInventory), ("nativeKey", r.NativeKey), ("observedAt", r.ObservedAt), ("scanId", r.ScanId),

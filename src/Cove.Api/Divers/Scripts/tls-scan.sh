@@ -2,11 +2,12 @@
 # COVE diver: scan of @RANGE@ for TLS and SSH. Made for one diver (@CODE@); the token in it works once and expires.
 #
 # What it does: finds hosts in @RANGE@ that answer on common TLS ports, completes TLS handshakes offering one
-# key-exchange group at a time, reads public certificate details, and sends the result to COVE. On mail, directory
+# key-exchange group at a time, reads public certificate details and the kind of signature the server proves itself
+# with, and sends the result to COVE. On mail, directory
 # and database ports it first asks the service to switch to TLS (STARTTLS), which every client of that service does.
 # It also finds SSH servers: it reads the line an SSH server sends to every caller, which names its software and
-# often its operating system, and the list of key exchange methods the server offers. Both arrive before any login,
-# and the diver hangs up without starting one.
+# often its operating system, and the lists of methods the server offers: key exchange, host keys, ciphers and MACs.
+# Both arrive before any login, and the diver hangs up without starting one.
 # Public names: before every scan it asks COVE for the host names a person listed for this diver, and tests each one
 # by TLS on port 443 only, sending the name as a browser would. It tests no name that is not on that answer.
 # What it does not do: log in to anything, send application data, try passwords, or scan outside @RANGE@ and
@@ -55,7 +56,7 @@ if [ ! -s "$DIR/key" ]; then
   echo "COVE diver: enrolling @CODE@ with $COVE"
   host=$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-200)
   # The token goes in through standard input, so it does not show in the list of running programs.
-  reply=$(printf '{"token":"@TOKEN@","hostname":"%s","version":"tls-scan 4"}' "$host" | curl -fsS -X POST "$COVE/divers/enrol" -H 'Content-Type: application/json' -d @-)
+  reply=$(printf '{"token":"@TOKEN@","hostname":"%s","version":"tls-scan 5"}' "$host" | curl -fsS -X POST "$COVE/divers/enrol" -H 'Content-Type: application/json' -d @-)
   key=$(printf '%s' "$reply" | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')
   [ -n "$key" ] || { echo "COVE diver: enrollment was refused" >&2; exit 1; }
   printf '%s' "$key" > "$DIR/key"
@@ -70,7 +71,7 @@ set -eu
 DIR=$(cd "$(dirname "$0")" && pwd)
 COVE=$(cat "$DIR/cove")
 RANGE="@RANGE@"
-VERSION="tls-scan 4"
+VERSION="tls-scan 5"
 has() { grep -q "^$1=" "$DIR/settings" 2>/dev/null; }
 setting() { sed -n "s/^$1=//p" "$DIR/settings" 2>/dev/null | head -1; }
 # A value given for this run wins, then the saved setting, then the default. An empty value means "none".
@@ -190,13 +191,23 @@ group() {
     # Older TLS libraries call it the server's temporary key, newer ones the peer's.
     k=$(printf '%s\n' "$1" | sed -n -e 's/^Server Temp Key: *//p' -e 's/^Peer Temp Key: *//p' | head -1)
     case "$k" in
-      DH,*) g="ffdhe$(printf '%s' "$k" | sed -n 's/^DH, *\([0-9]*\) bits.*/\1/p')" ;;
+      # Only the size is known here, not which group: ffdhe2048 is the name of one exact group.
+      DH,*) g="DH-$(printf '%s' "$k" | sed -n 's/^DH, *\([0-9]*\) bits.*/\1/p')" ;;
       ECDH,*) g=$(printf '%s' "$k" | sed -n 's/^ECDH, *\([A-Za-z0-9-]*\),.*/\1/p') ;;
       *,*) g=${k%%,*} ;;
     esac
   fi
   case "$g" in prime256v1|P-256) g=secp256r1 ;; P-384) g=secp384r1 ;; P-521) g=secp521r1 ;; esac
   printf '%s' "$g" | tr -cd 'A-Za-z0-9_-' | cut -c1-64
+}
+# What the server signed the handshake with, to prove that the certificate is its own. A new TLS library prints the
+# name of the TLS standard (rsa_pss_rsae_sha256, mldsa65); an older one a kind and a hash, written here as
+# RSA-PSS+SHA256. Nothing when the server signed nothing, as with RSA key transport.
+signature_of() {
+  s=$(printf '%s\n' "$1" | sed -n 's/^Peer signature type: *//p' | head -1 | tr -cd 'A-Za-z0-9_-' | cut -c1-48)
+  h=$(printf '%s\n' "$1" | sed -n 's/^Peer signing digest: *//p' | head -1 | tr -cd 'A-Za-z0-9-' | cut -c1-12)
+  case "$s" in ''|*_*|mldsa*|ed25519|ed448|Ed25519|Ed448) h="" ;; esac
+  case "$h" in ''|UNDEF|undef) printf '%s' "$s" ;; *) printf '%s+%s' "$s" "$h" ;; esac
 }
 # Whether a handshake that offered only group $2 really used it. A quantum-safe group is offered under TLS 1.3 only,
 # the one version that can carry it. A classical group counts when TLS 1.3 was spoken or when the server answered with
@@ -209,8 +220,8 @@ used() {
 }
 
 # What an SSH server says to anyone who connects, before any login: its identification line, then its key exchange
-# offer. The diver sends only its own identification line, reads those two, and hangs up. Prints up to three lines:
-# "banner ...", "kex a,b,c", "hostkeys a,b,c".
+# offer. The diver sends only its own identification line, reads those two, and hangs up. Prints up to seven lines:
+# "banner ...", "kex a,b,c", "hostkeys a,b,c", then "ciphers a,b,c" and "macs a,b,c" for each direction.
 ssh_greeting() {
   { printf 'SSH-2.0-COVE_scan\r\n'; sleep 2; } | timeout 6 nc -w 4 "$1" "$2" 2>/dev/null | head -c 16384 | od -An -v -tx1 | tr '\n' ' ' | LC_ALL=C awk '
     function hex(s,  i, n) { n = 0; for (i = 1; i <= length(s); i++) n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1; return n }
@@ -230,15 +241,17 @@ ssh_greeting() {
       # The first packet after it is the key exchange offer (type 20): 16 random bytes, then lists of names.
       if (p + 22 > n || b[p + 5] != 20) exit
       q = p + 22
-      for (k = 1; k <= 2; k++) {
+      for (k = 1; k <= 6; k++) {
         l = word(q); q += 4
         if (l > 8000 || q + l - 1 > n) exit
         s = ""; for (j = 0; j < l; j++) if (b[q + j] > 32 && b[q + j] < 127) s = s sprintf("%c", b[q + j])
         q += l
-        print (k == 1 ? "kex " : "hostkeys ") s
+        print (k == 1 ? "kex " : k == 2 ? "hostkeys " : k <= 4 ? "ciphers " : "macs ") s
       }
     }'
 }
+# One list of an SSH greeting. Ciphers and MACs come once for each direction, nearly always the same: each name counts once.
+ssh_list() { printf '%s\n' "$1" | sed -n "s/^$2 //p" | tr ',' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ','; }
 # A comma-separated list of method names as a JSON list: at most 64 names, each of plain characters only.
 names_json() {
   printf '%s' "$1" | tr ',' '\n' | grep -E '^[A-Za-z0-9@._+-]{1,64}$' | head -128 | sed 's/.*/"&"/' | tr '\n' ',' | sed 's/,$//'
@@ -284,7 +297,7 @@ sshservers=0
 unread=0
 first_host=1
 STARTED=$(now)
-printf '{"schema":"cove.tls-scan/1","scanId":"@CODE@-%s","scanner":"COVE scan diver 4","tls":"%s","range":"%s","startedAt":"%s","addressesTried":%s,"hosts":[' \
+printf '{"schema":"cove.tls-scan/1","scanId":"@CODE@-%s","scanner":"COVE scan diver 5","tls":"%s","range":"%s","startedAt":"%s","addressesTried":%s,"hosts":[' \
   "$(date -u +%Y%m%dT%H%M%SZ)" "$(clean "$TLSLIB")" "$RANGE" "$STARTED" "$total" > "$WORK/doc"
 for file in "$WORK"/open/* "$WORK"/public/*; do
   [ -f "$file" ] || continue
@@ -331,6 +344,7 @@ for file in "$WORK"/open/* "$WORK"/public/*; do
     opts="$opts $old"
     protocol=$(version "$out")
     chosen=$(group "$out")
+    signed=$(signature_of "$out")
     at=$(now)
     accepted=""; refused=""; again=""
     if [ "$protocol" = TLSv1.3 ]; then try="$PQ $CLASSICAL"; else try="$CLASSICAL"; fi
@@ -381,8 +395,8 @@ for file in "$WORK"/open/* "$WORK"/public/*; do
       fi
     done
     rm -f "$WORK"/cert[0-9]*
-    fragments="$fragments,$(printf '{"port":%s,"observedAt":"%s","protocol":%s,"cipher":%s,"group":%s,"starttls":%s,"sni":%s,"groupsAccepted":[%s],"groupsRefused":[%s]%s,"chain":[%s]}' \
-      "$p" "$at" "$(text "$protocol")" "$(text "$suite")" "$(text "$chosen")" "$(text "$start")" "$(text "$sni")" "${accepted#,}" "${refused#,}" "$certificate" "${chain#,}")"
+    fragments="$fragments,$(printf '{"port":%s,"observedAt":"%s","protocol":%s,"cipher":%s,"group":%s,"signature":%s,"starttls":%s,"sni":%s,"groupsAccepted":[%s],"groupsRefused":[%s]%s,"chain":[%s]}' \
+      "$p" "$at" "$(text "$protocol")" "$(text "$suite")" "$(text "$chosen")" "$(text "$signed")" "$(text "$start")" "$(text "$sni")" "${accepted#,}" "${refused#,}" "$certificate" "${chain#,}")"
     endpoints=$((endpoints + 1))
   done
   ssh=""
@@ -391,9 +405,11 @@ for file in "$WORK"/open/* "$WORK"/public/*; do
       greeting=$(ssh_greeting "$a" "$p")
       banner=$(printf '%s\n' "$greeting" | sed -n 's/^banner //p' | head -1)
       [ -n "$banner" ] || continue
-      kex=$(names_json "$(printf '%s\n' "$greeting" | sed -n 's/^kex //p' | head -1)")
-      hostkeys=$(names_json "$(printf '%s\n' "$greeting" | sed -n 's/^hostkeys //p' | head -1)")
-      ssh="$ssh,$(printf '{"port":%s,"observedAt":"%s","banner":%s,"kex":[%s],"hostKeys":[%s]}' "$p" "$(now)" "$(text "$banner")" "$kex" "$hostkeys")"
+      kex=$(names_json "$(ssh_list "$greeting" kex)")
+      hostkeys=$(names_json "$(ssh_list "$greeting" hostkeys)")
+      ciphers=$(names_json "$(ssh_list "$greeting" ciphers)")
+      macs=$(names_json "$(ssh_list "$greeting" macs)")
+      ssh="$ssh,$(printf '{"port":%s,"observedAt":"%s","banner":%s,"kex":[%s],"hostKeys":[%s],"ciphers":[%s],"macs":[%s]}' "$p" "$(now)" "$(text "$banner")" "$kex" "$hostkeys" "$ciphers" "$macs")"
       sshservers=$((sshservers + 1))
     done
   fi

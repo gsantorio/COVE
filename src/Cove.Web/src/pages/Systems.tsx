@@ -6,6 +6,7 @@ import { capabilityQuery, certificatesQuery, coverageQuery, trafficGroupsQuery }
 import { Connect } from '../components/access';
 import { Address, Unbroken } from '../components/address';
 import { CellLegend, SystemCells } from '../components/cells';
+import { keyName } from '../lib/certificates';
 import { UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { OutsideServices } from '../components/traffic';
@@ -17,6 +18,7 @@ import { useSubjects } from '../lib/names';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import {
   contains,
+  exchangeText,
   expiring,
   endText,
   expiryText,
@@ -26,6 +28,9 @@ import {
   methodText,
   notesOf,
   ownersOf,
+  proofLine,
+  proofText,
+  sshLists,
   staleSince,
   standalone,
   stateOf,
@@ -50,7 +55,19 @@ type Context = { owner: string | undefined; seesOwners: boolean; seesCertificate
 
 /** Hidden, absent and not applicable are three different answers, and only one of them asks for action. */
 function CertificateCell({ endpoint, certificate, owner, seesCertificates }: SystemEndpoint & Context) {
-  if (isSsh(endpoint)) return <span className="text-muted">SSH uses its own keys, not a web certificate</span>;
+  const proof = proofText(endpoint);
+  if (isSsh(endpoint)) {
+    const { hostKeys } = sshLists(endpoint);
+    if (!proof) return <span className="text-muted">SSH uses its own keys, not a web certificate</span>;
+    return (
+      <>
+        Host keys: {proof.toLowerCase()}
+        {hostKeys.length > 0 && (
+          <span className="block text-sm [overflow-wrap:anywhere] text-muted">{hostKeys.join(', ')}</span>
+        )}
+      </>
+    );
+  }
   if (!seesCertificates) return <span className="text-muted">Not in your role</span>;
   if (!certificate)
     return (
@@ -67,6 +84,12 @@ function CertificateCell({ endpoint, certificate, owner, seesCertificates }: Sys
           {standalone(endText(certificate))}
         </span>
       )}
+      {proof && (
+        <span className="block text-sm [overflow-wrap:anywhere] text-muted">
+          {proof}: {keyName(certificate)}
+          {endpoint.authentication?.signature && `, signs with ${endpoint.authentication.signature}`}
+        </span>
+      )}
     </>
   );
 }
@@ -74,8 +97,8 @@ function CertificateCell({ endpoint, certificate, owner, seesCertificates }: Sys
 function summaryText(row: SystemRow): string {
   const { endpoints, safe, state } = row;
   const [only] = endpoints;
-  if (endpoints.length === 1 && only) return keyExchangeText(only.endpoint);
-  if (state === 'safe') return 'Quantum-safe';
+  if (endpoints.length === 1 && only) return exchangeText(only.endpoint);
+  if (state === 'safe') return 'Quantum-safe key exchange';
   if (endpoints.every(({ endpoint }) => staleSince(endpoint))) return 'Tests out of date';
   if (endpoints.every(({ endpoint }) => stateOf(endpoint) === 'untested')) return 'Not tested';
   return `${safe} of ${endpoints.length} addresses quantum-safe`;
@@ -161,13 +184,14 @@ function System({
             <tr className="text-xs text-quiet">
               <th className="py-1 pr-4 font-normal">Address</th>
               <th className="py-1 pr-4 font-normal">Key exchange</th>
-              <th className="py-1 pr-4 font-normal">Certificate</th>
+              <th className="py-1 pr-4 font-normal">Certificate or host keys</th>
               <th className="py-1 font-normal">{whenHeading('Last checked')}</th>
             </tr>
           </thead>
           <tbody className="@max-2xl:block">
             {row.endpoints.map(({ endpoint, address, certificate }) => {
               const method = methodText(endpoint);
+              const { ciphers, macs } = sshLists(endpoint);
               // Every role that sees the result sees when it was found; the single scans are for some roles only.
               const tested = endpoint.lastTestedAt ?? endpoint.evidence[0]?.observedAt;
               // What it takes says what to do, so the general advice of the scan does not stand beside it.
@@ -201,6 +225,13 @@ function System({
                             </li>
                           ))}
                         </ul>
+                      )}
+                      {ciphers.length + macs.length > 0 && (
+                        <details className="mt-1 text-sm [overflow-wrap:anywhere] text-muted @max-2xl:col-span-2">
+                          <summary>Ciphers and MACs offered</summary>
+                          <p>Ciphers: {ciphers.join(', ') || 'not read'}</p>
+                          <p>MACs: {macs.join(', ') || 'not read'}</p>
+                        </details>
                       )}
                     </td>
                     <td className="@max-2xl:col-span-2 @2xl:py-1.5 @2xl:pr-4">
@@ -305,6 +336,7 @@ export function Systems() {
   const state = STATES.find(({ value }) => value === params.get('state'))?.value;
   const takes = TAKES.find(({ value }) => value === params.get('takes'))?.value;
   const every = capability.data?.endpoints ?? [];
+  const proof = proofLine(every);
   const held = certificates.data?.items ?? [];
   const all = systemRows(every, held);
   const left = goal.left && leftOf(every, goal.left);
@@ -373,6 +405,16 @@ export function Systems() {
               ))}
             </div>
             {rows.length > 0 && <CellLegend rows={rows} />}
+            {proof && (
+              <p className="max-w-[var(--cove-measure)]">
+                {proof}{' '}
+                <span className="text-muted">
+                  Key exchange comes first: traffic recorded today can be decrypted later, but a forged certificate only
+                  helps an attacker during a live connection. Replace certificates once your certificate authority
+                  issues quantum-safe ones.
+                </span>
+              </p>
+            )}
           </section>
           <section aria-labelledby="list" className="section">
             <h2 id="list">

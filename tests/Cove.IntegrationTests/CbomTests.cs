@@ -237,6 +237,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
                     PluginId = "groups",
                     ResultKind = ScanResultKinds.PqcOffered,
                     OfferedGroups = [group],
+                    // The signature of the handshake stands in the list beside the key exchange, as a use of its own.
+                    Items = state == EvidenceState.Tested ? [new(CryptoFunction.HandshakeAuthentication, "mldsa65", null, null)] : [],
                     TargetHostname = "payroll.example.test",
                     Port = 443,
                     EvidenceState = state,
@@ -293,8 +295,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             // An old version of TLS cannot be quantum-safe. A new one does not say which algorithms are used.
             var versions = Items(await ana.GetAsync("west", $"{Route}/system/{payroll}?{March}"), "assets").Where(a => Text(a, "assetType") == "protocol" && Text(a, "origin") == "observed").ToDictionary(a => Text(a, "name")!, a => (Text(a, "classification"), a.GetProperty("weak").GetBoolean()));
             Assert.Equal((("classical", true), ("unknown", false)), (versions["TLSv1.0"], versions["TLSv1.3"]));
-            Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
-            Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
+            Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
+            Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
             Assert.Empty(await SeenAsync("from=2032-04-01T00:00:00Z&to=2032-05-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
 
             // Each side looks at the 30 days that end on its date. What the later 30 days no longer show is gone.

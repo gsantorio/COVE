@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '../api/client';
-import { isAuthority, notesOf, systemRows } from './systems';
+import { exchangeText, isAuthority, notesOf, proofLine, proofText, sshLists, systemRows } from './systems';
 
 const endpoint = (notes: string[]): Schemas['EndpointCapability'] =>
   ({
@@ -53,5 +53,45 @@ describe('the certificates a server sends', () => {
     expect(row?.endpoints[0]?.certificate?.subjectCommonName).toBe('old.example.test');
     expect(isAuthority(root)).toBe(true);
     expect(isAuthority(own)).toBe(false);
+  });
+});
+
+describe('how a server proves who it is', () => {
+  type Proof = NonNullable<Schemas['EndpointCapability']['authentication']>['state'];
+  const server = (state: Proof | null, over: Partial<Schemas['EndpointCapability']> = {}) => ({
+    ...endpoint([]),
+    status: 'offered' as const,
+    authentication: state && { state },
+    ...over,
+  });
+
+  const read = (lists: Partial<Schemas['ScanEvidence']>) => ({ id: 's1', notes: [], ...lists }) as unknown as Schemas['ScanEvidence'];
+
+  it('counts the servers with quantum-safe key exchange whose certificate is not, and names what is not known', () => {
+    expect(proofLine([server('notQuantumSafe'), server('notQuantumSafe'), server('quantumSafe'), server(null)])).toBe(
+      '2 of 4 TLS servers that accept quantum-safe key exchange still have a certificate that is not quantum-safe. The certificate of 1 is not known.',
+    );
+    expect(proofLine([server('quantumSafe'), server('unknown')])).toBe(
+      '1 of 2 TLS servers that accept quantum-safe key exchange also has a quantum-safe certificate. The certificate of 1 is not known.',
+    );
+  });
+
+  it('says nothing without a server that accepts it, or when no certificate is known', () => {
+    expect(proofLine([endpoint([])])).toBeUndefined();
+    expect(proofLine([server(null), server('unknown')])).toBeUndefined();
+    expect(proofLine([server('notQuantumSafe', { protocol: 'SSH', evidence: [read({})] })])).toBeUndefined();
+  });
+
+  it('never lets the state of the key exchange stand for the certificate', () => {
+    expect(exchangeText(server('notQuantumSafe'))).toBe('Quantum-safe key exchange');
+    expect(proofText(server('notQuantumSafe'))).toBe('Not quantum-safe yet');
+    expect(proofText(server('unknown'))).toBe('Not known if quantum-safe');
+    expect(proofText(server(null))).toBeFalsy();
+  });
+
+  it('gives the lists of an SSH server, and empty ones for a result of an older scan', () => {
+    const ssh = server(null, { protocol: 'SSH', evidence: [read({ ciphers: ['aes128-cbc'], macs: ['hmac-md5'] })] });
+    expect(sshLists(ssh)).toEqual({ hostKeys: [], ciphers: ['aes128-cbc'], macs: ['hmac-md5'] });
+    expect(sshLists(server(null, { protocol: 'SSH', evidence: [read({})] }))).toEqual({ hostKeys: [], ciphers: [], macs: [] });
   });
 });

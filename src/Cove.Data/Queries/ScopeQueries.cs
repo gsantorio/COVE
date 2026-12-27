@@ -21,11 +21,17 @@ public sealed record ScanEvidenceDto(Guid Id, string ScanId, string PluginId, st
 {
     /// <summary>What the source said about this result: why, what is weak, and advice for the owner.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>What an SSH server lists beside its key exchange methods, in its own order. Empty when the source did not read them.</summary>
+    public IReadOnlyList<string> HostKeys { get; init; } = [];
+    public IReadOnlyList<string> Ciphers { get; init; } = [];
+    public IReadOnlyList<string> Macs { get; init; } = [];
 }
 public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, int Port, string AssetName, string? ServiceName, string? SystemName, string Status,
     IReadOnlyList<string> OfferedGroups, IReadOnlyList<ScanEvidenceDto> Evidence, string Reason, DateTimeOffset? LastTestedAt = null, bool Discovered = false,
     string? Protocol = null, string? OperatingSystem = null, string? Standard = null)
 {
+    /// <summary>How it proves who it is, apart from key exchange. Null when nothing is known.</summary>
+    public ServerAuthenticationDto? Authentication { get; init; }
     /// <summary>The connections that describe or tested this server address, by name. It is counted once whatever their number.</summary>
     public IReadOnlyList<string> SeenBy { get; init; } = [];
     /// <summary>Every system that uses this address. `SystemName` is only the first of them. For goals, which are counted on the server.</summary>
@@ -70,6 +76,8 @@ public sealed class ScopeQueries(CoveDbContext db)
 {
     public const int DefaultScannerFreshnessHours = 14 * 24;
     private static IReadOnlyList<string> List(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<string>>(json, Canonical.Json) ?? [];
+    private static IReadOnlyList<InventoryItem> Items(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<InventoryItem>>(json, Canonical.Json) ?? [];
+    private static List<string> Ssh(Tested s, string function) => [.. s.Items.Where(i => i.Function == function && i.ProtocolVersion == AlgorithmRegistry.Ssh).Select(i => i.Name)];
     private static DateTimeOffset End(QueryWindow w) => w.To ?? w.AsOf;
 
     /// <summary>What <see cref="Pipeline.RecordPublisher"/> puts before the key of a cipher inventory, in the table and not in the history.</summary>
@@ -95,16 +103,16 @@ public sealed class ScopeQueries(CoveDbContext db)
         select new EarlierScan { Scan = s, Revision = r });
 
     /// <summary>One scanner result about an endpoint, from its row or from the history.</summary>
-    private sealed record Tested(Guid Id, Guid EndpointId, Guid Source, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, string? State, IReadOnlyList<string> Offered, IReadOnlyList<string> Notes, Guid? EvidenceId);
+    private sealed record Tested(Guid Id, Guid EndpointId, Guid Source, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, string? State, IReadOnlyList<string> Offered, IReadOnlyList<string> Notes, IReadOnlyList<InventoryItem> Items, Guid? EvidenceId);
 
     private async Task<ILookup<Guid, Tested>> TestedAsync(List<Guid> endpoints, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
     {
         var (fits, earlier) = ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.EndpointId != null && endpoints.Contains(s.EndpointId.Value) && s.RecordKind == RecordKinds.ScanResult && s.RetiredAt == null && s.FirstKnownAt <= asOf), end, asOf);
         var tested = (await fits.Where(s => s.ObservedAt != null && (s.ResultKind == ScanResultKinds.PqcOffered || s.ResultKind == ScanResultKinds.PqcNotOffered)).ToListAsync(ct))
-            .Select(s => new Tested(s.Id, s.EndpointId!.Value, s.SourceInstanceId, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.State, List(s.OfferedGroupsJson), List(s.NotesJson), s.CurrentRevisionId)).ToList();
+            .Select(s => new Tested(s.Id, s.EndpointId!.Value, s.SourceInstanceId, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.State, List(s.OfferedGroupsJson), List(s.NotesJson), Items(s.ItemsJson), s.CurrentRevisionId)).ToList();
         foreach (var e in await earlier.Select(e => new { e.Scan.Id, EndpointId = e.Scan.EndpointId!.Value, e.Scan.SourceInstanceId, RevisionId = e.Revision.Id, e.Revision.ExtractJson }).ToListAsync(ct))
             if (Canonical.Deserialize(e.ExtractJson) is ScanResultRecord { ResultKind: ScanResultKinds.PqcOffered or ScanResultKinds.PqcNotOffered } r)
-                tested.Add(new Tested(e.Id, e.EndpointId, e.SourceInstanceId, r.ScanId, r.PluginId, r.ResultKind, r.ObservedAt, r.State, r.OfferedGroups, r.Uncertainty, e.RevisionId));
+                tested.Add(new Tested(e.Id, e.EndpointId, e.SourceInstanceId, r.ScanId, r.PluginId, r.ResultKind, r.ObservedAt, r.State, r.OfferedGroups, r.Uncertainty, r.Items, e.RevisionId));
         return tested.ToLookup(t => t.EndpointId);
     }
 
@@ -220,6 +228,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                                  select new { Id = e.SupersededById!.Value, a.SourceInstanceId }).ToListAsync(ct)).Concat(targets.Select(t => new { t.Endpoint.Id, SourceInstanceId = t.AssetSource })).ToLookup(x => x.Id, x => x.SourceInstanceId);
         var scans = await TestedAsync(ids, end, w.AsOf, ct);
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var presented = await ServerAuthenticationDto.PresentedAsync(db, [.. eligible.Select(t => t.Endpoint.Hostname).OfType<string>().Distinct()], end, w.AsOf, ct);
 
         var rows = new List<EndpointCapabilityDto>();
         foreach (var t in eligible)
@@ -238,7 +247,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                 1 => ("negative", "The scan found no quantum-safe key exchange on offer, on the path and at the time it tested."),
                 _ => ("conflicting", "The newest scans disagree. Each is listed with its data source and its date."),
             };
-            var evidence = current.OrderByDescending(s => s.ObservedAt).Select(s => new ScanEvidenceDto(s.Id, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.Offered, sources.GetValueOrDefault(s.Source, ""), s.State, s.EvidenceId) { Notes = s.Notes }).ToList();
+            var evidence = current.OrderByDescending(s => s.ObservedAt).Select(s => new ScanEvidenceDto(s.Id, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.Offered, sources.GetValueOrDefault(s.Source, ""), s.State, s.EvidenceId) { Notes = s.Notes, HostKeys = Ssh(s, CryptoFunction.HandshakeAuthentication), Ciphers = Ssh(s, CryptoFunction.DataProtection), Macs = Ssh(s, CryptoFunction.Hash) }).ToList();
             var offered = status == "offered" ? deciding.SelectMany(s => s.Offered).Where(g => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifyGroup(g).Classification)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList() : [];
             // A withdrawn draft (the Kyber hybrids of 2023) is post-quantum in name only: current clients no longer
             // offer it, so a server that accepts nothing newer is not counted as quantum-safe. The names stay listed.
@@ -248,6 +257,10 @@ public sealed class ScopeQueries(CoveDbContext db)
                 // The newest test of any age, so an endpoint whose test has aged out reads as stale, not as never tested.
                 mine.Max(s => s.ObservedAt), t.AssetKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), t.Endpoint.Protocol, t.AssetSystem, StandardOf(offered))
             {
+                Authentication = t.Endpoint.Protocol == AlgorithmRegistry.Ssh
+                    ? ServerAuthenticationDto.OfHostKeys(evidence.Select(s => s.HostKeys).FirstOrDefault(k => k.Count > 0) ?? [])
+                    : ServerAuthenticationDto.Of(current.OrderByDescending(s => s.ObservedAt).Select(s => s.Items.FirstOrDefault(i => i.Function == CryptoFunction.HandshakeAuthentication && i.ProtocolVersion is null)?.Name).FirstOrDefault(name => name is not null),
+                        presented.GetValueOrDefault($"{t.Endpoint.Hostname?.ToLowerInvariant()}:{t.Endpoint.Port}")),
                 SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.Source)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
                 EndpointIds = [t.Endpoint.Id, .. alike[t.Endpoint.Id].Where(id => id != t.Endpoint.Id)],
                 SystemIds = [.. alike[t.Endpoint.Id].SelectMany(id => users[id]).Distinct()],

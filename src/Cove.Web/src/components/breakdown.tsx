@@ -6,7 +6,7 @@ import { can } from '../lib/access';
 import { certificateTally, cutText } from '../lib/certificates';
 import { formatCount, formatShareInFull } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
-import { tally } from '../lib/systems';
+import { proofTally, tally } from '../lib/systems';
 
 const share = (count: number, total: number) => (total === 0 ? 'None seen yet' : formatShareInFull(count, total));
 
@@ -35,6 +35,7 @@ export function Breakdown() {
   // The server figure on the same page says why when it could not be loaded, or when there is nothing to split.
   if (!capability.data || capability.data.endpoints.length === 0) return null;
   const { tls, ssh } = tally(capability.data.endpoints);
+  const { unsafe } = proofTally(capability.data.endpoints);
   const certified = certificateTally(certificates.data?.items ?? []);
   const rows: { key: string; term: ReactNode; value: string; note: string }[] = [
     ...(tls.total > 0
@@ -43,7 +44,12 @@ export function Breakdown() {
             key: 'tls',
             term: 'TLS servers that accept quantum-safe',
             value: serverShare(tls),
-            note: tls.known ? methods(tls) : '',
+            note: [
+              tls.known && methods(tls),
+              unsafe > 0 && `${formatCount(unsafe)} of them with a certificate that is not quantum-safe`,
+            ]
+              .filter(Boolean)
+              .join('. '),
           },
         ]
       : []),

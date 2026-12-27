@@ -769,7 +769,7 @@ paths:
         - { name: expiringWithinDays, in: query, schema: { type: integer, minimum: 0, maximum: 36500 } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' } } } } } }
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /boms:
@@ -3433,6 +3433,18 @@ components:
         state: { type: [string, 'null'] }
         evidenceId: { type: [string, 'null'], format: uuid }
         notes: { type: array, items: { type: string }, description: "What the source said about this result beyond its kind: why, what is weak, and advice for the owner. Each starts with a short label and a colon." }
+        hostKeys: { type: array, items: { type: string }, description: "SSH only: the methods the server offers to prove who it is, in its own order. Empty when the source did not read them." }
+        ciphers: { type: array, items: { type: string }, description: "SSH only: the ciphers the server offers. Empty when the source did not read them." }
+        macs: { type: array, items: { type: string }, description: "SSH only: the message authentication codes the server offers. Empty when the source did not read them." }
+    ServerAuthentication:
+      type: object
+      description: "How a server proves who it is: the certificate it presented last and the signature of the test handshake, or the host keys an SSH server offers. A separate fact from key exchange. Without `certificates.read` only `state` is set."
+      required: [state]
+      properties:
+        state: { type: string, enum: [quantumSafe, notQuantumSafe, unknown], description: "The weakest known part decides. For SSH, one quantum-safe host key method on offer counts." }
+        signature: { type: [string, 'null'], description: "What the server signed the test handshake with. Null for SSH and when it was not read." }
+        keyAlgorithm: { type: [string, 'null'], description: The key of the certificate. }
+        keyBits: { type: [integer, 'null'] }
     EndpointCapability:
       type: object
       description: "Callers without detail.read receive empty evidence, and `detailHidden` is true."
@@ -3453,6 +3465,7 @@ components:
         protocol: { type: [string, 'null'], description: "What answers at this address, as inventory holds it: TLS or SSH." }
         operatingSystem: { type: [string, 'null'], description: "The operating system of the machine, when a source stated it. From a scan it is what the SSH server's greeting says." }
         discovered: { type: boolean, description: True when COVE added this endpoint itself from traffic. }
+        authentication: { oneOf: [{ $ref: '#/components/schemas/ServerAuthentication' }, { type: 'null' }], description: "How it proves who it is, apart from key exchange. Null when nothing is known." }
         seenBy: { type: array, items: { type: string }, description: "Names of every connection that describes it. It is one thing and counts once." }
         takes: { anyOf: [{ $ref: '#/components/schemas/WhatItTakes' }, { type: 'null' }], description: "What it takes to make this address quantum-safe. Absent without a current test, because the test comes first." }
     WhatItTakes:
@@ -3606,6 +3619,15 @@ components:
         subjectKeyWeaknessReason: { type: [string, 'null'], description: "Set when the key is a problem today, without any quantum computer." }
         signatureStanding: { $ref: '#/components/schemas/AlgorithmStanding' }
         signatureWeaknessReason: { type: [string, 'null'], description: "Set when the signature is a problem today, without any quantum computer." }
+    OutlivingAuthorities:
+      type: object
+      description: "Certificate authorities still valid after the site's threat date whose key is not known to be quantum-safe. An authority stood above a server's certificate in a chain, or another certificate names it as its issuer by fingerprint."
+      required: [threatDate, yearOnly, total, items]
+      properties:
+        threatDate: { type: string, format: date }
+        yearOnly: { type: boolean }
+        total: { type: integer }
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Certificate' }, description: The last to end first. }
     CodeFunction: { type: string, enum: [keyExchange, signature, encryption, hash, tlsSetting, keyGeneration, hardCodedKey] }
     CodeCounts:
       type: object

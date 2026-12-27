@@ -33,6 +33,7 @@ import {
   timeLeftOf,
 } from '../lib/certificates';
 import { formatCount, formatDate, formatUtc, plural } from '../lib/format';
+import { threatText } from '../lib/threat';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import {
   addressOf,
@@ -221,6 +222,58 @@ function WhenTheyEnd({ certificates, cut }: { certificates: readonly Schemas['Ce
   );
 }
 
+/** Authorities that are trusted past the threat date with a key a quantum computer breaks. They take longest to replace. */
+function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAuthorities']; held: ReadonlySet<string> }) {
+  const scoped = useScopedLink();
+  const { items, total } = authorities;
+  const date = threatText({ date: authorities.threatDate, yearOnly: authorities.yearOnly });
+  const [verb, their] = total === 1 ? ['is', 'its name'] : ['are', 'their names'];
+  const unread = items.some((authority) => authority.subjectKeyClassification === 'unknown');
+  return (
+    <Card title="Authorities that outlive the threat date">
+      <p>
+        {plural(total, 'certificate authority', 'certificate authorities')} {verb} still valid when the threat date ({date}) comes, with{' '}
+        {total === 1 ? 'a key' : 'keys'} that {verb} not quantum-safe{unread && ', or not known'}. From then on, someone
+        with a quantum computer could sign certificates in {their}.
+      </p>
+      <ul className="border-t border-line">
+        {items.map((authority) => {
+          const name = nameOf(authority.subjectCommonName, authority.subjectAlternativeNames, addressesOf(authority));
+          return (
+            <li key={authority.id} className="flex flex-wrap items-baseline justify-between gap-x-6 border-b border-line py-2">
+              <span className="min-w-0">
+                <span className="font-semibold">
+                  {held.has(authority.id) ? (
+                    <Link to={scoped('/certificates') + rowHash(authority.id)}>
+                      <Address text={name} />
+                    </Link>
+                  ) : (
+                    <Address text={name} />
+                  )}
+                </span>
+                <span className="block text-sm text-muted">
+                  {authority.subjectCommonName !== null && authority.subjectCommonName === authority.issuerCommonName
+                    ? 'Root'
+                    : `Issued by ${authority.issuerCommonName ?? 'unknown'}`}{' '}
+                  · {keyName(authority)}
+                </span>
+              </span>
+              <span>Ends {formatDate(authority.notAfter)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {total > items.length && (
+        <p className="text-sm text-muted">The {formatCount(items.length)} that end last are listed.</p>
+      )}
+      <p className="text-muted">
+        Plan a quantum-safe hierarchy now: a new root and new issuing authorities, trusted by your devices before that
+        date. There is nothing to re-key today.
+      </p>
+    </Card>
+  );
+}
+
 const rowId = (id: string) => `certificate-${id}`;
 const rowHash = (id: string) => `#${rowId(id)}`;
 
@@ -283,6 +336,8 @@ export function Certificates() {
     if (loaded && hash) document.getElementById(hash.slice(1))?.focus();
   }, [loaded, hash, key]);
   const cut = certificates.data?.cut ?? false;
+  const outliving = certificates.data?.outlivingAuthorities;
+  const outlives = new Set(outliving?.items.map(({ id }) => id));
   const tally = certificateTally(certificates.data?.items ?? []);
   const replaced = (certificates.data?.items ?? []).filter((certificate) => certificate.replaced);
   const rows = listed
@@ -334,6 +389,9 @@ export function Certificates() {
             </p>
           </Card>
           <WhenTheyEnd certificates={certificates.data.items} cut={cut} />
+          {outliving && outliving.total > 0 && (
+            <Outliving authorities={outliving} held={new Set(listed.map(({ id }) => id))} />
+          )}
           <section aria-labelledby="list" className="section">
             <h2 id="list">
               {left ? left.name : 'All certificates'}
@@ -402,6 +460,11 @@ export function Certificates() {
                             {isAuthority(certificate) && (
                               <span className="block pt-0.5 text-xs font-normal text-muted">
                                 Certificate authority, sent by the servers it signed for
+                              </span>
+                            )}
+                            {outlives.has(certificate.id) && (
+                              <span className="block pt-0.5 text-xs font-normal text-muted">
+                                Still valid after the threat date. Plan a quantum-safe successor.
                               </span>
                             )}
                           </td>

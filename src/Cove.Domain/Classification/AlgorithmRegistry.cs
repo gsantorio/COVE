@@ -63,6 +63,7 @@ public static partial class AlgorithmRegistry
     private const string IanaSsh = "IANA SSH Key Exchange Method Names registry";
     private const string IanaIke = "IANA IKEv2 Key Exchange Method Transform IDs registry";
     private const string Fips203 = "NIST FIPS 203; ";
+    private const string SshMlKem = Fips203 + "RFC 10042; " + IanaSsh;
 
     private sealed record Weak(string Level, string Reason);
 
@@ -115,6 +116,8 @@ public static partial class AlgorithmRegistry
             .Select(c => Ec(c.Item1, c.Item2, standing: AlgorithmStanding.NotNist)),
         .. new[] { ("ffdhe2048", 0x0100), ("ffdhe3072", 0x0101), ("ffdhe4096", 0x0102), ("ffdhe6144", 0x0103), ("ffdhe8192", 0x0104) }
             .Select(g => Dh(g.Item1, g.Item2, g.Item1, "FFDHE-" + g.Item1[5..], Iana)),
+        .. new[] { ("arbitrary_explicit_prime_curves", 0xFF01), ("arbitrary_explicit_char2_curves", 0xFF02) }
+            .Select(c => Ec(c.Item1, c.Item2, standing: AlgorithmStanding.NotNist)),
         MlKem("MLKEM512", 0x0200, "512", Iana, oid: "2.16.840.1.101.3.4.4.1"),
         MlKem("MLKEM768", 0x0201, "768", Iana, oid: "2.16.840.1.101.3.4.4.2"),
         MlKem("MLKEM1024", 0x0202, "1024", Iana, oid: "2.16.840.1.101.3.4.4.3"),
@@ -135,19 +138,20 @@ public static partial class AlgorithmRegistry
         // No code point: https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/ (X25519 with ML-KEM-768).
         HybridKem("X-Wing", null, "X25519", "X25519", "768", Fips203 + "IETF draft-connolly-cfrg-xwing-kem", "draft specification"),
         // SSH key exchange methods. They have names only, no numbers.
-        HybridKem("mlkem768x25519-sha256", null, "X25519", "X25519", "768", Fips203 + IanaSsh),
-        HybridKem("mlkem768nistp256-sha256", null, "P-256", "ECDH-P256", "768", Fips203 + IanaSsh),
-        HybridKem("mlkem1024nistp384-sha384", null, "P-384", "ECDH-P384", "1024", Fips203 + IanaSsh),
+        HybridKem("mlkem768x25519-sha256", null, "X25519", "X25519", "768", SshMlKem),
+        HybridKem("mlkem768nistp256-sha256", null, "P-256", "ECDH-P256", "768", SshMlKem),
+        HybridKem("mlkem1024nistp384-sha384", null, "P-384", "ECDH-P384", "1024", SshMlKem),
         MlKem("mlkem512-sha256", null, "512", IanaSsh, "registered, draft specification"),
         MlKem("mlkem768-sha256", null, "768", IanaSsh, "registered, draft specification"),
         MlKem("mlkem1024-sha384", null, "1024", IanaSsh, "registered, draft specification"),
         // Streamlined NTRU Prime is post-quantum by design. NIST dropped it from its selection (IR 8413).
-        new("sntrup761x25519-sha512", null, "Hybrid ECDH+NTRU Prime", "X25519 + sntrup761", CryptoClass.Hybrid, ["X25519", "sntrup761"], "registered, not a NIST standard", IanaSsh, AlgorithmStanding.NotNist),
+        new("sntrup761x25519-sha512", null, "Hybrid ECDH+NTRU Prime", "X25519 + sntrup761", CryptoClass.Hybrid, ["X25519", "sntrup761"], "registered, not a NIST standard", "RFC 9941; " + IanaSsh, AlgorithmStanding.NotNist),
         Ec("curve25519-sha256", null, "X25519", "X25519", IanaSsh, AlgorithmStanding.NotNist),
         Ec("curve448-sha512", null, "X448", "X448", IanaSsh, AlgorithmStanding.NotNist),
         Ec("ecdh-sha2-nistp256", null, "P-256", "ECDH-P256", IanaSsh),
         Ec("ecdh-sha2-nistp384", null, "P-384", "ECDH-P384", IanaSsh),
         Ec("ecdh-sha2-nistp521", null, "P-521", "ECDH-P521", IanaSsh),
+        new("ecmqv-sha2", null, "ECMQV", "negotiated curve", CryptoClass.Classical, ["ECMQV"], "standard", "RFC 5656; " + IanaSsh, AlgorithmStanding.NotNist),
         Dh("diffie-hellman-group-exchange-sha256", null, "negotiated group", "DH", IanaSsh),
         Dh("diffie-hellman-group-exchange-sha1", null, "negotiated group, SHA-1", "DH", IanaSsh, Sha1Exchange, "deprecated"),
         Dh("diffie-hellman-group1-sha1", null, "1024-bit group, SHA-1", "DH-1024", IanaSsh, SmallDh, "deprecated"),
@@ -243,7 +247,7 @@ public static partial class AlgorithmRegistry
         var hit = string.IsNullOrEmpty(name) ? null : GroupByName(Named(name));
         if (hit is null && TryParseId(numericId, out var id)) hit = GroupsById.GetValueOrDefault(id);
         if (hit is not null) return Known(hit, name, numericId);
-        if (!string.IsNullOrEmpty(name) && (FromParts(name) ?? Chained(name) ?? Gss(name) ?? PublicKeyEncryption(name)) is { } read) return read with { NumericId = numericId };
+        if (!string.IsNullOrEmpty(name) && (FromParts(name) ?? Chained(name) ?? Gss(name) ?? PublicKeyEncryption(name) ?? SizedDh(name)) is { } read) return read with { NumericId = numericId };
         var reason = string.IsNullOrEmpty(name) && string.IsNullOrEmpty(numericId)
             ? "No key exchange method was reported for this connection."
             : "Group identifier is not in registry version " + Version + "; queued for review.";
@@ -310,6 +314,20 @@ public static partial class AlgorithmRegistry
         return new AlgorithmClass(name, null, family, match.Groups[1].Value, CryptoClass.Classical, [family], weak is null ? "standard" : "deprecated", IanaSsh)
         { Standing = AlgorithmStanding.NotNist, Weakness = weak?.Level, WeaknessReason = weak?.Reason };
     }
+
+    /// <summary>
+    /// A Diffie-Hellman group named by its size alone, as a scan reads it from a handshake: DH-1024. Earlier scan divers wrote
+    /// ffdhe1024 for the same thing. The size decides: below 2048 bits it is not allowed.
+    /// </summary>
+    private static AlgorithmClass? SizedDh(string name)
+    {
+        if (DhSize().Match(Bare(name)) is not { Success: true } match) return null;
+        var bits = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        return Known(Dh("DH-" + bits, null, bits + "-bit group", "DH-" + bits, "NIST SP 800-131A", bits < 2048 ? SmallDh : null, bits < 2048 ? "deprecated" : "standard"), name, null);
+    }
+
+    [GeneratedRegex(@"^(?:ff)?dhe?(\d{3,5})$")]
+    private static partial Regex DhSize();
 
     [GeneratedRegex(@"^gss-(group\d{1,2}|gex|nistp\d{3}|curve\d{3,5})-sha(\d+)-", RegexOptions.IgnoreCase)]
     private static partial Regex GssMethod();

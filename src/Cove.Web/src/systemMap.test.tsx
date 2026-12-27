@@ -117,7 +117,7 @@ describe('the map of a service on Dependencies', () => {
         .map((row) => row.textContent);
     expect(rows('Server addresses')).toEqual([
       'app-payroll-01.west.example.test:8443Not knownOn app-payroll-01Systems lists no test of it.',
-      'payroll.example.test:443Quantum-safeOn gw-payroll-01',
+      'payroll.example.test:443Quantum-safe key exchangeOn gw-payroll-01Certificate: not quantum-safe yet',
     ]);
     expect(rows('Certificates')[0]).toMatch(
       /^payroll\.example\.test.*Not quantum-safe.*On payroll\.example\.test:443$/,
@@ -366,7 +366,7 @@ describe('what the map draws', () => {
     });
     expect(drawn({ segments: two, endpoints: [endpoint(1, 'offered'), endpoint(2, 'offered')] }).center).toMatchObject({
       tone: 'good',
-      state: 'Quantum-safe',
+      state: 'Quantum-safe key exchange',
     });
   });
 
@@ -403,7 +403,7 @@ describe('what the map draws', () => {
       tone: 'warn',
       state: '1 of 2 addresses not quantum-safe',
     });
-    expect(to([at(1, {})])).toMatchObject({ tone: 'good', state: 'Quantum-safe', lines: [line] });
+    expect(to([at(1, {})])).toMatchObject({ tone: 'good', state: 'Quantum-safe key exchange', lines: [line] });
   });
 
   it('shows a connection that went badly, even to a system whose tests went well', () => {
@@ -413,14 +413,14 @@ describe('what the map draws', () => {
     expect(to({ quantumSafe: 21, notEncrypted: 3 })).toMatchObject({
       tone: 'bad',
       state: '3 of 24 connections not encrypted',
-      lines: ['System of this site. On Systems: Quantum-safe.'],
+      lines: ['System of this site. On Systems: Quantum-safe key exchange.'],
     });
     expect(to({ quantumSafe: 20, notQuantumSafe: 4 })).toMatchObject({
       tone: 'warn',
       state: '4 of 24 connections not quantum-safe',
     });
     // A method that was not read is no reason to doubt a test that went well.
-    expect(to({ quantumSafe: 20, unreadable: 4 })).toMatchObject({ tone: 'good', state: 'Quantum-safe' });
+    expect(to({ quantumSafe: 20, unreadable: 4 })).toMatchObject({ tone: 'good', state: 'Quantum-safe key exchange' });
   });
 
   it('says how many connections a good state is about', () => {
@@ -469,7 +469,7 @@ describe('what the map draws', () => {
     });
     expect(drawn({ ...own, endpoints: [endpoint(1, 'offered'), endpoint(2, 'offered')] }).center).toMatchObject({
       tone: 'good',
-      also: { ...other, text: 'Shop has 1 more address on Systems (quantum-safe)' },
+      also: { ...other, text: 'Shop has 1 more address on Systems (quantum-safe key exchange)' },
     });
     expect(
       drawn({ ...own, endpoints: [endpoint(1, 'offered'), { ...endpoint(2, 'negative'), systemName: 'Other' }] })

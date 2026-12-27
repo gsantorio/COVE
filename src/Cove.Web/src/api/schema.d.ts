@@ -4672,6 +4672,25 @@ export interface components {
             evidenceId: string | null;
             /** @description What the source said about this result beyond its kind: why, what is weak, and advice for the owner. Each starts with a short label and a colon. */
             notes?: string[];
+            /** @description SSH only: the methods the server offers to prove who it is, in its own order. Empty when the source did not read them. */
+            hostKeys?: string[];
+            /** @description SSH only: the ciphers the server offers. Empty when the source did not read them. */
+            ciphers?: string[];
+            /** @description SSH only: the message authentication codes the server offers. Empty when the source did not read them. */
+            macs?: string[];
+        };
+        /** @description How a server proves who it is: the certificate it presented last and the signature of the test handshake, or the host keys an SSH server offers. A separate fact from key exchange. Without `certificates.read` only `state` is set. */
+        ServerAuthentication: {
+            /**
+             * @description The weakest known part decides. For SSH, one quantum-safe host key method on offer counts.
+             * @enum {string}
+             */
+            state: "quantumSafe" | "notQuantumSafe" | "unknown";
+            /** @description What the server signed the test handshake with. Null for SSH and when it was not read. */
+            signature?: string | null;
+            /** @description The key of the certificate. */
+            keyAlgorithm?: string | null;
+            keyBits?: number | null;
         };
         /** @description Callers without detail.read receive empty evidence, and `detailHidden` is true. */
         EndpointCapability: {
@@ -4703,6 +4722,8 @@ export interface components {
             operatingSystem?: string | null;
             /** @description True when COVE added this endpoint itself from traffic. */
             discovered?: boolean;
+            /** @description How it proves who it is, apart from key exchange. Null when nothing is known. */
+            authentication?: components["schemas"]["ServerAuthentication"] | null;
             /** @description Names of every connection that describes it. It is one thing and counts once. */
             seenBy?: string[];
             /** @description What it takes to make this address quantum-safe. Absent without a current test, because the test comes first. */
@@ -4905,6 +4926,15 @@ export interface components {
             signatureStanding?: components["schemas"]["AlgorithmStanding"];
             /** @description Set when the signature is a problem today, without any quantum computer. */
             signatureWeaknessReason?: string | null;
+        };
+        /** @description Certificate authorities still valid after the site's threat date whose key is not known to be quantum-safe. An authority stood above a server's certificate in a chain, or another certificate names it as its issuer by fingerprint. */
+        OutlivingAuthorities: {
+            /** Format: date */
+            threatDate: string;
+            yearOnly: boolean;
+            total: number;
+            /** @description The last to end first. */
+            items: components["schemas"]["Certificate"][];
         };
         /** @enum {string} */
         CodeFunction: "keyExchange" | "signature" | "encryption" | "hash" | "tlsSetting" | "keyGeneration" | "hardCodedKey";
@@ -9899,6 +9929,8 @@ export interface operations {
                         items: components["schemas"]["Certificate"][];
                         total: number;
                         cut: components["schemas"]["Cut"];
+                        /** @description Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date. */
+                        outlivingAuthorities?: components["schemas"]["OutlivingAuthorities"] | null;
                     };
                 };
             };
