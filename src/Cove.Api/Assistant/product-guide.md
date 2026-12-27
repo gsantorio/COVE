@@ -20,7 +20,7 @@ Code: reviews of source code, one row for each project with its newest review. F
 1. "Upload source code": a zip.
 2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".
 3. "Pipeline keys": an integration operator or platform administrator makes a key, and a build pipeline sends each version with it.
-An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with its problem and fix, keys written in the code, what is weak today, cryptographic libraries, and what changed since the last review. "Review again" reads the same code with today's rules. Findings download as CSV with the right to create reports.
+An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with its problem and fix, keys written in the code, what is weak today, cryptographic libraries, and what changed since the last review. "Review again" reads the same code with today's rules. Findings download as CSV, or as SARIF for a code host or an editor, with the right to create reports.
 CBOMs: lists of the cryptography in a product, in code or in a system. They come from suppliers, code reviews, or COVE itself, which makes one for each system with evidence. To compare, tick "Compare" beside two and choose "Compare these two". Downloading a list needs the right to create reports. Readers of details see all; the platform administrator sees those from code.
 Unplaced traffic: traffic COVE cannot match to a system. A data steward or reviewer says where it belongs. For readers of details.
 

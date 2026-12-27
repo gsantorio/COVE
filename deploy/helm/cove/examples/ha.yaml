@@ -7,7 +7,7 @@ highAvailability:
 image:
   registry: registry.example.test
   repository: cove/app
-  tag: "0.6.0"
+  tag: "0.7.0"
 database:
   host: postgres-rw.example.test     # the name your failover moves to the server that accepts writes
   user: cove_service

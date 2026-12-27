@@ -99,7 +99,7 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         <dl className="mb-4 grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-3 @4xl:grid-cols-6">
           <Definition term="Owner">{owner?.name ?? 'No owner on record'}</Definition>
           <Definition term="Support group">{owner?.supportGroup ?? NONE}</Definition>
-          <Definition term="Business impact">{data.businessImpact ?? NONE}</Definition>
+          <Definition term="Criticality">{data.businessImpact ?? NONE}</Definition>
           <Definition term="Environment">{data.environment ?? NONE}</Definition>
           <Definition term="Lifecycle">{data.lifecycle ?? NONE}</Definition>
           <Definition term="System">{data.system?.name ?? NONE}</Definition>
