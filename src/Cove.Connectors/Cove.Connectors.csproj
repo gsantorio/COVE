@@ -14,6 +14,7 @@
   <ItemGroup>
     <EmbeddedResource Include="CodeScan/code-rules.json" LogicalName="code-rules.json" />
     <EmbeddedResource Include="CodeScan/code-libraries.json" LogicalName="code-libraries.json" />
+    <EmbeddedResource Include="Readiness/pqc-catalog.json" LogicalName="pqc-catalog.json" />
   </ItemGroup>
 
   <!-- Pinned CycloneDX schemas are embedded, so validation never needs the file system or the network. -->

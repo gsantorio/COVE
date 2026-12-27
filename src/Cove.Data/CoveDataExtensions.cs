@@ -48,7 +48,7 @@ public static class CoveDataExtensions
         services.AddScoped<ConnectionRemoval>();
         services.AddScoped<TrafficDiscovery>().AddScoped<Queries.AlertQueries>();
         services.AddScoped<ReadQueries>();
-        services.AddScoped<ScopeQueries>();
+        services.AddScoped<ScopeQueries>().AddScoped<Queries.WhatItTakesQueries>();
         services.AddScoped<CapabilityHistory>();
         services.AddScoped<ChangeQueries>();
         services.AddScoped<WorkQueries>();

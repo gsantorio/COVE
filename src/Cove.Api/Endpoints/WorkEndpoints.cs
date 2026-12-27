@@ -59,12 +59,12 @@ public static class WorkEndpoints
             return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto with { DetailHidden = true, Systems = [.. dto.Systems.Select(s => s with { Areas = [], Gaps = [] })] });
         }).Require(Permissions.ReadAggregates);
 
-        api.MapGet("/capability", async (HttpContext http, ScopeQueries q, TimeProvider clock, CancellationToken ct) =>
+        api.MapGet("/capability", async (HttpContext http, ScopeQueries q, WhatItTakesQueries takes, TimeProvider clock, CancellationToken ct) =>
         {
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
-            var dto = await q.CapabilityAsync(w.Value!, ct);
-            return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto with { DetailHidden = true, Endpoints = [.. dto.Endpoints.Select(e => e with { Evidence = [] })] });
+            var dto = await takes.AddAsync(await q.CapabilityAsync(w.Value!, ct), ct);
+            return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto with { DetailHidden = true, Endpoints = [.. dto.Endpoints.Select(e => e with { Evidence = [], Takes = WhatItTakesQueries.VerdictOnly(e.Takes) })] });
         }).Require(Permissions.ReadHome);
 
         api.MapGet("/capability/history", async (HttpContext http, CapabilityHistory history, TimeProvider clock, CancellationToken ct) =>

@@ -30,11 +30,17 @@ public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, in
     public IReadOnlyList<string> SeenBy { get; init; } = [];
     /// <summary>Every system that uses this address. `SystemName` is only the first of them. For goals, which are counted on the server.</summary>
     [JsonIgnore] public IReadOnlyList<Guid> SystemIds { get; init; } = [];
+    /// <summary>Every record of this address, itself first. For <see cref="WhatItTakesQueries"/>.</summary>
+    [JsonIgnore] public IReadOnlyList<Guid> EndpointIds { get; init; } = [];
+    /// <summary>What it takes to make this address quantum-safe. Null until it is asked for, and without a current test.</summary>
+    public Cove.Connectors.Readiness.WhatItTakes? Takes { get; init; }
 }
 public sealed record CapabilityDto(WindowDto Window, int Offered, int Negative, int Conflicting, int Untested, int Total, Rate OfferedRate, IReadOnlyList<EndpointCapabilityDto> Endpoints, string Definition)
 {
     /// <summary>The caller's role may not see scanner results, so they were emptied.</summary>
     public bool DetailHidden { get; init; }
+    /// <summary>The day the catalog behind `Takes` was read. Null when nobody asked for it.</summary>
+    public DateOnly? CatalogReadOn { get; init; }
 }
 
 /// <summary>Server addresses by result. `Nist` is part of `Offered`, and `Stale` (tested, but too long ago to count) is part of `Untested`.</summary>
@@ -211,6 +217,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                 mine.Max(s => s.ObservedAt), t.AssetKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), t.Endpoint.Protocol, t.AssetSystem, StandardOf(offered))
             {
                 SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.SourceInstanceId)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
+                EndpointIds = [t.Endpoint.Id, .. alike[t.Endpoint.Id].Where(id => id != t.Endpoint.Id)],
                 SystemIds = [.. alike[t.Endpoint.Id].SelectMany(id => users[id]).Distinct()],
             });
         }

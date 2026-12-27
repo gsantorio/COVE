@@ -12,6 +12,7 @@ const mock = createMock({
   demo: process.env.MOCK_DEMO !== 'false' && !setup,
   user: process.env.MOCK_USER,
   certificate: process.env.MOCK_CERTIFICATE as OwnCertificate | undefined,
+  everyAnswer: true,
   setup: setup === 'required' || setup === 'offered' ? setup : undefined,
 });
 

@@ -1,0 +1,547 @@
+{
+  "version": "2026.12-1",
+  "readOn": "2026-12-27",
+  "about": "Which product versions can do quantum-safe key exchange. 'match' finds the product in the names that inventories and SSH greetings hold, and its group v reads the version. 'first' lists the first version of each release line that can; a line without an entry needs the last one. 'byDefault' and 'signatures' read the same way. 'distribution': true marks a system that carries changes back into older package numbers, so only its own release counts. 'setting' turns it on; 'offByChoice' is what to check instead where it is on by default. 'release' is what a version of this product looks like; anything else, such as a kernel version, is not read as one. 'ended' is the day support ended for every release the row matches. 'moveTo' names what to go to. Every row was read at its source on the day in 'readOn'.",
+  "products": [
+    {
+      "id": "openssl",
+      "name": "OpenSSL",
+      "kind": "library",
+      "match": "^OpenSSL\\b",
+      "first": [
+        "3.5.0"
+      ],
+      "byDefault": [
+        "3.5.0"
+      ],
+      "signatures": [
+        "3.5.0"
+      ],
+      "setting": "Look for a list of groups in openssl.cnf or in the server's own configuration, and add X25519MLKEM768 to it.",
+      "source": "https://github.com/openssl/openssl/blob/openssl-3.5/NEWS.md",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "libressl",
+      "name": "LibreSSL",
+      "kind": "library",
+      "match": "^LibreSSL\\b",
+      "first": [
+        "4.3.0"
+      ],
+      "setting": "Add X25519MLKEM768 to the server's list of groups.",
+      "source": "https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-4.3.0-relnotes.txt",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "nss",
+      "name": "Mozilla NSS",
+      "kind": "library",
+      "match": "^(Mozilla )?NSS\\b",
+      "first": [
+        "3.105"
+      ],
+      "byDefault": [
+        "3.118"
+      ],
+      "setting": "Turn on the group mlkem768x25519.",
+      "note": "3.118 made it the default: https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_118.html",
+      "source": "https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_105.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "caddy",
+      "name": "Caddy",
+      "kind": "server",
+      "match": "^Caddy\\b",
+      "first": [
+        "2.10.0"
+      ],
+      "byDefault": [
+        "2.10.0"
+      ],
+      "setting": "Look for a list of curves in the Caddyfile that leaves out x25519mlkem768.",
+      "source": "https://github.com/caddyserver/caddy/releases/tag/v2.10.0",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "traefik",
+      "name": "Traefik",
+      "kind": "server",
+      "match": "^Traefik\\b",
+      "first": [
+        "3.5.0"
+      ],
+      "byDefault": [
+        "3.5.0"
+      ],
+      "setting": "Look for curvePreferences in the TLS options, and add X25519MLKEM768 to it.",
+      "note": "The defaults are described at https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-options/",
+      "source": "https://github.com/traefik/traefik/blob/v3.5.0/CHANGELOG.md",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "envoy",
+      "name": "Envoy",
+      "kind": "server",
+      "match": "^Envoy( Proxy)?\\b",
+      "first": [
+        "1.40.0"
+      ],
+      "byDefault": [
+        "1.40.0"
+      ],
+      "setting": "Look for ecdh_curves in the TLS settings, and add X25519MLKEM768 to it.",
+      "note": "1.40.0 is the first version that offers it by default. Some earlier versions accept the group when ecdh_curves names it.",
+      "source": "https://www.envoyproxy.io/docs/envoy/latest/version_history/v1.40/v1.40.0",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "kong",
+      "name": "Kong Gateway",
+      "kind": "server",
+      "match": "^Kong (Gateway|Enterprise)\\b",
+      "first": [
+        "3.17"
+      ],
+      "setting": "Add X25519MLKEM768 to ssl_curves.",
+      "source": "https://developer.konghq.com/gateway/post-quantum-tls/",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "haproxy-enterprise",
+      "name": "HAProxy Enterprise",
+      "kind": "server",
+      "match": "^(HAProxy Enterprise|hapee)\\b",
+      "first": [
+        "3.2"
+      ],
+      "setting": "Put X25519MLKEM768 first in ssl-default-bind-curves.",
+      "note": "For the community edition it depends on the library it was built with, so that edition is not in the catalog.",
+      "source": "https://www.haproxy.com/blog/how-to-enable-post-quantum-cryptography-and-tls-termination-with-haproxy",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "oracle-database",
+      "name": "Oracle Database",
+      "kind": "server",
+      "match": "^Oracle (AI )?Database\\D{0,40}(?<v>\\d+(\\.\\d+)*)",
+      "not": "Client",
+      "first": [
+        "23.26.1"
+      ],
+      "signatures": [
+        "23.26.0"
+      ],
+      "setting": "Put hybrid first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.",
+      "note": "Oracle plans it for 19c in a release update.",
+      "source": "https://www.oracle.com/security/database-security/crypto-roadmap/",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "java",
+      "name": "Java (JDK or JRE)",
+      "kind": "runtime",
+      "match": "^(Oracle )?(OpenJDK|Java\\b|JDK\\b|JRE\\b|Eclipse Temurin|Amazon Corretto|Azul Zulu|Microsoft Build of OpenJDK)",
+      "not": "JavaScript|Java Auto Updater",
+      "first": [
+        "25.0.5",
+        "27"
+      ],
+      "byDefault": [
+        "25.0.5",
+        "27"
+      ],
+      "setting": "Look for jdk.tls.namedGroups or a list of groups in the application, and add X25519MLKEM768 to it.",
+      "note": "For Java 27 see https://openjdk.org/jeps/527",
+      "source": "https://www.oracle.com/java/technologies/javase/25-0-5-relnotes.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "kind": "runtime",
+      "match": "^Node\\.?js\\b",
+      "first": [
+        "22.20.0",
+        "24.5.0"
+      ],
+      "setting": "Check that the application does not set its own list of curves without X25519MLKEM768.",
+      "note": "These versions bring OpenSSL 3.5. For 22.20.0 see https://nodejs.org/en/blog/release/v22.20.0",
+      "source": "https://nodejs.org/en/blog/release/v24.5.0",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "kind": "runtime",
+      "match": "^Go Programming Language\\b(.*\\bgo(?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "1.24"
+      ],
+      "byDefault": [
+        "1.24"
+      ],
+      "setting": "Look for CurvePreferences in the program, and add X25519MLKEM768 to it.",
+      "note": "What counts is the Go version a program was built with, not the one installed.",
+      "source": "https://go.dev/doc/go1.24",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "openssh",
+      "name": "OpenSSH",
+      "kind": "ssh",
+      "match": "^OpenSSH(_(?<v>\\d+(\\.\\d+)*)|\\b)",
+      "not": "for_Windows|for Windows|Client",
+      "first": [
+        "9.0"
+      ],
+      "byDefault": [
+        "9.0"
+      ],
+      "setting": "Check KexAlgorithms in sshd_config and the system-wide crypto policy.",
+      "note": "9.0 offers sntrup761. 9.9 adds ML-KEM, the NIST standard.",
+      "moveTo": "an operating system release with OpenSSH 9.9",
+      "source": "https://www.openssh.com/releasenotes.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "openssh-windows",
+      "name": "OpenSSH for Windows",
+      "kind": "ssh",
+      "match": "^OpenSSH[_ ]for[_ ]Windows([_ ](?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "10.0"
+      ],
+      "setting": "Check KexAlgorithms in sshd_config.",
+      "note": "The 10.0 release is marked as a preview.",
+      "moveTo": "OpenSSH for Windows 10.0 (a preview release so far)",
+      "source": "https://github.com/PowerShell/Win32-OpenSSH/releases",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "dropbear",
+      "name": "Dropbear SSH",
+      "kind": "ssh",
+      "match": "^dropbear(_(?<v>\\d+(\\.\\d+)*)|\\b)",
+      "first": [
+        "2025.87"
+      ],
+      "byDefault": [
+        "2025.87"
+      ],
+      "setting": "Check the options it was built with: DROPBEAR_MLKEM768 and DROPBEAR_SNTRUP761.",
+      "source": "https://github.com/mkj/dropbear/blob/master/CHANGES",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "bitvise-ssh",
+      "name": "Bitvise SSH Server",
+      "kind": "ssh",
+      "match": "Bitvise SSH Server( \\(WinSSHD\\))?( (?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "9.51"
+      ],
+      "signatures": [
+        "9.68"
+      ],
+      "setting": "Check the key exchange list in Advanced settings. It is not available when Windows runs in FIPS mode.",
+      "source": "https://bitvise.com/ssh-server-version-history",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "f5-bigip",
+      "name": "F5 BIG-IP",
+      "kind": "appliance",
+      "match": "\\bBIG-?IP\\b(\\D{0,40}(?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "17.5.1"
+      ],
+      "setting": "Add X25519MLKEM768 to the DH groups of a cipher rule, and use that rule in the client SSL profile.",
+      "source": "https://techdocs.f5.com/en-us/bigip-17-5-1/big-ip-release-notes/big-ip-new-features.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "fortios",
+      "name": "FortiOS (FortiGate)",
+      "kind": "appliance",
+      "match": "\\bFortiOS\\b(\\D{0,20}(?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "7.6.5"
+      ],
+      "byDefault": [
+        "7.6.5"
+      ],
+      "signatures": [
+        "7.6.5"
+      ],
+      "setting": "Check whether the device runs in FIPS-CC mode, where it is not available.",
+      "note": "This covers the HTTPS management page.",
+      "source": "https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "pan-os",
+      "name": "PAN-OS",
+      "kind": "appliance",
+      "match": "\\bPAN-?OS\\b(\\D{0,20}(?<v>\\d+(\\.\\d+)*))?",
+      "first": [
+        "12.1"
+      ],
+      "note": "This covers TLS to the management interface.",
+      "source": "https://docs.paloaltonetworks.com/network-security/quantum-security/administration/quantum-security-concepts/support-for-quantum-features",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "windows-server",
+      "name": "Windows Server",
+      "kind": "os",
+      "match": "Windows Server (?<v>20(1[6-9]|[2-9]\\d))",
+      "not": "2012|2008|2003",
+      "first": [
+        "2025"
+      ],
+      "setting": "Install the July 2026 update (KB5099536) or a later one, then add X25519_MLKEM768 to the TLS groups by group policy or with Enable-TlsEccCurve.",
+      "note": "Web sites in IIS use the TLS of Windows. The update is described at https://support.microsoft.com/en-us/help/5099536",
+      "source": "https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "windows-server-2012",
+      "name": "Windows Server 2012",
+      "kind": "os",
+      "match": "Windows Server 2012",
+      "first": [],
+      "ended": "2023-10-10",
+      "moveTo": "Windows Server 2025",
+      "source": "https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2012-r2",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "windows-11",
+      "name": "Windows 11",
+      "kind": "os",
+      "match": "Windows 11\\b",
+      "first": [
+        "10.0.26100"
+      ],
+      "release": "^10\\.0\\.",
+      "setting": "Install the current updates, then add X25519_MLKEM768 to the TLS groups by group policy or with Enable-TlsEccCurve.",
+      "note": "Build 26100 is version 24H2.",
+      "moveTo": "Windows 11 24H2",
+      "source": "https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "windows-10",
+      "name": "Windows 10",
+      "kind": "os",
+      "match": "Windows 10\\b",
+      "not": "LTSC|LTSB|IoT",
+      "first": [],
+      "ended": "2025-10-14",
+      "moveTo": "Windows 11 24H2 or later",
+      "source": "https://learn.microsoft.com/en-us/lifecycle/products/windows-10-enterprise-and-education",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "rhel",
+      "name": "Red Hat Enterprise Linux",
+      "kind": "os",
+      "match": "(Red Hat Enterprise Linux|\\bRHEL)\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "9.7",
+        "10.1"
+      ],
+      "release": "^([6-9]|1\\d)(\\.|$)",
+      "byDefault": [
+        "10.1"
+      ],
+      "setting": "Run update-crypto-policies --set DEFAULT:PQ, then restart the server.",
+      "offByChoice": "It is on by default, so check whether the crypto policy or the server's own list of groups was changed.",
+      "source": "https://access.redhat.com/security/pqc/rhel",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "almalinux",
+      "name": "AlmaLinux",
+      "kind": "os",
+      "match": "\\bAlma ?Linux\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "9.7",
+        "10.1"
+      ],
+      "release": "^([89]|1\\d)(\\.|$)",
+      "byDefault": [
+        "10.1"
+      ],
+      "signatures": [
+        "9.7",
+        "10.1"
+      ],
+      "setting": "Run update-crypto-policies --set DEFAULT:PQ, then restart the server.",
+      "offByChoice": "It is on by default, so check whether the crypto policy or the server's own list of groups was changed.",
+      "note": "For 9.7 see https://wiki.almalinux.org/release-notes/9.7.html",
+      "source": "https://wiki.almalinux.org/release-notes/10.1.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "rocky",
+      "name": "Rocky Linux",
+      "kind": "os",
+      "match": "\\bRocky Linux\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "9.7",
+        "10.1"
+      ],
+      "release": "^([89]|1\\d)(\\.|$)",
+      "byDefault": [
+        "10.1"
+      ],
+      "setting": "Run update-crypto-policies --set DEFAULT:PQ, then restart the server.",
+      "offByChoice": "It is on by default, so check whether the crypto policy or the server's own list of groups was changed.",
+      "note": "For 9.7 see https://docs.rockylinux.org/releases/release_notes/9_7/",
+      "source": "https://docs.rockylinux.org/releases/release_notes/10_1/",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "oracle-linux",
+      "name": "Oracle Linux",
+      "kind": "os",
+      "match": "\\bOracle Linux\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "9.7",
+        "10.1"
+      ],
+      "release": "^([6-9]|1\\d)(\\.|$)",
+      "byDefault": [
+        "10.1"
+      ],
+      "signatures": [
+        "9.7",
+        "10.1"
+      ],
+      "setting": "Run update-crypto-policies --set DEFAULT:PQ, then restart the server.",
+      "offByChoice": "It is on by default, so check whether the crypto policy or the server's own list of groups was changed.",
+      "note": "For 9.7 see https://docs.oracle.com/en/operating-systems/oracle-linux/9/relnotes9.7/ol9-features-Security.html",
+      "source": "https://docs.oracle.com/en/operating-systems/oracle-linux/10/relnotes10.1/ol10-features-Security.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "amazon-linux",
+      "name": "Amazon Linux",
+      "kind": "os",
+      "match": "\\bAmazon Linux\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "2023.12"
+      ],
+      "release": "^(2|20\\d\\d)(\\.|$)",
+      "signatures": [
+        "2023.12"
+      ],
+      "setting": "Apply the PQ subpolicy: update-crypto-policies --set DEFAULT:PQ.",
+      "source": "https://docs.aws.amazon.com/linux/al2023/ug/crypto-policies-pq.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "debian",
+      "name": "Debian",
+      "kind": "os",
+      "match": "\\bDebian\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "13"
+      ],
+      "release": "^([7-9]|1\\d)(\\.|$)",
+      "byDefault": [
+        "13"
+      ],
+      "signatures": [
+        "13"
+      ],
+      "setting": "Look for a list of groups set by the server's own configuration, such as ssl_ecdh_curve in nginx, and add X25519MLKEM768 to it.",
+      "note": "Debian 13 brings OpenSSL 3.5.",
+      "source": "https://www.debian.org/releases/trixie/release-notes/whats-new.en.html",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "kind": "os",
+      "match": "\\bUbuntu\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "25.10"
+      ],
+      "release": "^\\d\\d\\.\\d",
+      "byDefault": [
+        "25.10"
+      ],
+      "signatures": [
+        "25.10"
+      ],
+      "setting": "Look for a list of groups set by the server's own configuration, such as ssl_ecdh_curve in nginx, and add X25519MLKEM768 to it.",
+      "moveTo": "Ubuntu 26.04 LTS",
+      "note": "The first long-term release with it is 26.04.",
+      "source": "https://discourse.ubuntu.com/t/post-quantum-support-in-the-upcoming-26-04-lts/76840",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "sles",
+      "name": "SUSE Linux Enterprise Server",
+      "kind": "os",
+      "match": "(SUSE Linux Enterprise Server|\\bSLES)\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "16.0"
+      ],
+      "release": "^1[1-9](\\.|$)",
+      "signatures": [
+        "16.0"
+      ],
+      "setting": "Check the system-wide crypto policy and the server's own list of groups.",
+      "note": "SUSE Linux Enterprise Server 16.0 brings OpenSSL 3.5.",
+      "source": "https://www.suse.com/c/what-is-new-in-suse-linux-enterprise-server-16-0",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "centos-linux",
+      "name": "CentOS Linux 7",
+      "kind": "os",
+      "match": "\\bCentOS( Linux)?\\b[^\\d]{0,30}(?<v>7(\\.\\d+)*)",
+      "not": "Stream",
+      "distribution": true,
+      "first": [],
+      "ended": "2024-06-30",
+      "moveTo": "a supported distribution, such as version 10.1 of Red Hat Enterprise Linux or one that follows it",
+      "source": "https://blog.centos.org/2023/04/end-dates-are-coming-for-centos-stream-8-and-centos-linux-7/",
+      "readOn": "2026-12-27"
+    },
+    {
+      "id": "freebsd",
+      "name": "FreeBSD",
+      "kind": "os",
+      "match": "\\bFreeBSD\\b(\\D{0,30}(?<v>\\d+(\\.\\d+)*))?",
+      "distribution": true,
+      "first": [
+        "15.0"
+      ],
+      "release": "^1\\d(\\.|$)",
+      "byDefault": [
+        "15.0"
+      ],
+      "signatures": [
+        "15.0"
+      ],
+      "setting": "Look for a list of groups set by the server's own configuration, such as ssl_ecdh_curve in nginx, and add X25519MLKEM768 to it.",
+      "note": "FreeBSD 15.0 brings OpenSSL 3.5.",
+      "source": "https://www.freebsd.org/releases/15.0R/relnotes/",
+      "readOn": "2026-12-27"
+    }
+  ]
+}

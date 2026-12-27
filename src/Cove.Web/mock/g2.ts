@@ -3,6 +3,7 @@ import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { PAYROLL, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
+import { TAKES_READ_ON, takesFor } from './takes.ts';
 
 type S = components['schemas'];
 
@@ -115,6 +116,12 @@ const ENDPOINTS: [host: string, asset: string, system: string, service: string |
   // The same HR server also answers SSH: the scan read its greeting, which names its operating system.
   ['hr-portal.example.test', 'web-hr-01', 'HR Portal', null, 'offered', true],
 ];
+/** One server for each other answer to what it takes. For the sandbox: the tests count the small set above. */
+const MORE_ENDPOINTS: typeof ENDPOINTS = [
+  ['intranet.example.test', 'web-int-01', 'Intranet', null, 'negative'],
+  ['archive.example.test', 'srv-arc-01', 'Document Archive', null, 'negative'],
+  ['desk.example.test', 'srv-desk-01', 'Service Desk', null, 'negative'],
+];
 const REASON = {
   offered: 'The scan found that this server address accepts quantum-safe key exchange. Traffic shows whether anyone uses it.',
   negative: 'The scan found no quantum-safe key exchange on offer, on the path and at the time it tested.',
@@ -122,8 +129,8 @@ const REASON = {
   untested: 'No scan has tested this server address yet.',
 };
 
-function capability(state: State, window: S['Window'], seen: boolean, detail: boolean): S['Capability'] {
-  const endpoints = (state.west ? ENDPOINTS : []).map(
+function capability(state: State, window: S['Window'], seen: boolean, detail: boolean, more: boolean): S['Capability'] {
+  const endpoints = (state.west ? [...ENDPOINTS, ...(more ? MORE_ENDPOINTS : [])] : []).map(
     ([hostname, assetName, systemName, serviceName, known, ssh], index): S['EndpointCapability'] => {
       const status = seen ? known : 'untested';
       const groups = status !== 'offered' ? [] : ssh ? ['sntrup761x25519-sha512@openssh.com'] : ['X25519MLKEM768'];
@@ -141,6 +148,7 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
         standard: status !== 'offered' ? null : ssh ? 'other' : 'nist',
         reason: REASON[status],
         lastTestedAt: status === 'untested' ? null : SCANNED,
+        takes: takesFor(assetName, status, detail),
         evidence:
           !detail || status === 'untested'
             ? []
@@ -171,6 +179,7 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
     offeredRate: rate(count('offered'), endpoints.length),
     endpoints,
     detailHidden: !detail,
+    catalogReadOn: TAKES_READ_ON,
     definition: 'Server addresses that a current scan found to accept quantum-safe key exchange, over all server addresses in scope that people and programs connect to, untested ones included.',
   };
 }
@@ -997,7 +1006,8 @@ export type G2Context = {
  * Made-up history for the console's development server and tests: tests arrive, one server is upgraded, two days have no
  * record. The last day equals what `capability` answers. The real demo has no such history: COVE never fills in days.
  */
-function capabilityHistory(state: State, window: S['Window'], seen: boolean): S['CapabilityHistory'] {
+function capabilityHistory(state: State, window: S['Window'], seen: boolean, more: boolean): S['CapabilityHistory'] {
+  const extra = more ? MORE_ENDPOINTS.length : 0;
   const counts = (offered: number, nist: number, negative: number, untested: number): S['CapabilityCounts'] => ({
     ...{ total: offered + negative + untested, offered, nist, negative, conflicting: 0, untested, stale: 0 },
   });
@@ -1005,10 +1015,10 @@ function capabilityHistory(state: State, window: S['Window'], seen: boolean): S[
     const at = new Date(Date.UTC(2026, 10, date)).toISOString().slice(0, 10);
     const [all, tls, ssh] =
       date < 15
-        ? [counts(1, 0, 2, 2), counts(0, 0, 2, 2), counts(1, 0, 0, 0)]
+        ? [counts(1, 0, 2 + extra, 2), counts(0, 0, 2 + extra, 2), counts(1, 0, 0, 0)]
         : date < 24
-          ? [counts(2, 1, 2, 1), counts(1, 1, 2, 1), counts(1, 0, 0, 0)]
-          : [counts(3, 2, 1, 1), counts(2, 2, 1, 1), counts(1, 0, 0, 0)];
+          ? [counts(2, 1, 2 + extra, 1), counts(1, 1, 2 + extra, 1), counts(1, 0, 0, 0)]
+          : [counts(3, 2, 1 + extra, 1), counts(2, 2, 1 + extra, 1), counts(1, 0, 0, 0)];
     return { day: at, recordedAt: `${at}T23:59:00Z`, all, tls, ssh };
   };
   const recorded = state.west && seen ? Array.from({ length: 23 }, (_, index) => day(index + 9)).filter(({ day: at }) => !['2026-11-18', '2026-11-19'].includes(at)) : [];
@@ -1018,7 +1028,7 @@ function capabilityHistory(state: State, window: S['Window'], seen: boolean): S[
 }
 
 /** Answers gate G2 routes. Undefined means the route belongs to someone else. */
-export function createG2() {
+export function createG2(more = false) {
   const states = new Map<string, State>();
 
   async function handle(context: G2Context): Promise<Response | undefined> {
@@ -1095,8 +1105,8 @@ export function createG2() {
       case 'coverage':
         return json(coverage(state, window, seen, can(me, 'detail.read')));
       case 'capability':
-        if (id === 'history') return json(capabilityHistory(state, window, seen));
-        return json(capability(state, window, seen, can(me, 'detail.read')));
+        if (id === 'history') return json(capabilityHistory(state, window, seen, more));
+        return json(capability(state, window, seen, can(me, 'detail.read'), more));
 
       case 'scope': {
         if (id !== 'exclusions') return missing();

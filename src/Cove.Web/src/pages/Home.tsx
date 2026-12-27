@@ -29,6 +29,7 @@ import { ATTENTION, SOURCE_STATE } from '../components/sourceDetail';
 import { TrafficFigures, useTraffic } from '../components/traffic';
 import { OwnCertificateNotice } from '../components/ownCertificate';
 import { Badge, ErrorNotice, Skeleton, type Tone } from '../components/ui';
+import { TakesFigure } from '../components/whatItTakes';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { useFirstView } from '../lib/arrival';
 import { addressesOf, certificateTally, cutText, firingOnce, inUse, nameOf, renewsItself } from '../lib/certificates';
@@ -41,7 +42,6 @@ import {
   EXPIRY_WARNING_DAYS,
   expiryText,
   expiryTone,
-  isSsh,
   notKnownText,
   outdated,
   ownersOf,
@@ -52,6 +52,7 @@ import {
   type SystemEndpoint,
   type SystemRow,
 } from '../lib/systems';
+import { NEXT, todoFor } from '../lib/takes';
 import { HARVEST, spanText, threatText } from '../lib/threat';
 
 const DAY_MS = 86_400_000;
@@ -319,6 +320,7 @@ function Summary() {
       {(!first || fixes.length > 0) && (
         <ToFix
           fixes={fixes}
+          endpoints={endpoints}
           owners={coverage.data && ownersOf(coverage.data)}
           certificates={!seesCertificates ? 'hidden' : certificates.isError || alerts.isError ? 'failed' : 'seen'}
         />
@@ -391,10 +393,10 @@ function nextStep(
       : {
           title: (
             <>
-              Upgrade <Host name={weak[0].address} />
+              {NEXT[weak[0].todo]?.verb ?? 'Upgrade'} <Host name={weak[0].address} />
             </>
           ),
-          text: `${weak[0].why}. Update its encryption software or change its settings, then scan again.`,
+          text: `${weak[0].why}. ${NEXT[weak[0].todo]?.how ?? 'Update its encryption software or change its settings'}, then scan again.`,
           to: '/systems',
           filter: { system: weak[0].name },
           action: 'See how to fix it',
@@ -744,7 +746,6 @@ const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: n
 
 /** What is wrong with one address, in the words Home and the next step use. */
 function problemsOf({ endpoint, certificate }: SystemEndpoint): Pick<Fix, 'kind' | 'tone' | 'what' | 'why' | 'todo' | 'days'>[] {
-  const software = `Update its ${isSsh(endpoint) ? 'SSH' : 'TLS'} software or settings`;
   const state = stateOf(endpoint);
   const keyExchange =
     endpoint.status === 'conflicting'
@@ -754,8 +755,8 @@ function problemsOf({ endpoint, certificate }: SystemEndpoint): Pick<Fix, 'kind'
           todo: 'Scan it again',
         }
       : endpoint.status === 'negative'
-        ? { what: 'Not quantum-safe', why: 'It does not accept quantum-safe key exchange', todo: software }
-        : { what: 'Only an old draft, withdrawn', why: 'It offers only an old draft method', todo: software };
+        ? { what: 'Not quantum-safe', why: 'It does not accept quantum-safe key exchange', todo: todoFor(endpoint) }
+        : { what: 'Only an old draft, withdrawn', why: 'It offers only an old draft method', todo: todoFor(endpoint) };
   const tested = staleSince(endpoint);
   return [
     ...(state === 'unsafe' ? [{ ...keyExchange, kind: 'unsafe' as const, tone: 'warn' as const, days: 0 }] : []),
@@ -844,10 +845,12 @@ const where = ({ addresses, of }: Fix) =>
 
 function ToFix({
   fixes,
+  endpoints,
   owners,
   certificates,
 }: {
   fixes: readonly Fix[];
+  endpoints: readonly Schemas['EndpointCapability'][];
   owners: ReadonlyMap<string, string> | undefined;
   certificates: 'seen' | 'hidden' | 'failed';
 }) {
@@ -866,6 +869,7 @@ function ToFix({
         </Link>
       }
     >
+      <TakesFigure endpoints={endpoints} />
       {fixes.length === 0 ? (
         <p>
           Nothing to fix right now.
