@@ -205,11 +205,11 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
         var devicesAt = endpoints.Where(e => e.Hostname != null).ToLookup(e => (e.Hostname!.ToLowerInvariant(), e.Port), e => e.Device);
         var certificates = await db.Certificates.AsNoTracking().Where(c => c.RetiredAt == null).OrderBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
         var stated = await (from u in db.CertificateUses.AsNoTracking()
-                           where u.RetiredAt == null
-                           join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
-                           from f in flows.DefaultIfEmpty()
-                           group u by new { u.Sha256, u.Role, u.Hostname, u.Port, EndpointId = u.EndpointId ?? f.EndpointId, ServiceId = (Guid?)f.ServiceId, Declared = u.EvidenceState == EvidenceState.Declared } into g
-                           select new { g.Key, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
+                            where u.RetiredAt == null
+                            join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
+                            from f in flows.DefaultIfEmpty()
+                            group u by new { u.Sha256, u.Role, u.Hostname, u.Port, EndpointId = u.EndpointId ?? f.EndpointId, ServiceId = (Guid?)f.ServiceId, Declared = u.EvidenceState == EvidenceState.Declared } into g
+                            select new { g.Key, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
         // A sensor writes the certificate on the connection and no use of it.
         var inTraffic = await (from r in db.FlowRevisions.AsNoTracking()
                                where r.CertificateSha256 != null
