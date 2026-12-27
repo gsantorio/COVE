@@ -15,7 +15,7 @@ A server without a current test gets no answer: test it first. Servers whose tes
 
 ## What an answer rests on
 
-Open "What this rests on" to see the product and version, the connection that delivered them, the first version that can, and the vendor's page with the day it was read.
+Open "Certificate and test details" and read "What this rests on" to see the product and version, the connection that delivered them, the first version that can, and the vendor's page with the day it was read.
 
 - **An SSH server** is judged by what it says of itself when the scan connects. Only without that does installed software count.
 - **A TLS server** is judged by the software on record for its machine. A device or a server with TLS of its own (F5 BIG-IP, Caddy) counts first, then the operating system and TLS libraries, then runtimes such as Java. Among equals, the one that needs the most work decides. The others stay listed.

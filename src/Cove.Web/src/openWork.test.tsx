@@ -72,6 +72,7 @@ describe('a system that is not quantum-safe and has no finding', () => {
     renderApp('/systems?site=west');
     expect(await screen.findByText(/1 open finding, overdue/)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /^fnd-000002: Timekeeping/, hidden: true })).toBeInTheDocument();
+    expect(await screen.findByText(/No work requested yet, due Nov 30(, 2026)?$/)).toBeInTheDocument();
   });
 });
 

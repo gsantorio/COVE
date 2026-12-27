@@ -35,10 +35,10 @@ describe('Systems', () => {
     const { user } = renderApp('/systems', { everyAnswer: true });
     const intranet = await system('Intranet');
     expect(intranet).toHaveTextContent('What it takes: An upgradeUpgrade to Red Hat Enterprise Linux 9.7 or later.');
-    await user.click(within(intranet).getByText('What this rests on'));
+    await user.click(within(intranet).getByText('Certificate and test details'));
     expect(intranet).toHaveTextContent('Red Hat Enterprise Linux 9.4Operating system, from West CMDB');
     expect(intranet).toHaveTextContent('Can from 9.7 or 10.1, on by default from 10.1.');
-    const source = within(intranet).getByRole('link', { name: 'Red Hat Enterprise Linux: source, read 2026-12-27' });
+    const source = within(intranet).getByRole('link', { name: /^Red Hat Enterprise Linux: source, read Dec 27(, 2026)?$/ });
     expect(source).toHaveAttribute('href', 'https://access.redhat.com/security/pqc/rhel');
     expect(await system('Service Desk')).toHaveTextContent('What it takes: Not knownNo software on record');
     expect(await system('Payroll')).not.toHaveTextContent('What it takes');
@@ -60,7 +60,7 @@ describe('Systems', () => {
     });
     const box = await system('Box');
     expect(box).toHaveTextContent('Weak today: Ssh-rsa.');
-    expect(box).toHaveTextContent('Ciphers: aes128-cbcMACs: hmac-md5');
+    expect(box).toHaveTextContent('Ciphersaes128-cbcMACshmac-md5');
     expect(box).toHaveTextContent('Upgrade to a release with OpenSSH 9.9.');
     expect(box).not.toHaveTextContent('What to do');
   });

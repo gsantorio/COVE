@@ -4,6 +4,7 @@ import { formatCount, plural } from './format';
 
 type Endpoint = Schemas['EndpointCapability'];
 type Certificate = Schemas['Certificate'];
+type TrafficGroup = Schemas['TrafficGroup'];
 
 export type SystemEndpoint = { endpoint: Endpoint; address: string; certificate: Certificate | undefined };
 /** What a test says about key exchange, for one address or a whole system. */
@@ -94,11 +95,11 @@ export function proofTally(endpoints: readonly Endpoint[]) {
 export function proofLine(endpoints: readonly Endpoint[]): string | undefined {
   const { ready, safe, unsafe } = proofTally(endpoints);
   if (safe + unsafe === 0) return undefined;
-  const servers = `${plural(ready.length, 'TLS server')} that ${ready.length === 1 ? 'accepts' : 'accept'} quantum-safe key exchange`;
+  const servers = `${plural(ready.length, 'TLS server')} with quantum-safe key exchange`;
   const unknown = ready.length - safe - unsafe;
-  const rest = unknown > 0 ? ` The certificate of ${formatCount(unknown)} is not known.` : '';
+  const rest = unknown > 0 ? ` ${formatCount(unknown)} not known.` : '';
   if (unsafe === 0) return `${formatCount(safe)} of ${servers} also ${safe === 1 ? 'has' : 'have'} a quantum-safe certificate.${rest}`;
-  return `${formatCount(unsafe)} of ${servers} still ${unsafe === 1 ? 'has' : 'have'} a certificate that is not quantum-safe.${rest}`;
+  return `${formatCount(unsafe)} of ${servers} still ${unsafe === 1 ? 'needs' : 'need'} a quantum-safe certificate.${rest}`;
 }
 
 /** The lists of an SSH server that the newest test read, beside its key exchange methods. */
@@ -200,19 +201,49 @@ const NOTE_LABELS: Record<string, string> = {
   classical: 'Also accepts',
 };
 
+/** More names than this make no short line. The rest are counted here and named in the reason. */
+const NAMES_SAID = 3;
+
+/** The weak methods an SSH server still offers: "cipher aes128-cbc". Undefined for a weakness of another kind. */
+function weakMethods(note: string): { kind: string; names: string[] } | undefined {
+  const offered = /^weak: the server still offers (.+?), which rest on SHA-1/.exec(note)?.[1];
+  if (offered) return { kind: 'key exchange method', names: offered.split(', ') };
+  const [, kind, list] = /^weak: (host key method|cipher|MAC) (.+)$/.exec(note) ?? [];
+  // "cipher a, b. Why. Also c. Why.": each part starts with its names.
+  if (!kind || !list) return undefined;
+  return { kind, names: list.split('. Also ').flatMap((part) => part.split('. ')[0]?.split(', ') ?? []) };
+}
+
+/** Every weak SSH method in one line that says what to do. The reasons stay with the notes. */
+export function weakSshLine(endpoint: Endpoint): string | undefined {
+  const weak = (endpoint.evidence[0]?.notes ?? []).flatMap((note) => weakMethods(note) ?? []);
+  if (weak.length === 0) return undefined;
+  const lists = weak.map(({ kind, names }) => {
+    const more = names.length - NAMES_SAID;
+    const said = names.slice(0, NAMES_SAID).join(', ') + (more > 0 ? ` and ${formatCount(more)} more` : '');
+    return `${kind}${names.length === 1 ? '' : 's'} ${said}`;
+  });
+  const one = weak.flatMap(({ names }) => names).length === 1;
+  return `${standalone(lists.join('; '))}. Switch ${one ? 'it' : 'them'} off.`;
+}
+
 /**
  * What the newest test said beyond its result, for the person who has to fix the server. A note that explains a
  * negative ("speaks TLS 1.2 at most") is kept; the general caveats every result carries are left to the evidence.
+ * `reason` marks what explains a verdict or a line of advice, and so can wait until someone asks.
  */
-export function notesOf(endpoint: Endpoint): { label: string; text: string }[] {
+export function notesOf(endpoint: Endpoint): { label: string; text: string; reason: boolean }[] {
   const notes = endpoint.evidence[0]?.notes ?? [];
   return notes.flatMap((note) => {
     const at = note.indexOf(': ');
     const [key, text] = at < 0 ? ['', note] : [note.slice(0, at), note.slice(at + 2)];
     const sentence = text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
-    if (NOTE_LABELS[key]) return [{ label: NOTE_LABELS[key], text: sentence }];
+    if (NOTE_LABELS[key]) {
+      const reason = key === 'weak' ? weakMethods(note) !== undefined : key !== 'advice';
+      return [{ label: NOTE_LABELS[key], text: sentence, reason }];
+    }
     return key === 'result' && /at most|could not offer|was not read/.test(text)
-      ? [{ label: 'Why', text: sentence }]
+      ? [{ label: 'Why', text: sentence, reason: true }]
       : [];
   });
 }
@@ -279,6 +310,33 @@ export function systemRows(endpoints: readonly Endpoint[], certificates: readonl
       a.safe / a.endpoints.length - b.safe / b.endpoints.length ||
       a.name.localeCompare(b.name),
   );
+}
+
+/** The connections whose encryption counts: one whose method was not read is in the total, never among the safe. */
+export const encryptedOf = (counts: Pick<TrafficGroup, 'quantumSafe' | 'notQuantumSafe' | 'unreadable'>) =>
+  counts.quantumSafe + counts.notQuantumSafe + counts.unreadable;
+
+/** What connections to each system came to. A system has a group per service, and all of them count. */
+export function trafficBySystem(groups: readonly TrafficGroup[]): Map<string, TrafficGroup> {
+  const used = new Map<string, TrafficGroup>();
+  for (const group of groups) {
+    if (!group.systemName) continue;
+    const sum = used.get(group.systemName);
+    used.set(
+      group.systemName,
+      sum
+        ? {
+            ...sum,
+            connections: sum.connections + group.connections,
+            quantumSafe: sum.quantumSafe + group.quantumSafe,
+            notQuantumSafe: sum.notQuantumSafe + group.notQuantumSafe,
+            unreadable: sum.unreadable + group.unreadable,
+            notEncrypted: sum.notEncrypted + group.notEncrypted,
+          }
+        : group,
+    );
+  }
+  return used;
 }
 
 /** The owner on record per system. The coverage figures carry it for every role that may open the console. */

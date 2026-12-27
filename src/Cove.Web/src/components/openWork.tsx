@@ -4,7 +4,7 @@ import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { findingsQuery, siteHeader, workItemsQuery } from '../api/queries';
 import { can } from '../lib/access';
-import { formatDate, label, plural } from '../lib/format';
+import { formatDayOf, label, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import type { SystemRow } from '../lib/systems';
 import { neededBy, WORK_FOR } from '../lib/takes';
@@ -62,7 +62,7 @@ export const covered = ({ findings, items }: OpenWork) =>
   items.length > 0 || findings.some(({ purpose }) => purpose === 'keyEstablishment');
 
 const who = (name: string | null | undefined, due: string | null) =>
-  `${name ?? 'Not assigned'}${due ? `, due ${formatDate(due)}` : ''}`;
+  `${name ?? 'Not assigned'}${due ? `, due ${formatDayOf(due)}` : ''}`;
 
 /** Each finding with the work on it, then the work that started from the system itself. */
 export function OpenWorkList({ findings, items }: OpenWork) {
@@ -85,7 +85,7 @@ export function OpenWorkList({ findings, items }: OpenWork) {
             </span>
           ) : (
             <span className="text-muted">
-              No work requested yet{finding.deadline && `, due ${formatDate(finding.deadline)}`}
+              No work requested yet{finding.deadline && `, due ${formatDayOf(finding.deadline)}`}
             </span>
           )}
         </li>
@@ -118,7 +118,7 @@ export function WorkBadge({ row, all }: { row: SystemRow; all: ReturnType<typeof
   );
 }
 
-/** The foot of a system's row: what is open for it, or the way to start. Nothing for a system with nothing to say. */
+/** Who is working on a system: what is open for it, or the way to start. Nothing for a system with nothing to say. */
 export function SystemWork({ row, all }: { row: SystemRow; all: ReturnType<typeof useOpenWork> }) {
   const { me } = useScope();
   if (!all) return null;
@@ -128,7 +128,7 @@ export function SystemWork({ row, all }: { row: SystemRow; all: ReturnType<typeo
   const missing = unsafe && !covered(work);
   if (!any && !missing) return null;
   return (
-    <div className="mb-3 space-y-2 text-sm">
+    <div className="space-y-2 text-sm">
       {any && <OpenWorkList {...work} />}
       {missing &&
         (can(me, 'work.write') ? (
@@ -150,7 +150,7 @@ function StartWork({ name, endpoint }: { name: string; endpoint: S['EndpointCapa
   );
   const needed = neededBy(endpoint) ?? 'notKnown';
   return (
-    <FormPanel title={`Start work on ${name}`} onOpen={start.reset}>
+    <FormPanel title="Start work" label={`Start work on ${name}`} onOpen={start.reset}>
       <p className="text-muted">
         This creates a work item. A reviewer closes it once a new scan finds every address of {name} quantum-safe.
       </p>

@@ -493,22 +493,28 @@ describe('home and systems', () => {
     renderApp('/systems?site=west');
     expect(await screen.findByRole('heading', { name: 'Systems' })).toBeVisible();
     expect((await screen.findAllByText(/quantum-safe/i)).length).toBeGreaterThan(1);
-    expect(screen.getAllByRole('columnheader', { name: 'Key exchange' }).length).toBeGreaterThan(0);
     // A machine that answers SSH says what it runs, and its SSH address is told apart from a web one.
     expect(screen.getByText(/· Linux \(Ubuntu\)$/)).toBeVisible();
-    const ssh = screen.getByText(whole('hr-portal.example.test:22')).closest('tr');
+    const ssh = screen.getByText(whole('hr-portal.example.test:22'), { selector: 'li *' }).closest('li');
     expect(ssh).toHaveTextContent('SSH login');
-    expect(ssh).toHaveTextContent('sntrup761x25519-sha512@openssh.com');
-    expect(ssh).toHaveTextContent('Quantum-safe');
-    expect(ssh).toHaveTextContent('not a NIST standard');
-    expect(ssh).toHaveTextContent('Host keys: not quantum-safe yet');
-    expect(ssh).toHaveTextContent('Weak today: Cipher aes128-cbc.');
-    expect(ssh).toHaveTextContent('MACs: hmac-sha2-256-etm@openssh.com, hmac-sha2-256, hmac-md5');
+    expect(ssh).toHaveTextContent('Quantum-safe key exchange');
+    expect(ssh).toHaveTextContent('Weak today: Cipher aes128-cbc; MAC hmac-md5. Switch them off.');
+    // What the verdict and the advice rest on is folded, below who is working on it.
+    const portal = ssh?.closest('details') as HTMLElement;
+    const facts = within(portal).getByText('Certificate and test details').closest('details');
+    expect(facts).not.toHaveAttribute('open');
+    expect(facts).toHaveTextContent('sntrup761x25519-sha512@openssh.com');
+    expect(facts).toHaveTextContent('not a NIST standard');
+    expect(facts).toHaveTextContent('Host keysNot quantum-safe yet');
+    expect(facts).toHaveTextContent('CBC mode is unsafe in SSH.');
+    expect(facts).toHaveTextContent('MACshmac-sha2-256-etm@openssh.com, hmac-sha2-256, hmac-md5');
     // The certificate is a fact of its own beside the key exchange.
-    expect(screen.getByText(whole('payroll.example.test:443')).closest('tr')).toHaveTextContent(
+    expect(screen.getByText(whole('payroll.example.test:443')).closest('li')).toHaveTextContent(
       'Not quantum-safe yet: RSA, 3072-bit, signs with rsa_pss_rsae_sha256',
     );
-    expect(screen.getByText(/^1 of 2 TLS servers that accept/)).toHaveTextContent('Key exchange comes first');
+    const why = screen.getByText(/^1 of 2 TLS servers with quantum-safe key exchange/).closest('details');
+    expect(why).toHaveTextContent('Why key exchange comes first');
+    expect(why).not.toHaveAttribute('open');
   });
 
   it('lists the authorities that outlive the threat date, and none without one', async () => {
