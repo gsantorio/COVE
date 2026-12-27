@@ -11,7 +11,7 @@
       "appliesTo": "U.S. federal agencies, except national security systems",
       "date": "2026-10-22",
       "when": null,
-      "summary": "The plan went to OMB and ONCD within 120 days of June 24, 2026. It has nine required parts and matures over time.",
+      "summary": "Agencies must submit the plan to OMB and ONCD within 120 days of the memo’s date, June 24, 2026. The memo names no day: October 22, 2026 is our count. The plan has nine required parts and matures over time.",
       "proof": [
         {
           "text": "Federal migration plan (report)",
@@ -146,7 +146,7 @@
       "appliesTo": "Users of NIST cryptographic standards",
       "date": "2030-12-31",
       "when": null,
-      "summary": "NIST deprecates quantum-vulnerable signatures and key establishment after 2030. Earlier federal deadlines stay in force.",
+      "summary": "NIST deprecates quantum-vulnerable signatures and key establishment after 2030. It names no day: December 31 is our reading. Earlier federal deadlines stay in force.",
       "proof": [
         {
           "text": "Systems: key exchange",
@@ -173,7 +173,7 @@
       "appliesTo": "Users of NIST cryptographic standards",
       "date": "2035-12-31",
       "when": null,
-      "summary": "NIST disallows quantum-vulnerable signatures and key establishment under its standards after 2035.",
+      "summary": "NIST disallows quantum-vulnerable signatures and key establishment under its standards after 2035. It names no day: December 31 is our reading.",
       "proof": [
         {
           "text": "Systems: key exchange",
@@ -520,7 +520,7 @@
       "appliesTo": "Entities that validate to PCI DSS",
       "date": null,
       "when": "In force",
-      "summary": "Requirement 12.3.3 also asks for active monitoring of their viability and a documented plan to respond to changes.",
+      "summary": "The PCI SSC’s public statement says requirement 12.3.3 also asks for monitoring of industry trends on their viability, and a documented plan to respond to changes. PCI DSS itself was not read at the source (December 27, 2026).",
       "proof": [
         {
           "text": "Protocol and cipher suite register (report)",

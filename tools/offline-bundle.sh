@@ -41,7 +41,7 @@ version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
 commit="$(git rev-parse HEAD)"; short="$(git rev-parse --short=12 HEAD)"
 mkdir -p "$dir"; out="$(cd "$dir" && pwd)"; name="cove-$version"; stage="$out/.stage/$name"
 trap 'rm -rf "$out/.stage"' EXIT
-mkdir -p "$stage"/{images,chart,contracts,migrations,docs,tools/lib,bin,licenses/jq,licenses/postgresql,fixtures}
+mkdir -p "$stage"/{images,chart,contracts,migrations,docs,tools/lib,bin,licenses/jq,licenses/postgresql,licenses/ccadb,fixtures}
 compress() { if command -v pigz >/dev/null; then pigz -6; else gzip -6; fi; }
 lock() { grep -E "^$1" deploy/compose/images.lock | head -1; }
 
@@ -71,6 +71,8 @@ cp tools/lib/api.sh tools/lib/backup.sh tools/lib/backup-state.sql "$stage/tools
 chmod 755 "$stage"/{install.sh,cove,dbsetup.sh} "$stage"/tools/*.sh
 printf '%s\n' "$version" > "$stage/VERSION"
 cp LICENSE "$stage/LICENSE"
+# The application holds the list of public roots from the CCADB, whose license asks for its text.
+cp src/Cove.Data/Certificates/CDLA-Permissive-2.0.txt "$stage/licenses/ccadb/"
 # Only the files the sample loader reads.
 for f in $(grep -o 'fixtures/[A-Za-z0-9/._-]*' tools/sample-data.sh | sort -u); do
   mkdir -p "$stage/$(dirname "$f")"; cp -r "$f" "$stage/$(dirname "$f")/"

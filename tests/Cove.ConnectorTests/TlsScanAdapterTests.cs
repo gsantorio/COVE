@@ -351,7 +351,9 @@ public class TlsScanAdapterTests
     [InlineData("SSH-2.0-OpenSSH_10.0p2 Debian-7", "mlkem768x25519-sha256,curve25519-sha256", "nothing to do about key exchange on this server")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "sntrup761x25519-sha512@openssh.com,curve25519-sha256", "not a NIST standard")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "curve25519-sha256", "probably switched off")]
-    [InlineData("SSH-2.0-OpenSSH_8.4p1 Debian-5", "curve25519-sha256", "older than 9.0")]
+    [InlineData("SSH-2.0-OpenSSH_8.4p1 Debian-5", "curve25519-sha256", "older than 8.5")]
+    [InlineData("SSH-2.0-OpenSSH_8.7", "curve25519-sha256", "off by default")]
+    [InlineData("SSH-2.0-OpenSSH_8.9p1", "curve25519-sha256", "probably switched off")]
     [InlineData("SSH-2.0-dropbear_2022.83", "curve25519-sha256", "Check whether its SSH software has a version that does")]
     public void Each_ssh_server_gets_advice_from_its_offer_first_and_its_version_second(string banner, string kex, string expected)
     {

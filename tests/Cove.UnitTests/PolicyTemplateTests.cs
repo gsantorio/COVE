@@ -98,6 +98,8 @@ public sealed class PolicyTemplateTests
         {
             Assert.Equal((new DateOnly(exchange, 12, 31), new DateOnly(signature, 12, 31)), (Rule(template, "key-exchange").Deadline, Rule(template, "handshake-signature").Deadline));
             Assert.All(new[] { "certificate-key", "certificate-signature" }, k => Assert.Equal(new DateOnly(signature, 12, 31), Rule(template, k).NoClassicalAfter));
+            // No source limits the life of a certificate, so a draft says that these two rules are a reading.
+            Assert.Contains("The two certificate rules are our reading", PolicyTemplates.Reasoning(PolicyTemplates.Find(template)!), StringComparison.Ordinal);
         }
     }
 

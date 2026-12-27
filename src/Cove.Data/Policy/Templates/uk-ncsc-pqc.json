@@ -3,7 +3,7 @@
   "key": "uk-ncsc-pqc",
   "version": 1,
   "name": "UK NCSC, move to post-quantum cryptography by 2035",
-  "summary": "Finds key exchange and signatures that the UK’s National Cyber Security Centre (NCSC) wants replaced by 2035, and certificates that would still be in use then. Your most important systems should be done by 2031.",
+  "summary": "Finds key exchange and signatures that the UK’s National Cyber Security Centre (NCSC) wants replaced by 2035, and certificates that would still be in use then. Your most important systems should be done by January 1, 2031.",
   "preparedOn": "2026-12-27",
   "sources": [
     {
@@ -23,6 +23,15 @@
       "url": "https://www.ncsc.gov.uk/paper/next-steps-in-preparing-for-post-quantum-cryptography",
       "readOn": "2026-12-27",
       "read": true
+    },
+    {
+      "publisher": "UK National Cyber Security Centre",
+      "title": "NCSC advises urgent action on migration to post-quantum cryptography",
+      "status": "Statement",
+      "published": "2026-12-02",
+      "url": "https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography",
+      "readOn": "2026-12-27",
+      "read": true
     }
   ],
   "statements": [
@@ -34,6 +43,11 @@
     {
       "text": "By 2031: finish the most important changes, and refine the plan.",
       "where": "Timelines, key milestones",
+      "verified": true
+    },
+    {
+      "text": "Complete the highest-priority actions by January 1, 2031.",
+      "where": "Statement of December 2, 2026",
       "verified": true
     },
     {
@@ -63,10 +77,12 @@
     }
   ],
   "notCovered": [
-    "The NCSC names years and no exact days. The rules use the last day of 2035.",
-    "For your most important systems, set the deadlines to December 31, 2031 before you activate.",
+    "The NCSC names a day only for 2031: January 1. For “by 2035” it names none, and using the last day of 2035 is our choice. Read like 2031, it could mean January 1, 2035. Set that day to be on the safe side.",
+    "For your most important systems, set the deadlines to January 1, 2031 before you activate.",
+    "No source limits how long a certificate may stay valid. The two certificate rules are our reading of the date for 2035, not a rule of the NCSC.",
     "Classical key exchange and signatures are shown as findings from the first day, with the date to have them replaced. That is a list of work, not a statement that they are forbidden today.",
     "Methods that combine ML-KEM or ML-DSA with a classical one are accepted. The NCSC sees them as an interim step.",
+    "curveSM2MLKEM768 combines ML-KEM with a curve that is not a NIST method. Accepting it is our choice. Remove it if your organization does not want it.",
     "SLH-DSA is not accepted where a server proves who it is, because the NCSC recommends it for firmware and software.",
     "The milestones of 2028, a full inventory and a first plan, are not checked by a rule. Neither are firmware signing, stored data, e-mail and smart cards."
   ],
