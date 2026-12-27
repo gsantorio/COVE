@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatDate, formatShareInFull, plural } from './format.ts';
+import { formatDayOf, formatShareInFull, plural } from './format.ts';
 
 type Goal = Schemas['Goal'];
 
@@ -54,7 +54,7 @@ export function progressParts({ measure, progress, leftOut }: Goal) {
 export const isLate = ({ met, daysLeft }: Goal) => !met && daysLeft < 0;
 
 export function daysText({ met, metOn, daysLeft }: Goal): string {
-  if (met) return metOn ? `Met on ${formatDate(metOn)}` : 'Met';
+  if (met) return metOn ? `Met on ${formatDayOf(metOn)}` : 'Met';
   if (daysLeft === 0) return 'Due today';
   return daysLeft > 0 ? `${plural(daysLeft, 'day')} left` : `${plural(-daysLeft, 'day')} over`;
 }

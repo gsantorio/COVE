@@ -60,7 +60,7 @@ const DESIGNATIONS: Column<S['Designation']>[] = [
     ),
   },
   { header: 'Data sensitive until', cell: (row) => <Stated value={row.sensitivityEndDate} text={formatDayOf} /> },
-  { header: 'Missing', kind: 'wrap', cell: (row) => <List items={row.missing.map(label)} empty="Nothing" /> },
+  { header: 'Missing', kind: 'wrap', cell: (row) => <List items={row.missing.map((name) => (name === 'impact' ? 'Business impact' : label(name)))} empty="Nothing" /> },
 ];
 
 export function Designations() {

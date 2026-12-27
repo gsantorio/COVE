@@ -363,7 +363,7 @@ Keep server authentication and the unobserved backend separate. Three matching c
 
 Use [`$cove-design`](../../../.agents/skills/cove-design/SKILL.md) before planning a view and again at review.
 
-Review the real interface in both themes at 1440, 1280 and 390 px, plus narrow and zoomed edge cases. The console has to work from 320 to 3840 px wide; [layout.mjs](../../../tests/e2e/layout.mjs) measures nine window sizes in that range. Inspect empty, stale, partial, denied and failed states. Show what was tested and what remains unverified. Follow [AGENTS.md](../../../AGENTS.md) for repository checks.
+Review the real interface in both themes at 1440, 1280 and 390 px, plus narrow and zoomed edge cases. The console has to work from 320 to 3840 px wide; [layout.mjs](../../../tests/e2e/layout.mjs) measures ten window sizes in that range. Inspect empty, stale, partial, denied and failed states. Show what was tested and what remains unverified. Follow [AGENTS.md](../../../AGENTS.md) for repository checks.
 
 ## The earlier proposal
 
