@@ -1,0 +1,448 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:de20563b-594c-cd21-24c5-4d04f1feb3aa",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T08:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "post-build"
+      }
+    ],
+    "tools": {
+      "services": [
+        {
+          "provider": {
+            "name": "Example Tools"
+          },
+          "name": "Example scanner",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "commit",
+        "value": "6ef49449957d6804ab87e30531dbf0c67fa6c2f3"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "8104cbdb-8fa3-502e-ef16-676fa1ce9308",
+      "name": "SHA-256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/shop.crt"
+          },
+          {
+            "location": "etc/ssl/certs/next.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-2",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "a3c4b320-9186-4e81-2296-3dfa85ac050b",
+      "name": "RSA-PKCS1-1.5-SHA-256-2048",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/shop.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "RSASSA-PKCS1",
+          "parameterSetIdentifier": "2048",
+          "padding": "pkcs1v15"
+        },
+        "oid": "1.2.840.113549.1.1.11"
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "6cef5648-555e-8c6c-cfe4-854311de7f29",
+      "name": "RSA-2048",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/shop.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        },
+        "oid": "1.2.840.113549.1.1.1"
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "34e15169-9e78-6d0c-a79e-4ca410a17fbd",
+      "name": "RSA-2048",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/shop.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "size": 2048,
+          "format": "DER",
+          "value": "MIIBIlBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIA==",
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "6cef5648-555e-8c6c-cfe4-854311de7f29"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "99685981-691a-b03a-228b-d829c1c7cfda",
+      "name": "CN=shop.example.test,O=Example",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/shop.crt"
+          },
+          {
+            "location": "opt/shop/conf/shop.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=shop.example.test,O=Example",
+          "issuerName": "CN=Example Test Issuing CA,O=Example",
+          "notValidBefore": "2026-06-01T02:00:00+02:00",
+          "notValidAfter": "2027-06-01T02:00:00+02:00",
+          "certificateFormat": "X.509",
+          "certificateFileExtension": "crt",
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "a3c4b320-9186-4e81-2296-3dfa85ac050b"
+            },
+            {
+              "type": "publicKey",
+              "ref": "34e15169-9e78-6d0c-a79e-4ca410a17fbd"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "03bd16bf-66b3-fba6-9260-62aa415fbb8e",
+      "name": "ML-DSA-65",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/next.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "ML-DSA",
+          "parameterSetIdentifier": "65"
+        },
+        "oid": "2.16.840.1.101.3.4.3.18"
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "3a51a93b-1b1a-2841-6528-387b2c9321f5",
+      "name": "ML-DSA-65",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/next.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "size": 15616,
+          "format": "DER",
+          "value": "MIIBIlBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIFBMQU5URUQtUExBTlRFRC0zMCBQTEFOVEVELVBMQU5URUQtMzAgUExBTlRFRC1QTEFOVEVELTMwIA==",
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "03bd16bf-66b3-fba6-9260-62aa415fbb8e"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "fe655985-f120-e67c-8d38-f442f6773cbb",
+      "name": "CN=next.example.test,O=Example",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/certs/next.crt"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=next.example.test,O=Example",
+          "issuerName": "CN=Example Test Issuing CA,O=Example",
+          "notValidBefore": "2026-06-01T02:00:00+02:00",
+          "notValidAfter": "2027-06-01T02:00:00+02:00",
+          "certificateFormat": "X.509",
+          "certificateFileExtension": "crt",
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "03bd16bf-66b3-fba6-9260-62aa415fbb8e"
+            },
+            {
+              "type": "publicKey",
+              "ref": "3a51a93b-1b1a-2841-6528-387b2c9321f5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "48bbb150-a259-9eb1-9398-52947702bebf",
+      "name": "RSA-2048",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/private/shop.pem",
+            "line": 1
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "private-key",
+          "size": 2048,
+          "format": "PEM",
+          "securedBy": {
+            "mechanism": "Software",
+            "algorithmRef": "6d7cb241-60c0-8867-11e0-1e7868498a58"
+          }
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "e4830adf-17af-028f-e2c6-08c3cd0fcdc9",
+      "name": "ECDHE-secp256r1",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "algorithmFamily": "ECDH",
+          "curve": "secp256r1",
+          "ellipticCurve": "secg/secp256r1"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "6d7cb241-60c0-8867-11e0-1e7868498a58",
+      "name": "AES-128-GCM",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "algorithmFamily": "AES",
+          "parameterSetIdentifier": "128",
+          "mode": "gcm"
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "7f3078aa-687f-a574-d918-904a5a0a3457",
+      "name": "TLSv1.2",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/openssl.cnf"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.2",
+          "cipherSuites": [
+            {
+              "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+              "algorithms": [
+                "e4830adf-17af-028f-e2c6-08c3cd0fcdc9",
+                "6d7cb241-60c0-8867-11e0-1e7868498a58"
+              ],
+              "identifiers": [
+                "0xC0",
+                "0x2F"
+              ],
+              "tlsGroups": [
+                "X25519MLKEM768",
+                "x25519"
+              ]
+            }
+          ],
+          "relatedCryptographicAssets": [
+            {
+              "type": "algorithm",
+              "ref": "e4830adf-17af-028f-e2c6-08c3cd0fcdc9"
+            },
+            {
+              "type": "algorithm",
+              "ref": "6d7cb241-60c0-8867-11e0-1e7868498a58"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "f1ee9bfc-094f-13ef-de7f-37afe98ca055",
+      "name": "ECDSA-secp256r1-SHA-256",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/src/main/java/com/example/shop/checkout/payment/provider/implementation/signature/verification/internal/support/ReceiptSigner.java",
+            "line": 41,
+            "additionalContext": "PLANTED-PLANTED-31"
+          },
+          {
+            "location": "app/src/main/java/com/example/shop/checkout/payment/provider/implementation/signature/verification/internal/support/ReceiptSigner.java",
+            "line": 88,
+            "additionalContext": "PLANTED-PLANTED-32"
+          },
+          {
+            "location": "app/tools/seal.py",
+            "line": 7
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "ECDSA",
+          "curve": "secp256r1",
+          "ellipticCurve": "secg/secp256r1",
+          "cryptoFunctions": [
+            "sign"
+          ]
+        }
+      }
+    },
+    {
+      "type": "file",
+      "bom-ref": "f87639ec-d858-c3b5-952f-1fa9276ab727",
+      "name": "openssl.cnf",
+      "properties": [
+        {
+          "name": "theia:openssl:MinProtocol",
+          "value": "TLSv1.2"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "etc/ssl/openssl.cnf"
+          }
+        ]
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "a3c4b320-9186-4e81-2296-3dfa85ac050b",
+      "dependsOn": [
+        "6cef5648-555e-8c6c-cfe4-854311de7f29",
+        "8104cbdb-8fa3-502e-ef16-676fa1ce9308"
+      ]
+    },
+    {
+      "ref": "34e15169-9e78-6d0c-a79e-4ca410a17fbd",
+      "dependsOn": [
+        "6cef5648-555e-8c6c-cfe4-854311de7f29"
+      ]
+    },
+    {
+      "ref": "99685981-691a-b03a-228b-d829c1c7cfda",
+      "dependsOn": [
+        "34e15169-9e78-6d0c-a79e-4ca410a17fbd",
+        "a3c4b320-9186-4e81-2296-3dfa85ac050b"
+      ]
+    },
+    {
+      "ref": "fe655985-f120-e67c-8d38-f442f6773cbb",
+      "dependsOn": [
+        "3a51a93b-1b1a-2841-6528-387b2c9321f5",
+        "03bd16bf-66b3-fba6-9260-62aa415fbb8e"
+      ]
+    },
+    {
+      "ref": "7f3078aa-687f-a574-d918-904a5a0a3457",
+      "dependsOn": [
+        "e4830adf-17af-028f-e2c6-08c3cd0fcdc9",
+        "6d7cb241-60c0-8867-11e0-1e7868498a58"
+      ]
+    }
+  ]
+}

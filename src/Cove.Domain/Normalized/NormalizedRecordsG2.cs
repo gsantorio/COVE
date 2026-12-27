@@ -178,6 +178,11 @@ public sealed record BomComponentRecord : NormalizedRecord
     public string? RelatedMaterialType { get; init; }
     public string? RelatedMaterialId { get; init; }
     public int? RelatedMaterialSize { get; init; }
+    /// <summary>The algorithm of related material, such as that of a public key.</summary>
+    public string? RelatedMaterialAlgorithmRef { get; init; }
+    /// <summary>Where the tool that wrote the BOM found this: a path, with its line when it has one. The first of <see cref="Places"/>.</summary>
+    public string? FirstPlace { get; init; }
+    public int Places { get; init; }
     /// <summary>Policy-approved extension properties only.</summary>
     public IReadOnlyDictionary<string, string> SafeProperties { get; init; } = new Dictionary<string, string>();
     /// <summary>Sanitized original component JSON, kept so a same-version export can round-trip permitted content.</summary>

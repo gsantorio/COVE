@@ -23,6 +23,7 @@ internal static class ComponentFields
         foreach (var property in Items(component, "properties"))
             if (!properties.TryAdd(Text(property, "name")!, Text(property, "value") ?? "")) notes.Add("properties: a name is repeated; the first value is used and the permitted JSON keeps all of them");
 
+        var places = Items(component["evidence"] as JsonObject, "occurrences").ToList();
         return record with
         {
             Version = Text(component, "version"),
@@ -47,14 +48,23 @@ internal static class ComponentFields
             CertificateIssuer = Text(certificate, "issuerName"),
             CertificateNotBefore = Time(certificate, "notValidBefore", notes),
             CertificateNotAfter = Time(certificate, "notValidAfter", notes),
-            SignatureAlgorithmRef = Text(certificate, "signatureAlgorithmRef"),
-            SubjectPublicKeyRef = Text(certificate, "subjectPublicKeyRef"),
+            SignatureAlgorithmRef = Text(certificate, "signatureAlgorithmRef") ?? Related(certificate, "algorithm"),
+            SubjectPublicKeyRef = Text(certificate, "subjectPublicKeyRef") ?? Related(certificate, "publicKey"),
             RelatedMaterialType = Text(material, "type"),
             RelatedMaterialId = Text(material, "id"),
             RelatedMaterialSize = Whole(material, "size", notes),
+            RelatedMaterialAlgorithmRef = Text(material, "algorithmRef") ?? Related(material, "algorithm"),
+            FirstPlace = places.Count == 0 ? null : Text(places[0], "location") + (places[0]["line"]?.ToJsonString() is { } line and not "0" ? ":" + line : ""),
+            Places = places.Count,
             SafeProperties = properties,
         };
     }
+
+    /// <summary>
+    /// CycloneDX 1.7 replaced the single references by one list that says what each entry is. With two of a kind, which one is meant is not known.
+    /// </summary>
+    private static string? Related(JsonObject? node, string type) =>
+        Items(node, "relatedCryptographicAssets").Where(a => string.Equals(Text(a, "type")?.Replace("-", ""), type, StringComparison.OrdinalIgnoreCase)).Select(a => Text(a, "ref")).OfType<string>().Distinct().Take(2).ToList() is [var only] ? only : null;
 
     /// <summary>Every bom-ref that the cryptographic properties point to, in document order.</summary>
     public static IEnumerable<string> CryptoRefs(JsonObject component) =>
@@ -65,7 +75,7 @@ internal static class ComponentFields
         JsonObject o => o.SelectMany(p => Refs(p.Value, p.Key is "algorithms" or "cryptoRefArray" || name == "ikev2TransformTypes" ? "ref" : p.Key)),
         // Items of a reference list are plain refs or, in 1.7 IKEv2 transforms, objects with an algorithm ref.
         JsonArray a => a.SelectMany(item => Refs(item, name)),
-        JsonValue v when name is "ref" or "algorithm" or "signatureAlgorithmRef" or "subjectPublicKeyRef" && v.TryGetValue<string>(out var text) => [text],
+        JsonValue v when name is "ref" or "algorithm" or "signatureAlgorithmRef" or "subjectPublicKeyRef" or "algorithmRef" && v.TryGetValue<string>(out var text) => [text],
         _ => [],
     };
 

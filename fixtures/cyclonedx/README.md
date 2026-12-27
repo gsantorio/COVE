@@ -13,6 +13,7 @@ Python 3.10 or later, standard library only. Edit the generator, never the outpu
 | `payroll-client-1.7.cdx.json` | The same product with 1.7 fields: algorithm family, elliptic curve, TLS groups, certificate serial number, fingerprint and state |
 | `duplicate.cdx.json` | The 1.6 document with other white space. Keys and digests must be the same |
 | `late-correction.cdx.json` | The 1.6 document as version 2, with `examplejson` corrected to 2.4.2 |
+| `image-scan-1.6.cdx.json`, `image-scan-1.7.cdx.json` | The list a scanner of container images and folders writes, in the shape of the CBOMkit tools: no described product, random references, every place in a file, a public key with its (made-up) value, certificates that name their key and signature by reference, and dependencies between assets |
 | `malformed/duplicate-bom-ref`, `unsupported-spec-*`, `wrong-bom-format`, `schema-invalid`, `excessive-nesting`, `interrupted-truncated` | Refused as a whole |
 | `malformed/embedded-secret` | Planted values (`PLANTED-PLANTED-nn`) in every kind of field that must be refused or dropped |
 | `malformed/dependency-cycle`, `external-references`, `no-identity` | Valid documents that a careless importer would mishandle |
