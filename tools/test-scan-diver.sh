@@ -51,15 +51,21 @@ openssl s_server -accept 8446 -cert /tmp/cert2.pem -key /tmp/key2.pem -tls1_2 -c
 # test, so this server is reached through the name or not at all.
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=listed.example' -addext 'subjectAltName=DNS:listed.example' -keyout /tmp/key3.pem -out /tmp/cert3.pem 2>/dev/null
 openssl s_server -accept 127.0.0.2:443 -cert /tmp/cert3.pem -key /tmp/key3.pem -groups X25519MLKEM768:X25519 -www >/dev/null 2>&1 &
+# 8448: TLS 1.2 with a Diffie-Hellman group of 1024 bits, which today's TLS libraries refuse by default.
+openssl dhparam -out /tmp/dh1024.pem 1024 2>/dev/null
+openssl s_server -accept 8448 -cert /tmp/cert.pem -key /tmp/key.pem -tls1_2 -cipher 'DHE-RSA-AES128-SHA:@SECLEVEL=0' -dhparam /tmp/dh1024.pem -www >/dev/null 2>&1 &
+# 8449: a post-quantum certificate.
+openssl req -x509 -newkey ML-DSA-65 -nodes -days 30 -subj '/CN=pq.example' -keyout /tmp/key4.pem -out /tmp/cert4.pem 2>/dev/null
+openssl s_server -accept 8449 -cert /tmp/cert4.pem -key /tmp/key4.pem -groups X25519MLKEM768:X25519 -www >/dev/null 2>&1 &
 # 8447: open, and not TLS.
 nc -lk -p 8447 -e cat >/dev/null 2>&1 &
 sleep 1
 # A real SSH server on another port: the scan reads its greeting and its key exchange offer, and never logs in.
-ssh-keygen -A >/dev/null && /usr/sbin/sshd -p 2222 -o PasswordAuthentication=no
+ssh-keygen -A >/dev/null && /usr/sbin/sshd -p 2222 -o PasswordAuthentication=no -o Ciphers=aes256-ctr,aes128-cbc -o MACs=hmac-sha2-256,hmac-md5 -o HostKeyAlgorithms=ssh-ed25519,ssh-rsa
 sleep 1
 export PATH="/fake:$PATH" COVE_URL=http://cove.invalid
 # The installer, with settings. It enrolls, saves the settings, sets the schedule and scans.
-COVE_SCAN_PORTS="8443 8444 8445 8446 8447" COVE_SCAN_SSH_PORTS="2222 2223" sh /work/install.sh
+COVE_SCAN_PORTS="8443 8444 8445 8446 8447 8448 8449" COVE_SCAN_SSH_PORTS="2222 2223" sh /work/install.sh
 cp /root/.cove-diver/diver-test/settings /work/settings
 crontab -l > /work/crontab
 # A later scan, started the way cron starts it, with none of those settings in its environment.
@@ -77,31 +83,36 @@ check() { # check <file> <text that must be there>
 absent() { if grep -qF -- "$2" "$work/$1"; then echo "scan diver test: did not expect $2 in $1" >&2; exit 1; fi; }
 for doc in doc doc2; do
   check $doc '"schema":"cove.tls-scan/1"'
-  check $doc '"scanner":"COVE scan diver 4"'
+  check $doc '"scanner":"COVE scan diver 5"'
   check $doc '"addressesTried":1'
   check $doc '"address":"127.0.0.1"'
   # The TLS 1.3 server: what it accepts and what it refuses, including the pure ML-KEM groups.
   check $doc '{"port":8443,'
-  check $doc '"protocol":"TLSv1.3","cipher":"TLS_AES_256_GCM_SHA384","group":"X25519MLKEM768"'
+  check $doc '"protocol":"TLSv1.3","cipher":"TLS_AES_256_GCM_SHA384","group":"X25519MLKEM768","signature":"rsa_pss_rsae_sha256"'
   check $doc '"groupsAccepted":["X25519MLKEM768","X25519"],"groupsRefused":["SecP256r1MLKEM768","SecP384r1MLKEM1024","MLKEM768","MLKEM1024","secp256r1","secp384r1"]'
   check $doc '"subject":"scan-test.example"'
   check $doc '"names":["scan-test.example"]'
   # The RSA-only TLS 1.2 server accepted nothing: no group was used, and no quantum-safe group can be.
-  check $doc '"protocol":"TLSv1.2","cipher":"AES256-GCM-SHA384","group":null,"starttls":null,"sni":"localhost'
+  check $doc '"protocol":"TLSv1.2","cipher":"AES256-GCM-SHA384","group":null,"signature":null,"starttls":null,"sni":"localhost'
   check $doc '"groupsAccepted":[],"groupsRefused":["X25519","secp256r1","secp384r1","X25519MLKEM768","SecP256r1MLKEM768","SecP384r1MLKEM1024","MLKEM768","MLKEM1024"]'
   # The elliptic-curve TLS 1.2 server: its version is the one spoken, not the one its old cipher dates from.
-  check $doc '"protocol":"TLSv1.2","cipher":"ECDHE-RSA-AES256-SHA","group":"X25519"'
+  check $doc '"protocol":"TLSv1.2","cipher":"ECDHE-RSA-AES256-SHA","group":"X25519","signature":"rsa_p'
   check $doc '"groupsAccepted":["X25519","secp256r1","secp384r1"],"groupsRefused":["X25519MLKEM768","SecP256r1MLKEM768","SecP384r1MLKEM1024","MLKEM768","MLKEM1024"]'
   check $doc '"subject":"tricky.example"'
+  # A group known by its size alone, and a server that proves itself with a post-quantum signature.
+  check $doc '"cipher":"DHE-RSA-AES128-SHA","group":"DH-1024"'
+  check $doc '"signature":"mldsa65"'
   absent $doc '"keyBits":0123'
-  absent $doc '"keyBits":null'
+  absent $doc '"keyAlgorithm":"rsaEncryption","keyBits":null'
   # The open port that is not TLS is named; the closed ones are not.
   check $doc '"openUnread":["8447"]'
-  absent $doc '8444'
+  # As a port, not as four digits: a fingerprint can hold those by chance.
+  absent $doc '"port":8444'
+  absent $doc '"8444"'
   check $doc '"ssh":[{"port":2222,'
   check $doc '"banner":"SSH-2.0-OpenSSH_'
   check $doc 'curve25519-sha256'
-  check $doc '"hostKeys":["'
+  check $doc '"hostKeys":["ssh-rsa","ssh-ed25519"],"ciphers":["aes256-ctr","aes128-cbc"],"macs":["hmac-sha2-256","hmac-md5"]'
   absent $doc '"port":2223'
   # The listed public name: tested by name on port 443, at the address the name has, and marked as a public name.
   check $doc '{"public":true,"address":"127.0.0.2","hostname":"listed.example","hostnameSource":"listed","openUnread":[],"endpoints":[{"port":443,'
@@ -122,8 +133,8 @@ done
 absent dns-asked 'UPPER'
 check dns-asked 'asked unresolved.example'
 check headers 'Authorization: Diver east.0.test-key'
-check headers 'X-Cove-Diver-Version: tls-scan 4 (OpenSSL 3.'
-check settings 'ports=8443 8444 8445 8446 8447'
+check headers 'X-Cove-Diver-Version: tls-scan 5 (OpenSSL 3.'
+check settings 'ports=8443 8444 8445 8446 8447 8448 8449'
 check settings 'sshports=2222 2223'
 check settings 'openssl=/usr/bin/openssl'
 # The schedule: one crontab line per diver at the diver's own minute, appended to a log, and present even though the

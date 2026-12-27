@@ -225,6 +225,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
     /// <summary>A name in a scanner's inventory, read by what the scanner says it is for.</summary>
     internal static AlgorithmClass Listed(InventoryItem item) => item.Function switch
     {
+        _ when item.ProtocolVersion == AlgorithmRegistry.Ssh => AlgorithmRegistry.ClassifySsh(item.Function, item.Name),
         CryptoFunction.KeyEstablishment => AlgorithmRegistry.ClassifyKeyExchange(item.Name, item.RawId),
         CryptoFunction.HandshakeAuthentication => AlgorithmRegistry.ClassifySignature(item.Name),
         // A scanner can name the whole cipher suite. What protects the data is its cipher.

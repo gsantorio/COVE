@@ -61,6 +61,15 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 capability.Total,
                 meaning = capability.Definition,
             };
+            // A second fact, never mixed into the figure above.
+            var proof = ServerAuthenticationDto.Behind(capability.Endpoints);
+            counts["certificatesOfServersThatAcceptQuantumSafeKeyExchange"] = new
+            {
+                servers = proof.All,
+                certificateNotQuantumSafe = proof.NotQuantumSafe,
+                certificateNotKnown = proof.NotKnown,
+                meaning = "Key exchange keeps traffic secret; the certificate proves who the server is. Key exchange comes first, because traffic recorded today can be decrypted later. Certificates follow when certificate authorities issue quantum-safe ones. SSH servers are not in these figures.",
+            };
             var coverage = await scope.CoverageAsync(w, ct);
             counts["systemsWatched"] = new { fully = coverage.Full, partly = coverage.Partial, onlyOldEvidence = coverage.Stale, notSeen = coverage.Unseen, inScope = coverage.Eligible, coverage.Excluded, meaning = coverage.Definition };
             var readiness = await read.ReadinessAsync(w, ct);
@@ -89,6 +98,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                     server = $"{e.Hostname ?? e.AssetName}:{e.Port}",
                     system = e.SystemName ?? e.ServiceName,
                     result = e.Status switch { "offered" => "quantum-safe", "negative" => "not quantum-safe", "conflicting" => "tests disagree", _ => "not tested" },
+                    provesWhoItIs = e.Authentication?.State switch { ServerAuthenticationDto.QuantumSafe => "quantum-safe", ServerAuthenticationDto.NotQuantumSafe => "not quantum-safe", _ => "not known" },
                 })];
                 rows["servicesNeedingAction"] = [.. readiness.ServicesNeedingAction.Select(s => new { service = s.Name, notQuantumSafe = s.KeySelection.Classical, couldNotTell = s.KeySelection.Unknown, partsNotSeen = s.UnobservedSegments })];
                 rows["systemsNotFullyWatched"] = [.. coverage.Systems.Where(s => !s.Excluded && s.Status != "full").Select(s => new { system = s.Name, s.Status })];

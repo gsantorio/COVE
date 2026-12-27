@@ -486,7 +486,7 @@ public sealed class CbomQueries(CoveDbContext db)
             switch (Canonical.Deserialize(scan.ExtractJson))
             {
                 case ScanResultRecord r when r.State != Mitigated:
-                    Scanned(scan.Endpoint, null, r.OfferedGroups, r.EvidenceState, At(r.TargetHostname ?? r.TargetAddress, r.Port), scan.ObservedAt, scan.ObservedAt);
+                    Scanned(scan.Endpoint, r.Items, r.OfferedGroups, r.EvidenceState, At(r.TargetHostname ?? r.TargetAddress, r.Port), scan.ObservedAt, scan.ObservedAt);
                     break;
                 case CipherInventoryRecord r:
                     Scanned(scan.Endpoint, r.Items, null, r.EvidenceState, At(r.TargetHostname ?? r.TargetAddress, r.Port), scan.ObservedAt, scan.ObservedAt);

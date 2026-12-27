@@ -282,7 +282,7 @@ public class TlsScanAdapterTests
         Assert.Equal(expected, SshBanner.OperatingSystem(banner));
 
     [Theory]
-    [InlineData("SSH-2.0-OpenSSH_10.0p2 Debian-7", "mlkem768x25519-sha256,curve25519-sha256", "nothing to do on this server")]
+    [InlineData("SSH-2.0-OpenSSH_10.0p2 Debian-7", "mlkem768x25519-sha256,curve25519-sha256", "nothing to do about key exchange on this server")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "sntrup761x25519-sha512@openssh.com,curve25519-sha256", "not a NIST standard")]
     [InlineData("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13", "curve25519-sha256", "probably switched off")]
     [InlineData("SSH-2.0-OpenSSH_8.4p1 Debian-5", "curve25519-sha256", "older than 9.0")]

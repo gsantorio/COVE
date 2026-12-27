@@ -180,7 +180,7 @@ public static class ReportBuilders
         int hybrid = Class(CryptoClass.Hybrid), pq = Class(CryptoClass.PostQuantum), classical = Class(CryptoClass.Classical);
         var scans = d.Capability.Endpoints.OrderBy(e => e.Hostname, StringComparer.Ordinal).ThenBy(e => e.Port).ThenBy(e => e.EndpointId).SelectMany(e =>
             (e.Evidence.Count == 0 ? [null] : e.Evidence.OrderByDescending(x => x.ObservedAt).ThenBy(x => x.Id).Cast<ScanEvidenceDto?>())
-            .Select(x => new object?[] { e.EndpointId, e.Hostname, e.Port, e.ServiceName, e.SystemName, e.Status, e.Reason, x?.Source, x?.ScanId, x?.PluginId, x?.ResultKind, x?.State, x?.ObservedAt, x?.OfferedGroups, x?.EvidenceId }));
+            .Select(x => new object?[] { e.EndpointId, e.Hostname, e.Port, e.ServiceName, e.SystemName, e.Status, e.Reason, x?.Source, x?.ScanId, x?.PluginId, x?.ResultKind, x?.State, x?.ObservedAt, x?.OfferedGroups, x?.EvidenceId, Proof(e.Authentication), e.Authentication?.Signature, e.Authentication?.KeyAlgorithm, x?.HostKeys, x?.Ciphers, x?.Macs }));
         return
         [
             T("observations", "Observations", "One row per connection, as last reported before the cutoff. Open the evidence ID in COVE to see the source extract; access is checked again there.",
@@ -197,9 +197,13 @@ public static class ReportBuilders
             ]),
             T("scannerEvidence", "Scan results", d.Capability.Definition + " Report filters do not apply to this table. Untested server addresses have no scan columns.",
                 [new("endpointId", "Server address ID", 2), new("hostname", "Hostname", 1.5), new("port", "Port", 0.7), new("service", "Service", 1.3), new("system", "System", 1.3), new("capability", "Capability"), new("reason", "Reason", 3), new("source", "Source", 1.5), new("scanId", "Scan ID"),
-                    new("pluginId", "Plugin"), new("resultKind", "Result", 1.2), new("state", "State"), new("observedAt", "Tested at", 1.3), new("offeredGroups", "Offered groups", 2), new("evidenceId", "Evidence ID", 2)], scans),
+                    new("pluginId", "Plugin"), new("resultKind", "Result", 1.2), new("state", "State"), new("observedAt", "Tested at", 1.3), new("offeredGroups", "Offered groups", 2), new("evidenceId", "Evidence ID", 2),
+                    new("authentication", "Certificate or host key", 1.5), new("handshakeSignature", "Handshake signature", 1.5), new("certificateKey", "Certificate key", 1.3), new("sshHostKeys", "SSH host keys", 2), new("sshCiphers", "SSH ciphers", 2), new("sshMacs", "SSH MACs", 2)], scans),
         ];
     }
+
+    /// <summary>How the server proves who it is, in the words of the console. It is not part of the capability column.</summary>
+    private static string Proof(ServerAuthenticationDto? a) => a?.State switch { ServerAuthenticationDto.QuantumSafe => "Quantum-safe", ServerAuthenticationDto.NotQuantumSafe => "Not quantum-safe", _ => "Not known" };
 
     public static IReadOnlyList<ReportSection> Certificates(IReadOnlyList<CertificateDto> certificates)
     {
