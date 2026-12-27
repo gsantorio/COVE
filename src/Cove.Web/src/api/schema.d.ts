@@ -13376,6 +13376,8 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["InstalledSoftware"][];
                         total: number;
+                        /** @description True when more software is on record than was read, so the list and the total are incomplete. */
+                        cut?: boolean;
                     };
                 };
             };

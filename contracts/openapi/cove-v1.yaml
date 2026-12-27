@@ -2220,7 +2220,7 @@ paths:
         - { $ref: '#/components/parameters/Site' }
         - { name: serviceId, in: query, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/InstalledSoftware' } }, total: { type: integer } } } } } }
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/InstalledSoftware' } }, total: { type: integer }, cut: { type: boolean, description: 'True when more software is on record than was read, so the list and the total are incomplete.' } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
   /build-dependencies:
     get:

@@ -7,5 +7,6 @@ description = "Build output, test result files, dependency caches and builders' 
 paths = ['''(^|/)(bin|obj|node_modules|dist|\.local)/''', '''(^|/)artifacts/test-results/''', '''(^|/)\.claude/worktrees/''', '''packages\.lock\.json$''', '''package-lock\.json$''']
 # The brief's documented example idempotency key (COVE-Build.md §8) is an identifier, not a credential.
 # Names of key exchange methods are public algorithm names. Beside a word such as "key-exchange" in a test they look
-# like a key to the generic rule. Only these exact names are let through.
-regexes = ['''payroll-west-20261201-01''', '''^(X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|MLKEM768|MLKEM1024|sntrup761x25519-sha512)$''']
+# like a key to the generic rule. Only these exact names are let through. The same goes for the identifiers of a policy
+# template and of entries in the obligations library, which stand in a field named "key".
+regexes = ['''payroll-west-20261201-01''', '''^(us-federal-m-26-15|us-m-23-02-inventory|us-eo-14412-signatures|nist-ir-8547-2030|nist-ir-8547-2035)$''', '''^(X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|MLKEM768|MLKEM1024|sntrup761x25519-sha512)$''']
