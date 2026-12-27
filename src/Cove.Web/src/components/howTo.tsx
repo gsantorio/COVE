@@ -78,7 +78,7 @@ function Downloads({ files }: { files: NonNullable<Guide['downloads']> }) {
   );
 }
 
-/** How to connect, before the form: who does it, what to have ready, the steps in order, and what COVE reads. */
+/** How to connect, folded under the form: who does it, what to have ready, the steps in order, and what COVE reads. */
 export function HowTo({ title, guide }: { title: string; guide: Guide }) {
   return (
     <section aria-label="How to connect" className="panel space-y-3 p-4">

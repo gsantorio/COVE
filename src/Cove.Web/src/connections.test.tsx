@@ -91,6 +91,7 @@ describe('credentials in a connection form', () => {
 describe('how to connect', () => {
   it('names who does it, offers the files, and copies the steps as plain text', async () => {
     const { user, panel } = await connect('Microsoft AD CS');
+    await user.click(within(panel).getByText('How to connect, and what it reads'));
     const copied = vi.spyOn(navigator.clipboard, 'writeText');
     const how = within(panel).getByRole('region', { name: 'How to connect' });
     expect(how).toHaveTextContent('Who does this' + 'An administrator of the certificate authority');
@@ -143,8 +144,44 @@ describe('how to connect', () => {
     expect(uploadable('tenable.cipher-inventory-attachment')).toBe(false);
   });
 
+  it.each<[string, RegExp | undefined]>([
+    ['Network scan', undefined],
+    ['Cipherazzi', /^Read its central database/],
+    ['Zeek or Corelight', /^Send its ssl.log/],
+    ['Certificate files', /^Send its certificates/],
+    ['Microsoft AD CS', undefined],
+  ])('puts the form of %s before the reading, which is folded', async (app, way) => {
+    const { panel } = await connect(app, way);
+    const form = await within(panel).findByRole('form');
+    const button = within(form).getAllByRole('button').at(-1) as HTMLElement;
+    const folds = [...panel.querySelectorAll('details')];
+    expect(folds.length).toBeGreaterThan(0);
+    for (const fold of folds) {
+      expect(fold.open).toBe(false);
+      expect(button.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(within(panel).getByText('Who does this')).not.toBeVisible();
+  });
+
+  it('asks for the range of a scan as strictly as before, with its limits one click away', async () => {
+    const { user, calls, panel } = await connect('Network scan');
+    const form = await within(panel).findByRole('form', { name: /^Deploy / });
+    const posts = () => calls('/api/v1/divers').filter(({ request }) => request.method === 'POST');
+    await user.type(within(form).getByLabelText(/^Name/), 'Head office');
+    await user.click(within(form).getByRole('button', { name: 'Create the install command' }));
+    expect(within(form).getByLabelText(/^Network range to scan/)).toBeInvalid();
+    expect(posts()).toHaveLength(0);
+    // In view beside the form: only this range, and whose decision it is.
+    expect(within(panel).getByText(/^The diver scans only this range/)).toBeVisible();
+    expect(within(panel).getByText('Check with the administrator of that machine first')).toBeVisible();
+    await user.click(within(panel).getByText('What this scan does and does not do, and who agrees to it'));
+    expect(within(panel).getByText('The person who runs the Linux host, after the network team agrees to the scan.')).toBeVisible();
+    expect(within(panel).getByText(/The diver never logs in, tries a password or sends data/)).toBeVisible();
+  });
+
   it('explains a diver, and what it does to the host, before the command exists', async () => {
-    const { panel } = await connect('Network scan');
+    const { user, panel } = await connect('Network scan');
+    await user.click(await within(panel).findByText('What the command does on the host'));
     expect(await within(panel).findByText(/A diver is a small collector that you run/)).toBeVisible();
     expect(within(panel).getByRole('region', { name: 'What this command does on the host' })).toBeVisible();
     expect(within(panel).getByText('Check with the administrator of that machine first')).toBeVisible();

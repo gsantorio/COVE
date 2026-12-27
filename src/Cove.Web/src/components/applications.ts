@@ -34,6 +34,8 @@ export type Guide = {
   /** Said in place of the usual sentence, where "a lab" or "samples only" would claim too much or too little. */
   provenNote?: string;
   downloads?: Download[];
+  /** What its fold is called, where the reader must find what it may and may not do. */
+  limits?: string;
 };
 
 /**
@@ -127,6 +129,7 @@ export const APPLICATIONS: Application[] = [
         title: 'Deploy a scan diver',
         text: 'Name a network range. The diver finds TLS and SSH services in it, including mail, directory and database servers, and tests which key exchange each one accepts.',
         guide: {
+          limits: 'What this scan does and does not do, and who agrees to it',
           who: 'The person who runs the Linux host, after the network team agrees to the scan.',
           needs: [
             'A Linux host inside the network you want checked, with curl, openssl, nc and the usual shell tools. The installer names any missing tool and stops.',
