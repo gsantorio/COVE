@@ -165,6 +165,8 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             // Permanent source uniqueness: a replay under any upload ID deduplicates here.
             e.HasIndex(x => new { x.SiteId, x.SourceInstanceId, x.SourceEpoch, x.RecordKind, x.NativeKey, x.SourceRevision, x.ContentDigest }).IsUnique();
             e.HasIndex(x => new { x.SiteId, x.ImportRunId });
+            // The newest record of one thing before a moment, or its records in a window, whatever number of times it was reported.
+            e.HasIndex(x => new { x.SiteId, x.SourceInstanceId, x.RecordKind, x.NativeKey, x.ObservedAt });
             e.HasOne<SourceInstance>().WithMany().HasForeignKey(x => x.SourceInstanceId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<Flow>(e =>
@@ -177,6 +179,7 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.HasIndex(x => new { x.SiteId, x.SourceInstanceId, x.SourceEpoch, x.Lineage, x.RunId, x.FlowKey }).IsUnique();
             e.HasIndex(x => new { x.SiteId, x.ServiceId, x.ObservedAt });
             e.HasIndex(x => new { x.SiteId, x.MatchStatus });
+            e.HasIndex(x => new { x.SiteId, x.SegmentId });
             e.HasIndex(x => new { x.SiteId, x.ObservedAt });
             e.HasIndex(x => new { x.SiteId, x.SupersededById }).HasFilter("\"SupersededById\" IS NOT NULL");
         });
@@ -186,6 +189,7 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.Property(x => x.CaptureQuality).HasMaxLength(400);
             e.HasIndex(x => new { x.SiteId, x.FlowId, x.RevisionOrder, x.IngestedAt });
             e.HasIndex(x => x.SourceRevisionId).IsUnique();
+            e.HasIndex(x => new { x.SiteId, x.CertificateSha256 }).HasFilter("\"CertificateSha256\" IS NOT NULL");
             // The certificate an address presented last, without reading every connection there ever was.
             e.HasIndex(x => new { x.SiteId, x.Sni, x.DestinationPort, x.ObservedAt }).HasNullSortOrder(NullSortOrder.Unspecified, NullSortOrder.Unspecified, NullSortOrder.Unspecified, NullSortOrder.NullsFirst).IncludeProperties(x => new { x.CertificateSha256, x.FlowId }).HasFilter("\"CertificateSha256\" IS NOT NULL");
             e.HasOne<Flow>().WithMany().HasForeignKey(x => x.FlowId).OnDelete(DeleteBehavior.Restrict);
@@ -236,6 +240,7 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.Property(x => x.RequestDigest).HasMaxLength(64);
             e.Property(x => x.ResourceId).HasMaxLength(64);
             e.HasIndex(x => new { x.SiteId, x.Caller, x.Operation, x.Key }).IsUnique();
+            e.HasIndex(x => x.ExpiresAt);
         });
 
         b.Entity<Account>(e =>

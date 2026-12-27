@@ -77,6 +77,7 @@ public sealed partial class CoveDbContext
             e.Property(x => x.Role).HasMaxLength(32);
             e.HasIndex(x => new { x.SiteId, x.Sha256 });
             e.HasIndex(x => new { x.SiteId, x.FlowId });
+            e.HasIndex(x => new { x.SiteId, x.Hostname, x.Port, x.Sha256, x.ObservedAt });
             e.HasIndex(x => x.SourceRevisionId).IsUnique();
         });
         Native<BomDocument>(b, "BomDocuments");
@@ -117,6 +118,7 @@ public sealed partial class CoveDbContext
             e.Property(x => x.UnresolvedReason).HasMaxLength(300);
             e.HasIndex(x => new { x.SiteId, x.FactKind, x.SubjectType, x.SubjectKey });
             e.HasIndex(x => new { x.SiteId, x.FactKind, x.Product, x.Release });
+            e.HasIndex(x => new { x.SiteId, x.FactKind, x.AssetId });
         });
 
         b.Entity<MatchDecision>(e =>
