@@ -90,6 +90,15 @@ public sealed class TicketDraftTextTests
     }
 
     [Fact]
+    public void A_method_in_a_rule_that_reads_like_a_path_or_an_account_stays_here_and_a_real_one_leaves()
+    {
+        var subject = Subject() with { Rule = new PolicyRule { Key = "kx-orchid", Title = "Typed rule title", Purpose = "keyEstablishment", AcceptedAlgorithms = ["X25519MLKEM768", @"C:\Users\zebra\notes.txt", "zebra@example.test"] } };
+        var sent = Plain(TicketDrafts.Facts(subject, names: true));
+        Assert.Contains("X25519MLKEM768", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("zebra", sent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Names_in_a_reason_are_replaced_and_words_of_a_fixed_sentence_are_not()
     {
         var check = Assessment(reason: "Orchid on gw.orchid.example.test:443 (gw.orchid.example.test) of Orchid Suite fails.", gaps: ["Orchid Suite shows nothing."]);

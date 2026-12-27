@@ -175,7 +175,7 @@ public sealed partial class TicketDrafts(WorkQueries work, CoveDbContext db)
                 name = rule,
                 deadline = Day(f.PolicyDeadline) ?? "none",
                 madeUpForDemonstration = f.FictionalPolicy,
-                acceptedMethods = subject.Rule?.AcceptedAlgorithms.Take(20),
+                acceptedMethods = subject.Rule?.AcceptedAlgorithms.Take(20).Select(Method),
                 oldestTlsVersionAllowed = subject.Rule?.MinimumVersion,
                 smallestCipherStrengthInBits = subject.Rule?.MinimumStrengthBits,
                 noClassicalCertificateValidAfter = Day(subject.Rule?.NoClassicalAfter),
@@ -216,6 +216,9 @@ public sealed partial class TicketDrafts(WorkQueries work, CoveDbContext db)
         // are, because a client group called "client" would otherwise take that word out of them.
         string Step(string name) => StepOf(next, name) ?? NotKnown;
 
+        // An algorithm's name is what a source or a policy's author wrote. One that reads like a path, an address or an account does not leave.
+        static string Method(string? name) => name is not null && AssistantContext.MayLeave(name) ? name : NotKnown;
+
         IReadOnlyList<string> Software(string name) => SoftwareOf(next, name, words) is { Count: > 0 } releases ? Few(releases) : [NotKnown];
 
         string Factor(string name) => f.Priority.Factors.FirstOrDefault(p => p.Factor == name) is { Missing: false, Value: { } value } ? value : NotKnown;
@@ -228,7 +231,7 @@ public sealed partial class TicketDrafts(WorkQueries work, CoveDbContext db)
             var shown = items.Select(item =>
             {
                 var c = subject.Certificates.FirstOrDefault(c => c.Id == item.Id);
-                return new { name = words.For("CERTIFICATE", item.Name), key = c?.SubjectKeyAlgorithm ?? NotKnown, keyBits = c?.SubjectKeyBits, signedWith = c?.SignatureAlgorithm ?? NotKnown, validUntil = Day(c?.NotAfter) ?? NotKnown };
+                return new { name = words.For("CERTIFICATE", item.Name), key = Method(c?.SubjectKeyAlgorithm), keyBits = c?.SubjectKeyBits, signedWith = Method(c?.SignatureAlgorithm), validUntil = Day(c?.NotAfter) ?? NotKnown };
             }).Take(MaxNamed).ToList();
             var scans = a.OtherEvidence.Count(e => e.Kind == EvidenceItem.ScanResult);
             return new
