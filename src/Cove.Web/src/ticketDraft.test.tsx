@@ -66,8 +66,8 @@ it.each(['analyst.west', 'owner.west', 'auditor.west'])(
       'Server address: timekeeping.example.test:443',
       '- wks-time-07 (firefox.exe, Firefox 115.9.0)',
       'Update the browser on the affected workstation.',
-      'Finish by 2026-11-30.',
-      'Last seen: 2026-11-19.',
+      'Finish by Nov 30, 2026.',
+      'Last seen: Nov 19, 2026.',
     ])
       expect(text).toContain(part);
     expect(screen.queryByText(/not set up/)).not.toBeInTheDocument();

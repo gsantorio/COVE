@@ -1,14 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Schemas } from '../api/client';
-import { capabilityQuery, designationsQuery, exposureQuery, lifecycleQuery, trainingQuery } from '../api/queries';
+import {
+  capabilityQuery,
+  designationsQuery,
+  exposureQuery,
+  lifecycleQuery,
+  trafficGroupsQuery,
+  trainingQuery,
+} from '../api/queries';
 import { FillInventory } from '../components/access';
 import { Concentration } from '../components/concentration';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
 import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
+import { can } from '../lib/access';
 import { EU_ROADMAP, euRisk, PQC_HANDBOOK } from '../lib/euRisk';
-import { formatDate, label, plural } from '../lib/format';
+import { formatDate, formatDayOf, label, plural } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { missingText, spanText } from '../lib/threat';
 import { List, NoMatch, Total } from './Inventory';
@@ -237,7 +245,7 @@ function AfterThreat({ row, threat }: { row: S['Exposure']; threat: string | nul
       <>
         <div className="font-semibold text-bad">Exposed for {spanText(row.exposedMonths, row.exposedDays)}</div>
         <div className="text-xs text-muted">
-          From {formatDate(threat)} to {formatDate(row.protectUntil)}, for traffic recorded before the fix.
+          From {formatDayOf(threat)} to {formatDayOf(row.protectUntil)}, for traffic recorded before the fix.
           {(row.earliestReplacement ?? '') > (threat ?? '') && ' The fix itself also comes after the threat date.'}
         </div>
       </>
@@ -270,9 +278,11 @@ const LEVELS = {
   low: { text: 'Low', tone: 'neutral' },
 } as const;
 
+type Judged = { endpoints: readonly S['EndpointCapability'][]; today: string; traffic: readonly S['TrafficGroup'][] };
+
 /** The level and the inputs it came from. An input that is missing leaves no level, and is named. */
-function EuRisk({ row, endpoints }: { row: S['Exposure']; endpoints: readonly S['EndpointCapability'][] }) {
-  const { level, inputs, missing } = euRisk(row, endpoints, new Date().toISOString().slice(0, 10));
+function EuRisk({ row, judged }: { row: S['Exposure']; judged: Judged }) {
+  const { level, inputs, missing } = euRisk(row, judged.endpoints, judged.today, judged.traffic);
   return (
     <>
       {level ? <Badge tone={LEVELS[level].tone}>{LEVELS[level].text}</Badge> : <Unknown text="Could not judge" />}
@@ -286,7 +296,7 @@ function EuRisk({ row, endpoints }: { row: S['Exposure']; endpoints: readonly S[
 const exposureColumns = (
   threat: string | null,
   detail: boolean,
-  endpoints: readonly S['EndpointCapability'][] | undefined,
+  judged: Judged | undefined,
 ): Column<S['Exposure']>[] => [
   {
     header: 'System or service',
@@ -307,12 +317,12 @@ const exposureColumns = (
     ),
   },
   { header: 'After the threat date', kind: 'wrap', cell: (row) => <AfterThreat row={row} threat={threat} /> },
-  ...(endpoints
+  ...(judged
     ? [
         {
           header: 'Risk level, EU roadmap',
           kind: 'wrap',
-          cell: (row) => <EuRisk row={row} endpoints={endpoints} />,
+          cell: (row) => <EuRisk row={row} judged={judged} />,
         } satisfies Column<S['Exposure']>,
       ]
     : []),
@@ -328,7 +338,7 @@ const exposureColumns = (
   {
     header: 'Secret until',
     kind: 'tight',
-    cell: (row) => (row.protectUntil ? formatDate(row.protectUntil) : <Unknown text="Not stated" />),
+    cell: (row) => (row.protectUntil ? formatDayOf(row.protectUntil) : <Unknown text="Not stated" />),
   },
   {
     header: 'Earliest fix',
@@ -336,7 +346,7 @@ const exposureColumns = (
     cell: (row) =>
       row.earliestReplacement ? (
         <>
-          {formatDate(row.earliestReplacement)}
+          {formatDayOf(row.earliestReplacement)}
           {row.replacementLeadDays !== null && (
             <div className="text-xs text-muted">takes {plural(row.replacementLeadDays, 'day')}</div>
           )}
@@ -385,8 +395,8 @@ function HowJudged() {
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            Weakness: the weakest algorithm counts. A certificate that is not quantum-safe is enough, even when key
-            exchange is.
+            Weakness: the weakest algorithm counts. One server, connection or certificate that is not quantum-safe is
+            enough.
           </li>
           <li>Impact: highest when the data can be recorded and must stay secret for 10 years or more.</li>
           <li>Effort: up to 2 years, up to 8 years, or longer.</li>
@@ -406,6 +416,14 @@ export function ExposureView() {
   const [params] = useUrlState();
   const query = useQuery(exposureQuery(site, day(params.get('replacementStart')), asOf));
   const capability = useQuery(capabilityQuery(scope));
+  const traffic = useQuery({ ...trafficGroupsQuery(scope), enabled: can(scope.me, 'aggregates.read') });
+  // Drawn once both are in: a reason must not change under the reader.
+  const judged = capability.data &&
+    !traffic.isLoading && {
+      endpoints: capability.data.endpoints,
+      today: capability.data.window.asOf.slice(0, 10),
+      traffic: traffic.data?.destinations ?? [],
+    };
   return (
     <>
       <Concentration />
@@ -426,12 +444,12 @@ export function ExposureView() {
                   columns={exposureColumns(
                     exposures.threatDate?.date ?? null,
                     !exposures.detailHidden,
-                    capability.data?.endpoints,
+                    judged || undefined,
                   )}
                   rows={exposures.items}
                   rowKey={(row) => row.factId}
                 />
-                {capability.data && <HowJudged />}
+                {judged && <HowJudged />}
               </>
             )}
           </>

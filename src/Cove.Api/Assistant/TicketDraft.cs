@@ -56,7 +56,7 @@ public sealed partial class StandIns(bool shareNames)
         _real.TryGetValue($"{found.Groups["kind"].Value}-{found.Groups["number"].Value}", out var name) ? name : found.Value.StartsWith('[') || found.Value.StartsWith('\\') ? "not known" : found.Value);
 
     // In brackets however it is cased, or bare as a model sometimes writes it, then in capitals only.
-    [GeneratedRegex(@"\\?\[(?<kind>(?i:SYSTEM|SERVICE|PATH|CLIENTS|ADDRESS|SOFTWARE|CERTIFICATE|MACHINE|OWNER|RULE|FINDING))-(?<number>\d{1,4})\\?\]|(?<![\w-])(?<kind>SYSTEM|SERVICE|PATH|CLIENTS|ADDRESS|SOFTWARE|CERTIFICATE|MACHINE|OWNER|RULE|FINDING)-(?<number>\d{1,4})(?![\w-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\\?\[(?<kind>(?i:SYSTEM|SERVICE|PATH|CLIENTS|ADDRESS|SOFTWARE|CERTIFICATE|MACHINE|OWNER|RULE|FINDING|WORK))-(?<number>\d{1,4})\\?\]|(?<![\w-])(?<kind>SYSTEM|SERVICE|PATH|CLIENTS|ADDRESS|SOFTWARE|CERTIFICATE|MACHINE|OWNER|RULE|FINDING|WORK)-(?<number>\d{1,4})(?![\w-])", RegexOptions.CultureInvariant)]
     private static partial Regex Word();
 }
 
@@ -69,11 +69,11 @@ public sealed record TicketSubject(FindingDetailDto Finding, Guid? CurrentAssess
 public sealed record TicketFacts(string Json, bool Names, StandIns StandIns);
 
 /// <summary>
-/// Writes the ticket for one finding from the record its page shows: the same words each time, and no model needed. COVE AI only
+/// Writes the ticket for one finding, or for work on a system, from the record its page shows: the same words each time, and no model needed. COVE AI only
 /// rewrites that text: this builds what its provider is told, and reads what comes back. Left out on purpose, whatever the settings: titles, notes, reasons and milestones that people typed,
 /// accounts, the assignee, and every other finding.
 /// </summary>
-public sealed partial class TicketDrafts(WorkQueries work, CoveDbContext db)
+public sealed partial class TicketDrafts(WorkQueries work, ScopeQueries scope, WhatItTakesQueries takes, CoveDbContext db, TimeProvider clock)
 {
     private const string NotKnown = "not known";
     private const int MaxNamed = 10;
@@ -314,8 +314,10 @@ public sealed partial class TicketDrafts(WorkQueries work, CoveDbContext db)
 
     private static IReadOnlyList<string> Few(IReadOnlyList<string> all) => all.Count <= MaxNamed ? all : [.. all.Take(MaxNamed), $"and {all.Count - MaxNamed} more"];
 
-    private static string? Day(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string? Day(DateTimeOffset? at) => at?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    /// <summary>As people say it. Always with its year, because a ticket is read long after it was written.</summary>
+    private const string DayFormat = "MMM d, yyyy";
+    private static string? Day(DateOnly? day) => day?.ToString(DayFormat, CultureInfo.InvariantCulture);
+    private static string? Day(DateTimeOffset? at) => at?.UtcDateTime.ToString(DayFormat, CultureInfo.InvariantCulture);
 
     private static string Purpose(string purpose) => purpose switch
     {

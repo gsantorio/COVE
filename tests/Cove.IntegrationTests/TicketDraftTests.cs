@@ -56,7 +56,7 @@ public sealed class TicketDraftTextTests
         Assert.DoesNotContain("orchid", sent, StringComparison.OrdinalIgnoreCase);
         Assert.All(["dana", "demo:", "Sam", "Typed", "fnd-000077", "wk-000009", "example.test", "profile-typed", "→"], text => Assert.DoesNotContain(text, sent, StringComparison.OrdinalIgnoreCase));
         Assert.All(["[SYSTEM-1]", "[SERVICE-1]", "[PATH-1]", "[CLIENTS-1]", "[ADDRESS-1]", "[SOFTWARE-1]", "[OWNER-1]", "[RULE-1]", "[FINDING-1]"], word => Assert.Contains(word, sent));
-        Assert.All(["Key exchange", "(X25519)", "X25519MLKEM768", "\"deadline\":\"2027-03-31\"", "\"problemLastSeenInEvidence\":\"2026-12-01\"", "\"connectionsSeenInTraffic\":2", "Compare the affected client.", "\"highValueSystem\":\"yes\"", "\"dataMustStaySecretUntil\":\"not known\"", "\"softwareKnownToWork\":[\"not known\"]", "\"placedByAPerson\":\"first\""],
+        Assert.All(["Key exchange", "(X25519)", "X25519MLKEM768", "\"deadline\":\"Mar 31, 2027\"", "\"problemLastSeenInEvidence\":\"Dec 1, 2026\"", "\"connectionsSeenInTraffic\":2", "Compare the affected client.", "\"highValueSystem\":\"yes\"", "\"dataMustStaySecretUntil\":\"not known\"", "\"softwareKnownToWork\":[\"not known\"]", "\"placedByAPerson\":\"first\""],
             fact => Assert.Contains(fact, sent));
     }
 
@@ -122,9 +122,9 @@ public sealed class TicketDraftTextTests
         var text = TicketDrafts.Text(WithMachines(Subject()));
         Assert.Equal(text, TicketDrafts.Text(WithMachines(Subject())));
         Assert.All([
-            "What is wrong\n2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).\nLast seen: 2026-12-01.\n",
-            "Finding fnd-000077, rule kx-orchid, to be met by 2027-03-31.", "System: Orchid Suite", "Service: Orchid, path step Clients → orchid gateway", "Server address: gw.orchid.example.test:443",
-            "- batch-orchid-01 (java.exe, OrchidClient 4.1)", "- pc-sam-orchid", "- and 10 more", "Owner: Dana Orchid", "What to do\nCompare the affected client.", "Finish by 2027-03-31.", "How to check it is fixed\nAfter the change,"],
+            "What is wrong\n2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).\nLast seen: Dec 1, 2026.\n",
+            "Finding fnd-000077, rule kx-orchid, to be met by Mar 31, 2027.", "System: Orchid Suite", "Service: Orchid, path step Clients → orchid gateway", "Server address: gw.orchid.example.test:443",
+            "- batch-orchid-01 (java.exe, OrchidClient 4.1)", "- pc-sam-orchid", "- and 10 more", "Owner: Dana Orchid", "What to do\nCompare the affected client.", "Finish by Mar 31, 2027.", "How to check it is fixed\nAfter the change,"],
             part => Assert.Contains(part, text));
         Assert.All(["-1]", "Typed", "demo:"], part => Assert.DoesNotContain(part, text));
     }
@@ -147,6 +147,50 @@ public sealed class TicketDraftTextTests
         Assert.Contains("[MACHINE-1]", sent);
         Assert.All(["batch-orchid-01", "pc-sam-orchid", "dana"], name => Assert.DoesNotContain(name, sent, StringComparison.OrdinalIgnoreCase));
         Assert.Equal("Change pc-sam-orchid.", facts.StandIns.Restore("Change [MACHINE-2]."));
+    }
+
+    private static EndpointCapabilityDto Server(string machine, string host, string status, string? verdict = null, string? step = null) =>
+        new(Guid.NewGuid(), host, 443, machine, "Orchid", "Orchid Suite", status, [], [], "", Day)
+        {
+            SystemId = Guid.NewGuid(),
+            Takes = verdict is null ? null : new(verdict, step, [new("OpenSSL", "orchid-ssl 3.0.2", "3.0.2", "installed", null, verdict, "3.5", null, null, null, "https://example.test", DateOnly.FromDateTime(Day.DateTime))]),
+        };
+
+    private static SystemTicketSubject SystemSubject(string status = FindingStatus.InProgress) => new("wk-000042", "Typed by a person", status, new DateOnly(2027, 1, 15), false, "Orchid Suite", false, "Dana Orchid",
+    [
+        Server("pc-sam-orchid", "gw.orchid.example.test", "negative", "upgrade", "Upgrade to OpenSSL 3.5 or later."),
+        Server("orchid-batch-01", "batch.orchid.example.test", "negative", "settingOnly", "orchid-ssl 3.0.2 supports quantum-safe key exchange."),
+        Server("orchid-web-01", "new.orchid.example.test", "untested"),
+        Server("orchid-ok-01", "ok.orchid.example.test", "offered"),
+    ]);
+
+    [Fact]
+    public void Work_on_a_system_has_a_ticket_with_what_each_address_takes()
+    {
+        var text = TicketDrafts.Text(SystemSubject());
+        Assert.All([
+            "What is wrong\n2 server addresses do not use quantum-safe key exchange.\nLast checked: Dec 1, 2026.\nWork item wk-000042.\n", "System: Orchid Suite",
+            "Server addresses: gw.orchid.example.test:443, batch.orchid.example.test:443", "Not tested yet: new.orchid.example.test:443", "Owner: Dana Orchid",
+            "- gw.orchid.example.test:443. What it takes: an upgrade. Upgrade to OpenSSL 3.5 or later.", "- batch.orchid.example.test:443. What it takes: only a setting. orchid-ssl 3.0.2 supports quantum-safe key exchange.",
+            "Finish by Jan 15, 2027.", "How to check it is fixed\nScan again after the change."],
+            part => Assert.Contains(part, text));
+        Assert.All(["Typed", "-1]", "ok.orchid"], part => Assert.DoesNotContain(part, text));
+    }
+
+    /// <summary>Whatever the setting, no machine, owner or address leaves. A machine that stands for itself is no system.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_model_gets_that_ticket_without_a_machine(bool shared)
+    {
+        var facts = TicketDrafts.Facts(SystemSubject(), names: shared);
+        var sent = Plain(facts);
+        Assert.All(["[SYSTEM-1]", "[ADDRESS-1]", "[MACHINE-1]", "[OWNER-1]", "[WORK-1]", "an upgrade", "\"due\":\"Jan 15, 2027\""], part => Assert.Equal(!shared || part != "[SYSTEM-1]", sent.Contains(part, StringComparison.Ordinal)));
+        Assert.All(["pc-sam", "orchid-batch", "orchid-web", "dana", "example.test:", "Typed", "wk-000042"], part => Assert.DoesNotContain(part, sent, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(shared, sent.Contains("Orchid Suite", StringComparison.Ordinal));
+        Assert.Equal("Do wk-000042.", facts.StandIns.Restore("Do [WORK-1]."));
+        var machine = Plain(TicketDrafts.Facts(SystemSubject() with { System = "pc-sam-orchid", IsMachine = true }, names: shared));
+        Assert.DoesNotContain("pc-sam", machine, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -177,7 +221,7 @@ public sealed class TicketDraftTextTests
         var later = Assessment("insufficientEvidence", "certificateSubjectKey", "No certificate was seen on this path in the window.");
         var sent = Plain(TicketDrafts.Facts(Subject([failed, later], "certificateSubjectKey", [certificate]), names: false));
         Assert.All(["pay.example.test", "Hidden CA"], name => Assert.DoesNotContain(name, sent));
-        Assert.All(["2 of 7 certificates on this path do not meet the rule.", "1 certificate does not show enough to judge", "\"name\":\"[CERTIFICATE-1]\"", "\"key\":\"RSA\"", "\"validUntil\":\"2026-12-01\"", "No certificate was seen", "not known: there is not enough evidence"], fact => Assert.Contains(fact, sent));
+        Assert.All(["2 of 7 certificates on this path do not meet the rule.", "1 certificate does not show enough to judge", "\"name\":\"[CERTIFICATE-1]\"", "\"key\":\"RSA\"", "\"validUntil\":\"Dec 1, 2026\"", "No certificate was seen", "not known: there is not enough evidence"], fact => Assert.Contains(fact, sent));
     }
 
     [Fact]

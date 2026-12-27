@@ -147,11 +147,11 @@ function detail(
           message: `No traffic seen on path step '${segment.name}' in this time window, so its encryption is not known.`,
           segmentId: segment.id,
         })),
-      {
+      ...segments.map((segment) => ({
         code: 'authentication_unknown',
-        message: 'Whether the server proved who it is was not reported for any connection.',
-        segmentId: null,
-      },
+        message: `Path step '${segment.name}': ${segment.authentication.reason}`,
+        segmentId: segment.id,
+      })),
       ...(service.owner
         ? []
         : [{ code: 'owner_missing', message: 'The CMDB snapshot lists no owner', segmentId: null }]),
@@ -231,6 +231,22 @@ function facts(flow: MockFlow): S['Fact'][] {
       registryVersion: null,
     },
   ];
+}
+
+/** Like the server: without details no machine is named, nor the address that a machine connects to. */
+function withoutMachines(service: S['ServiceDetail']): S['ServiceDetail'] {
+  return {
+    ...service,
+    detailHidden: true,
+    segments: service.segments.map((segment) => {
+      const machine = segment.initiator.kind === 'asset';
+      return {
+        ...segment,
+        initiator: machine ? { ...segment.initiator, label: '' } : segment.initiator,
+        target: { ...segment.target, assetName: '', hostname: machine ? null : segment.target.hostname },
+      };
+    }),
+  };
 }
 
 /** What the machines of Payroll connected to: a system of this site, an outside service and a name nobody has placed. */
@@ -487,9 +503,9 @@ export function createMock(
       case 'services': {
         if (id) {
           const service = site.services.find((candidate) => candidate.id === id);
-          return service && !child
-            ? json(detail(site, service, inWindow, params.get('clientRelease'), window))
-            : notFound();
+          if (!service || child) return notFound();
+          const whole = detail(site, service, inWindow, params.get('clientRelease'), window);
+          return json(can(user, 'detail.read') ? whole : withoutMachines(whole));
         }
         const search = params.get('search')?.toLowerCase() ?? '';
         const owner = params.get('owner')?.toLowerCase() ?? '';
@@ -506,6 +522,8 @@ export function createMock(
       }
       case 'traffic-groups': {
         const from = params.get('fromServiceId');
+        const details = can(user, 'detail.read');
+        if (from && !details) return problem(403, 'forbidden', 'Forbidden');
         if (from) return json(connectedFrom(site, from));
         const seen = inWindow.map((item) => summary(site, item));
         const fold = (nameOf: (flow: S['ObservationSummary']) => string, linked: boolean) => {
@@ -545,12 +563,13 @@ export function createMock(
           outside: counts([]),
           unmatched: counts(seen.filter((flow) => !flow.serviceId)),
           inbound: 0,
+          // Like the server: without details only the systems of the site, and no program.
           destinations: fold(
             (flow) => service(flow) ?? flow.server.name ?? flow.server.address ?? 'No destination recorded',
             true,
-          ),
+          ).filter(({ systemName }) => details || systemName !== null),
           moreDestinations: 0,
-          programs: fold((flow) => flow.client.process ?? 'Program not known', false),
+          programs: details ? fold((flow) => flow.client.process ?? 'Program not known', false) : [],
           morePrograms: 0,
           // Per day, only connections whose key exchange was read.
           byDay: [...new Set(seen.map((flow) => (flow.observedAt ?? '').slice(0, 10)))]

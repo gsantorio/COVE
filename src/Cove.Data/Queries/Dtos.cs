@@ -31,10 +31,32 @@ public sealed record EvidenceGapDto(string Code, string Message, Guid? SegmentId
 public sealed record SystemRefDto(Guid Id, string Name);
 public sealed record ServiceDetailDto(Guid Id, string Name, SystemRefDto? System, OwnerDto? Owner, string? BusinessImpact, string? Environment, string? Lifecycle,
     WindowDto Window, FreshnessDto Freshness, IReadOnlyList<SegmentDto> Segments, IReadOnlyList<ClientReleaseDto> ClientReleases,
-    IReadOnlyList<EvidenceGapDto> EvidenceGaps, KeySelectionCounts KeySelection, ConfirmedCounts Confirmed, bool Discovered = false, Guid? DiscoveredAssetId = null);
+    IReadOnlyList<EvidenceGapDto> EvidenceGaps, KeySelectionCounts KeySelection, ConfirmedCounts Confirmed, bool Discovered = false, Guid? DiscoveredAssetId = null)
+{
+    /// <summary>The caller's role may not see machines, so their names were emptied. Empty then means hidden, not unknown.</summary>
+    public bool DetailHidden { get; init; }
+
+    /// <summary>
+    /// For a reader who may see totals and addresses, but no machine. The address that clients connect to is on the Systems page of every
+    /// role. The one that a machine connects to is not, and is mostly the name of another machine.
+    /// </summary>
+    public ServiceDetailDto WithoutMachines() => this with
+    {
+        DetailHidden = true,
+        Segments = [.. Segments.Select(s => s with
+        {
+            Initiator = s.Initiator.Kind == "asset" ? s.Initiator with { Label = "" } : s.Initiator,
+            Target = s.Target with { AssetName = "", Hostname = s.Initiator.Kind == "asset" ? null : s.Target.Hostname },
+        })],
+    };
+}
 public sealed record GraphNodeDto(string Id, string Kind, string Label, string? AssetClass);
 public sealed record GraphEdgeDto(string Id, string From, string To, string Label, int? Port, string? Protocol, string Status, int Flows);
-public sealed record DependencyGraphDto(Guid ServiceId, IReadOnlyList<GraphNodeDto> Nodes, IReadOnlyList<GraphEdgeDto> Edges);
+public sealed record DependencyGraphDto(Guid ServiceId, IReadOnlyList<GraphNodeDto> Nodes, IReadOnlyList<GraphEdgeDto> Edges)
+{
+    /// <summary>For a reader who may not see machines: the shape of the path, with the name of client groups only.</summary>
+    public DependencyGraphDto WithoutMachines() => this with { Nodes = [.. Nodes.Select(n => n.Kind == "clientGroup" ? n : n with { Label = "" })] };
+}
 public sealed record ObsClientDto(Guid? AssetId, string? Name, string Computer, string? Process, string? Release, string? ClientGroup, string? Address);
 public sealed record ObsServerDto(string? Name, string? Address, int? Port);
 public sealed record SourceRefDto(string Code, string Name);
@@ -71,7 +93,11 @@ public sealed record TrafficCountsDto(int QuantumSafe, int NotQuantumSafe, int U
 /// <summary>Outgoing connections of one UTC day whose key exchange could be read.</summary>
 public sealed record TrafficDayDto(DateOnly Day, int QuantumSafe, int NotQuantumSafe);
 public sealed record TrafficGroupsDto(TrafficCountsDto Own, TrafficCountsDto Outside, TrafficCountsDto Unmatched, int Inbound, IReadOnlyList<TrafficGroupDto> Destinations, int MoreDestinations, IReadOnlyList<TrafficGroupDto> Programs, int MorePrograms,
-    IReadOnlyList<TrafficDayDto> ByDay);
+    IReadOnlyList<TrafficDayDto> ByDay)
+{
+    /// <summary>For a reader who may see totals only: how much each system of the site was used. No program, no outside service and no name that matched nothing.</summary>
+    public TrafficGroupsDto OwnSystems() => this with { Destinations = [.. Destinations.Where(d => d.SystemName is not null && !d.Outside)], MoreDestinations = 0, Programs = [], MorePrograms = 0 };
+}
 
 public sealed record ObservationPageDto(IReadOnlyList<ObservationSummaryDto> Items, int Total, string? NextCursor);
 public sealed record FactDto(string Function, string? Value, string? RawId, string Classification, string? Family, IReadOnlyList<string> Components,

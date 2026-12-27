@@ -47,7 +47,7 @@ describe('whether evidence is arriving', () => {
   it('is said in the same words on All figures and on a service', async () => {
     renderApp('/figures', { user: 'analyst.east' });
     const line = await screen.findByRole('region', { name: 'Evidence freshness' });
-    expect(line).toHaveTextContent(/^2 of 2 connections need attention: /);
+    expect(line).toHaveTextContent(/^2 of 2 sources need attention: /);
     expect(line).toHaveTextContent(/Newest traffic seen is|No traffic seen yet/);
     // The page's last part lists the connections, so the line does not.
     expect(within(line).queryByRole('list')).not.toBeInTheDocument();
@@ -55,7 +55,7 @@ describe('whether evidence is arriving', () => {
 
     renderApp(PAYROLL_PATH);
     const own = await screen.findByRole('region', { name: 'Evidence freshness' });
-    expect(own).toHaveTextContent(/connections?(, all delivering| needs? attention)/);
+    expect(own).toHaveTextContent(/sources?(, all delivering| needs? attention)/);
     expect(own).toHaveTextContent(/Newest traffic seen is|No traffic seen yet/);
     expect(own).not.toHaveTextContent(/are delivering|Newest connection/);
   });

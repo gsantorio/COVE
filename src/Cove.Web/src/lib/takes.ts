@@ -37,7 +37,7 @@ export const takesOf = (endpoints: readonly Endpoint[]) =>
 
 /** The next step for one server, by its words in the list, for the answers that are not simply an upgrade. */
 export const NEXT: Partial<Record<string, { verb: string; how: string }>> = {
-  'Change a setting': { verb: 'Change a setting on', how: 'The version it runs can, so change its settings' },
+  'Change a setting': { verb: 'Change a setting on', how: 'The version it runs supports it, so change its settings' },
   'Replace it': { verb: 'Replace', how: 'Support for what it runs has ended, so plan a replacement' },
 };
 

@@ -55,7 +55,7 @@ export function createAssistant() {
 
   /** Answers COVE AI's routes. Undefined means the route belongs to someone else. */
   return async ({ request, user, site, segments, json, fail }: G2Context): Promise<Response | undefined> => {
-    const drafting = request.method === 'POST' && segments[0] === 'findings' && segments[2] === 'ticket-draft';
+    const drafting = request.method === 'POST' && ['findings', 'work-items'].includes(segments[0] ?? '') && segments[2] === 'ticket-draft';
     if (segments[0] !== 'assistant' && !drafting) return undefined;
     const route = `${request.method} ${segments.slice(1).join('/')}`.trim();
     const admin = can(user, 'connectors.create');

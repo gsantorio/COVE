@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiProblem, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
-import { siteHeader, workItemQuery } from '../api/queries';
+import { capabilityQuery, siteHeader, workItemQuery } from '../api/queries';
+import { Address } from '../components/address';
 import { ConstraintsTable, DateWarnings } from '../components/constraints';
 import { QueryView } from '../components/data';
 import {
@@ -20,9 +21,13 @@ import {
   type Values,
 } from '../components/forms';
 import { Overdue, StatusBadge } from '../components/status';
-import { Definition, PageTitle } from '../components/ui';
+import { TicketDraft } from '../components/ticketDraft';
+import { Badge, Definition, PageTitle } from '../components/ui';
+import { WhatItTakes } from '../components/whatItTakes';
 import { can, canVerify } from '../lib/access';
-import { formatDate, formatUtc, label, NONE, plural } from '../lib/format';
+import { formatDayOf, formatMoment, label, NONE, plural } from '../lib/format';
+import { addressOf, exchangeText, listedAs, stateOf } from '../lib/systems';
+import { neededBy } from '../lib/takes';
 import { toScopeText, useScope, useScopedLink } from '../lib/scope';
 
 type Item = Schemas['WorkItem'];
@@ -63,7 +68,7 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
             {item.assignee ? `${item.assigneeName ?? item.assignee} (${item.assignee})` : 'Not assigned'}
           </Definition>
           <Definition term="Due">
-            {item.dueDate ? formatDate(item.dueDate) : 'No due date'} {item.overdue && <Overdue />}
+            {item.dueDate ? formatDayOf(item.dueDate) : 'No due date'} {item.overdue && <Overdue />}
           </Definition>
           <Definition term="Blockers">
             {item.blockers ?? 'None entered'}
@@ -77,13 +82,13 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
             )}
           </Definition>
           <Definition term="Created">
-            {formatUtc(item.createdAt)} by {item.createdBy}
+            {formatMoment(item.createdAt)} by {item.createdBy}
           </Definition>
           <Definition term="Change reference">{item.changeReference ?? 'No change recorded'}</Definition>
-          <Definition term="Change took effect">{formatUtc(item.changeRecordedAt)}</Definition>
+          <Definition term="Change took effect">{formatMoment(item.changeRecordedAt)}</Definition>
           <Definition term="Implemented by">{item.implementer ?? NONE}</Definition>
           <Definition term="Verified">
-            {item.verifiedBy ? `${formatUtc(item.verifiedAt)} by ${item.verifiedBy}` : 'Not verified'}
+            {item.verifiedBy ? `${formatMoment(item.verifiedAt)} by ${item.verifiedBy}` : 'Not verified'}
           </Definition>
         </dl>
       </div>
@@ -122,10 +127,12 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
                   ? ''
                   : '. This work started from a scan, not from a finding. A scan after the change has to find every address quantum-safe.'}
               </span>
+              {item.status !== 'verifiedClosed' && <Advice system={item.systemName} />}
             </li>
           )}
           {item.findings.length === 0 && !item.systemName && <li className="px-3 py-2 text-muted">No finding is linked.</li>}
         </ul>
+        {item.ticket && <TicketDraft about={{ kind: 'workItem', id: item.publicId }} ticket={item.ticket} />}
       </section>
 
       <Transitions item={item} reload={reload} />
@@ -143,7 +150,7 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
                   </>
                 )}{' '}
                 <span className="text-xs text-muted">
-                  {formatUtc(event.at)} by {event.actor}
+                  {formatMoment(event.at)} by {event.actor}
                 </span>
               </p>
               {event.note && <p className="[overflow-wrap:anywhere]">{event.note}</p>}
@@ -152,6 +159,30 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
         </ol>
       </section>
     </div>
+  );
+}
+
+/** What each address still takes, as Systems says it and from the same answer. */
+function Advice({ system }: { system: string }) {
+  const capability = useQuery(capabilityQuery(useScope()));
+  const left = (capability.data?.endpoints ?? []).filter(
+    (endpoint) => listedAs(endpoint) === system && stateOf(endpoint) !== 'safe',
+  );
+  if (left.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-2.5">
+      {left.map((endpoint) => (
+        <li key={endpoint.endpointId} className="max-w-[var(--cove-measure)] space-y-1">
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-mono">
+              <Address text={addressOf(endpoint)} />
+            </span>
+            <Badge tone={neededBy(endpoint) ? 'warn' : 'unknown'}>{exchangeText(endpoint)}</Badge>
+          </p>
+          <WhatItTakes endpoint={endpoint} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

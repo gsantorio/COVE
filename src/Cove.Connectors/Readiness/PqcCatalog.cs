@@ -151,7 +151,7 @@ public sealed record PqcCatalog(string Version, DateOnly ReadOn, string About, I
     private sealed record Judged(PqcProduct Product, SoftwareOnRecord On, ProductVersion? Version, string Verdict, string Step);
 
     private const string NoSoftware = "No software on record says what this server runs. Import its installed software.";
-    private const string NotListed = "The software on record is not in the catalog. Ask its vendor which version can.";
+    private const string NotListed = "The software on record is not in the catalog. Ask its vendor which version supports quantum-safe key exchange.";
     // The worst first. An unknown stands above "only a setting", so one product that can never covers for another that nobody can judge.
     private static readonly string[] Worst = [Takes.Replace, Takes.Upgrade, Takes.NotKnown, Takes.SettingOnly];
 
@@ -193,16 +193,16 @@ public sealed record PqcCatalog(string Version, DateOnly ReadOn, string About, I
         if (can == true)
         {
             var first = noTls13 && product.Kind != ProductKind.Ssh ? "Turn on TLS 1.3 first; quantum-safe key exchange needs it. " : "";
-            return As(Takes.SettingOnly, $"{product.Name} {version} can. {first}{(product.OffByChoice is not null && ByDefault(version!) ? product.OffByChoice : product.Setting) ?? "Turn it on as its vendor describes."}");
+            return As(Takes.SettingOnly, $"{product.Name} {version} supports quantum-safe key exchange. {first}{(product.OffByChoice is not null && ByDefault(version!) ? product.OffByChoice : product.Setting) ?? "Turn it on as its vendor describes."}");
         }
         // Support that ended by the owner's own record: a system or a device is then replaced, while other software only needs its next version.
         if (ownerSaysEnded is { } day && day <= today && product.Kind is ProductKind.OperatingSystem or ProductKind.Appliance)
             return As(Takes.Replace, $"Support ended on {Day(day)}, by the lifecycle on record. Move to {product.MoveTo ?? $"{product.Name} {firsts}"} or later.");
-        if (version is null) return As(Takes.NotKnown, $"{product.Name} can from version {firsts}. The version here is not on record.");
-        if (can is null) return As(Takes.NotKnown, $"{product.Name} can from version {firsts}. The version on record, {version}, is not exact enough.");
+        if (version is null) return As(Takes.NotKnown, $"{product.Name} supports quantum-safe key exchange from version {firsts}. The version here is not on record.");
+        if (can is null) return As(Takes.NotKnown, $"{product.Name} supports quantum-safe key exchange from version {firsts}. The version on record, {version}, is not exact enough.");
         // Distributions carry changes back into older version numbers, so on them a low number proves nothing.
         if (product.Kind == ProductKind.Library && !windows || product.Kind == ProductKind.Ssh && on.Where == OnRecord.Installed && !windows)
-            return As(Takes.NotKnown, $"{product.Name} can from version {firsts}. On Linux and similar systems the package version does not settle it; the system's exact release does.");
+            return As(Takes.NotKnown, $"{product.Name} supports quantum-safe key exchange from version {firsts}. On Linux and similar systems the package version does not settle it; the system's exact release does.");
         var next = product.First.Where(f => ProductVersion.Parse(f)!.Parts[0] == version.Parts[0]).ToList();
         var target = next.Count > 0 ? next : [.. product.First.Where(f => ProductVersion.Parse(f)!.AtLeast(version) == true)];
         var step = $"Upgrade to {product.MoveTo ?? $"{product.Name} {Words(target)}"} or later.";

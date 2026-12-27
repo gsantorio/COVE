@@ -88,7 +88,7 @@ describe('exposure for an executive viewer', () => {
     renderApp('/inventory/exposure?site=west', { user: 'viewer.west' });
     const list = await screen.findByRole('region', { name: 'Exposure table' });
     await waitFor(() => expect(list).toHaveTextContent('Risk level, EU roadmap'));
-    expect(list).toHaveTextContent(/HighCertificate not quantum-safe, secret for 10 years or more, fix within 2 years\./);
+    expect(list).toHaveTextContent(/High3 of 10 connections not quantum-safe, secret for 10 years or more, fix within 2 years\./);
     expect(list).not.toHaveTextContent(/Payroll ledger|Exposed path/);
     // The other statements stay closed, and are not offered.
     expect(screen.queryByRole('option', { name: 'Designations' })).not.toBeInTheDocument();

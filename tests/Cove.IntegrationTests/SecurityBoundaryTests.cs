@@ -340,4 +340,60 @@ public sealed class SecurityBoundaryTests(CoveFixture fx)
         var ex = await Assert.ThrowsAsync<PostgresException>(() => AskAsync($"INSERT INTO \"StagedRecords\" (\"Id\", \"SiteId\", \"ImportRunId\", \"Offset\", \"RecordKind\", \"PayloadJson\") VALUES (gen_random_uuid(), '{east}', '{run}', 0, 'asset', '{{}}')"));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ex.SqlState);
     }
+
+    /// <summary>
+    /// The routes behind Home, Systems, a service's page and Inventory, as each role that may not see details reads them. Searched as
+    /// raw text, so that no field is forgotten. The address clients connect to is on Systems, so it may stay.
+    /// </summary>
+    [Theory]
+    [InlineData("demo:exec.west", 200)]
+    [InlineData("demo:helpdesk.west", 403)]
+    public async Task No_machine_is_named_to_a_role_without_details(string user, int totals)
+    {
+        var ana = await fx.SignInAsync("demo:ana.west");
+        var reader = await fx.SignInAsync(user);
+        var services = (await ana.GetAsync(null, "/api/v1/services?" + W)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("id").GetString()!).ToList();
+        string[] routes = ["/api/v1/services", "/api/v1/capability", "/api/v1/coverage", "/api/v1/readiness", "/api/v1/certificates", "/api/v1/traffic-groups", "/api/v1/changes",
+            .. services.Select(id => "/api/v1/services/" + id), .. services.Select(id => $"/api/v1/services/{id}/dependencies")];
+        var names = await MachinesOfWestAsync();
+        Assert.All(["gw-payroll-01", "app-payroll-01", "app-hr-01"], name => Assert.Contains(name, names));
+
+        var full = "";
+        var read = 0;
+        foreach (var route in routes)
+        {
+            full += await (await ana.SendAsync(HttpMethod.Get, null, $"{route}?{W}")).Content.ReadAsStringAsync();
+            var response = await reader.SendAsync(HttpMethod.Get, null, $"{route}?{W}");
+            if (route == "/api/v1/capability") Assert.Equal(200, (int)response.StatusCode);
+            else if (route == "/api/v1/traffic-groups" || route.StartsWith("/api/v1/services/", StringComparison.Ordinal)) Assert.Equal(totals, (int)response.StatusCode);
+            if (!response.IsSuccessStatusCode) continue;
+            read++;
+            var raw = await response.Content.ReadAsStringAsync();
+            // Between marks that are not part of a name, so that "gw-payroll-01" is found alone and before its domain.
+            Assert.All(names, name => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(raw, $@"(?<![\w-]){System.Text.RegularExpressions.Regex.Escape(name)}(?![\w-])"), $"{route} names {name}"));
+        }
+        Assert.True(read > 0);
+        // The same search does find them in what an analyst reads.
+        Assert.Contains("gw-payroll-01", full);
+        Assert.Contains("app-payroll-01", full);
+
+        if (totals != 200) return;
+        var service = services[0];
+        Assert.True((await reader.GetAsync(null, $"/api/v1/services/{service}?{W}")).GetProperty("detailHidden").GetBoolean());
+        Assert.Equal(403, await reader.StatusAsync(null, $"/api/v1/traffic-groups?{W}&fromServiceId={service}"));
+        // What is left of the traffic is what the analyst sees of the site's own systems, with the same counts.
+        var (all, own) = (await ana.GetAsync(null, "/api/v1/traffic-groups?" + W), await reader.GetAsync(null, "/api/v1/traffic-groups?" + W));
+        static List<string> Systems(JsonElement groups) => [.. groups.GetProperty("destinations").EnumerateArray().Where(d => d.GetProperty("systemName").ValueKind == JsonValueKind.String && !d.GetProperty("outside").GetBoolean()).Select(d => d.GetRawText())];
+        Assert.NotEmpty(Systems(all));
+        Assert.Equal(Systems(all), own.GetProperty("destinations").EnumerateArray().Select(d => d.GetRawText()));
+        Assert.Equal(0, own.GetProperty("programs").GetArrayLength());
+    }
+
+    private async Task<List<string>> MachinesOfWestAsync()
+    {
+        await using var scope = fx.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+        scope.ServiceProvider.GetRequiredService<SiteContext>().Set(await db.Sites.Where(s => s.Code == "west").Select(s => s.Id).FirstAsync(), "test", "system");
+        return await db.Assets.Select(a => a.Name).Distinct().ToListAsync();
+    }
 }

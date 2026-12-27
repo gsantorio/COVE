@@ -6,26 +6,20 @@ const main = () => within(screen.getByRole('main'));
 
 describe('Rules for a role that may not read them', () => {
   it.each([
-    ['viewer.west', '/readiness', true],
-    ['viewer.west', '/readiness/evaluate', true],
-    ['viewer.west', '/readiness/snapshots', true],
-    ['admin.both', '/readiness', true],
-  ])('%s at %s gets one refusal and the snapshots beneath it', async (user, path, asksForAccess) => {
+    ['viewer.west', '/readiness'],
+    ['viewer.west', '/readiness/evaluate'],
+    ['viewer.west', '/readiness/snapshots'],
+    ['admin.both', '/readiness'],
+  ])('%s at %s gets the snapshots under their own name, and asks for no rule', async (user, path) => {
     const { calls } = renderApp(`${path}?site=west`, { user });
-    const table = await screen.findByRole('region', { name: 'Snapshots table' });
-    expect(main().getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
-    const [title, ...others] = main().getAllByText('Not included in your role');
-    expect(others).toEqual([]);
-    const notice = title?.closest('.notice');
-    expect(notice).toHaveTextContent(
-      'Your role cannot open the rules. Analysts, service owners and three other roles can.',
-    );
-    expect(notice?.textContent.includes('An instance administrator can change roles.')).toBe(asksForAccess);
-    expect(title?.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(await screen.findByRole('region', { name: 'Snapshots table' })).toBeVisible();
+    expect(main().getByRole('heading', { level: 1, name: 'Snapshots' })).toBeVisible();
+    expect(main().queryByText('Not included in your role')).not.toBeInTheDocument();
     expect(main().queryByRole('navigation', { name: 'Rules views' })).not.toBeInTheDocument();
     expect(calls('/api/v1/policies')).toEqual([]);
     const menu = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(menu).getByRole('link', { name: 'Rules', hidden: true })).toHaveAttribute('aria-current', 'page');
+    expect(within(menu).getByRole('link', { name: 'Snapshots', hidden: true })).toHaveAttribute('aria-current', 'page');
+    expect(within(menu).queryByRole('link', { name: 'Rules', hidden: true })).not.toBeInTheDocument();
   });
 
   it('keeps the three views and no refusal for who may', async () => {

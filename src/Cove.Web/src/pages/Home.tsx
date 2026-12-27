@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import {
@@ -31,10 +31,11 @@ import { covered, useOpenWorkState, workOf, type OpenWork } from '../components/
 import { OwnCertificateNotice } from '../components/ownCertificate';
 import { Badge, ErrorNotice, Skeleton, type Tone } from '../components/ui';
 import { TakesFigure } from '../components/whatItTakes';
+import { PassOn } from '../components/access';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { useFirstView } from '../lib/arrival';
 import { addressesOf, certificateTally, cutText, firingOnce, inUse, nameOf, renewsItself } from '../lib/certificates';
-import { formatAge, formatCount, formatDate, formatDayOf, formatShare, formatShareInFull, formatUtc, plural } from '../lib/format';
+import { formatAge, formatCount, formatDayOf, formatShare, formatShareInFull, formatMoment, plural } from '../lib/format';
 import { pressingText } from '../lib/goals';
 import { useScope, useScopedLink } from '../lib/scope';
 import { usePhone } from '../lib/screen';
@@ -140,7 +141,7 @@ function Summary() {
   const certified = certificates.data && certificateTally(held);
   const systems = systemRows(endpoints, held);
   const newest = readiness.data.freshness.latestIngestAt;
-  const fixes = fixesOf(systems, firingOnce(alerts.data?.items ?? []), held, work);
+  const fixes = fixesOf(systems, firingOnce(alerts.data?.items ?? []), held, work, connections);
 
   // A source that has stopped reporting leaves every figure on this page getting older without saying so.
   const diverSources = new Set((divers.data?.items ?? []).map((diver) => diver.sourceCode));
@@ -213,7 +214,7 @@ function Summary() {
       </p>
       {counts.stale > 0 && (
         <p className="text-sm">
-          Old tests do not count. The last one was on {formatDate(counts.lastTest)}.{' '}
+          Old tests do not count. The last one was on {formatDayOf(counts.lastTest)}.{' '}
           {connections ? <Link to={scoped('/integrations')}>Scan again</Link> : `${SCANS} can scan again.`}
         </p>
       )}
@@ -403,11 +404,11 @@ function nextStep(
   if (weak[0])
     return weak.length > 1
       ? {
-          title: `Upgrade ${plural(weak.length, 'server address', 'server addresses')}`,
-          text: 'They are not quantum-safe. Update their encryption software or change its settings, then scan again.',
+          title: `Fix ${plural(weak.length, 'server address', 'server addresses')}`,
+          text: 'They are not quantum-safe. What each one takes is on Systems.',
           to: '/systems',
           filter: { state: 'unsafe' },
-          action: 'See how to fix them',
+          action: 'See what each one takes',
         }
       : {
           title: (
@@ -776,15 +777,16 @@ const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: n
   days,
 });
 
-/** What is wrong with one address, in the words Home and the next step use. */
-function problemsOf({ endpoint, certificate }: SystemEndpoint): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
+/** What is wrong with one address, in the words Home and the next step use. `scans`: the reader can start a scan. */
+function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
   const state = stateOf(endpoint);
+  const again = scans ? 'Scan it again' : 'Have it scanned again';
   const keyExchange =
     endpoint.status === 'conflicting'
       ? {
           what: 'Scans disagree on quantum-safe',
           why: 'Scans disagree about its key exchange',
-          todo: 'Scan it again',
+          todo: again,
         }
       : endpoint.status === 'negative'
         ? { what: 'Not quantum-safe', why: 'It does not accept quantum-safe key exchange', todo: todoFor(endpoint) }
@@ -798,9 +800,9 @@ function problemsOf({ endpoint, certificate }: SystemEndpoint): (Pick<Fix, 'tone
             ...{ kind: 'untested' as const, tone: 'unknown' as const, days: 0 },
             what: tested ? 'Test out of date' : 'Not tested',
             why: tested
-              ? `Its last test, on ${formatUtc(tested)}, is too old to count`
+              ? `Its last test, on ${formatMoment(tested)}, is too old to count`
               : 'No scan has tested it yet',
-            todo: tested ? 'Scan it again' : 'Scan it',
+            todo: tested ? again : scans ? 'Scan it' : 'Have it scanned',
           },
         ]
       : []),
@@ -819,6 +821,7 @@ function fixesOf(
   firing: ReturnType<typeof firingOnce>,
   held: readonly Schemas['Certificate'][],
   work: OpenWork | undefined,
+  scans: boolean,
 ): Fix[] {
   const rows = new Map<string, Fix>();
   const add = (name: string, system: SystemRow | undefined, address: string | undefined, problem: Problem) => {
@@ -834,7 +837,7 @@ function fixesOf(
       });
   };
   for (const system of systems)
-    for (const at of system.endpoints) for (const problem of problemsOf(at)) add(system.name, system, at.address, problem);
+    for (const at of system.endpoints) for (const problem of problemsOf(at, scans)) add(system.name, system, at.address, problem);
 
   // What the timeline on this page counts as due must be here as well, also when no checked address presents it.
   const raised = new Set(
@@ -901,10 +904,10 @@ function overdueOf(findings: readonly Schemas['FindingSummary'][]): Fix[] {
       const item = first.workItem;
       return {
         ...{ key: `${name}/overdue`, kind: 'overdue' as const, name, system: false, tone: 'bad' as const },
-        what: one ? `Finding overdue, was due ${formatDate(first.deadline)}` : `${formatCount(own.length)} findings overdue`,
+        what: one ? `Finding overdue, was due ${formatDayOf(first.deadline)}` : `${formatCount(own.length)} findings overdue`,
         why: one
-          ? `${first.title}. It was due ${formatDate(first.deadline)}`
-          : `${formatCount(own.length)} findings are overdue, the oldest since ${formatDate(first.deadline)}`,
+          ? `${first.title}. It was due ${formatDayOf(first.deadline)}`
+          : `${formatCount(own.length)} findings are overdue, the oldest since ${formatDayOf(first.deadline)}`,
         todo: !one
           ? 'Go through them'
           : item
@@ -927,7 +930,7 @@ const where = ({ addresses, of }: Fix) =>
     : `, on ${addresses.length === of ? formatCount(of) : `${formatCount(addresses.length)} of ${formatCount(of)}`} addresses`;
 
 function ToFix({
-  fixes,
+  fixes: every,
   endpoints,
   owners,
   certificates,
@@ -938,6 +941,12 @@ function ToFix({
   certificates: 'seen' | 'hidden' | 'failed';
 }) {
   const scoped = useScopedLink();
+  const { me } = useScope();
+  const [mine, setMine] = useState(false);
+  const ownerOf = (fix: Fix) => fix.owner || (fix.system ? owners?.get(fix.name) : undefined);
+  const offered = owners !== undefined && me.roles.includes('serviceOwner');
+  const same = (name: string | undefined) => name?.toLowerCase() === me.displayName.toLowerCase();
+  const fixes = offered && mine ? every.filter((fix) => same(ownerOf(fix))) : every;
   // A certificate that no known system presents is not on the Systems page, so it is not promised there.
   const there = fixes.filter(({ system }) => system).length;
   const unlisted = fixes.slice(FIXES_SHOWN).filter(({ system, kind }) => !system && kind !== 'overdue').length;
@@ -954,9 +963,16 @@ function ToFix({
       }
     >
       <TakesFigure endpoints={endpoints} />
+      <PassOn />
+      {offered && (
+        <label className="flex min-h-[24px] w-fit items-center gap-2 max-[711px]:min-h-11">
+          <input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />
+          Only mine
+        </label>
+      )}
       {fixes.length === 0 ? (
         <p>
-          Nothing to fix right now.
+          {mine && every.length > 0 ? 'Nothing here is yours.' : 'Nothing to fix right now.'}
           {certificates === 'hidden' && ' Your role does not include certificates, so none are listed here.'}
         </p>
       ) : (
@@ -995,7 +1011,7 @@ function ToFix({
               </span>
               {/* Without room for a fourth column the owner stands under what to do. */}
               <span className="text-muted empty:hidden @2xl:col-start-3 @4xl:col-start-4">
-                {owners && (fix.owner || (fix.system && owners.get(fix.name)) || 'No owner yet')}
+                {owners && (ownerOf(fix) || 'No owner on record')}
               </span>
             </li>
           ))}
@@ -1104,7 +1120,7 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
         </p>
         <p>
           {asOf
-            ? `No threat date was set on ${formatUtc(asOf)}`
+            ? `No threat date was set on ${formatMoment(asOf)}`
             : 'Your site has not set a threat date, the day from which it assumes a quantum computer can read recorded traffic'}
           , so it is not known whether the fix comes in time.
         </p>
@@ -1116,7 +1132,7 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
   const assumed = (
     <p>
       Assumes a quantum computer can read recorded traffic from {threatText(threatDate)}
-      {asOf ? `, the threat date that applied on ${formatUtc(asOf)}. The other dates are today’s.` : '.'}
+      {asOf ? `, the threat date that applied on ${formatMoment(asOf)}. The other dates are today’s.` : '.'}
       {summary.cannotSay > 0 && ` ${plural(summary.cannotSay, 'system')} cannot be judged: something is missing.`}
     </p>
   );

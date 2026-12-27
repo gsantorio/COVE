@@ -69,7 +69,7 @@ await page.getByText('Gateway → backend').first().waitFor();
 const detail = await page.locator('main').innerText();
 check(/Gateway → backend/.test(detail) && /No traffic seen/i.test(detail), 'service page shows the unobserved backend segment explicitly');
 check(/gw-payroll-01/.test(detail) && /payroll\.example\.test/.test(detail), 'service page shows the client -> gateway path');
-check(/Unknown/i.test(detail), 'authentication is shown as unknown');
+check(/Certificate:\s*Not known/.test(detail), 'a certificate nobody saw is shown as not known');
 await page.screenshot({ path: `${shots}/live-service.png`, fullPage: true });
 
 // Filter by client release, then open the evidence behind a row: two selections from a number to its source.

@@ -49,6 +49,9 @@ describe('the menu', () => {
       cleanup();
     }
     expect([...icons.keys()]).toEqual(expect.arrayContaining(['Audit trail', 'Dependencies', 'Unplaced traffic']));
+    // The page of the rules by its other name, for a role that sees only its snapshots.
+    expect(icons.get('Snapshots')).toBe(icons.get('Rules'));
+    icons.delete('Snapshots');
     expect(icons.size).toBe(18);
     expect(new Set(icons.values()).size).toBe(icons.size);
     expect([...icons.values()]).not.toContain('');

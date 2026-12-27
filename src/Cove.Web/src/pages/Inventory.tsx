@@ -300,7 +300,9 @@ function Endpoints() {
     { header: 'Quantum-safe key exchange', cell: (row) => <StatusBadge value={row.status} /> },
     { header: 'Methods offered', kind: 'wrap', cell: (row) => <List items={row.offeredGroups.map(address)} /> },
     { header: 'Service', cell: (row) => row.serviceName ?? 'No service' },
-    { header: 'Machine', cell: (row) => <Address text={row.assetName} /> },
+    ...(detail
+      ? [{ header: 'Machine', cell: (row) => <Address text={row.assetName} /> } satisfies Column<S['EndpointCapability']>]
+      : []),
     { header: 'Why', kind: 'wrap', cell: (row) => row.reason },
     ...(detail
       ? [
@@ -345,7 +347,7 @@ function Endpoints() {
               <Total count={rows.length} one="server address" many="server addresses" />
               {data.detailHidden && (
                 <div className="mb-3">
-                  <HiddenNote what="the single scan results" />
+                  <HiddenNote what="the machines and the single scan results" />
                 </div>
               )}
               <DataTable name="Server addresses table" columns={columns} rows={rows} rowKey={(row) => row.endpointId} />

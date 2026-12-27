@@ -70,7 +70,7 @@ public static class WorkEndpoints
             var dto = await takes.AddAsync(await q.CapabilityAsync(w.Value!, ct), ct);
             // Whose certificate it is belongs to those who read certificates. Everyone may know whether it is quantum-safe.
             if (!http.Access().Has(Permissions.ReadCertificates)) dto = dto with { Endpoints = [.. dto.Endpoints.Select(e => e with { Authentication = e.Authentication?.StateOnly() })] };
-            return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto with { DetailHidden = true, Endpoints = [.. dto.Endpoints.Select(e => e with { Evidence = [], Takes = WhatItTakesQueries.VerdictOnly(e.Takes) })] });
+            return Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto.WithoutDetail());
         }).Require(Permissions.ReadHome);
 
         api.MapGet("/capability/history", async (HttpContext http, CapabilityHistory history, TimeProvider clock, CancellationToken ct) =>
@@ -178,8 +178,8 @@ public static class WorkEndpoints
             http.Response.Headers.Location = "/api/v1/work-items/" + dto.PublicId;
             return Results.Json(dto, statusCode: created ? 201 : 200);
         }).Require(Permissions.WriteWork).Require(Permissions.ReadDetail);
-        api.MapGet("/work-items/{id}", async (string id, HttpContext http, WorkQueries q, CancellationToken ct) =>
-            await q.FindWorkItemAsync(id, ct) is { } item ? Results.Ok((await q.WorkItemsAsync(null, null, item.Id, ct))[0]) : Problems.NotFound(http)).Require(Permissions.ReadFindings);
+        api.MapGet("/work-items/{id}", async (string id, HttpContext http, WorkQueries q, TicketDrafts tickets, CancellationToken ct) =>
+            await q.FindWorkItemAsync(id, ct) is { } item ? Results.Ok(await tickets.WithTicketAsync(http.Access(), item, (await q.WorkItemsAsync(null, null, item.Id, ct))[0], ct)) : Problems.NotFound(http)).Require(Permissions.ReadFindings);
         api.MapPost("/work-items/{id}/transitions", async (string id, TransitionRequest body, HttpContext http, WorkQueries q, WorkflowService work, CancellationToken ct) =>
         {
             var item = await q.FindWorkItemAsync(id, ct);

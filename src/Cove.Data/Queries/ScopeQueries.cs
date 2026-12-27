@@ -48,8 +48,10 @@ public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, in
 }
 public sealed record CapabilityDto(WindowDto Window, int Offered, int Negative, int Conflicting, int Untested, int Total, Rate OfferedRate, IReadOnlyList<EndpointCapabilityDto> Endpoints, string Definition)
 {
-    /// <summary>The caller's role may not see scanner results, so they were emptied.</summary>
+    /// <summary>The caller's role may not see scanner results and machines, so they were emptied.</summary>
     public bool DetailHidden { get; init; }
+    /// <summary>For a reader who may see totals and addresses, but no single scan and no machine.</summary>
+    public CapabilityDto WithoutDetail() => this with { DetailHidden = true, Endpoints = [.. Endpoints.Select(e => e with { AssetName = "", Evidence = [], Takes = WhatItTakesQueries.VerdictOnly(e.Takes) })] };
     /// <summary>The day the catalog behind `Takes` was read. Null when nobody asked for it.</summary>
     public DateOnly? CatalogReadOn { get; init; }
 }
@@ -295,7 +297,8 @@ public sealed class ScopeQueries(CoveDbContext db)
             : "obsolete";
     }
 
-    private async Task<Dictionary<Guid, OwnerDto>> OwnersAsync(IReadOnlyCollection<Guid> ids, DateTimeOffset at, CancellationToken ct)
+    /// <summary>The owner on record of each of these systems.</summary>
+    public async Task<Dictionary<Guid, OwnerDto>> OwnersAsync(IReadOnlyCollection<Guid> ids, DateTimeOffset at, CancellationToken ct)
     {
         var rows = await db.OwnerAssignments.AsNoTracking().Where(o => o.SubjectKind == "system" && ids.Contains(o.SubjectId) && o.Responsibility == "service" && o.KnownAt <= at && (o.EffectiveTo == null || o.EffectiveTo > at)).ToListAsync(ct);
         return rows.GroupBy(o => o.SubjectId).ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.EffectiveFrom).Select(o => new OwnerDto(o.OwnerName ?? o.OwnerReference ?? "Unnamed owner", o.OwnerReference, o.SupportGroup, o.EffectiveFrom == DateTimeOffset.MinValue ? null : o.EffectiveFrom)).First());

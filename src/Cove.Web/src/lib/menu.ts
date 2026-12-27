@@ -47,7 +47,8 @@ export function menuFor(me: Schemas['Me']): { main: Area[]; more: Group[] } {
           ? [
               {
                 path: findings ? '/readiness' : '/readiness/snapshots',
-                name: 'Rules',
+                // Without the rules only the snapshots are left of the page.
+                name: findings ? 'Rules' : 'Snapshots',
                 icon: 'Scale',
                 also: ['/readiness'],
               } as const,

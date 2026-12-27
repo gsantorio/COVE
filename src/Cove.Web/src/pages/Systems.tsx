@@ -3,14 +3,14 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { capabilityQuery, certificatesQuery, coverageQuery, trafficGroupsQuery } from '../api/queries';
-import { Connect } from '../components/access';
+import { Connect, PassOn } from '../components/access';
 import { Address, Unbroken } from '../components/address';
 import { CellLegend, SystemCells } from '../components/cells';
-import { keyName } from '../lib/certificates';
 import { UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { SystemWork, useOpenWork, WorkBadge } from '../components/openWork';
 import { OutsideServices } from '../components/traffic';
+import { Identity, showsIdentity } from '../components/identity';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { TakesBasisList, WhatItTakes } from '../components/whatItTakes';
 import { can } from '../lib/access';
@@ -22,7 +22,6 @@ import {
   encryptedOf,
   exchangeText,
   expiring,
-  endText,
   expiryText,
   expiryTone,
   isSsh,
@@ -30,10 +29,8 @@ import {
   notesOf,
   ownersOf,
   proofLine,
-  proofText,
   sshLists,
   staleSince,
-  standalone,
   stateOf,
   systemRows,
   trafficBySystem,
@@ -44,8 +41,6 @@ import {
 } from '../lib/systems';
 import { neededBy, TAKES } from '../lib/takes';
 
-/** The color of a close end, as on the badge of the same row. */
-const ENDS = { bad: 'text-bad', warn: 'text-warn' } as const;
 const TONE = { safe: 'good', unsafe: 'warn', untested: 'unknown' } as const;
 /** Up to this many systems the ones with something to fix start open. */
 const OPEN_UP_TO = 12;
@@ -61,45 +56,10 @@ const rowId = (name: string) => `system-${encodeURIComponent(name)}`;
 /** An owner the role may not see, or that is not loaded yet, is not the same as none on record. */
 type Context = { owner: string | undefined; seesOwners: boolean; seesCertificates: boolean };
 
-/** Who can have an address tested, and where. */
-const ToScan = () => <Connect connect="add its range to a network scan" />;
-
-/** Hidden, absent and not applicable are three different answers, and only one of them asks for action. */
-function Identity({ endpoint, certificate, seesCertificates }: SystemEndpoint & Pick<Context, 'seesCertificates'>) {
-  const proof = proofText(endpoint);
-  if (isSsh(endpoint)) {
-    const { hostKeys } = sshLists(endpoint);
-    if (!proof) return 'SSH uses its own keys, not a web certificate';
-    return `${proof}${hostKeys.length > 0 ? `: ${hostKeys.join(', ')}` : ''}`;
-  }
-  if (!seesCertificates) return 'Not in your role';
-  if (!certificate)
-    return (
-      <>
-        No certificate on record.{' '}
-        {/* An address without a test already says this as its next step. */}
-        {stateOf(endpoint) !== 'untested' && <ToScan />}
-      </>
-    );
-  return (
-    <>
-      <Address text={certificate.subjectCommonName ?? 'No name'} />, issued by {certificate.issuerCommonName ?? 'unknown'}
-      {certificate.daysToExpiry != null && (
-        <span
-          className={`block ${expiring(certificate) ? `font-semibold ${ENDS[expiryTone(certificate.daysToExpiry)]}` : ''}`}
-        >
-          {standalone(endText(certificate))}
-        </span>
-      )}
-      {proof && (
-        <span className="block">
-          {proof}: {keyName(certificate)}
-          {endpoint.authentication?.signature && `, signs with ${endpoint.authentication.signature}`}
-        </span>
-      )}
-    </>
-  );
-}
+/** Who can have an address tested, and where. One with an old test is in a scan already. */
+const ToScan = ({ endpoint }: { endpoint: Endpoint }) => (
+  <Connect connect={staleSince(endpoint) ? 'scan it again' : 'add its range to a network scan'} />
+);
 
 /** What there is to do about one address: what it takes, who can test it, and what is weak today. */
 function NextStep({ endpoint }: { endpoint: Endpoint }) {
@@ -113,7 +73,7 @@ function NextStep({ endpoint }: { endpoint: Endpoint }) {
       <WhatItTakes endpoint={endpoint} />
       {stateOf(endpoint) === 'untested' && (
         <p>
-          <ToScan />
+          <ToScan endpoint={endpoint} />
         </p>
       )}
       {[...(weak ? [{ label: 'Weak today', text: weak }] : []), ...notes].map(({ label, text }) => (
@@ -125,14 +85,18 @@ function NextStep({ endpoint }: { endpoint: Endpoint }) {
   );
 }
 
-/** What the verdict and the advice for one address rest on. */
-function Facts({ endpoint, address, certificate, seesCertificates }: SystemEndpoint & Pick<Context, 'seesCertificates'>) {
+type Fact = SystemEndpoint & Pick<Context, 'seesCertificates'>;
+
+/** What the verdict and the advice for one address rest on, as far as the role may see it. */
+const factsOf = ({ endpoint, certificate, seesCertificates }: Fact) => {
   const { ciphers, macs } = sshLists(endpoint);
   const basis = endpoint.takes?.basis ?? [];
   const facts: [term: string, value: ReactNode][] = [
     [
       isSsh(endpoint) ? 'Host keys' : 'Certificate',
-      <Identity key="identity" {...{ endpoint, address, certificate, seesCertificates }} />,
+      showsIdentity(endpoint, seesCertificates) && (
+        <Identity key="identity" {...{ endpoint, certificate, seesCertificates }} />
+      ),
     ],
     ['Test', methodText(endpoint)],
     ...notesOf(endpoint).flatMap(({ label, text, reason }): [string, ReactNode][] => (reason ? [[label, text]] : [])),
@@ -144,17 +108,18 @@ function Facts({ endpoint, address, certificate, seesCertificates }: SystemEndpo
       : []),
     ['What this rests on', basis.length > 0 && <TakesBasisList basis={basis} />],
   ];
+  return facts.filter(([, value]) => value);
+};
+
+function Facts(fact: Fact) {
   return (
     <dl className="grid gap-x-4 @lg:grid-cols-[9rem_minmax(0,1fr)] @lg:gap-y-1">
-      {facts.map(
-        ([term, value], index) =>
-          value && (
-            <Fragment key={index}>
-              <dt className="text-quiet">{term}</dt>
-              <dd className="mb-1.5 [overflow-wrap:anywhere] text-muted @lg:mb-0">{value}</dd>
-            </Fragment>
-          ),
-      )}
+      {factsOf(fact).map(([term, value], index) => (
+        <Fragment key={index}>
+          <dt className="text-quiet">{term}</dt>
+          <dd className="mb-1.5 [overflow-wrap:anywhere] text-muted @lg:mb-0">{value}</dd>
+        </Fragment>
+      ))}
     </dl>
   );
 }
@@ -223,28 +188,33 @@ function System({
   const takes = needs.size > 1 ? 'See each address' : TAKES.find(({ value }) => needs.has(value))?.text;
   const hint = row.endpoints.find(({ certificate }) => certificate?.subjectCommonName)?.certificate?.subjectCommonName;
   const only = row.endpoints.length === 1;
+  const told = row.endpoints
+    .map((one) => ({ ...one, seesCertificates: context.seesCertificates }))
+    .filter((fact) => factsOf(fact).length > 0);
   /** Who is working on it, and then what is there to look up. */
   const foot = (
     <>
       <SystemWork row={row} all={work} />
       <div className="flex flex-wrap items-center gap-x-5">
-        <details className="open:basis-full">
-          <summary className="w-fit text-muted">
-            Certificate and test details<span className="sr-only"> of {row.name}</span>
-          </summary>
-          <div className="space-y-4 pb-2 pl-[1.35rem]">
-            {row.endpoints.map((one) => (
-              <div key={one.endpoint.endpointId} className="space-y-1">
-                {!only && (
-                  <p className="font-mono">
-                    <Address text={one.address} />
-                  </p>
-                )}
-                <Facts {...one} seesCertificates={context.seesCertificates} />
-              </div>
-            ))}
-          </div>
-        </details>
+        {told.length > 0 && (
+          <details className="open:basis-full">
+            <summary className="w-fit text-muted">
+              Certificate and test details<span className="sr-only"> of {row.name}</span>
+            </summary>
+            <div className="space-y-4 pb-2 pl-[1.35rem]">
+              {told.map((one) => (
+                <div key={one.endpoint.endpointId} className="space-y-1">
+                  {!only && (
+                    <p className="font-mono">
+                      <Address text={one.address} />
+                    </p>
+                  )}
+                  <Facts {...one} />
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         {serviceId && (
           <Link
             to={scoped(`/services/${serviceId}`)}
@@ -259,7 +229,7 @@ function System({
   return (
     <details id={rowId(row.name)} className="border-b border-line py-1" open={open}>
       {/* Where there is room, what opens beneath starts its second column where the row does. */}
-      <summary className="flex flex-wrap items-baseline gap-x-4 gap-y-1 @2xl:grid @2xl:grid-cols-[24%_26%_27%_23%] @3xl:grid-cols-[24%_22%_31%_23%] @2xl:gap-x-0 @2xl:pr-0 @2xl:*:not-last:pr-4">
+      <summary className="flex flex-wrap items-baseline gap-x-4 gap-y-1 @2xl:grid @2xl:grid-cols-[24%_13rem_minmax(0,1fr)_19%] @5xl:grid-cols-[24%_22%_31%_23%] @2xl:gap-x-0 @2xl:pr-0 @2xl:*:not-last:pr-4">
         <span className="min-w-[min(12rem,100%)] text-base font-semibold @2xl:min-w-0">
           <Address text={row.name} />
           {/* No DNS name for this address: the name on its certificate is a hint, not its name. */}
@@ -269,12 +239,8 @@ function System({
             </span>
           )}
         </span>
-        <span className="*:whitespace-normal @2xl:flex">
-          <Badge tone={TONE[row.state]}>
-            <span>
-              <Unbroken text={summaryText(row)} />
-            </span>
-          </Badge>
+        <span className="*:whitespace-normal @2xl:flex @2xl:*:whitespace-nowrap">
+          <Badge tone={TONE[row.state]}>{summaryText(row)}</Badge>
         </span>
         <span className="contents @2xl:flex @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-1 *:whitespace-normal">
           <UseBadge used={used} state={row.state} />
@@ -285,7 +251,11 @@ function System({
                 What it takes: <span className="font-semibold">{takes}</span>
               </span>
             )}
-            {!takes && row.state === 'untested' && <span className="text-sm">Needs a network scan</span>}
+            {!takes && row.state === 'untested' && (
+              <span className="text-sm">
+                {row.endpoints.every(({ endpoint }) => staleSince(endpoint)) ? 'Needs a new scan' : 'Needs a network scan'}
+              </span>
+            )}
             <WorkBadge row={row} all={work} />
           </span>
           {discovered && <Badge>Found in traffic only</Badge>}
@@ -374,12 +344,13 @@ export function Systems() {
   const scoped = useScopedLink();
   const [params, patch] = useUrlState();
   const [limit, setLimit] = useState(STEP);
-  const detail = can(scope.me, 'detail.read');
+  // Without details the answer holds the totals of the site's own systems, which is all the list shows.
+  const aggregates = can(scope.me, 'aggregates.read');
   const capability = useQuery(capabilityQuery(scope));
   const seesCertificates = can(scope.me, 'certificates.read');
   const certificates = useQuery({ ...certificatesQuery(scope.site, {}), enabled: seesCertificates });
-  const coverage = useQuery({ ...coverageQuery(scope), enabled: can(scope.me, 'aggregates.read') });
-  const traffic = useQuery({ ...trafficGroupsQuery(scope), enabled: detail });
+  const coverage = useQuery({ ...coverageQuery(scope), enabled: aggregates });
+  const traffic = useQuery({ ...trafficGroupsQuery(scope), enabled: aggregates });
   const { services } = useSubjects();
   const goal = useGoalLeft('servers');
   const work = useOpenWork();
@@ -434,7 +405,7 @@ export function Systems() {
       <PageTitle title="Systems">
         <span className="block text-balance">
           Servers that people and programs connect to.
-          {can(scope.me, 'aggregates.read') && (
+          {aggregates && (
             <>
               {' '}
               Other machines are in <Link to={scoped('/inventory/systems')}>Inventory</Link>.
@@ -442,6 +413,7 @@ export function Systems() {
           )}
         </span>
       </PageTitle>
+      <PassOn />
       {loading ? (
         <Skeleton label="systems" rows={6} showOrbit />
       ) : capability.isError ? (
@@ -460,7 +432,7 @@ export function Systems() {
             />
             <div>
               <UrlFilters
-                search={{ name: 'contains', text: 'Find a name, address or owner', hint: 'payroll' }}
+                search={{ name: 'contains', text: aggregates ? 'Find a name, address or owner' : 'Find a name or address', hint: 'payroll' }}
                 selects={[
                   { name: 'state', text: 'Key exchange', options: STATES },
                   { name: 'takes', text: 'What it takes', options: TAKES },

@@ -50,7 +50,7 @@ describe('threat date', () => {
     expect(screen.getByText(/harvest now, decrypt later/)).toBeVisible();
     const payroll = await cells('Payroll ledger');
     expect(payroll).toHaveTextContent('Exposed for 6 years and 11 months');
-    expect(payroll).toHaveTextContent('From 2035-01-01 to 2041-12-31');
+    expect(payroll).toHaveTextContent('From Jan 1, 2035 to Dec 31, 2041');
     // Nobody stated how long HR's data must stay secret: that is not safe, and the page names what is missing.
     expect(await cells('Staff records')).toHaveTextContent('Missing: the date until which the data must stay secret.');
     expect(screen.getByText('1 of 2 systems is exposed')).toBeVisible();

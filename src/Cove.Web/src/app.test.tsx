@@ -152,11 +152,11 @@ describe('overview', () => {
   it('names stale sources and connector errors in text', async () => {
     renderApp('/figures', { user: 'analyst.east' });
     const banner = await screen.findByRole('region', { name: 'Evidence freshness' });
-    expect(banner).toHaveTextContent('2 of 2 connections need attention');
+    expect(banner).toHaveTextContent('2 of 2 sources need attention');
     expect(banner).toHaveTextContent('is out of date');
     expect(banner).toHaveTextContent('failed');
     // What each one last did is in the page's one fold-out, which comes last.
-    const sources = screen.getByLabelText('Connections that deliver evidence');
+    const sources = screen.getByLabelText('Sources that deliver evidence');
     expect(within(sources).getByText('Out of date')).toBeInTheDocument();
     expect(within(sources).getByText('Failing')).toBeInTheDocument();
     expect(sources).toHaveTextContent('This version cannot read the layout of the delivery');
@@ -208,7 +208,7 @@ describe('service detail', () => {
     const backend = await screen.findByRole('article', { name: '2. Gateway → backend' });
     expect(backend).toHaveTextContent('No traffic seen in this time window');
     expect(backend).toHaveTextContent('app-payroll-01.west.example.test:8443');
-    expect(backend).toHaveTextContent('Authentication: Not known. No connection seen on this step in this time window.');
+    expect(backend).toHaveTextContent('Certificate: Not known. No connection seen on this step in this time window.');
     expect(within(backend).getAllByText('N/A')).toHaveLength(2);
     const gateway = screen.getByRole('article', { name: '1. Clients → gateway' });
     expect(gateway).toHaveTextContent('6 of 10 connections, 1 method not read');

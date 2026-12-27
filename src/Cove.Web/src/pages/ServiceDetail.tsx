@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router';
 import type { Schemas } from '../api/client';
-import { certificatesQuery, serviceQuery } from '../api/queries';
+import { capabilityQuery, certificatesQuery, serviceQuery } from '../api/queries';
 import { Address } from '../components/address';
 import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
 import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
+import { Identity } from '../components/identity';
 import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
 import { RemoveDiscovered } from '../components/discovered';
@@ -14,7 +15,7 @@ import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../
 import { can } from '../lib/access';
 import { NONE, releaseLabel } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
-import { endText, expiring, expiryTone, presentedAt } from '../lib/systems';
+import { addressOf, endText, expiring, expiryTone, isSsh, presentedAt, proofText, type SystemEndpoint } from '../lib/systems';
 import { CodeOfSystem } from './code/OfSystem';
 import { ResponsibilitySection } from './Responsibility';
 
@@ -73,6 +74,13 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
   const scoped = useScopedLink();
   const { owner } = data;
   const segments = [...data.segments].sort((a, b) => a.sequence - b.sequence);
+  const servers = useServers();
+  // Traffic mostly does not show how a server proves who it is. Where a scan read it, it is not unknown.
+  const gaps = data.evidenceGaps.filter(({ code, segmentId }) => {
+    const target = segments.find(({ id }) => id === segmentId)?.target;
+    const server = target && servers.at(target);
+    return !(code === 'authentication_unknown' && server && (server.certificate || proofText(server.endpoint)));
+  });
   return (
     <>
       <div>
@@ -125,7 +133,14 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
           <ol className="space-y-3">
             {segments.map((segment) => (
               <li key={segment.id}>
-                <Segment segment={segment} release={release} numbered={!data.discovered} />
+                <Segment
+                  segment={segment}
+                  release={release}
+                  numbered={!data.discovered}
+                  hidden={data.detailHidden ?? false}
+                  server={servers.at(segment.target)}
+                  seesCertificates={servers.seesCertificates}
+                />
               </li>
             ))}
           </ol>
@@ -134,11 +149,11 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
 
       <section aria-labelledby="gaps" className="section">
         <h2 id="gaps">What is not known yet</h2>
-        {data.evidenceGaps.length === 0 ? (
+        {gaps.length === 0 ? (
           <p className="text-muted">None recorded for this window.</p>
         ) : (
           <ul className="list-disc space-y-0.5 pl-5">
-            {data.evidenceGaps.map((gap, index) => (
+            {gaps.map((gap, index) => (
               <li key={index}>{gap.message}</li>
             ))}
           </ul>
@@ -146,6 +161,24 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
       </section>
     </>
   );
+}
+
+/** The servers as Systems shows them, by the address of a path step. */
+function useServers() {
+  const scope = useScope();
+  const seesCertificates = can(scope.me, 'certificates.read');
+  const capability = useQuery(capabilityQuery(scope));
+  const certificates = useQuery({ ...certificatesQuery(scope.site, {}), enabled: seesCertificates });
+  const presented = presentedAt(certificates.data?.items ?? []);
+  const servers = new Map(
+    (capability.data?.endpoints ?? []).map((endpoint): [string, SystemEndpoint] => {
+      const address = addressOf(endpoint);
+      return [address.toLowerCase(), { endpoint, address, certificate: presented.get(address.toLowerCase()) }];
+    }),
+  );
+  const at = ({ hostname, port }: Schemas['SegmentTarget']) =>
+    hostname ? servers.get(`${hostname}:${port}`.toLowerCase()) : undefined;
+  return { at, seesCertificates: seesCertificates && !certificates.isPending };
 }
 
 /** What waits for someone here: findings, the work on them, and a certificate that ends soon. */
@@ -204,6 +237,7 @@ function Open({ data }: { data: Schemas['ServiceDetail'] }) {
   );
 }
 
+const NOT_IN_ROLE = 'Machine not shown to your role';
 const ENDS = { bad: 'text-bad', warn: 'text-warn' } as const;
 
 function ReleaseFilter({ releases, selected }: { releases: Schemas['ClientRelease'][]; selected: string | undefined }) {
@@ -244,10 +278,17 @@ function Segment({
   segment,
   release,
   numbered,
+  hidden,
+  server,
+  seesCertificates,
 }: {
   segment: Schemas['Segment'];
   release: string | undefined;
   numbered: boolean;
+  /** The role may not see machines, so their names came empty. */
+  hidden: boolean;
+  server: SystemEndpoint | undefined;
+  seesCertificates: boolean;
 }) {
   const scoped = useScopedLink();
   const { pathname } = useLocation();
@@ -279,7 +320,7 @@ function Segment({
         <div>
           <Endpoint
             title={segment.initiator.kind === 'clientGroup' ? 'Client group' : 'Machine'}
-            name={segment.initiator.label}
+            name={segment.initiator.label || NOT_IN_ROLE}
           />
           <div className="flex items-center gap-2 py-1 pl-4 text-xs text-muted">
             <span
@@ -290,8 +331,12 @@ function Segment({
           </div>
           <Endpoint
             title={target.assetClass ?? 'Target'}
-            name={target.assetName}
-            address={target.hostname ? `${target.hostname}:${target.port}` : `Port ${target.port}, host name unknown`}
+            name={target.assetName || NOT_IN_ROLE}
+            address={
+              target.hostname
+                ? `${target.hostname}:${target.port}`
+                : `Port ${target.port}${hidden ? '' : ', host name unknown'}`
+            }
           />
         </div>
         <div className="space-y-4">
@@ -299,11 +344,17 @@ function Segment({
             <KeySelectionFigure counts={segment.keyEstablishment} to={rows} />
             <ConfirmedFigure counts={segment.confirmed} to={rows} />
           </div>
-          <p>
-            <span className="font-semibold">Authentication: </span>
-            {authentication.status === 'unknown' && 'Not known. '}
-            {authentication.reason}
-          </p>
+          <div className="flow-root">
+            <span className="font-semibold">{server && isSsh(server.endpoint) ? 'Host keys' : 'Certificate'}: </span>
+            {server && (server.certificate || proofText(server.endpoint) || authentication.status === 'unknown') ? (
+              <Identity endpoint={server.endpoint} certificate={server.certificate} seesCertificates={seesCertificates} />
+            ) : (
+              <>
+                {authentication.status === 'unknown' && 'Not known. '}
+                {authentication.reason}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </article>

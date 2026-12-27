@@ -21,7 +21,7 @@ const basis = (extra: Partial<Basis> & Pick<Basis, 'product' | 'found' | 'verdic
 const TAKES: Record<string, S['WhatItTakes']> = {
   'web-hr-01': {
     verdict: 'settingOnly',
-    step: "OpenSSL 3.5.4 can. Look for a list of groups in openssl.cnf or in the server's own configuration, and add X25519MLKEM768 to it.",
+    step: "OpenSSL 3.5.4 supports quantum-safe key exchange. Look for a list of groups in openssl.cnf or in the server's own configuration, and add X25519MLKEM768 to it.",
     basis: [
       basis({
         product: 'OpenSSL',

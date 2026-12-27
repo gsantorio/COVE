@@ -45,6 +45,18 @@ describe('a system that is not quantum-safe and has no finding', () => {
     expect(await screen.findByRole('heading', { name: 'wk-000002: Make HR Portal quantum-safe' })).toBeVisible();
     expect(url().path).toBe('/work/wk-000002');
     expect(screen.getByText(/started from a scan, not from a finding/)).toBeVisible();
+    // The advice of Systems, and a ticket about the same.
+    const about = around(screen.getByRole('heading', { name: 'System this change addresses' }), 'section');
+    expect(about).toHaveTextContent('hr-portal.example.test:443');
+    const advice = 'OpenSSL 3.5.4 supports quantum-safe key exchange.';
+    expect(await within(about).findByText(/What it takes:/)).toHaveTextContent(`Only a setting${advice}`);
+    await user.click(within(about).getByRole('button', { name: 'Draft a ticket' }));
+    const panel = within(await screen.findByRole('dialog', { name: 'Draft a ticket' }));
+    expect(panel.getByText(/^Written from this work item\./)).toBeVisible();
+    const text = panel.getByRole<HTMLTextAreaElement>('textbox', { name: 'Ticket' }).value;
+    expect(text).toContain(`What it takes: only a setting. ${advice}`);
+    expect(text).toContain('Machine: web-hr-01');
+    await user.keyboard('{Escape}');
     const sent = calls('/api/v1/work-items').find(({ request }) => request.method === 'POST');
     expect(await sent?.request.json()).toMatchObject({ type: 'configurationChange' });
 
@@ -80,7 +92,7 @@ describe('To fix on Home', () => {
   it('lists an overdue finding and opens it', async () => {
     const { user, url } = renderApp('/?site=west');
     const list = await screen.findByRole('list', { name: 'To fix' });
-    const row = around(await within(list).findByText('Finding overdue, was due 2026-11-30'), 'li');
+    const row = around(await within(list).findByText('Finding overdue, was due Nov 30'), 'li');
     expect(row).toHaveTextContent('Nobody has started work on it');
     await user.click(within(row).getByRole('link', { name: 'Timekeeping' }));
     expect(url().path).toBe('/findings/fnd-000002');

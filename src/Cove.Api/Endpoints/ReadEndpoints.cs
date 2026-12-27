@@ -71,7 +71,7 @@ public static class ReadEndpoints
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
             var dto = await q.ServiceAsync(id, w.Value!, Common.Bounded(http.Request.Query["clientRelease"], 400), ct);
-            return dto is null ? Problems.NotFound(http) : Results.Ok(dto);
+            return dto is null ? Problems.NotFound(http) : Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto.WithoutMachines());
         }).Require(Permissions.ReadAggregates);
 
         api.MapGet("/services/{id:guid}/dependencies", async (Guid id, HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>
@@ -79,7 +79,7 @@ public static class ReadEndpoints
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
             var dto = await q.DependenciesAsync(id, w.Value!, ct);
-            return dto is null ? Problems.NotFound(http) : Results.Ok(dto);
+            return dto is null ? Problems.NotFound(http) : Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto.WithoutMachines());
         }).Require(Permissions.ReadAggregates);
 
         api.MapGet("/observations", async (HttpContext http, ReadQueries q, Cursors cursors, TimeProvider clock, CancellationToken ct) =>
@@ -143,8 +143,11 @@ public static class ReadEndpoints
             if (w.Error is not null) return w.Error;
             Guid? from = null;
             if (http.Request.Query.ContainsKey("fromServiceId")) { if (!Guid.TryParse(http.Request.Query["fromServiceId"], out var id)) return Problems.Invalid(http, "invalid_filter", "fromServiceId must be a UUID."); from = id; }
-            return Results.Ok(await q.TrafficGroupsAsync(w.Value!, ct, from));
-        }).Require(Permissions.ReadDetail);
+            var detail = http.Access().Has(Permissions.ReadDetail);
+            if (from is not null && !detail) return Problems.Forbidden(http, "What one service connects to needs a role that may see single connections.");
+            var groups = await q.TrafficGroupsAsync(w.Value!, ct, from);
+            return Results.Ok(detail ? groups : groups.OwnSystems());
+        }).Require(Permissions.ReadAggregates);
 
         api.MapGet("/observations/{id:guid}", async (Guid id, HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>
         {

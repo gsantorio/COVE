@@ -152,7 +152,7 @@ describe('hidden is not nothing', () => {
 
   it('says that scanner results are left out', async () => {
     renderApp('/inventory/endpoints', { user: 'viewer.west' });
-    expect(await screen.findByText(/^This list leaves out the single scan results\. Analysts, .* can see that\./)).toBeVisible();
+    expect(await screen.findByText(/^This list leaves out the machines and the single scan results\. Analysts, .* can see that\./)).toBeVisible();
   });
 });
 

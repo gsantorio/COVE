@@ -317,12 +317,12 @@ describe('to fix', () => {
       certificates: [soon('a', 'srv-1.example.test'), soon('b', 'srv-2.example.test'), soon('c', 'srv-3.example.test')],
     });
     const list = await rows();
-    await waitFor(() => expect(list[0]).toHaveTextContent('No owner yet'));
+    await waitFor(() => expect(list[0]).toHaveTextContent('No owner on record'));
     expect(list.map((row) => row.textContent)).toEqual([
-      'BoxCertificate expires today, on 3 of 4 addressesRenew itNo owner yet',
-      'System 4Not quantum-safeUpgrade itNo owner yet',
-      'BoxNot quantum-safe, on 1 of 4 addressesFind out what it runsNo owner yet',
-      'System 5Not testedScan itNo owner yet',
+      'BoxCertificate expires today, on 3 of 4 addressesRenew itNo owner on record',
+      'System 4Not quantum-safeUpgrade itNo owner on record',
+      'BoxNot quantum-safe, on 1 of 4 addressesFind out what it runsNo owner on record',
+      'System 5Not testedHave it scannedNo owner on record',
     ]);
     const link = target(within(list[1] as HTMLElement).getByRole('link', { name: 'System 4' }));
     expect([link.pathname, link.searchParams.get('system')]).toEqual(['/systems', 'System 4']);
@@ -361,9 +361,9 @@ describe('to fix', () => {
     });
     await waitFor(async () =>
       expect((await rows()).map((row) => row.textContent)).toEqual([
-        'System 1Certificate expires in 9 daysRenew itNo owner yet',
-        'System 2Certificate expires in 60 daysRenew itNo owner yet',
-        'elsewhere.example.testCertificate expires in 50 days, not seen in useRenew or retire itNo owner yet',
+        'System 1Certificate expires in 9 daysRenew itNo owner on record',
+        'System 2Certificate expires in 60 daysRenew itNo owner on record',
+        'elsewhere.example.testCertificate expires in 50 days, not seen in useRenew or retire itNo owner on record',
       ]),
     );
     expect(target(screen.getByRole('link', { name: 'elsewhere.example.test' })).pathname).toBe('/certificates');
@@ -372,7 +372,7 @@ describe('to fix', () => {
   it('has a row for an expired certificate that no checked address presents', async () => {
     home({ endpoints: [endpoint(1)], certificates: [soon('mail.example.test', 'mail.example.test', -4)] });
     expect((await rows()).map((row) => row.textContent)).toEqual([
-      'mail.example.testCertificate expired 4 days agoRenew itNo owner yet',
+      'mail.example.testCertificate expired 4 days agoRenew itNo owner on record',
     ]);
     expect(await next()).toHaveTextContent('Renew the certificate mail.example.test');
   });
@@ -401,7 +401,7 @@ describe('to fix', () => {
     // The second one is only named like the system, so it does not take that system's owner.
     await waitFor(async () =>
       expect((await rows()).map((row) => row.textContent)).toEqual([
-        'PayrollCertificate expires in 5 daysRenew itNo owner yet',
+        'PayrollCertificate expires in 5 daysRenew itNo owner on record',
         'PayrollCertificate expires in 9 daysRenew itDana Whitfield',
       ]),
     );
@@ -501,7 +501,7 @@ describe('the next step', () => {
     expect(one.words).toContain('Upgrade srv-1.example.test:443');
     expect(one.find.get('system')).toBe('System 1');
     const two = await step({ endpoints: [endpoint(1, refuses), endpoint(2, refuses)], certificates: [] });
-    expect(two.words).toContain('Upgrade 2 server addresses');
+    expect(two.words).toContain('Fix 2 server addresses');
     expect(two.find.get('state')).toBe('unsafe');
     const tested = [endpoint(1), endpoint(2, untested)];
     const scan = await step({ endpoints: tested, certificates: [], user: 'operator.both' });
@@ -532,7 +532,7 @@ describe('the next step', () => {
     expect([one.path, one.bright]).toEqual(['/findings/fnd-000001', 1]);
     // Several of one system are one row, and the page that lists them.
     const two = await step({ ...all, others: found(late(1, '2026-11-30'), late(2, '2026-10-31')) });
-    expect(two.words).toContain('2 findings are overdue, the oldest since 2026-10-31');
+    expect(two.words).toContain('2 findings are overdue, the oldest since Oct 31');
     expect([two.path, two.find.get('overdue')]).toEqual(['/findings', 'true']);
     const due = certificate('a', { daysToExpiry: 5, uses: [seenAt('srv-1.example.test')] });
     const renew = await step({ ...all, certificates: [due], others: found(late(1, '2026-11-30')) });

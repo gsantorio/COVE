@@ -10,19 +10,22 @@ import { ActionButton, Notice } from './ui';
 
 type Ticket = Schemas['FindingTicket'];
 
+type About = { kind: 'finding' | 'workItem'; id: string };
+const NAMES = { finding: 'finding', workItem: 'work item' };
+
 /**
- * The text of a ticket about one finding, for a person to correct and copy. The server writes it from the finding's own
- * fields. Where COVE AI is on, it can rewrite that text. COVE sends no ticket and keeps no draft: closing the panel ends it.
+ * The text of a ticket about one finding, or work on a system, for a person to correct and copy. The server writes it from
+ * the fields of its page. Where COVE AI is on, it can rewrite that text. COVE sends no ticket and keeps no draft: closing the panel ends it.
  */
-export function TicketDraft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
+export function TicketDraft({ about, ticket }: { about: About; ticket: Ticket }) {
   return (
     <FormPanel title="Draft a ticket">
-      <Draft findingId={findingId} ticket={ticket} />
+      <Draft kind={about.kind} id={about.id} ticket={ticket} />
     </FormPanel>
   );
 }
 
-function Draft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
+function Draft({ kind, id, ticket }: About & { ticket: Ticket }) {
   const { me, site } = useScope();
   const asks = can(me, 'assistant.ask');
   const status = useQuery({ ...assistantQuery(site), enabled: asks });
@@ -45,11 +48,11 @@ function Draft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
       result();
       setEnded(asked);
     };
+    const request = { params: { path: { id }, header: siteHeader(site) }, signal: controller.signal };
     unwrap(
-      api.POST('/findings/{id}/ticket-draft', {
-        params: { path: { id: findingId }, header: siteHeader(site) },
-        signal: controller.signal,
-      }),
+      kind === 'finding'
+        ? api.POST('/findings/{id}/ticket-draft', request)
+        : api.POST('/work-items/{id}/ticket-draft', request),
     ).then(
       (answer) =>
         end(() => {
@@ -66,7 +69,7 @@ function Draft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
         ),
     );
     return () => controller.abort();
-  }, [asked, findingId, site]);
+  }, [asked, kind, id, site]);
 
   return (
     <>
@@ -77,8 +80,8 @@ function Draft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
       )}
       <p className="max-w-[var(--cove-measure)]">
         {written.model
-          ? `COVE AI rewrote this. Check it against the finding, then send it yourself.${written.namesShared ? '' : ' The provider got no names: they were filled in afterwards.'}`
-          : 'Written from this finding. Correct it, copy it, then send it yourself.'}
+          ? `COVE AI rewrote this. Check it against the ${NAMES[kind]}, then send it yourself.${written.namesShared ? '' : ' The provider got no names: they were filled in afterwards.'}`
+          : `Written from this ${NAMES[kind]}. Correct it, copy it, then send it yourself.`}
       </p>
       <label className="block">
         <span className="field-label">Title</span>
@@ -135,7 +138,7 @@ function Draft({ findingId, ticket }: { findingId: string; ticket: Ticket }) {
         )}
         {pending && <span className="text-xs text-muted">This can take up to two minutes.</span>}
         {changed && status.data?.enabled && !pending && (
-          <span className="text-xs text-muted">Rewriting starts from the finding and replaces your changes.</span>
+          <span className="text-xs text-muted">Rewriting starts from the {NAMES[kind]} and replaces your changes.</span>
         )}
       </div>
     </>

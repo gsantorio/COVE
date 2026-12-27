@@ -915,7 +915,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The window's connections counted by destination and by program. A connection matched to a service counts under that service. */
+        /** @description Requires `aggregates.read`. The window's connections counted by destination and by program. A connection matched to a service counts under that service. Without `detail.read`, `destinations` holds the systems of this site only, `programs` is empty, and `fromServiceId` gives 403. */
         get: operations["listTrafficGroups"];
         put?: never;
         post?: never;
@@ -1510,6 +1510,23 @@ export interface paths {
         get: operations["getWorkItem"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-items/{id}/ticket-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The same as POST /findings/{id}/ticket-draft, for the `ticket` of a work item that started from a system. 404 also when the work item has no ticket. */
+        post: operations["draftWorkItemTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4278,6 +4295,8 @@ export interface components {
             evidenceGaps: components["schemas"]["EvidenceGap"][];
             keySelection: components["schemas"]["KeySelectionCounts"];
             confirmed: components["schemas"]["ConfirmedCounts"];
+            /** @description The caller has no `detail.read`, so names of machines are empty, and so is the address that a machine connects to. Empty then means hidden, not unknown. */
+            detailHidden?: boolean;
         };
         DependencyGraph: {
             /** Format: uuid */
@@ -4746,7 +4765,7 @@ export interface components {
             keyAlgorithm?: string | null;
             keyBits?: number | null;
         };
-        /** @description Callers without detail.read receive empty evidence, and `detailHidden` is true. */
+        /** @description Callers without detail.read receive empty evidence and an empty assetName, and `detailHidden` is true. */
         EndpointCapability: {
             /** Format: uuid */
             endpointId: string;
@@ -5912,6 +5931,8 @@ export interface components {
             dateWarnings: string[];
             /** @description The system this work was started from, as the capability list names it. Null for work requested for a finding. */
             systemName?: string | null;
+            /** @description The text of a ticket about this work, for a person to copy. Only in GET /work-items/{id}, for work that started from a system of which an address is still not quantum-safe. */
+            ticket?: components["schemas"]["FindingTicket"] | null;
         };
         /** @description type defaults to investigation, title to "Make <system> quantum-safe". An assignee needs a due date. */
         SystemWorkRequest: {
@@ -10606,6 +10627,37 @@ export interface operations {
             };
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    draftWorkItemTicket: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                /** @description UUID or public ID (wk-000001). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDraft"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
         };
     };
     transitionWorkItem: {

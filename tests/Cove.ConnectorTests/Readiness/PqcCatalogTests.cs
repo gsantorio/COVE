@@ -176,24 +176,24 @@ public sealed class PqcCatalogTests
     [Theory]
     // Release notes: sntrup761 since 8.5, off by default; on the default list since 8.9.
     [InlineData("8.4", "Upgrade to an operating system release with OpenSSH 9.9 or later.")]
-    [InlineData("8.7", "OpenSSH 8.7 can. Add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config. If the server refuses that name, upgrade the operating system instead.")]
-    [InlineData("8.9", "OpenSSH 8.9 can. It is on by default, so check KexAlgorithms in sshd_config and the system-wide crypto policy.")]
+    [InlineData("8.7", "OpenSSH 8.7 supports quantum-safe key exchange. Add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config. If the server refuses that name, upgrade the operating system instead.")]
+    [InlineData("8.9", "OpenSSH 8.9 supports quantum-safe key exchange. It is on by default, so check KexAlgorithms in sshd_config and the system-wide crypto policy.")]
     public void OpenSSH_is_told_what_its_version_needs(string version, string step) => Assert.Equal(step, Ssh(On($"OpenSSH_{version}", null, OnRecord.Greeting)).Step);
 
     [Theory]
     [InlineData("19.21.0", "Upgrade to Oracle Database 23.26.1 or later.")]
-    [InlineData("23.26.0", "Oracle Database 23.26.0 can. Put ml-kem first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.")]
-    [InlineData("23.26.1", "Oracle Database 23.26.1 can. Hybrid comes first by default, so check whether TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora was changed.")]
+    [InlineData("23.26.0", "Oracle Database 23.26.0 supports quantum-safe key exchange. Put ml-kem first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.")]
+    [InlineData("23.26.1", "Oracle Database 23.26.1 supports quantum-safe key exchange. Hybrid comes first by default, so check whether TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora was changed.")]
     public void Oracle_Database_is_told_what_its_version_needs(string version, string step) => Assert.Equal(step, Tls(On($"Oracle Database {version}")).Step);
 
     /// <summary>"26ai" is part of the name. Release 23.26.0 and release 23.26.1 are both sold under it, and need different advice.</summary>
     [Theory]
-    [InlineData("Oracle AI Database 26ai", "23.26.0", "Oracle Database 23.26.0 can. Put ml-kem first")]
-    [InlineData("Oracle AI Database 26ai Enterprise Edition", "23.26.1", "Oracle Database 23.26.1 can. Hybrid comes first")]
-    [InlineData("Oracle AI Database 26ai Enterprise Edition Release 23.26.0.0.0", null, "Oracle Database 23.26.0.0.0 can. Put ml-kem first")]
+    [InlineData("Oracle AI Database 26ai", "23.26.0", "Oracle Database 23.26.0 supports quantum-safe key exchange. Put ml-kem first")]
+    [InlineData("Oracle AI Database 26ai Enterprise Edition", "23.26.1", "Oracle Database 23.26.1 supports quantum-safe key exchange. Hybrid comes first")]
+    [InlineData("Oracle AI Database 26ai Enterprise Edition Release 23.26.0.0.0", null, "Oracle Database 23.26.0.0.0 supports quantum-safe key exchange. Put ml-kem first")]
     [InlineData("Oracle Database 23ai", "23.5.0", "Upgrade to Oracle Database 23.26.1")]
-    [InlineData("Oracle AI Database 26ai", null, "Oracle Database can from version 23.26.0. The version here is not on record.")]
-    [InlineData("Oracle AI Database 26ai", "26", "Oracle Database can from version 23.26.0. The version here is not on record.")]
+    [InlineData("Oracle AI Database 26ai", null, "Oracle Database supports quantum-safe key exchange from version 23.26.0. The version here is not on record.")]
+    [InlineData("Oracle AI Database 26ai", "26", "Oracle Database supports quantum-safe key exchange from version 23.26.0. The version here is not on record.")]
     public void The_number_in_the_name_of_an_Oracle_database_is_not_its_version(string name, string? release, string step) => Assert.StartsWith(step, Tls(On(name, release)).Step, StringComparison.Ordinal);
 
     /// <summary>The scan writes advice of its own into the result. Both read the same greeting, so they have to agree.</summary>
