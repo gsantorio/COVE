@@ -2256,7 +2256,7 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/Site' }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/BuildDependency' } }, total: { type: integer } } } } } }
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/BuildDependency' } }, total: { type: integer }, cut: { type: boolean, description: 'True when more dependencies are on record than were read, so the list and the total are incomplete.' } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
   /obligations:
     get:

@@ -75,6 +75,8 @@ public sealed class CycloneDxAdapter : IFileAdapter
     {
         public string Ref { get; set; } = "";
         public bool Synthetic { get; set; }
+        /// <summary>Release 0.6.0 refused it, because it holds the value of a public key.</summary>
+        public bool AcceptedSince { get; set; }
         public BomComponentRecord? Record { get; set; }
         public RowRejection? Rejection { get; set; }
     }
@@ -258,8 +260,9 @@ public sealed class CycloneDxAdapter : IFileAdapter
                 PermittedJson = json,
                 EvidenceState = EvidenceState.Declared,
             }, notes);
+            node.AcceptedSince = context.Omitted.Any(o => o.Path == "cryptoProperties.relatedCryptoMaterialProperties.value");
             var digest = Canonical.Digest(("kind", RecordKinds.BomComponent), ("nativeKey", record.NativeKey), ("parentBomRef", parentRef),
-                ("permitted", json), ("evidenceState", record.EvidenceState));
+                ("permitted", ComponentFields.InDigest(permitted).ToJsonString()), ("evidenceState", record.EvidenceState));
             return record with { ContentDigest = digest, SourceRevision = _revision ?? digest, Uncertainty = notes };
         }
 
@@ -310,9 +313,17 @@ public sealed class CycloneDxAdapter : IFileAdapter
 
             // Only refs of accepted rows can appear here, so every one of them has passed the text checks.
             var accepted = _nodes.Where(n => n.Record is not null).Select(n => n.Ref).ToHashSet(StringComparer.Ordinal);
-            var unresolved = _nodes.Where(n => n.Record is not null).SelectMany(n => ComponentFields.CryptoRefs(JsonNode.Parse(n.Record!.PermittedJson!)!.AsObject()))
-                .Concat(dependencies.SelectMany(d => d.DependsOn.Concat(d.Provides).Prepend(d.Ref)))
-                .Where(r => !accepted.Contains(r)).Distinct(StringComparer.Ordinal).ToList();
+            var named = _nodes.Where(n => n.Record is not null).Select(n =>
+            {
+                var kept = JsonNode.Parse(n.Record!.PermittedJson!)!.AsObject();
+                return (Node: n, All: ComponentFields.CryptoRefs(kept).ToList(), InDigest: ComponentFields.CryptoRefs(ComponentFields.InDigest(kept)).ToList());
+            }).ToList();
+            List<string> Unresolved(IEnumerable<string> refs, HashSet<string> known) =>
+                [.. refs.Concat(dependencies.SelectMany(d => d.DependsOn.Concat(d.Provides).Prepend(d.Ref))).Where(r => !known.Contains(r)).Distinct(StringComparer.Ordinal)];
+            var unresolved = Unresolved(named.SelectMany(n => n.All), accepted);
+            // The digest counts what release 0.6.0 counted. See ComponentFields.InDigest.
+            var then = named.Where(n => !n.Node.AcceptedSince).ToList();
+            var unresolvedInDigest = Unresolved(then.SelectMany(n => n.InDigest), then.Select(n => n.Node.Ref).ToHashSet(StringComparer.Ordinal));
 
             var described = rootNode?.Record;
             if (rootNode is null) notes.Add("rootComponent: not stated by the document");
@@ -349,7 +360,7 @@ public sealed class CycloneDxAdapter : IFileAdapter
             var content = Canonical.Digest(("kind", RecordKinds.BomDocument), ("nativeKey", _key), ("specVersion", spec), ("createdAt", record.CreatedAt),
                 ("rootBomRef", record.RootBomRef), ("rootName", record.RootName), ("rootVersion", record.RootVersion), ("supplierName", record.SupplierName),
                 ("artifactDigest", record.ArtifactDigest), ("componentCount", record.ComponentCount), ("dependencyCount", record.DependencyCount),
-                ("unresolvedReferences", unresolved), ("hadSignature", hadSignature), ("evidenceState", record.EvidenceState));
+                ("unresolvedReferences", unresolvedInDigest), ("hadSignature", hadSignature), ("evidenceState", record.EvidenceState));
             return record with { ContentDigest = content, SourceRevision = _revision ?? content, Uncertainty = notes };
         }
 

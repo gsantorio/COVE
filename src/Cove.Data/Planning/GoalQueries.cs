@@ -178,8 +178,6 @@ public sealed class GoalQueries(CoveDbContext db, ISiteContext site, TimeProvide
             held.Count >= InventoryQueries.MaxRows);
     }
 
-    private sealed record Seen(Guid? EndpointId, string? Hostname, int? Port, string Sha256, DateTimeOffset? At);
-
     /// <summary>
     /// The certificate that each address presented last, for every chosen system of these goals. An address that several systems
     /// share counts for each of them, as its test does.
@@ -199,29 +197,13 @@ public sealed class GoalQueries(CoveDbContext db, ISiteContext site, TimeProvide
             // An address belongs to the systems of the services that use it, or else to the system of its computer.
             .Select(e => (e.Id, e.Hostname, e.Port, Systems: (users.Contains(e.Id) ? users[e.Id].Distinct() : e.SystemId is { } own ? [own] : []).Where(wanted.Contains).ToList())).Where(e => e.Systems.Count > 0).ToList();
         if (addresses.Count == 0) return Array.Empty<(Guid, GoalItem)>().ToLookup(x => x.Item1, x => x.Item2);
-        var ids = addresses.Select(a => a.Id).ToList();
-        var hosts = addresses.Where(a => a.Hostname != null).Select(a => a.Hostname!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var uses = await db.CertificateUses.AsNoTracking().Where(u => u.Role == "serverLeaf" && u.Port != null && (u.EndpointId == null ? hosts.Contains(u.Hostname!) : ids.Contains(u.EndpointId.Value) || hosts.Contains(u.Hostname!)))
-            .GroupBy(u => new { u.EndpointId, u.Hostname, u.Port, u.Sha256 }).Select(g => new Seen(g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, g.Max(u => u.ObservedAt))).ToListAsync(ct);
-        // One look into the index per address, however many connections it had.
-        var places = JsonSerializer.Serialize(addresses.Where(a => a.Hostname != null).Select(a => new { h = a.Hostname!.ToLowerInvariant(), p = a.Port }).Distinct());
-        uses.AddRange(await db.Database.SqlQuery<Seen>($"""
-            SELECT NULL::uuid AS "EndpointId", w."h" AS "Hostname", w."p" AS "Port", r."CertificateSha256" AS "Sha256", r."ObservedAt" AS "At"
-            FROM json_to_recordset({places}::json) AS w("h" text, "p" int)
-            CROSS JOIN LATERAL (
-                SELECT f."CertificateSha256", f."ObservedAt" FROM "FlowRevisions" AS f
-                WHERE f."SiteId" = {site.SiteId} AND f."Sni" = w."h" AND f."DestinationPort" = w."p" AND f."CertificateSha256" IS NOT NULL
-                    AND EXISTS (SELECT 1 FROM "Flows" AS l WHERE l."Id" = f."FlowId" AND l."RetiredAt" IS NULL)
-                ORDER BY f."ObservedAt" DESC NULLS LAST LIMIT 1) AS r
-            """).ToListAsync(ct));
-        static string Address(string host, int port) => host.ToLowerInvariant() + ":" + port;
-        var byEndpoint = uses.Where(u => u.EndpointId != null).ToLookup(u => u.EndpointId!.Value);
-        var byAddress = uses.Where(u => u.Hostname != null).ToLookup(u => Address(u.Hostname!, u.Port!.Value));
-        var last = addresses.Select(a => (a.Systems, Use: byEndpoint[a.Id].Concat(a.Hostname is null ? [] : byAddress[Address(a.Hostname, a.Port)]).MaxBy(u => u.At))).Where(x => x.Use is not null).ToList();
-        var shas = last.Select(x => x.Use!.Sha256).Distinct().ToList();
+        // The latest there is, whenever it was seen.
+        var seen = await CertificateSightings.LastAsync(db, [.. addresses.Select(a => (a.Id, a.Hostname, a.Port))], DateTimeOffset.MaxValue, DateTimeOffset.MaxValue, ct);
+        var last = addresses.Where(a => seen.ContainsKey(a.Id)).Select(a => (a.Systems, Use: seen[a.Id])).ToList();
+        var shas = last.Select(x => x.Use.Sha256).Distinct().ToList();
         var certificates = (await db.Certificates.AsNoTracking().Where(c => shas.Contains(c.Sha256)).ToListAsync(ct)).ToDictionary(c => c.Sha256, c => new GoalItem(c.Id, c.SubjectCommonName ?? "",
             GoalProgress.Certificate(AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits), AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm))), StringComparer.OrdinalIgnoreCase);
-        return last.Where(x => certificates.ContainsKey(x.Use!.Sha256)).SelectMany(x => x.Systems.Select(s => (System: s, Item: certificates[x.Use!.Sha256]))).ToLookup(x => x.System, x => x.Item);
+        return last.Where(x => certificates.ContainsKey(x.Use.Sha256)).SelectMany(x => x.Systems.Select(s => (System: s, Item: certificates[x.Use.Sha256]))).ToLookup(x => x.System, x => x.Item);
     }
 
     // ---------- One rule ----------

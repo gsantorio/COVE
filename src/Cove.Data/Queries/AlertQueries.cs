@@ -1,5 +1,6 @@
 using Cove.Data.Pipeline;
 using Cove.Domain.Entities;
+using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cove.Data.Queries;
@@ -21,10 +22,11 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
          (c.SubjectCommonName?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false) ||
          c.SubjectAlternativeNames.Any(n => n.Contains(text, StringComparison.OrdinalIgnoreCase)));
 
-    private static IEnumerable<(string Hostname, int Port)> Places(CertificateDto c) =>
-        c.Uses.Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!, u.Port!.Value)).Distinct();
+    private static IEnumerable<(string Hostname, int Port)> Places(IEnumerable<CertificateUseDto> uses) =>
+        uses.Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!, u.Port!.Value)).Distinct();
 
-    public static IReadOnlyList<string> Addresses(CertificateDto c) => [.. Places(c).Select(p => $"{p.Hostname}:{p.Port}").Order()];
+    public static IReadOnlyList<string> Addresses(CertificateDto c) => Addresses(c.Uses);
+    private static IReadOnlyList<string> Addresses(IEnumerable<CertificateUseDto> uses) => [.. Places(uses).Select(p => $"{p.Hostname}:{p.Port}").Order()];
 
     /// <summary>
     /// Every alert of the site, and the certificates any of them could be about. A replaced certificate is left out:
@@ -50,10 +52,12 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
             {
                 var days = c.DaysToExpiry ?? 0;
                 var when = days < 0 ? $"expired {-days} days ago" : days == 0 ? "expires today" : $"expires in {days} days";
-                var seen = Addresses(c);
+                var seen = Addresses(c.Uses.Where(u => u.EvidenceState != EvidenceState.Declared));
+                // An authority's export can state a binding that nothing has seen.
+                var (word, at) = seen.Count > 0 ? ("Seen", seen) : ("Declared", Addresses(c));
                 notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}", "certificate",
                     $"The certificate for {c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault() ?? "an unnamed subject"} {when}",
-                    $"Alert \"{alert.Name}\" ({alert.DaysBefore} days before expiry)." + (seen.Count > 0 ? $" Seen at {string.Join(", ", seen.Take(5))}." : "")));
+                    $"Alert \"{alert.Name}\" ({alert.DaysBefore} days before expiry)." + (at.Count > 0 ? $" {word} at {string.Join(", ", at.Take(5))}." : "")));
             }
 
         // A source or diver that stays broken is said again once a day, not once for ever and not every few minutes.

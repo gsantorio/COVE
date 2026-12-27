@@ -95,7 +95,7 @@ public sealed class WhatItTakesTests(CoveFixture fx)
             ["login"] = Takes.SettingOnly,
             ["merged"] = Takes.Upgrade,
         }.OrderBy(p => p.Key), by.ToDictionary(p => p.Key, p => p.Value?.Verdict).OrderBy(p => p.Key));
-        Assert.Contains("No software on record", by["bare"]!.Step);
+        Assert.Equal("No software on record says what this server runs. Import its installed software.", by["bare"]!.Step);
         Assert.Contains("not in the catalog", by["other"]!.Step);
         Assert.Equal(("OpenSSL 3.5.1", OnRecord.Installed, "West CMDB"), by["setting"]!.Basis.Select(b => (b.Found, b.Where, b.Source!)).Single());
         Assert.Equal(OnRecord.System, by["upgrade"]!.Basis.Single().Where);

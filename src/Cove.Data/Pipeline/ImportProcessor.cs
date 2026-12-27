@@ -240,13 +240,14 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             var keys = candidates.Select(c => c.Record.NativeKey).Distinct().ToList();
             var prior = keys.Count == 0 ? [] : await db.SourceRecordRevisions.AsNoTracking()
                     .Where(r => r.SourceInstanceId == source.Id && r.SourceEpoch == source.SourceEpoch && keys.Contains(r.NativeKey))
-                    .Select(r => new { r.RecordKind, r.NativeKey, r.SourceRevision, r.ContentDigest, r.RevisionOrder, r.ObservedAt }).ToListAsync(ct);
+                    .Select(r => new { r.RecordKind, r.NativeKey, r.SourceRevision, r.ContentDigest, r.RevisionOrder, r.ObservedAt, r.IngestedAt }).ToListAsync(ct);
             var known = prior.Select(r => (r.RecordKind, r.NativeKey, r.SourceRevision, r.ContentDigest)).ToHashSet();
             // The newest revision held for each record, ranked the way the publisher ranks them.
             var newest = prior.GroupBy(r => (r.RecordKind, r.NativeKey)).ToDictionary(g => g.Key, g => g
                 .Select(r => (Order: r.RevisionOrder ?? (r.ObservedAt is { } t ? t.ToUnixTimeMilliseconds() * 1000 + t.Microsecond : 0), r.ContentDigest))
                 .OrderBy(r => r.Order).ThenBy(r => r.ContentDigest, StringComparer.Ordinal).Last());
-            var lastSeen = !complete ? [] : prior.Where(r => r.ObservedAt is not null).GroupBy(r => (r.RecordKind, r.NativeKey)).ToDictionary(g => g.Key, g => g.Max(r => r.ObservedAt));
+            // A time after its own import is a mistake at the source. Once put right there, it would make every later file look older.
+            var lastSeen = !complete ? [] : prior.Where(r => r.ObservedAt <= r.IngestedAt).GroupBy(r => (r.RecordKind, r.NativeKey)).ToDictionary(g => g.Key, g => g.Max(r => r.ObservedAt));
             foreach (var (row, original, kind) in candidates)
             {
                 var record = original;

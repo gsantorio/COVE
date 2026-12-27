@@ -14,7 +14,8 @@ namespace Cove.Api.Assistant;
 /// <summary>
 /// The names one finding holds, each with the word that stands for it: [SYSTEM-1], [ADDRESS-1] and so on. The provider
 /// gets the word, and the server puts the name back into what the provider wrote. People's names, the rule's key (typed by a
-/// person) and the finding's number are always replaced. The rest is replaced unless the administrator shares names.
+/// person) and the finding's number are always replaced. The rest is replaced unless the administrator shares names, and also then
+/// when it looks like an address, a path or an account, or is very long: <see cref="AssistantContext.MayLeave"/>.
 /// </summary>
 public sealed partial class StandIns(bool shareNames)
 {
@@ -22,11 +23,11 @@ public sealed partial class StandIns(bool shareNames)
     private const int ShortestInText = 3;
     private readonly Dictionary<string, string> _real = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>What to send for a name: the name itself where names are shared, else its stand-in. Null where there is no name.</summary>
+    /// <summary>What to send for a name: the name itself where names are shared and it may leave, else its stand-in. Null where there is no name.</summary>
     public string? For(string kind, string? name, bool always = false)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        if (shareNames && !always) return name;
+        if (shareNames && !always && AssistantContext.MayLeave(name)) return name;
         for (var number = 1; ; number++)
         {
             var word = string.Create(CultureInfo.InvariantCulture, $"{kind}-{number}");

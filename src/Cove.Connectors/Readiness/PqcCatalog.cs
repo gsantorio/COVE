@@ -150,7 +150,7 @@ public sealed record PqcCatalog(string Version, DateOnly ReadOn, string About, I
 
     private sealed record Judged(PqcProduct Product, SoftwareOnRecord On, ProductVersion? Version, string Verdict, string Step);
 
-    private const string NoSoftware = "No software on record says what this server runs. Import its installed software, or ask its owner.";
+    private const string NoSoftware = "No software on record says what this server runs. Import its installed software.";
     private const string NotListed = "The software on record is not in the catalog. Ask its vendor which version can.";
     // The worst first. An unknown stands above "only a setting", so one product that can never covers for another that nobody can judge.
     private static readonly string[] Worst = [Takes.Replace, Takes.Upgrade, Takes.NotKnown, Takes.SettingOnly];

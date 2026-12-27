@@ -186,6 +186,16 @@ public sealed class PqcCatalogTests
     [InlineData("23.26.1", "Oracle Database 23.26.1 can. Hybrid comes first by default, so check whether TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora was changed.")]
     public void Oracle_Database_is_told_what_its_version_needs(string version, string step) => Assert.Equal(step, Tls(On($"Oracle Database {version}")).Step);
 
+    /// <summary>"26ai" is part of the name. Release 23.26.0 and release 23.26.1 are both sold under it, and need different advice.</summary>
+    [Theory]
+    [InlineData("Oracle AI Database 26ai", "23.26.0", "Oracle Database 23.26.0 can. Put ml-kem first")]
+    [InlineData("Oracle AI Database 26ai Enterprise Edition", "23.26.1", "Oracle Database 23.26.1 can. Hybrid comes first")]
+    [InlineData("Oracle AI Database 26ai Enterprise Edition Release 23.26.0.0.0", null, "Oracle Database 23.26.0.0.0 can. Put ml-kem first")]
+    [InlineData("Oracle Database 23ai", "23.5.0", "Upgrade to Oracle Database 23.26.1")]
+    [InlineData("Oracle AI Database 26ai", null, "Oracle Database can from version 23.26.0. The version here is not on record.")]
+    [InlineData("Oracle AI Database 26ai", "26", "Oracle Database can from version 23.26.0. The version here is not on record.")]
+    public void The_number_in_the_name_of_an_Oracle_database_is_not_its_version(string name, string? release, string step) => Assert.StartsWith(step, Tls(On(name, release)).Step, StringComparison.Ordinal);
+
     /// <summary>The scan writes advice of its own into the result. Both read the same greeting, so they have to agree.</summary>
     [Theory]
     [InlineData("8.0p1")]

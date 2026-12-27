@@ -8,7 +8,8 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
 {
     private readonly ISiteContext _site = site;
     /// <summary>Evaluated per query by the global filters.</summary>
-    private Guid? CurrentSiteId => _site.SiteId;
+    /// <summary>For the few queries written in SQL, which the site filter does not reach.</summary>
+    internal Guid? CurrentSiteId => _site.SiteId;
 
     public DbSet<Site> Sites => Set<Site>();
     public DbSet<RoleBinding> RoleBindings => Set<RoleBinding>();

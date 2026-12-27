@@ -58,8 +58,40 @@ public sealed class AuditRegisterTests(CoveFixture fx)
         Assert.Equal(0, (await eli.GetAsync("east", "/api/v1/obligations")).GetProperty("items").GetArrayLength());
     }
 
+    /// <summary>Presented by one server of West: one certificate that a scan found, one that only traffic shows. No other test uses them.</summary>
+    private const string Scanned = "4c7d0e1fa92b4836bd5e6071c8f39a24d1e0b7c65f48392a7b0cde1f23456789", Passed = "9e3b5c70d1f24a68b7c80e9f1a2d3c4b5e6f70819a2b3c4d5e6f708192a3b4c5";
+    private const string Device = "app-payroll-01", Host = "app-payroll-01.west.example.test";
+
+    /// <summary>Two connections of West with one file each, through the normal import, on a day no other test counts.</summary>
+    private async Task WithCertificatesAsync(Func<Task> work)
+    {
+        var (admin, ops) = (await fx.SignInAsync("demo:admin"), await fx.SignInAsync("demo:ops"));
+        var scan = $$"""{"schema":"cove.tls-scan/1","scanId":"register-1","scanner":"COVE TLS scan diver 1","tls":"OpenSSL 3.5.0","range":"198.51.100.0/24","startedAt":"2026-11-19T03:00:00Z","hosts":[{"address":"198.51.100.21","hostname":"{{Host}}","endpoints":[{"port":8443,"observedAt":"2026-11-19T03:00:00Z","protocol":"TLSv1.3","groupsAccepted":["X25519"],"groupsRefused":[],"certificate":{"sha256":"{{Scanned}}","subject":"{{Host}}","issuer":"Example Test CA","notBefore":"2026-01-01T00:00:00Z","notAfter":"2027-06-01T00:00:00Z","serial":"0a","keyAlgorithm":"rsaEncryption","keyBits":2048,"signatureAlgorithm":"sha256WithRSAEncryption","names":[]} }]}]}""";
+        var connection = $$"""{"ts":1795057200.1,"uid":"CRegister00000001","id.orig_h":"198.51.100.90","id.orig_p":50901,"id.resp_h":"198.51.100.21","id.resp_p":8443,"version":"TLSv13","cipher":"TLS_AES_256_GCM_SHA384","curve":"x25519","server_name":"{{Host}}","resumed":false,"established":true,"ssl_history":"CsiI","cert_chain_fps":["{{Passed}}"]}""";
+        var certificate = $$"""{"ts":1795057200.2,"fingerprint":"{{Passed}}","certificate.version":3,"certificate.serial":"0B","certificate.subject":"CN=register-traffic.example.test","certificate.issuer":"CN=Example Test CA","certificate.not_valid_before":1795046400.0,"certificate.not_valid_after":1811808000.0,"certificate.key_alg":"rsaEncryption","certificate.sig_alg":"sha256WithRSAEncryption","certificate.key_type":"rsa","certificate.key_length":2048,"san.dns":["register-traffic.example.test"],"basic_constraints.ca":false,"host_cert":true,"client_cert":false}""";
+        var made = new List<string>();
+        try
+        {
+            foreach (var (code, kind, files) in new[] { ("register-scan", "cove.tls-scan", new[] { ("scan.json", scan) }), ("register-zeek", "zeek.ssl-log", [("ssl.jsonl", connection), ("x509.jsonl", certificate)]) })
+            {
+                made.Add(Text(await SendAsync(admin, HttpMethod.Post, "west", "/api/v1/connectors", new { code, name = code + " (test)", adapterKind = kind, authoritative = false }, HttpStatusCode.Created), "id")!);
+                foreach (var (name, content) in files)
+                    Assert.True((await ops.ImportFileAsync("west", code, "/upload/" + name, bytes: Encoding.UTF8.GetBytes(content + "\n"))).GetProperty("counts").GetProperty("accepted").GetInt32() > 0, name);
+            }
+            await work();
+        }
+        finally
+        {
+            foreach (var id in made)
+            {
+                var preview = await admin.GetAsync("west", $"/api/v1/connectors/{id}/removal");
+                await admin.SendAsync(HttpMethod.Post, "west", $"/api/v1/connectors/{id}/removal", JsonContent.Create(new { name = Text(preview, "name"), version = Text(preview, "version") }));
+            }
+        }
+    }
+
     [Fact]
-    public async Task The_registers_hold_the_evidence_of_their_site_and_no_other()
+    public Task The_registers_hold_the_evidence_of_their_site_and_no_other() => WithCertificatesAsync(async () =>
     {
         var (ana, eli) = (await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:eli.east"));
         var names = (await ana.GetAsync("west", "/api/v1/services?" + CoveFixture.Window)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("name").GetString()!).ToList();
@@ -67,8 +99,8 @@ public sealed class AuditRegisterTests(CoveFixture fx)
         var westOnly = new HashSet<string>(names, StringComparer.Ordinal);
         westOnly.ExceptWith((await eli.GetAsync("east", "/api/v1/services?" + CoveFixture.Window)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("name").GetString()!));
         Assert.Contains("Payroll", westOnly);
-        foreach (var row in Rows(Sections(await ReportAsync(ana, "west", "certificateRegister")), "certificates"))
-            westOnly.UnionWith(new[] { Text(row, "sha256"), Text(row, "device") }.OfType<string>());
+        // Other certificates are no proof: the tests load the same made-up files into both sites.
+        westOnly.UnionWith([Scanned, Passed, Device]);
         var payroll = "";
         foreach (var kind in new[] { "federalInventory", "protocolRegister", "certificateRegister", "federalPlan" })
         {
@@ -90,7 +122,11 @@ public sealed class AuditRegisterTests(CoveFixture fx)
                     Assert.Contains(Rows(sections, "inUse"), r => Text(r, "system") == "Payroll" && Text(r, "version") == "TLS 1.3");
                     break;
                 case "certificateRegister":
-                    Assert.Contains(Rows(sections, "certificates"), r => Text(r, "device") is not null && Text(r, "system") is not null);
+                    foreach (var sha in new[] { Scanned, Passed })
+                    {
+                        var held = Rows(sections, "certificates").Where(r => Text(r, "sha256") == sha).ToList();
+                        Assert.Contains(held, r => (Text(r, "device"), Text(r, "address"), Text(r, "system"), Text(r, "evidence")) == (Device, Host + ":8443", "Payroll", "Seen in use"));
+                    }
                     break;
                 default:
                     Assert.Equal(9, Rows(sections, "contents").Select(r => r.GetProperty("part").GetInt32()).Distinct().Count());
@@ -100,8 +136,9 @@ public sealed class AuditRegisterTests(CoveFixture fx)
             Assert.Equal(JsonDocument.Parse(west).RootElement.GetProperty("sections").GetRawText(), JsonDocument.Parse(await ReportAsync(ana, "west", kind)).RootElement.GetProperty("sections").GetRawText());
             var east = await ReportAsync(eli, "east", kind);
             Assert.All(westOnly, value => Assert.DoesNotContain("\"" + value + "\"", east, StringComparison.Ordinal));
+            Assert.All([Scanned, Passed, Host], value => Assert.DoesNotContain(value, east, StringComparison.OrdinalIgnoreCase));
             if (kind == "protocolRegister")
                 Assert.Equal((await eli.GetAsync("east", "/api/v1/observations?" + CoveFixture.Window)).GetProperty("total").GetInt32(), Rows(Sections(east), "inUse").Sum(r => r.GetProperty("connections").GetInt32()));
         }
-    }
+    });
 }

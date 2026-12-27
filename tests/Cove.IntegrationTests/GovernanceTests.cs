@@ -7,6 +7,7 @@ using Cove.Api.Hosting;
 using Cove.Data;
 using Cove.Domain.Configuration;
 using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -207,6 +208,46 @@ public sealed class GovernanceTests(CoveFixture fx)
         Assert.False((await ana.GetAsync("west", "/api/v1/exposure")).GetProperty("detailHidden").GetBoolean());
         foreach (var account in new[] { "demo:ops", "demo:helpdesk.west" })
             Assert.Equal(403, await (await fx.SignInAsync(account)).StatusAsync("west", "/api/v1/exposure"));
+    }
+
+    [Fact]
+    public async Task The_exposure_answer_for_an_executive_holds_no_data_set_path_or_machine_name()
+    {
+        var (ops, ana, exec) = (await fx.SignInAsync("demo:ops"), await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:exec.west"));
+        await ops.ImportFileAsync("west", "west-facts", System.IO.Path.Combine(fx.RepoRoot, "fixtures", "facts", "west", "facts.json"));
+        const string Machine = "gw-payroll-01";
+        // The sample states data lifetimes for systems only. One for a machine is named after that machine.
+        var added = await InWestAsync(async db =>
+        {
+            var fact = new EvidenceFact { NativeKey = "it-machine-lifetime", FactKind = FactKinds.DataLifetime, SubjectType = FactSubjects.Asset, SubjectKey = Machine, AssetId = await db.Assets.Where(a => a.Name == Machine && a.RetiredAt == null).Select(a => a.Id).FirstAsync(), AttributesJson = """{"dataSet":"Session cache"}""", EvidenceState = EvidenceState.Declared, SourceInstanceId = await db.SourceInstances.Where(s => s.Code == "west-facts").Select(s => s.Id).SingleAsync(), FirstKnownAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+            db.Add(fact);
+            await db.SaveChangesAsync();
+            return fact.Id;
+        });
+        try
+        {
+            // Without escapes, which would hide an arrow in a path from the search.
+            static string Raw(JsonElement answer) => JsonSerializer.Serialize(answer, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            var (full, shown) = (Raw(await ana.GetAsync("west", "/api/v1/exposure")), Raw(await exec.GetAsync("west", "/api/v1/exposure")));
+            Assert.Contains("\"Payroll\"", shown, StringComparison.Ordinal);
+            Assert.All(["Payroll ledger", "Staff records", "Session cache", "Clients → gateway", "Staff → HR portal", Machine], hidden =>
+            {
+                Assert.Contains(hidden, full, StringComparison.Ordinal);
+                Assert.DoesNotContain(hidden, shown, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+        finally
+        {
+            await InWestAsync(db => db.EvidenceFacts.Where(f => f.Id == added).ExecuteDeleteAsync());
+        }
+    }
+
+    private async Task<T> InWestAsync<T>(Func<CoveDbContext, Task<T>> work)
+    {
+        await using var scope = fx.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+        scope.ServiceProvider.GetRequiredService<SiteContext>().Set(await db.Sites.Where(s => s.Code == "west").Select(s => s.Id).SingleAsync(), "test", "user");
+        return await work(db);
     }
 
     [Fact]

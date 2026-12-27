@@ -105,13 +105,14 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 string[] order = ["negative", "conflicting", "untested", "offered"];
                 rows["servers"] = [.. capability.Endpoints.OrderBy(e => Array.IndexOf(order, e.Status)).Select(e => new
                 {
-                    server = $"{e.Hostname ?? e.AssetName}:{e.Port}",
-                    system = e.SystemName ?? e.ServiceName,
+                    server = Plain(e.Hostname ?? e.AssetName),
+                    port = e.Port,
+                    system = Plain(e.SystemName ?? e.ServiceName),
                     result = e.Status switch { "offered" => "quantum-safe", "negative" => "not quantum-safe", "conflicting" => "tests disagree", _ => "not tested" },
                     provesWhoItIs = e.Authentication?.State switch { ServerAuthenticationDto.QuantumSafe => "quantum-safe", ServerAuthenticationDto.NotQuantumSafe => "not quantum-safe", _ => "not known" },
                 })];
-                rows["servicesNeedingAction"] = [.. readiness.ServicesNeedingAction.Select(s => new { service = s.Name, notQuantumSafe = s.KeySelection.Classical, couldNotTell = s.KeySelection.Unknown, partsNotSeen = s.UnobservedSegments })];
-                rows["systemsNotFullyWatched"] = [.. coverage.Systems.Where(s => !s.Excluded && s.Status != "full").Select(s => new { system = s.Name, s.Status })];
+                rows["servicesNeedingAction"] = [.. readiness.ServicesNeedingAction.Select(s => new { service = Plain(s.Name), notQuantumSafe = s.KeySelection.Classical, couldNotTell = s.KeySelection.Unknown, partsNotSeen = s.UnobservedSegments })];
+                rows["systemsNotFullyWatched"] = [.. coverage.Systems.Where(s => !s.Excluded && s.Status != "full").Select(s => new { system = Plain(s.Name), s.Status })];
             }
         }
         if (access.Has(Permissions.ReadHome))
@@ -147,9 +148,9 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             };
             if (names)
             {
-                rows["certificatesBySoonestEnd"] = [.. certificates.Where(c => c.DaysToExpiry < 365).Select(c => new { subject = c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault() ?? "no name", daysLeft = c.DaysToExpiry })];
+                rows["certificatesBySoonestEnd"] = [.. certificates.Where(c => c.DaysToExpiry < 365).Select(c => new { subject = Plain(c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault()) ?? "no name", daysLeft = c.DaysToExpiry })];
                 rows["destinationsNotQuantumSafe"] = [.. traffic.Destinations.Where(d => d.NotQuantumSafe + d.NotEncrypted > 0).OrderByDescending(d => d.NotQuantumSafe + d.NotEncrypted)
-                    .Select(d => new { destination = d.Name, outsideService = d.Outside, d.Connections, d.NotQuantumSafe, d.NotEncrypted })];
+                    .Select(d => new { destination = Plain(d.Name), outsideService = d.Outside, d.Connections, d.NotQuantumSafe, d.NotEncrypted })];
             }
             counts["openQuestionsInUnplacedTraffic"] = (await work.MatchesAsync("open", null, ct)).Count;
             await AddSuppliersAsync(counts, today, ct);
@@ -177,7 +178,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             counts["exceptionsByStatus"] = exceptions.CountBy(e => e.Status).ToDictionary();
             var policies = await work.PoliciesAsync(null, ct);
             counts["policies"] = new { total = policies.Count, active = policies.Count(p => p.ActiveVersion is not null) };
-            if (names) rows["openFindingsInPriorityOrder"] = [.. findings.OrderBy(f => f.Priority.Rank).Select(f => new { finding = f.PublicId, service = f.ServiceName, f.Purpose, latestCheck = f.CurrentResult, f.Status, due = f.Deadline, f.Overdue })];
+            if (names) rows["openFindingsInPriorityOrder"] = [.. findings.OrderBy(f => f.Priority.Rank).Select(f => new { finding = f.PublicId, service = Plain(f.ServiceName), f.Purpose, latestCheck = f.CurrentResult, f.Status, due = f.Deadline, f.Overdue })];
         }
         if (access.Has(Permissions.ReadPlan))
         {
@@ -190,7 +191,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             var obligations = await planning.ObligationsAsync(ct);
             counts["obligations"] = new { total = obligations.Items.Select(o => o.Key).Distinct().Count(), systemsAndServicesToDecide = obligations.Pending, obligations.Confirmed, obligations.NotApplicable };
             counts["sharedUpgradesByStatus"] = (await planning.UpgradesAsync(ct)).CountBy(u => u.Status).ToDictionary();
-            if (names) rows["openMilestones"] = [.. open.Select(m => new { milestone = m.Key, service = m.ServiceName, m.Track, target = m.TargetDate, earliest = m.EarliestDate, m.Status })];
+            if (names) rows["openMilestones"] = [.. open.Select(m => new { milestone = Plain(m.Key), service = Plain(m.ServiceName), m.Track, target = m.TargetDate, earliest = m.EarliestDate, m.Status })];
         }
         return Fit(counts, rows, names);
     }
@@ -198,10 +199,13 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
     /// <summary>
     /// A project can be called by the address of its repository, a tool that reads a folder can call a product, its version or its supplier
     /// by that folder or by a branch, with somebody's account name in it, and a person can type an e-mail address. None of those leaves COVE:
-    /// a name with a slash, a backslash, an at sign or a colon is not sent.
+    /// a name with a slash, a backslash, an at sign or a colon is not sent. Every name in a list passes through here.
     /// </summary>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(name))]
-    internal static string? Plain(string? name) => name is null ? null : name.AsSpan().ContainsAny("/\\@:") ? NotSent : name;
+    internal static string? Plain(string? name) => name is null ? null : LooksLikeAddress(name) ? NotSent : name;
+    private static bool LooksLikeAddress(string name) => name.AsSpan().ContainsAny("/\\@:");
+    /// <summary>Whether a name of any kind may be in a request as it is. In the lists of the chat a long one is cut to <see cref="MaxName"/> instead.</summary>
+    internal static bool MayLeave(string name) => name.Length <= MaxName && !LooksLikeAddress(name);
     internal const string NotSent = "a name that looks like an address, a path or an account, not sent";
 
     /// <summary>The most of a name that is sent. A longer one would push the rows of every list out.</summary>
@@ -248,7 +252,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             meaning = "Uses of cryptography read from source code, in the newest review of each project. A review reads patterns and can miss uses. Those that are weak today are in the other numbers too. Could not judge is unknown, never safe.",
         };
         if (!names) return;
-        rows["codeProjects"] = [.. reviews.OrderByDescending(r => r.Counts.Keys).ThenByDescending(r => r.Counts.Classical).Select(r => new { project = Plain(r.Name), system = r.System?.Name, reviewed = DateOnly.FromDateTime(r.UploadedAt.UtcDateTime), readInFull = Complete(r), uses = Counted([r.Counts]) })];
+        rows["codeProjects"] = [.. reviews.OrderByDescending(r => r.Counts.Keys).ThenByDescending(r => r.Counts.Classical).Select(r => new { project = Plain(r.Name), system = Plain(r.System?.Name), reviewed = DateOnly.FromDateTime(r.UploadedAt.UtcDateTime), readInFull = Complete(r), uses = Counted([r.Counts]) })];
         rows["mostCommonAlgorithmsInCode"] = [.. uses.SelectMany(u => CodeAlgorithmNames.Of(u.Function, u.Algorithm, u.Classification).Select(name => (Name: name, Use: u)))
             .GroupBy(u => (u.Name, u.Use.Classification, u.Use.Weak)).Select(g => (g.Key, Uses: g.Sum(u => u.Use.Count))).OrderByDescending(g => g.Uses).ThenBy(g => g.Key.Name, StringComparer.Ordinal)
             .Select(g => new
@@ -273,15 +277,15 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             meaning = "Lists of the cryptography in a product, in code or in a system (CBOM). COVE puts the ones of systems together itself.",
         };
         if (!names) return;
-        rows["systemCboms"] = [.. page.Items.Where(c => c.Kind == CbomKind.System).OrderByDescending(c => c.NotQuantumSafe).Select(c => new { system = c.Name, c.Assets, c.NotQuantumSafe, weakToday = c.Weak, keysWrittenInTheCode = c.Keys, couldNotJudge = c.Unknown, c.QuantumSafe, knownFrom = c.Origins.Select(Known) })];
-        rows["supplierCboms"] = [.. page.Items.Where(c => c.Kind == CbomKind.Supplier).OrderByDescending(c => c.NotQuantumSafe).Select(c => new { product = Plain(c.Name), version = Plain(c.Version), supplier = Plain(c.SupplierName), system = c.System?.Name, c.Assets, c.NotQuantumSafe, weakToday = c.Weak, couldNotJudge = c.Unknown, c.QuantumSafe })];
+        rows["systemCboms"] = [.. page.Items.Where(c => c.Kind == CbomKind.System).OrderByDescending(c => c.NotQuantumSafe).Select(c => new { system = Plain(c.Name), c.Assets, c.NotQuantumSafe, weakToday = c.Weak, keysWrittenInTheCode = c.Keys, couldNotJudge = c.Unknown, c.QuantumSafe, knownFrom = c.Origins.Select(Known) })];
+        rows["supplierCboms"] = [.. page.Items.Where(c => c.Kind == CbomKind.Supplier).OrderByDescending(c => c.NotQuantumSafe).Select(c => new { product = Plain(c.Name), version = Plain(c.Version), supplier = Plain(c.SupplierName), system = Plain(c.System?.Name), c.Assets, c.NotQuantumSafe, weakToday = c.Weak, couldNotJudge = c.Unknown, c.QuantumSafe })];
     }
 
     /// <summary>In the words of the Plan page. A goal's own name and its rule's title are typed by people, so they are not sent.</summary>
     private async Task AddGoalsAsync(Dictionary<string, object> counts, Dictionary<string, IReadOnlyList<object>> rows, bool names, CancellationToken ct)
     {
         var all = GoalWords.ByUrgency(await goals.ListAsync(null, names, ct));
-        static object Row(GoalDto g) => new { goal = GoalWords.Measure(g), scope = GoalWords.Scope(g), systems = g.Systems?.Select(s => s.Name).Take(5), g.TargetDate, due = GoalWords.Due(g), progress = GoalWords.Progress(g) };
+        static object Row(GoalDto g) => new { goal = GoalWords.Measure(g), scope = GoalWords.Scope(g), systems = g.Systems?.Select(s => Plain(s.Name)).Take(5), g.TargetDate, due = GoalWords.Due(g), progress = GoalWords.Progress(g) };
         var (total, met, pastTheirDate) = (all.Count, all.Count(g => g.Met), all.Count(g => !g.Met && g.DaysLeft < 0));
         // Without a name in it the most urgent ones can stand with the counts. With names they are in their list.
         counts["goals"] = names ? new { total, met, pastTheirDate } : new { total, met, pastTheirDate, mostUrgent = all.Take(5).Select(Row) };

@@ -55,6 +55,8 @@ Rows come in this order: one `bomDocument`, one `bomComponent` for each componen
 - A missing `version` counts as 1, the CycloneDX default, and is noted.
 - With a serial number and a stated version, the revision is the version. If the same version arrives with different content, the pipeline sees an ambiguous revision and does not overwrite anything. Changing the extension allowlist also changes digests, so reimporting an unchanged file can then be reported as ambiguous.
 - Otherwise the revision is a digest of the mapped fields.
+- The digests cover the fields that release 0.6.0 kept. A bill imported under 0.6.0 and sent again unchanged is a duplicate.
+- Places in code (`evidence`), a key's `algorithmRef` and `relatedCryptographicAssets` are kept since then and are in no digest. A bill stored before the upgrade gets them only when its supplier sends it with a higher version. Importing the same version again adds nothing.
 - A new document version is a new document. Its components have new keys.
 - A component without `bom-ref` gets `cove-synthetic:{position}`, recorded in `Uncertainty`.
 - `ArtifactDigest` is the root component's first SHA-2 or SHA-3 digest, SHA-256 preferred. MD5, SHA-1 and others are kept on the component but do not identify an artifact.

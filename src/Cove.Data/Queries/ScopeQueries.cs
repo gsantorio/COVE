@@ -237,7 +237,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                                  select new { Id = e.SupersededById!.Value, a.SourceInstanceId }).ToListAsync(ct)).Concat(targets.Select(t => new { t.Endpoint.Id, SourceInstanceId = t.AssetSource })).ToLookup(x => x.Id, x => x.SourceInstanceId);
         var scans = await TestedAsync(ids, end, w.AsOf, ct);
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-        var presented = await ServerAuthenticationDto.PresentedAsync(db, [.. eligible.Select(t => t.Endpoint.Hostname).OfType<string>().Distinct()], end, w.AsOf, ct);
+        var presented = await ServerAuthenticationDto.PresentedAsync(db, [.. eligible.Select(t => (t.Endpoint.Id, t.Endpoint.Hostname, t.Endpoint.Port))], end, w.AsOf, ct);
 
         var rows = new List<EndpointCapabilityDto>();
         foreach (var t in eligible)
@@ -269,7 +269,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                 Authentication = t.Endpoint.Protocol == AlgorithmRegistry.Ssh
                     ? ServerAuthenticationDto.OfHostKeys(evidence.Select(s => s.HostKeys).FirstOrDefault(k => k.Count > 0) ?? [])
                     : ServerAuthenticationDto.Of(current.OrderByDescending(s => s.ObservedAt).Select(s => s.Items.FirstOrDefault(i => i.Function == CryptoFunction.HandshakeAuthentication && i.ProtocolVersion is null)?.Name).FirstOrDefault(name => name is not null),
-                        presented.GetValueOrDefault($"{t.Endpoint.Hostname?.ToLowerInvariant()}:{t.Endpoint.Port}")),
+                        presented.GetValueOrDefault(t.Endpoint.Id)),
                 SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.Source)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
                 SystemId = t.SystemId,
                 AssetId = t.Endpoint.AssetId,

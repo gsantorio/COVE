@@ -12,10 +12,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Data.Queries;
 
 /// <summary>What owners and inventory say about one system, for the registers auditors ask for. Null and empty: nobody stated it.</summary>
+/// <param name="Id">The ID of its service, or of its system where it has no service. It stays the same from one report to the next.</param>
 /// <param name="ServiceId">Null for a record in inventory that has no service, so that no evidence can be tied to it.</param>
 /// <param name="Stated">The attributes of the owner's designation, those of the service before those of its system.</param>
 /// <param name="ProtectUntil">The latest day any of its data has to stay protected.</param>
-public sealed record SystemProfile(Guid? ServiceId, string Name, bool Outside, IReadOnlyDictionary<string, string> Stated, string? HighValue, IReadOnlyList<string> OperatingSystems, DateOnly? ProtectUntil)
+public sealed record SystemProfile(Guid Id, Guid? ServiceId, string Name, bool Outside, IReadOnlyDictionary<string, string> Stated, string? HighValue, IReadOnlyList<string> OperatingSystems, DateOnly? ProtectUntil)
 {
     public string? Said(string attribute) => Stated.GetValueOrDefault(attribute);
 }
@@ -33,8 +34,9 @@ public sealed record ProtocolOffer(Guid? ServiceId, string Kind, string Name, st
 public sealed record ProtocolRegister(IReadOnlyList<ProtocolUse> Used, IReadOnlyList<ProtocolOffer> Offered, bool Cut);
 
 /// <summary>One certificate at one place for one system. Device, address and system are null when no evidence names them.</summary>
+/// <param name="Declared">True where only an export states that the certificate is there, and nothing saw it. Null without a place.</param>
 public sealed record CertificateHolder(Guid? ServiceId, string Sha256, string? Subject, string? Issuer, string? SerialNumber, DateTimeOffset? NotBefore, DateTimeOffset? NotAfter, string? KeyAlgorithm, int? KeyBits, string? SignatureAlgorithm,
-    string? Role, string? Device, string? Address, DateTimeOffset? LastSeen);
+    string? Role, string? Device, string? Address, DateTimeOffset? LastSeen, bool? Declared = null);
 public sealed record AddressWithoutCertificate(Guid ServiceId, string Address, string Device);
 public sealed record CertificateRegister(IReadOnlyList<CertificateHolder> Holders, IReadOnlyList<AddressWithoutCertificate> Addresses, bool Cut);
 
@@ -72,7 +74,7 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
             DateOnly?[] until = [Day(stated.GetValueOrDefault("sensitivityEndDate")) ?? record?.DataSensitivityEndDate,
                 .. lifetimes.Where(f => f.ServiceId is { } fs ? fs == service : f.SystemId is { } fy && fy == system).Select(f => Day(f.Attributes.GetValueOrDefault("protectUntil"))
                     ?? (int.TryParse(f.Attributes.GetValueOrDefault("protectYears"), NumberStyles.None, CultureInfo.InvariantCulture, out var years) && years < 1000 ? (f.ValidFrom ?? asOf).AddYears(years) : null))];
-            return new(service, name, record?.SystemClass == Pipeline.TrafficDiscovery.OutsideClass, stated, stated.GetValueOrDefault("highValue") ?? (record?.HighValue is { } h ? h ? "true" : "false" : null),
+            return new(service ?? system!.Value, service, name, record?.SystemClass == Pipeline.TrafficDiscovery.OutsideClass, stated, stated.GetValueOrDefault("highValue") ?? (record?.HighValue is { } h ? h ? "true" : "false" : null),
                 system is { } o ? [.. running[o].Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)] : [], until.Max());
         }
         return [.. services.Select(s => Of(s.Id, s.Name, s.SystemId)).Concat(systems.Where(s => !served.Contains(s.Id)).Select(s => Of(null, s.Name, s.Id)))
@@ -164,13 +166,17 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
         }).ToList();
 
         var (byEndpoint, _) = await cboms.AddressesAsync(ct);
-        var scans = await db.ScanResults.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf && (s.State == null || s.State != Mitigated) && (s.ItemsJson != null || s.OfferedGroupsJson != null)
-                && (w.From == null || s.ObservedAt >= w.From) && (w.To == null || s.ObservedAt < w.To))
-            .Select(s => new { s.EndpointId, s.ItemsJson, s.OfferedGroupsJson, Host = s.TargetHostname ?? s.TargetAddress, s.Port, s.ObservedAt }).ToListAsync(ct);
+        var (fits, earlier) = ScopeQueries.ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf), w.To ?? w.AsOf, w.AsOf);
+        static List<T> Listed<T>(string? json) => json is null ? [] : JsonSerializer.Deserialize<List<T>>(json, Canonical.Json) ?? [];
+        var scans = (await fits.Where(s => (s.State == null || s.State != Mitigated) && (s.ItemsJson != null || s.OfferedGroupsJson != null) && (w.From == null || s.ObservedAt >= w.From))
+                .Select(s => new { s.EndpointId, s.ItemsJson, s.OfferedGroupsJson, Host = s.TargetHostname ?? s.TargetAddress, s.Port, s.ObservedAt }).ToListAsync(ct))
+            .Select(s => (s.EndpointId, Items: Listed<InventoryItem>(s.ItemsJson), Groups: Listed<string>(s.OfferedGroupsJson), s.Host, s.Port, s.ObservedAt)).ToList();
+        foreach (var e in await earlier.Where(e => w.From == null || e.Revision.ObservedAt >= w.From).Select(e => new { e.Scan.EndpointId, e.Revision.ExtractJson }).ToListAsync(ct))
+            if (Canonical.Deserialize(e.ExtractJson) is ScanResultRecord { State: not Mitigated } r) scans.Add((e.EndpointId, [.. r.Items], [.. r.OfferedGroups], r.TargetHostname ?? r.TargetAddress, r.Port, r.ObservedAt));
+            else if (Canonical.Deserialize(e.ExtractJson) is CipherInventoryRecord i) scans.Add((e.EndpointId, [.. i.Items], [], i.TargetHostname ?? i.TargetAddress, i.Port, i.ObservedAt));
         var offers = scans.SelectMany(s =>
         {
-            var items = (s.ItemsJson is null ? [] : JsonSerializer.Deserialize<List<InventoryItem>>(s.ItemsJson, Canonical.Json) ?? [])
-                .Concat((s.OfferedGroupsJson is null ? [] : JsonSerializer.Deserialize<List<string>>(s.OfferedGroupsJson, Canonical.Json) ?? []).Select(g => new InventoryItem(CryptoFunction.KeyEstablishment, g, null, null)));
+            var items = s.Items.Concat(s.Groups.Select(g => new InventoryItem(CryptoFunction.KeyEstablishment, g, null, null)));
             var systems = s.EndpointId is { } e && byEndpoint.Contains(e) ? byEndpoint[e].Order().Select(x => (Guid?)x) : [null];
             return from item in items
                    let read = item.Function == CryptoFunction.ProtocolVersion ? null : InventoryQueries.Listed(item)
@@ -187,7 +193,7 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
 
     // ---------- Certificates and devices ----------
 
-    /// <summary>Every certificate with each place it was seen at. One that was seen nowhere is a row without a place.</summary>
+    /// <summary>Every certificate with each place it was seen at or declared for. One without any is a row without a place.</summary>
     public async Task<CertificateRegister> CertificatesAsync(CancellationToken ct)
     {
         var (byEndpoint, byAddress) = await cboms.AddressesAsync(ct);
@@ -198,31 +204,41 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
         var deviceOf = endpoints.ToDictionary(e => e.Id, e => e.Device);
         var devicesAt = endpoints.Where(e => e.Hostname != null).ToLookup(e => (e.Hostname!.ToLowerInvariant(), e.Port), e => e.Device);
         var certificates = await db.Certificates.AsNoTracking().Where(c => c.RetiredAt == null).OrderBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
-        var uses = (await (from u in db.CertificateUses.AsNoTracking()
-                           where u.RetiredAt == null
-                           join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
-                           from f in flows.DefaultIfEmpty()
-                           group u by new { u.Sha256, u.Role, u.Hostname, u.Port, EndpointId = u.EndpointId ?? f.EndpointId, ServiceId = (Guid?)f.ServiceId } into g
-                           select new { g.Key, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct)).ToLookup(u => u.Key.Sha256, StringComparer.OrdinalIgnoreCase);
+        var stated = await (from u in db.CertificateUses.AsNoTracking()
+                            where u.RetiredAt == null
+                            join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
+                            from f in flows.DefaultIfEmpty()
+                            group u by new { u.Sha256, u.Role, u.Hostname, u.Port, EndpointId = u.EndpointId ?? f.EndpointId, ServiceId = (Guid?)f.ServiceId, Declared = u.EvidenceState == EvidenceState.Declared } into g
+                            select new { g.Key, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
+        // A sensor writes the certificate on the connection and no use of it.
+        var inTraffic = await (from r in db.FlowRevisions.AsNoTracking()
+                               where r.CertificateSha256 != null
+                               join f in db.Flows.AsNoTracking() on r.FlowId equals f.Id
+                               group r by new { Sha256 = r.CertificateSha256!, Hostname = r.Sni ?? r.DestinationAddress, Port = r.DestinationPort, f.EndpointId, f.ServiceId } into g
+                               select new { g.Key, Last = g.Max(r => r.ObservedAt) }).ToListAsync(ct);
+        IEnumerable<(string Sha256, string Role, string? Hostname, int? Port, Guid? EndpointId, Guid? ServiceId, bool Declared, DateTimeOffset? Last)> all =
+            [.. stated.Select(u => (u.Key.Sha256, u.Key.Role, u.Key.Hostname, u.Key.Port, u.Key.EndpointId, u.Key.ServiceId, u.Key.Declared, u.Last)),
+                .. inTraffic.Select(u => (u.Key.Sha256, "serverLeaf", u.Key.Hostname, u.Key.Port, u.Key.EndpointId, u.Key.ServiceId, false, u.Last))];
+        var uses = all.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
 
         var holders = new List<CertificateHolder>();
         var held = new HashSet<(string, int)>();
         foreach (var c in certificates)
         {
-            CertificateHolder Row(Guid? service, string? role, string? device, string? address, DateTimeOffset? last) =>
-                new(service, c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter, c.SubjectKeyAlgorithm, c.SubjectKeyBits, c.SignatureAlgorithm, role, device, address, last);
+            CertificateHolder Row(Guid? service, string? role, string? device, string? address, DateTimeOffset? last, bool? declared) =>
+                new(service, c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter, c.SubjectKeyAlgorithm, c.SubjectKeyBits, c.SignatureAlgorithm, role, device, address, last, declared);
             var places = uses[c.Sha256].SelectMany(u =>
             {
-                (string, int)? at = u.Key.Hostname is { } host && u.Key.Port is { } port ? (host.ToLowerInvariant(), port) : null;
+                (string, int)? at = u.Hostname is { } host && u.Port is { } port ? (host.ToLowerInvariant(), port) : null;
                 if (at is { } known) held.Add(known);
-                List<Guid> systems = u.Key.ServiceId is { } s ? [s] : u.Key.EndpointId is { } e && byEndpoint.Contains(e) ? [.. byEndpoint[e]] : at is { } a ? [.. byAddress[a]] : [];
+                List<Guid> systems = u.ServiceId is { } s ? [s] : u.EndpointId is { } e && byEndpoint.Contains(e) ? [.. byEndpoint[e]] : at is { } a ? [.. byAddress[a]] : [];
                 // Several devices can answer for one name. Each of them holds the certificate.
-                List<string> devices = u.Key.EndpointId is { } x && deviceOf.TryGetValue(x, out var one) ? [one] : at is { } b ? [.. devicesAt[b].Distinct(StringComparer.Ordinal)] : [];
+                List<string> devices = u.EndpointId is { } x && deviceOf.TryGetValue(x, out var one) ? [one] : at is { } b ? [.. devicesAt[b].Distinct(StringComparer.Ordinal)] : [];
                 return from system in systems.Count == 0 ? [null] : systems.Select(i => (Guid?)i)
                        from device in devices.Count == 0 ? [null] : devices.Select(d => (string?)d)
-                       select Row(system, u.Key.Role, device, u.Key.Hostname is null ? null : At(u.Key.Hostname, u.Key.Port), u.Last);
-            }).GroupBy(r => (r.ServiceId, r.Role, r.Device, r.Address)).Select(g => g.MaxBy(r => r.LastSeen)!).ToList();
-            holders.AddRange(places.Count > 0 ? places : [Row(null, null, null, null, null)]);
+                       select Row(system, u.Role, device, u.Hostname is null ? null : At(u.Hostname, u.Port), u.Last, u.Declared);
+            }).GroupBy(r => (r.ServiceId, r.Role, r.Device, r.Address?.ToLowerInvariant())).Select(g => g.OrderBy(r => r.Declared).ThenByDescending(r => r.LastSeen).First()).ToList();
+            holders.AddRange(places.Count > 0 ? places : [Row(null, null, null, null, null, null)]);
         }
         var without = endpoints.Where(e => e.Hostname != null && !held.Contains((e.Hostname.ToLowerInvariant(), e.Port)))
             .SelectMany(e => byEndpoint[e.Id].Select(s => new AddressWithoutCertificate(s, At(e.Hostname, e.Port), e.Device))).Distinct()

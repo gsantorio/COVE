@@ -125,7 +125,8 @@
       "id": "oracle-database",
       "name": "Oracle Database",
       "kind": "server",
-      "match": "^Oracle (AI )?Database\\D{0,40}(?<v>\\d+(\\.\\d+)*)",
+      "match": "^Oracle (AI )?Database\\D{0,40}(\\d+ai\\b(\\D{0,40}(?<v>\\d+(\\.\\d+)+))?|(?<v>\\d+(\\.\\d+)*))",
+      "release": "\\.|^([013-9][0-9]?|2[0-57-9]?)$",
       "not": "Client",
       "first": [
         "23.26.0"

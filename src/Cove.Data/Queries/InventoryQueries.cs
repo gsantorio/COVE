@@ -138,7 +138,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
 
     /// <summary>
     /// Every certificate in place that ends within these days, without a limit: an alert must not be lost because others are listed first.
-    /// One that expired long ago counts only when it was seen on a server. An issuer's export keeps the others for years.
+    /// One that expired long ago counts only when it was seen on a server or an export declares it there. An issuer's export keeps the others for years.
     /// </summary>
     public async Task<List<CertificateDto>> ExpiringAsync(int withinDays, CancellationToken ct)
     {
@@ -197,13 +197,23 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
                 c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
                 // Places and not times: of the many looks at a server that keeps its certificate, the first and the latest have a row.
-                mine.Count == 0 ? "Not seen in use. An issued certificate does not show where, or whether, a server uses it." : places.Count == 0 ? "Seen in use." : $"Seen in use at {Policy.Said.Of(places.Count, "place")}.", mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
+                Binding(mine), mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
                 key.Standing, key.WeaknessReason, signature.Standing, signature.WeaknessReason, replaced)
             {
                 Issuer = issuer with { Renewed = renewed },
                 RenewalLimitDays = renewed && c is { NotBefore: { } from, NotAfter: { } to } ? CertificateLifetimes.ShorterNext(from, to, now) : null,
             };
         })];
+    }
+
+    /// <summary>A binding that an authority's export states was seen by nobody. A place counts as seen once anything saw it.</summary>
+    private static string Binding(List<CertificateUseDto> uses)
+    {
+        if (uses.Count == 0) return "Not seen in use. An issued certificate does not show where, or whether, a server uses it.";
+        var seen = uses.Where(u => u.EvidenceState != EvidenceState.Declared).ToList();
+        var places = (seen.Count > 0 ? seen : uses).Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!.ToLowerInvariant(), u.Port)).Distinct().Count();
+        var at = places == 0 ? "" : " at " + Policy.Said.Of(places, "place");
+        return seen.Count > 0 ? $"Seen in use{at}." : $"Declared{at}, not seen in use.";
     }
 
     /// <summary>Every certificate that can stand above one of these: another one names it as its issuer, by fingerprint or by name.</summary>

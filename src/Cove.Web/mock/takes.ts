@@ -65,7 +65,7 @@ const TAKES: Record<string, S['WhatItTakes']> = {
   },
   'srv-desk-01': {
     verdict: 'notKnown',
-    step: 'No software on record says what this server runs. Import its installed software, or ask its owner.',
+    step: 'No software on record says what this server runs. Import its installed software.',
     basis: [],
   },
 };

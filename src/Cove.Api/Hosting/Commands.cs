@@ -29,7 +29,8 @@ public static class Commands
         };
         var connectionString = ConnectionStrings.Build(migrator);
         var dbOptions = new DbContextOptionsBuilder<CoveDbContext>();
-        dbOptions.UseCovePostgres(connectionString, retries: 10, commandTimeoutSeconds: 300);
+        // An hour: a migration can build an index on the largest table.
+        dbOptions.UseCovePostgres(connectionString, retries: 10, commandTimeoutSeconds: 3600);
         await using var db = new CoveDbContext(dbOptions.Options, new SiteContext());
         // One open connection for everything: the lock belongs to the session, and concurrent release jobs apply migrations once.
         await db.Database.CreateExecutionStrategy().ExecuteAsync(ct, async token => await db.Database.OpenConnectionAsync(token));
