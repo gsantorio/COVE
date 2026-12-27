@@ -30,7 +30,8 @@ export function Concentration() {
                     system as not quantum-safe.
                   </p>
                   <TableRegion label="Systems by impact and quantum status">
-                    <table className="data-table">
+                    {/* Tighter cells on the narrowest phones, so that four columns fit without a sideways scroll. */}
+                    <table className="data-table max-[360px]:[&_td]:px-1.5! max-[360px]:[&_th]:px-1.5!">
                       <thead>
                         <tr>
                           <th scope="col">Business impact</th>
