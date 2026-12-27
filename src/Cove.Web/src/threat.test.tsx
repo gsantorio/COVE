@@ -101,7 +101,7 @@ describe('biggest risk on Home', () => {
   it('says that no threat date is set and where to set it', async () => {
     renderApp('/');
     const risk = await card();
-    expect(risk).toHaveTextContent('Payroll: data must stay secret until 2041-12-31');
+    expect(risk).toHaveTextContent('Payroll: data must stay secret until Dec 31, 2041');
     expect(risk).toHaveTextContent('can read recorded traffic, so it is not known whether the fix comes in time.');
     expect(within(risk).getByRole('link', { name: 'Set a threat date' })).toHaveAttribute(
       'href',

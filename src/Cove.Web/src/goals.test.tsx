@@ -239,11 +239,11 @@ describe('goals in the plan', () => {
     renderApp('/systems?goal=g1', { override: (_, url) => left(url) });
     expect(await screen.findByRole('heading', { name: /^1 of 4 systems/ })).toBeVisible();
     const list = screen.getByRole('region', { name: /^1 of 4 systems/ });
-    expect(within(list).getAllByRole('table')).toHaveLength(1);
-    expect(within(list).getAllByRole('row')).toHaveLength(2);
+    expect(within(list).getAllByText('Certificate and test details')).toHaveLength(1);
+    expect(within(list).getAllByText(/^Last checked/)).toHaveLength(1);
     expect(list).toHaveTextContent('HR Portal');
     expect(list).toHaveTextContent(shared?.hostname ?? 'no name');
-    expect(list).not.toHaveTextContent('Open the service page of Payroll');
+    expect(list).not.toHaveTextContent('Service page of Payroll');
   });
 
   it.each([

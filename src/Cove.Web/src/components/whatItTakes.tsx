@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
-import { formatCount, formatDate } from '../lib/format';
+import { formatCount, formatDayOf } from '../lib/format';
 import { useScopedLink } from '../lib/scope';
 import { neededBy, TAKES, takesOf } from '../lib/takes';
 import { Mark } from './data';
@@ -27,45 +27,44 @@ function versions({ canFrom, byDefaultFrom, signaturesFrom }: Basis): string {
     .concat('.');
 }
 
-/** What one server needs, and on request what that rests on. Nothing for a server that is quantum-safe or not tested. */
+/** What one server needs, in one piece of advice. Nothing for a server that is quantum-safe or not tested. */
 export function WhatItTakes({ endpoint }: { endpoint: Endpoint }) {
   const needed = neededBy(endpoint);
   if (!needed) return null;
-  const { step, basis = [] } = endpoint.takes ?? {};
+  const step = endpoint.takes?.step;
   return (
-    <div className="max-w-[var(--cove-measure)] text-sm">
-      <p>
-        What it takes: <span className="font-semibold">{TAKES.find(({ value }) => value === needed)?.text}</span>
-        {step && <span className="block text-muted">{step}</span>}
-      </p>
-      {basis.length > 0 && (
-        <details>
-          <summary className="w-fit text-muted">What this rests on</summary>
-          <ul className="mb-1 space-y-2 pl-[1.35rem]">
-            {basis.map((one) => (
-              <li key={`${one.product}/${one.found}/${one.where}/${one.source}`} className="[overflow-wrap:anywhere]">
-                <span className="font-semibold">{one.found}</span>
-                <span className="block text-muted">
-                  {WHERE[one.where]}
-                  {one.source && `, from ${one.source}`}
-                </span>
-                <span className="block text-muted">
-                  {versions(one)} {one.note}
-                </span>
-                <a
-                  href={one.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="link inline-flex min-h-[24px] items-center"
-                >
-                  {one.product}: source, read {formatDate(one.readOn)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
+    <p>
+      What it takes: <span className="font-semibold">{TAKES.find(({ value }) => value === needed)?.text}</span>
+      {step && <span className="block text-muted">{step}</span>}
+    </p>
+  );
+}
+
+/** The software that decided what a server takes, each with its source. */
+export function TakesBasisList({ basis }: { basis: readonly Basis[] }) {
+  return (
+    <ul className="space-y-2">
+      {basis.map((one) => (
+        <li key={`${one.product}/${one.found}/${one.where}/${one.source}`} className="[overflow-wrap:anywhere]">
+          <span className="font-semibold">{one.found}</span>
+          <span className="block text-muted">
+            {WHERE[one.where]}
+            {one.source && `, from ${one.source}`}
+          </span>
+          <span className="block text-muted">
+            {versions(one)} {one.note}
+          </span>
+          <a
+            href={one.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="link inline-flex min-h-[24px] items-center"
+          >
+            {one.product}: source, read {formatDayOf(one.readOn)}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

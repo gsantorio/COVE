@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { capabilityQuery, certificatesQuery, coverageQuery, trafficGroupsQuery } from '../api/queries';
@@ -12,20 +12,20 @@ import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { SystemWork, useOpenWork, WorkBadge } from '../components/openWork';
 import { OutsideServices } from '../components/traffic';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
-import { WhatItTakes } from '../components/whatItTakes';
+import { TakesBasisList, WhatItTakes } from '../components/whatItTakes';
 import { can } from '../lib/access';
 import { formatCount, formatWhen, plural, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import {
   contains,
+  encryptedOf,
   exchangeText,
   expiring,
   endText,
   expiryText,
   expiryTone,
   isSsh,
-  keyExchangeText,
   methodText,
   notesOf,
   ownersOf,
@@ -36,6 +36,8 @@ import {
   standalone,
   stateOf,
   systemRows,
+  trafficBySystem,
+  weakSshLine,
   type State,
   type SystemEndpoint,
   type SystemRow,
@@ -49,48 +51,143 @@ const TONE = { safe: 'good', unsafe: 'warn', untested: 'unknown' } as const;
 const OPEN_UP_TO = 12;
 const STEP = 100;
 
+type Endpoint = Schemas['EndpointCapability'];
+
+/** An address, then everything about it, on the first line of columns of the row above. */
+const COLUMNS = 'grid gap-y-1 @2xl:grid-cols-[24%_minmax(0,1fr)]';
+
 const rowId = (name: string) => `system-${encodeURIComponent(name)}`;
 
 /** An owner the role may not see, or that is not loaded yet, is not the same as none on record. */
 type Context = { owner: string | undefined; seesOwners: boolean; seesCertificates: boolean };
 
+/** Who can have an address tested, and where. */
+const ToScan = () => <Connect connect="add its range to a network scan" />;
+
 /** Hidden, absent and not applicable are three different answers, and only one of them asks for action. */
-function CertificateCell({ endpoint, certificate, owner, seesCertificates }: SystemEndpoint & Context) {
+function Identity({ endpoint, certificate, seesCertificates }: SystemEndpoint & Pick<Context, 'seesCertificates'>) {
   const proof = proofText(endpoint);
   if (isSsh(endpoint)) {
     const { hostKeys } = sshLists(endpoint);
-    if (!proof) return <span className="text-muted">SSH uses its own keys, not a web certificate</span>;
-    return (
-      <>
-        Host keys: {proof.toLowerCase()}
-        {hostKeys.length > 0 && (
-          <span className="block text-sm [overflow-wrap:anywhere] text-muted">{hostKeys.join(', ')}</span>
-        )}
-      </>
-    );
+    if (!proof) return 'SSH uses its own keys, not a web certificate';
+    return `${proof}${hostKeys.length > 0 ? `: ${hostKeys.join(', ')}` : ''}`;
   }
-  if (!seesCertificates) return <span className="text-muted">Not in your role</span>;
+  if (!seesCertificates) return 'Not in your role';
   if (!certificate)
     return (
-      <span className="text-muted">No certificate on record. Scan it again{owner ? `, or ask ${owner}` : ''}.</span>
+      <>
+        No certificate on record.{' '}
+        {/* An address without a test already says this as its next step. */}
+        {stateOf(endpoint) !== 'untested' && <ToScan />}
+      </>
     );
   return (
     <>
-      <Address text={certificate.subjectCommonName ?? 'No name'} />
-      <span className="text-muted"> · issued by {certificate.issuerCommonName ?? 'unknown'}</span>
+      <Address text={certificate.subjectCommonName ?? 'No name'} />, issued by {certificate.issuerCommonName ?? 'unknown'}
       {certificate.daysToExpiry != null && (
         <span
-          className={`block ${expiring(certificate) ? `font-semibold ${ENDS[expiryTone(certificate.daysToExpiry)]}` : 'text-muted'}`}
+          className={`block ${expiring(certificate) ? `font-semibold ${ENDS[expiryTone(certificate.daysToExpiry)]}` : ''}`}
         >
           {standalone(endText(certificate))}
         </span>
       )}
       {proof && (
-        <span className="block text-sm [overflow-wrap:anywhere] text-muted">
+        <span className="block">
           {proof}: {keyName(certificate)}
           {endpoint.authentication?.signature && `, signs with ${endpoint.authentication.signature}`}
         </span>
       )}
+    </>
+  );
+}
+
+/** What there is to do about one address: what it takes, who can test it, and what is weak today. */
+function NextStep({ endpoint }: { endpoint: Endpoint }) {
+  const weak = weakSshLine(endpoint);
+  // What it takes says what to do, so the general advice of the scan does not stand beside it.
+  const notes = notesOf(endpoint).filter(
+    ({ label, reason }) => !reason && !(neededBy(endpoint) && endpoint.takes?.step && label === 'What to do'),
+  );
+  return (
+    <>
+      <WhatItTakes endpoint={endpoint} />
+      {stateOf(endpoint) === 'untested' && (
+        <p>
+          <ToScan />
+        </p>
+      )}
+      {[...(weak ? [{ label: 'Weak today', text: weak }] : []), ...notes].map(({ label, text }) => (
+        <p key={label + text} className="[overflow-wrap:anywhere]">
+          {label}: <span className="text-muted">{text}</span>
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** What the verdict and the advice for one address rest on. */
+function Facts({ endpoint, address, certificate, seesCertificates }: SystemEndpoint & Pick<Context, 'seesCertificates'>) {
+  const { ciphers, macs } = sshLists(endpoint);
+  const basis = endpoint.takes?.basis ?? [];
+  const facts: [term: string, value: ReactNode][] = [
+    [
+      isSsh(endpoint) ? 'Host keys' : 'Certificate',
+      <Identity key="identity" {...{ endpoint, address, certificate, seesCertificates }} />,
+    ],
+    ['Test', methodText(endpoint)],
+    ...notesOf(endpoint).flatMap(({ label, text, reason }): [string, ReactNode][] => (reason ? [[label, text]] : [])),
+    ...(ciphers.length + macs.length > 0
+      ? ([
+          ['Ciphers', ciphers.join(', ') || 'Not read'],
+          ['MACs', macs.join(', ') || 'Not read'],
+        ] satisfies [string, ReactNode][])
+      : []),
+    ['What this rests on', basis.length > 0 && <TakesBasisList basis={basis} />],
+  ];
+  return (
+    <dl className="grid gap-x-4 @lg:grid-cols-[9rem_minmax(0,1fr)] @lg:gap-y-1">
+      {facts.map(
+        ([term, value], index) =>
+          value && (
+            <Fragment key={index}>
+              <dt className="text-quiet">{term}</dt>
+              <dd className="mb-1.5 [overflow-wrap:anywhere] text-muted @lg:mb-0">{value}</dd>
+            </Fragment>
+          ),
+      )}
+    </dl>
+  );
+}
+
+/**
+ * What connections used, which is not what the server agreed to in a test: a server can accept quantum-safe key exchange
+ * and still have clients that do not use it.
+ */
+function UseBadge({ used, state }: { used: Schemas['TrafficGroup'] | undefined; state: State }) {
+  if (!used) return null;
+  const total = encryptedOf(used);
+  const unsafe = `${formatCount(used.notQuantumSafe)} of ${plural(total, 'connection')} not quantum-safe`;
+  const unread = used.unreadable > 0 && `${formatCount(used.unreadable)} not read`;
+  const accepted = state === 'safe' && used.notQuantumSafe > 0;
+  return (
+    <>
+      {used.notQuantumSafe > 0 && (
+        <Badge tone="warn">
+          <span>
+            <Unbroken text={accepted ? 'Server accepts it, some clients do not use it' : unsafe} />
+          </span>
+        </Badge>
+      )}
+      {accepted ? (
+        <span className="text-sm text-muted">{[unsafe, unread].filter(Boolean).join(', ')}</span>
+      ) : (
+        unread && (
+          <span className="text-sm text-muted">
+            {used.notQuantumSafe > 0 ? unread : `${formatCount(used.unreadable)} of ${plural(total, 'connection')} not read`}
+          </span>
+        )
+      )}
+      {used.notEncrypted > 0 && <Badge tone="bad">{plural(used.notEncrypted, 'connection')} not encrypted</Badge>}
     </>
   );
 }
@@ -121,11 +218,47 @@ function System({
 }) {
   const scoped = useScopedLink();
   const discovered = row.endpoints.every(({ endpoint }) => endpoint.discovered);
+  // The one answer of all its addresses that need work. Several answers stand with their addresses.
+  const needs = new Set(row.endpoints.map(({ endpoint }) => neededBy(endpoint)).filter((needed) => needed !== null));
+  const takes = needs.size > 1 ? 'See each address' : TAKES.find(({ value }) => needs.has(value))?.text;
   const hint = row.endpoints.find(({ certificate }) => certificate?.subjectCommonName)?.certificate?.subjectCommonName;
+  const only = row.endpoints.length === 1;
+  /** Who is working on it, and then what is there to look up. */
+  const foot = (
+    <>
+      <SystemWork row={row} all={work} />
+      <div className="flex flex-wrap items-center gap-x-5">
+        <details className="open:basis-full">
+          <summary className="w-fit text-muted">
+            Certificate and test details<span className="sr-only"> of {row.name}</span>
+          </summary>
+          <div className="space-y-4 pb-2 pl-[1.35rem]">
+            {row.endpoints.map((one) => (
+              <div key={one.endpoint.endpointId} className="space-y-1">
+                {!only && (
+                  <p className="font-mono">
+                    <Address text={one.address} />
+                  </p>
+                )}
+                <Facts {...one} seesCertificates={context.seesCertificates} />
+              </div>
+            ))}
+          </div>
+        </details>
+        {serviceId && (
+          <Link
+            to={scoped(`/services/${serviceId}`)}
+            className="link inline-flex min-h-[24px] items-center max-[711px]:min-h-11"
+          >
+            Service page<span className="sr-only"> of {row.name}</span>
+          </Link>
+        )}
+      </div>
+    </>
+  );
   return (
     <details id={rowId(row.name)} className="border-b border-line py-1" open={open}>
-      {/* Where there is room, the row and the table beneath it share their four columns: the widths here are the
-          table's, and the table is set in by the room the row keeps for its chevron. */}
+      {/* Where there is room, what opens beneath starts its second column where the row does. */}
       <summary className="flex flex-wrap items-baseline gap-x-4 gap-y-1 @2xl:grid @2xl:grid-cols-[24%_26%_27%_23%] @3xl:grid-cols-[24%_22%_31%_23%] @2xl:gap-x-0 @2xl:pr-0 @2xl:*:not-last:pr-4">
         <span className="min-w-[min(12rem,100%)] text-base font-semibold @2xl:min-w-0">
           <Address text={row.name} />
@@ -144,20 +277,17 @@ function System({
           </Badge>
         </span>
         <span className="contents @2xl:flex @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-1 *:whitespace-normal">
-          {/* What the server agreed to in a test is not what connections did: when traffic was seen, say what it used. */}
-          {used && used.notQuantumSafe > 0 && (
-            <Badge tone="warn">
-              <span>
-                <Unbroken
-                  text={`${used.notQuantumSafe} of ${used.quantumSafe + used.notQuantumSafe} connections not quantum-safe`}
-                />
+          <UseBadge used={used} state={row.state} />
+          {/* Opened, the row says both in full. */}
+          <span className="contents in-open:hidden">
+            {takes && (
+              <span className="text-sm">
+                What it takes: <span className="font-semibold">{takes}</span>
               </span>
-            </Badge>
-          )}
-          {used && used.notEncrypted > 0 && (
-            <Badge tone="bad">{plural(used.notEncrypted, 'connection')} not encrypted</Badge>
-          )}
-          <WorkBadge row={row} all={work} />
+            )}
+            {!takes && row.state === 'untested' && <span className="text-sm">Needs a network scan</span>}
+            <WorkBadge row={row} all={work} />
+          </span>
           {discovered && <Badge>Found in traffic only</Badge>}
           {expiring(row.soonest) && (
             <Badge tone={expiryTone(row.soonest?.daysToExpiry ?? 0)}>
@@ -174,98 +304,39 @@ function System({
             .join(' · ')}
         </span>
       </summary>
-      {/* On a phone the table becomes one block per address: address and result, method, certificate, last test. With
-          very large text the result stands below the address. */}
-      <div className="@2xl:pl-[1.35rem]">
-        <table className="mb-2 w-full text-left @max-2xl:block @2xl:table-fixed">
-          <colgroup>
-            <col className="w-[24%]" />
-            <col className="w-[26%] @3xl:w-[22%]" />
-            <col className="w-[27%] @3xl:w-[31%]" />
-            <col className="w-[23%]" />
-          </colgroup>
-          <thead className="@max-2xl:sr-only">
-            <tr className="text-xs text-quiet">
-              <th className="py-1 pr-4 font-normal">Address</th>
-              <th className="py-1 pr-4 font-normal">Key exchange</th>
-              <th className="py-1 pr-4 font-normal">Certificate or host keys</th>
-              <th className="py-1 font-normal">{whenHeading('Last checked')}</th>
-            </tr>
-          </thead>
-          <tbody className="@max-2xl:block">
-            {row.endpoints.map(({ endpoint, address, certificate }) => {
-              const method = methodText(endpoint);
-              const { ciphers, macs } = sshLists(endpoint);
-              // Every role that sees the result sees when it was found; the single scans are for some roles only.
-              const tested = endpoint.lastTestedAt ?? endpoint.evidence[0]?.observedAt;
-              // What it takes says what to do, so the general advice of the scan does not stand beside it.
-              const notes = notesOf(endpoint).filter(
-                ({ label }) => !neededBy(endpoint) || !endpoint.takes?.step || label !== 'What to do',
-              );
-              return (
-                <Fragment key={endpoint.endpointId}>
-                  <tr
-                    className="align-top @max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:border-t @max-2xl:border-line @max-2xl:py-2.5"
-                  >
-                    <td className="font-mono @max-[17rem]:col-span-2 @2xl:py-1.5 @2xl:pr-4">
-                      <Address text={address} />
-                      {isSsh(endpoint) && <span className="block font-sans text-sm text-muted">SSH login</span>}
-                    </td>
-                    <td className="@max-2xl:contents @2xl:py-1.5 @2xl:pr-4">
-                      <span className="@max-[17rem]:col-span-2 @max-2xl:*:whitespace-normal">
-                        <Badge tone={TONE[stateOf(endpoint)]}>{keyExchangeText(endpoint)}</Badge>
-                      </span>
-                      {method && (
-                        <span className="block text-sm [overflow-wrap:anywhere] text-muted @max-2xl:col-span-2 @2xl:mt-0.5">
-                          {method}
-                        </span>
-                      )}
-                      {notes.length > 0 && (
-                        <ul className="mt-1 space-y-1 text-sm @max-2xl:col-span-2">
-                          {notes.map((note) => (
-                            <li key={note.label + note.text}>
-                              <span className="font-semibold">{note.label}: </span>
-                              <span className="text-muted">{note.text}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {ciphers.length + macs.length > 0 && (
-                        <details className="mt-1 text-sm [overflow-wrap:anywhere] text-muted @max-2xl:col-span-2">
-                          <summary>Ciphers and MACs offered</summary>
-                          <p>Ciphers: {ciphers.join(', ') || 'not read'}</p>
-                          <p>MACs: {macs.join(', ') || 'not read'}</p>
-                        </details>
-                      )}
-                    </td>
-                    <td className="@max-2xl:col-span-2 @2xl:py-1.5 @2xl:pr-4">
-                      <CertificateCell {...{ endpoint, address, certificate }} {...context} />
-                    </td>
-                    <td className="text-muted @max-2xl:col-span-2 @2xl:py-1.5">
-                      {/* Out of sight the heading cannot name the clock, so the line does. */}
-                      <span className="@2xl:hidden">{whenHeading('Last checked')} </span>
-                      {tested ? formatWhen(tested) : 'Never'}
-                    </td>
-                  </tr>
-                  {neededBy(endpoint) && (
-                    <tr className="@max-2xl:block">
-                      <td colSpan={4} className="pb-2.5 @max-2xl:block">
-                        <WhatItTakes endpoint={endpoint} />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-        <SystemWork row={row} all={work} />
-        {serviceId && (
-          <p className="mb-2 text-sm">
-            <Link to={scoped(`/services/${serviceId}`)} className="link inline-flex min-h-[24px] items-center">
-              Open the service page of {row.name}
-            </Link>
-          </p>
+      {/* The same order for every system: the verdict, what it takes, who is working on it, and then the facts. */}
+      <div className="space-y-2.5 pt-1 pb-3 text-sm @2xl:pl-[1.35rem]">
+        <ul className="space-y-2.5">
+          {row.endpoints.map(({ endpoint, address }) => {
+            // Every role that sees the result sees when it was found; the single scans are for some roles only.
+            const tested = endpoint.lastTestedAt ?? endpoint.evidence[0]?.observedAt;
+            return (
+              <li key={endpoint.endpointId} className={COLUMNS}>
+                <div className="@2xl:pr-4">
+                  <span className="font-mono">
+                    <Address text={address} />
+                  </span>
+                  <span className="block text-muted">
+                    {isSsh(endpoint) && 'SSH login. '}
+                    {tested ? `${whenHeading('Last checked')} ${formatWhen(tested)}` : 'Never checked'}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <div className="max-w-[var(--cove-measure)] space-y-1 empty:hidden">
+                    {/* The verdict of an only address is the one on the row above. */}
+                    {!only && <Badge tone={TONE[stateOf(endpoint)]}>{exchangeText(endpoint)}</Badge>}
+                    <NextStep endpoint={endpoint} />
+                  </div>
+                  {only && foot}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {!only && (
+          <div className={COLUMNS}>
+            <div className="space-y-2 @2xl:col-start-2">{foot}</div>
+          </div>
         )}
       </div>
     </details>
@@ -332,11 +403,7 @@ export function Systems() {
     return () => clearTimeout(timer);
   }, [wanted, loading, patch]);
 
-  const used = new Map(
-    (traffic.data?.destinations ?? []).flatMap((group) =>
-      group.systemName ? [[group.systemName, group] as const] : [],
-    ),
-  );
+  const used = trafficBySystem(traffic.data?.destinations ?? []);
   const owners = ownersOf(coverage.data);
   const search = params.get('contains') ?? '';
   const state = STATES.find(({ value }) => value === params.get('state'))?.value;
@@ -412,14 +479,15 @@ export function Systems() {
             </div>
             {rows.length > 0 && <CellLegend rows={rows} />}
             {proof && (
-              <p className="max-w-[var(--cove-measure)]">
-                {proof}{' '}
-                <span className="text-muted">
-                  Key exchange comes first: traffic recorded today can be decrypted later, but a forged certificate only
-                  helps an attacker during a live connection. Replace certificates once your certificate authority
-                  issues quantum-safe ones.
-                </span>
-              </p>
+              <details>
+                <summary className="w-fit font-normal">
+                  {proof} <span className="text-muted">Why key exchange comes first</span>
+                </summary>
+                <p className="max-w-[var(--cove-measure)] pl-[1.35rem] text-muted">
+                  Traffic recorded today can be decrypted later, but a forged certificate only helps an attacker during a
+                  live connection. Replace certificates once your certificate authority issues quantum-safe ones.
+                </p>
+              </details>
             )}
           </section>
           <section aria-labelledby="list" className="section">

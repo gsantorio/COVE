@@ -6,6 +6,7 @@ import { trafficGroupsQuery } from '../api/queries';
 import { can } from '../lib/access';
 import { formatCount, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
+import { encryptedOf } from '../lib/systems';
 import { Address } from './address';
 import { Card, DailyColumns } from './charts';
 import { Mark } from './data';
@@ -25,8 +26,6 @@ export const PROTECTION: Record<Protection, { text: string; tone: Tone }> = {
 };
 
 const NO_COUNTS: Counts = { quantumSafe: 0, notQuantumSafe: 0, unreadable: 0, notEncrypted: 0, none: 0 };
-const encryptedOf = (counts: Pick<Counts, 'quantumSafe' | 'notQuantumSafe' | 'unreadable'>) =>
-  counts.quantumSafe + counts.notQuantumSafe + counts.unreadable;
 
 /**
  * The traffic seen in the window, counted once by the server. The headline divides by every connection COVE could judge:

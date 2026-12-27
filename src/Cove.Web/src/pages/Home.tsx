@@ -34,7 +34,7 @@ import { TakesFigure } from '../components/whatItTakes';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { useFirstView } from '../lib/arrival';
 import { addressesOf, certificateTally, cutText, firingOnce, inUse, nameOf, renewsItself } from '../lib/certificates';
-import { formatAge, formatCount, formatDate, formatShare, formatShareInFull, formatUtc, plural } from '../lib/format';
+import { formatAge, formatCount, formatDate, formatDayOf, formatShare, formatShareInFull, formatUtc, plural } from '../lib/format';
 import { pressingText } from '../lib/goals';
 import { useScope, useScopedLink } from '../lib/scope';
 import { usePhone } from '../lib/screen';
@@ -1080,10 +1080,10 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
       .sort((a, b) => (b.marginDays ?? 0) - (a.marginDays ?? 0))[0];
     if (!worst) return null;
     return card(
-      `${worst.subjectName}: data must stay secret until ${formatDate(worst.protectUntil)}`,
+      `${worst.subjectName}: data must stay secret until ${formatDayOf(worst.protectUntil)}`,
       <>
         <p>
-          Earliest fix: {formatDate(worst.earliestReplacement)}. {why}
+          Earliest fix: {formatDayOf(worst.earliestReplacement)}. {why}
         </p>
         <p>
           {asOf
@@ -1110,7 +1110,7 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
       `${worst.subjectName}: exposed for ${spanText(worst.exposedMonths, worst.exposedDays)}`,
       <>
         <p>
-          Secret until {formatDate(worst.protectUntil)}, earliest fix {formatDate(worst.earliestReplacement)}. {why}
+          Secret until {formatDayOf(worst.protectUntil)}, earliest fix {formatDayOf(worst.earliestReplacement)}. {why}
         </p>
         {assumed}
       </>,

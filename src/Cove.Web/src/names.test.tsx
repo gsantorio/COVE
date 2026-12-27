@@ -152,8 +152,8 @@ describe('a closed page', () => {
 describe('Systems for a role that sees less', () => {
   it('shows the help desk its certificates and test times, asks for no coverage, and claims no missing owner', async () => {
     const { calls } = renderApp('/systems?site=west', { user: 'helpdesk.west' });
-    const cell = (await screen.findByText(whole('hr-portal.example.test:443'))).closest('tr');
-    expect(cell).toHaveTextContent(/Dec 1(, 20\d\d)? 04:12:30/);
+    const cell = (await screen.findByText(whole('hr-portal.example.test:443'), { selector: 'li *' })).closest('li');
+    expect(cell).toHaveTextContent(/Last checked \(UTC\) Dec 1(, 20\d\d)? 04:12:30/);
     expect(document.body).not.toHaveTextContent(/No owner on record|Not in your role|Other machines/);
     expect(calls('/api/v1/coverage')).toEqual([]);
     expect(calls('/api/v1/certificates').length).toBeGreaterThan(0);
@@ -161,8 +161,10 @@ describe('Systems for a role that sees less', () => {
 
   it('says when an address was checked in short, and Never where it was not', async () => {
     renderApp('/systems?site=west');
-    expect((await screen.findAllByRole('columnheader', { name: 'Last checked (UTC)' })).length).toBeGreaterThan(0);
-    expect(screen.getByText(whole('benefits-west.example.test:443')).closest('tr')).toHaveTextContent(/Never$/);
+    expect((await screen.findAllByText(/Last checked \(UTC\) Dec 1(, 20\d\d)? 04:12:30$/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(whole('benefits-west.example.test:443')).closest('li')).toHaveTextContent(
+      /^benefits-west\.example\.test:443Never checked/,
+    );
     expect(screen.getByText('1 not tested')).toBeVisible();
   });
 });
@@ -214,9 +216,10 @@ describe('one word for one thing', () => {
     // The certificate of the same server is not, so the badge names what it speaks of.
     expect(badge?.textContent).toBe('Quantum-safe key exchange');
     expect(row).toHaveTextContent('Accepted a test connection with X25519MLKEM768');
-    const ssh = screen.getByText(whole('hr-portal.example.test:22')).closest('tr');
+    const address = screen.getByText(whole('hr-portal.example.test:22'), { selector: 'li *' });
+    const ssh = address.closest('details');
     // A long address may wrap after a dot or before its port, and copies without added characters.
-    expect(ssh?.querySelector('td')?.innerHTML).toContain('hr-portal.</span><wbr>example.<wbr>test<wbr>:22');
+    expect(address.innerHTML).toContain('hr-portal.</span><wbr>example.<wbr>test<wbr>:22');
     expect(ssh).toHaveTextContent('Offers sntrup761x25519-sha512@openssh.com');
     expect(ssh).toHaveTextContent('The test only read the server’s list.');
     expect(document.body).not.toHaveTextContent(/Accepts quantum-safe|Offers quantum-safe/);

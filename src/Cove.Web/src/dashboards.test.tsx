@@ -306,11 +306,51 @@ describe('systems and certificates', () => {
     expect(screen.queryByText(/COVE has no certificate/)).not.toBeInTheDocument();
   });
 
-  it('says what a missing certificate means', async () => {
+  it('says who can have an address scanned, and never sends an owner to themselves', async () => {
+    renderApp('/systems', { user: 'owner.west' });
+    const ask = 'Ask a platform administrator to add its range to a network scan.';
+    const untested = (await screen.findByText('Benefits West', { selector: 'summary *' })).closest('details');
+    expect(untested).toHaveTextContent(`Never checked${ask}`);
+    const tested = screen.getByText('HR Portal', { selector: 'summary *' }).closest('details') as HTMLElement;
+    expect(tested).toHaveTextContent(`No certificate on record. ${ask}`);
+    expect(document.body).not.toHaveTextContent(/ask Dana Whitfield/i);
+    expect(within(tested).queryByRole('link', { name: 'Connections', hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('leads who may open Connections there, to scan an address', async () => {
+    renderApp('/systems', { user: 'admin.both' });
+    const row = (await screen.findByText('Benefits West', { selector: 'summary *' })).closest('details') as HTMLElement;
+    expect(row).toHaveTextContent('Add its range to a network scan under Connections.');
+    expect(within(row).getByRole('link', { name: 'Connections' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/integrations/),
+    );
+  });
+
+  it('counts the connections of a system as Traffic does, names the unread one, and says who does not use it', async () => {
     renderApp('/systems');
-    expect(
-      (await screen.findAllByText(/No certificate on record.*or ask Dana Whitfield/)).length,
-    ).toBeGreaterThan(0);
+    const summary = (await screen.findByText('Payroll', { selector: 'summary *' })).closest('summary') as HTMLElement;
+    await within(summary).findByText('3 of 10 connections not quantum-safe, 1 not read');
+    expect(summary).toHaveTextContent('Quantum-safe key exchangeServer accepts it, some clients do not use it');
+    cleanup();
+    renderApp('/observations');
+    const all = await screen.findByText(/6 of 10 quantum-safe/);
+    expect(all.closest('li')).toHaveTextContent(/Payroll.*1 method not read/);
+  });
+
+  it('never leaves an unread connection out where nothing is known to be wrong', async () => {
+    const { mock } = renderApp('/services');
+    cleanup();
+    renderApp('/systems', {
+      override: async (request, { pathname }) => {
+        if (pathname !== '/api/v1/traffic-groups') return mock.handle(request);
+        const body = (await (await mock.handle(request)).json()) as Schemas['TrafficGroups'];
+        for (const group of body.destinations) Object.assign(group, { notQuantumSafe: 0, quantumSafe: 9, unreadable: 1 });
+        return Response.json(body);
+      },
+    });
+    expect(await screen.findByText('1 of 10 connections not read')).toBeInTheDocument();
+    expect(screen.queryByText(/Server accepts it/)).not.toBeInTheDocument();
   });
 
   it('finds a system by its owner or address and keeps the search in the page address', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setAppearance } from './appearance';
-import { formatAge, formatDate, formatShare, formatShareInFull, formatUtc, label } from './format';
+import { formatAge, formatDate, formatDayOf, formatShare, formatShareInFull, formatUtc, label } from './format';
 import { parseScopeText, toScopeText, windowFromUrl } from './scope';
 
 describe('formatShare', () => {
@@ -33,6 +33,16 @@ describe('formatShare', () => {
 });
 
 describe('times', () => {
+  it('writes a date month first, with the year only when it is another one, and never moves it with the clock', () => {
+    const year = new Date().getUTCFullYear();
+    expect(formatDayOf(`${year}-07-01`)).toBe('Jul 1');
+    expect(formatDayOf(`${year + 1}-01-01`)).toBe(`Jan 1, ${year + 1}`);
+    expect(formatDayOf(null)).toBe('—');
+    setAppearance({ time: 'local' });
+    expect(formatDayOf(`${year + 1}-01-01`)).toBe(`Jan 1, ${year + 1}`);
+    setAppearance({ time: 'utc' });
+  });
+
   it('keeps source precision when asked', () => {
     expect(formatUtc('2026-12-01T09:02:11.4171234Z', 'source')).toBe('2026-12-01 09:02:11.4171234 UTC');
     expect(formatUtc('2026-12-01T09:02:11.417Z')).toBe('2026-12-01 09:02:11 UTC');

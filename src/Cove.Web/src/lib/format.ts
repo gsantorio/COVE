@@ -82,6 +82,17 @@ export function formatDate(value: string | null | undefined): string {
   return value.slice(0, 10);
 }
 
+/**
+ * A date the way people say it: "Dec 1", with the year only when it is not this one ("Jan 1, 2027"). A calendar date is
+ * taken as given and never moves with the reader's clock, unlike an instant.
+ */
+export function formatDayOf(value: string | null | undefined): string {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(formatDate(value)) ?? [];
+  if (!year) return formatDate(value);
+  const inYear = formatDate(new Date().toISOString()).startsWith(`${year}-`) ? '' : `, ${year}`;
+  return `${MONTHS[Number(month) - 1]} ${Number(day)}${inYear}`;
+}
+
 export function formatAge(from: string | null | undefined, asOf: string): string {
   if (!from) return 'No evidence';
   const minutes = Math.floor((Date.parse(asOf) - Date.parse(from)) / 60_000);
