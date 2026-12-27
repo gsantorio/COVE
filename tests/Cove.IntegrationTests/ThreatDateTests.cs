@@ -4,6 +4,7 @@ using System.Text.Json;
 using Cove.Data;
 using Cove.Data.Planning;
 using Cove.Data.Policy;
+using Cove.Data.Queries;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,35 @@ public sealed class ThreatDateTests(CoveFixture fx)
         db.Sites.Add(site);
         await db.SaveChangesAsync();
         return site.Id;
+    }
+
+    [Fact]
+    public async Task Authorities_that_outlive_the_threat_date_are_listed_with_the_last_to_end_first()
+    {
+        var site = await NewSiteAsync();
+        Task<OutlivingAuthoritiesDto?> Read() => InSiteAsync(site, (services, _) => services.GetRequiredService<AuthorityQueries>().OutlivingAsync(CancellationToken.None));
+        await InSiteAsync(site, async (_, db) =>
+        {
+            var source = new SourceInstance { Code = "ca", Name = "ca", AdapterKind = "adcs", PermittedEvidenceStates = "observed", CreatedAt = Now.AddDays(-50) };
+            Certificate C(char id, string name, int year, string key, int? bits, char? issuer = null) => new()
+            { Sha256 = new string(id, 64), Origin = "observed", EvidenceState = "observed", SubjectCommonName = name, SubjectKeyAlgorithm = key, SubjectKeyBits = bits, SignatureAlgorithm = "sha256WithRSAEncryption", NotBefore = Now.AddYears(-1), NotAfter = new(year, 6, 1, 0, 0, 0, TimeSpan.Zero), IssuerSha256 = issuer is { } above ? new string(above, 64) : null, SourceInstanceId = source.Id, FirstKnownAt = Now, UpdatedAt = Now };
+            db.AddRange(source,
+                C('1', "Old root", 2046, "rsaEncryption", 4096), C('2', "Issuing CA", 2040, "id-ecPublicKey", 256, '1'), C('3', "Short CA", 2030, "rsaEncryption", 2048, '1'),
+                C('4', "Quantum-safe root", 2050, "ML-DSA-87", null), C('5', "New CA", 2045, "ML-DSA-65", null, '4'),
+                // A server's own certificate that lasts as long is no authority, and one that only shares a name proves nothing.
+                C('6', "device.example.test", 2047, "rsaEncryption", 2048, '2'), C('7', "leaf.example.test", 2030, "rsaEncryption", 2048, '3'), C('8', "leaf2.example.test", 2030, "rsaEncryption", 2048, '5'));
+            return await db.SaveChangesAsync();
+        });
+        // Without a threat date there is nothing to compare with, which is not the same as none.
+        Assert.Null(await Read());
+        await InSiteAsync(site, async (_, db) =>
+        {
+            db.Add(new ThreatDate { Number = 1, Date = new(2035, 1, 1), YearOnly = true, Basis = "Board decision", SetBy = "x", SetAt = Now.AddDays(-1) });
+            return await db.SaveChangesAsync();
+        });
+        var found = Assert.IsType<OutlivingAuthoritiesDto>(await Read());
+        Assert.Equal((new DateOnly(2035, 1, 1), true, 2), (found.ThreatDate, found.YearOnly, found.Total));
+        Assert.Equal(["Old root", "Issuing CA"], found.Items.Select(c => c.SubjectCommonName));
     }
 
     [Fact]

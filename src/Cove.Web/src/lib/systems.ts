@@ -72,6 +72,41 @@ export function keyExchangeText(endpoint: Endpoint): string {
   return 'Quantum-safe';
 }
 
+/** The same where no heading says that this is about key exchange: the certificate is another matter. */
+export const exchangeText = (endpoint: Endpoint) =>
+  stateOf(endpoint) === 'safe' ? 'Quantum-safe key exchange' : keyExchangeText(endpoint);
+
+const PROOF = { quantumSafe: 'Quantum-safe', notQuantumSafe: 'Not quantum-safe yet', unknown: 'Not known if quantum-safe' };
+
+/** How a server proves who it is, in a few words. Undefined when nothing is known of it. */
+export const proofText = ({ authentication }: Endpoint) => authentication && PROOF[authentication.state];
+
+export function proofTally(endpoints: readonly Endpoint[]) {
+  const ready = endpoints.filter((endpoint) => stateOf(endpoint) === 'safe' && !isSsh(endpoint));
+  const count = (state: string) => ready.filter(({ authentication }) => authentication?.state === state).length;
+  return { ready, safe: count('quantumSafe'), unsafe: count('notQuantumSafe') };
+}
+
+/**
+ * The servers that keep recorded traffic secret, by how they prove who they are. SSH is left out: it has no certificate.
+ * Undefined when there is none, or when nothing is known of any.
+ */
+export function proofLine(endpoints: readonly Endpoint[]): string | undefined {
+  const { ready, safe, unsafe } = proofTally(endpoints);
+  if (safe + unsafe === 0) return undefined;
+  const servers = `${plural(ready.length, 'TLS server')} that ${ready.length === 1 ? 'accepts' : 'accept'} quantum-safe key exchange`;
+  const unknown = ready.length - safe - unsafe;
+  const rest = unknown > 0 ? ` The certificate of ${formatCount(unknown)} is not known.` : '';
+  if (unsafe === 0) return `${formatCount(safe)} of ${servers} also ${safe === 1 ? 'has' : 'have'} a quantum-safe certificate.${rest}`;
+  return `${formatCount(unsafe)} of ${servers} still ${unsafe === 1 ? 'has' : 'have'} a certificate that is not quantum-safe.${rest}`;
+}
+
+/** The lists of an SSH server that the newest test read, beside its key exchange methods. */
+export function sshLists(endpoint: Endpoint) {
+  const read = isSsh(endpoint) ? endpoint.evidence[0] : undefined;
+  return { hostKeys: read?.hostKeys ?? [], ciphers: read?.ciphers ?? [], macs: read?.macs ?? [] };
+}
+
 /**
  * How the test found the methods, as a sentence for the opened row. A TLS server accepted a test connection; an SSH
  * server only sent its list, because COVE hangs up before anything is agreed.

@@ -141,6 +141,15 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
         standard: status !== 'offered' ? null : ssh ? 'other' : 'nist',
         reason: REASON[status],
         lastTestedAt: status === 'untested' ? null : SCANNED,
+        // Quantum-safe key exchange with a classical certificate is the usual case; Timekeeping has both.
+        authentication:
+          status === 'untested' || (!ssh && hostname.startsWith('hr-portal'))
+            ? null
+            : ssh
+              ? { state: 'notQuantumSafe', signature: null, keyAlgorithm: null, keyBits: null }
+              : hostname.startsWith('timekeeping')
+                ? { state: 'quantumSafe', signature: 'mldsa65', keyAlgorithm: 'ML-DSA-65', keyBits: null }
+                : { state: 'notQuantumSafe', signature: 'rsa_pss_rsae_sha256', keyAlgorithm: 'RSA', keyBits: 3072 },
         evidence:
           !detail || status === 'untested'
             ? []
@@ -155,6 +164,17 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
                   source: 'Weekly TLS scan',
                   state: null,
                   evidenceId: null,
+                  // An old cipher and an old MAC left on, beside good ones.
+                  ...(ssh && {
+                    hostKeys: ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-ed25519'],
+                    ciphers: ['chacha20-poly1305@openssh.com', 'aes256-gcm@openssh.com', 'aes256-ctr', 'aes128-cbc'],
+                    macs: ['hmac-sha2-256-etm@openssh.com', 'hmac-sha2-256', 'hmac-md5'],
+                    notes: [
+                      'weak: cipher aes128-cbc. CBC mode is unsafe in SSH. OpenSSH servers switched it off by default in version 6.7.',
+                      'weak: MAC hmac-md5. MACs that use MD5 or are cut to 96 bits are off by default since OpenSSH 7.2.',
+                      'authentication: the server proves who it is with rsa-sha2-512, rsa-sha2-256, ssh-ed25519. None of these is post-quantum. Recorded sessions are not at risk from this: forging a host key needs a quantum computer at the moment of the login. Plan the change: OpenSSH 10.6 and later support ssh-mldsa44-ed25519',
+                    ],
+                  }),
                 },
               ],
       };
@@ -745,6 +765,20 @@ const certificate = (id: number, name: string, changes: Partial<S['Certificate']
   ...changes,
 });
 
+/** Seen by the scan, in this place of the chain a server sent. */
+const presented = (role: string, chainPosition: number, hostname: string): Partial<S['Certificate']> => ({
+  observedUses: 1,
+  binding: 'Seen in use once.',
+  evidenceState: 'observed',
+  source: 'Weekly TLS scan',
+  uses: [
+    {
+      ...{ role, chainPosition, hostname, port: 443, observationId: null },
+      ...{ evidenceState: 'observed', method: 'scan', observedAt: SCANNED },
+    },
+  ],
+});
+
 const CERTIFICATES: S['Certificate'][] = [
   certificate(1201, 'payroll.example.test', {
     observedUses: 1,
@@ -772,6 +806,33 @@ const CERTIFICATES: S['Certificate'][] = [
     notAfter: '2028-01-01T00:00:00Z',
   }),
   certificate(1203, 'reports.example.test', { daysToExpiry: -12, notAfter: '2026-11-20T00:00:00Z' }),
+  certificate(1204, 'timekeeping.example.test', {
+    ...presented('serverLeaf', 0, 'timekeeping.example.test'),
+    issuerCommonName: 'Example Test Post-Quantum CA',
+    subjectKeyAlgorithm: 'ML-DSA-65',
+    subjectKeyBits: null,
+    subjectKeyClassification: 'postQuantum',
+    signatureAlgorithm: 'ML-DSA-87',
+    signatureClassification: 'postQuantum',
+    daysToExpiry: 212,
+    notAfter: '2027-07-02T00:00:00Z',
+  }),
+  certificate(1205, 'Example Test Issuing CA', {
+    ...presented('intermediate', 1, 'reports.example.test'),
+    subjectAlternativeNames: [],
+    issuerCommonName: 'Example Test Root CA',
+    daysToExpiry: 1490,
+    notAfter: '2031-01-01T00:00:00Z',
+  }),
+  // The kind of authority that is still trusted when a threat date such as 2035 comes.
+  certificate(1206, 'Example Test Root CA', {
+    ...presented('root', 2, 'reports.example.test'),
+    subjectAlternativeNames: [],
+    issuerCommonName: 'Example Test Root CA',
+    subjectKeyBits: 4096,
+    daysToExpiry: 6970,
+    notAfter: '2046-01-01T00:00:00Z',
+  }),
 ];
 
 const BOM: S['BomSummary'] = {
@@ -991,6 +1052,8 @@ export type G2Context = {
   flows: MockFlow[];
   json: Reply;
   fail: Fail;
+  /** The threat date in force, for a role that may read it. */
+  threat?: () => Promise<S['ThreatDate'] | null>;
 };
 
 /**
@@ -1198,13 +1261,26 @@ export function createG2() {
         );
       case 'certificates': {
         const within = params.get('expiringWithinDays');
-        return list(
-          (state.west ? CERTIFICATES : []).filter(
-            (row) =>
-              (contains(row.subjectCommonName) || contains(row.issuerCommonName) || contains(row.sha256)) &&
-              (within === null || (row.daysToExpiry !== null && row.daysToExpiry <= Number(within))),
-          ),
+        const items = (state.west ? CERTIFICATES : []).filter(
+          (row) =>
+            (contains(row.subjectCommonName) || contains(row.issuerCommonName) || contains(row.sha256)) &&
+            (within === null || (row.daysToExpiry !== null && row.daysToExpiry <= Number(within))),
         );
+        const threat = params.has('search') || within !== null || params.has('goal') ? null : await context.threat?.();
+        const outliving = items
+          .filter(
+            (row) =>
+              row.uses.some(({ role }) => role === 'root' || role === 'intermediate') &&
+              row.subjectKeyClassification === 'classical' &&
+              Date.parse(row.notAfter ?? '') > Date.parse(threat?.date ?? ''),
+          )
+          .sort((a, b) => (b.notAfter ?? '').localeCompare(a.notAfter ?? ''));
+        return json({
+          ...{ items, total: items.length, cut: false },
+          outlivingAuthorities: threat?.date
+            ? { threatDate: threat.date, yearOnly: threat.yearOnly, total: outliving.length, items: outliving }
+            : null,
+        });
       }
       case 'crypto-uses':
         return list(

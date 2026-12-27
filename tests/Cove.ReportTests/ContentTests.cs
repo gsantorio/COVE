@@ -55,6 +55,28 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void The_evidence_register_shows_how_a_server_proves_who_it_is_apart_from_its_key_exchange()
+    {
+        var window = new WindowDto(TestData.From, TestData.To, TestData.To);
+        ScanEvidenceDto Scan(int id) => new(TestData.Id(id), "scan-1", "", "pqcOffered", TestData.From, [], "Scan", "offered", null);
+        var capability = new CapabilityDto(window, 2, 0, 0, 2, 2, Rate.Of(2, 2),
+        [
+            new(TestData.Id(30), "a.example.test", 443, "gw", null, null, "offered", ["X25519MLKEM768"], [Scan(40)], "") { Authentication = new("notQuantumSafe", "rsa_pss_rsae_sha256", "RSA", 2048) },
+            new(TestData.Id(31), "b.example.test", 22, "gw", null, null, "offered", ["mlkem768x25519-sha256"], [Scan(41) with { HostKeys = ["ssh-ed25519"], Ciphers = ["aes128-cbc"], Macs = ["hmac-md5"] }], "", Protocol: "SSH"),
+        ], "Definition.");
+        var table = (TableSection)ReportBuilders.EvidenceRegister(new EvidenceRegisterData([], 0, capability, new Dictionary<Guid, string>(), new Dictionary<Guid, string>())).Single(s => s.Key == "scannerEvidence");
+        object? Cell(int row, string column) => table.Rows[row][table.Columns.ToList().FindIndex(c => c.Key == column)];
+        Assert.Equal(("offered", "rsa_pss_rsae_sha256"), (Cell(0, "capability"), Cell(0, "handshakeSignature")));
+        Assert.Contains("not quantum-safe", Cell(0, "authentication")!.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("2048", Cell(0, "certificateKey")!.ToString(), StringComparison.Ordinal);
+        // Nothing read is never shown as safe.
+        Assert.DoesNotContain("quantum-safe", Cell(1, "authentication")?.ToString() ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["aes128-cbc"], (IEnumerable<string>)Cell(1, "sshCiphers")!);
+        // SSH has no certificate, so it is not among the servers whose certificate is counted.
+        Assert.Equal((1, 1, 0), ServerAuthenticationDto.Behind(capability.Endpoints));
+    }
+
+    [Fact]
     public void Inventory_matches_its_published_schema_and_is_stable()
     {
         var (content, rows) = InventoryExport.Write(TestData.Inventory());

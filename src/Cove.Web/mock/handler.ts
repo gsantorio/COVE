@@ -446,7 +446,14 @@ export function createMock(
       (await goals(context)) ??
       (await assistant(context)) ??
       (await g3(context)) ??
-      (await g2.handle(context));
+      (await g2.handle({
+        ...context,
+        // What the certificates page needs of the plan. A role that may not read it gets no date.
+        threat: async () => {
+          const read = await g3({ ...context, segments: ['exposure'], params: new URLSearchParams() });
+          return read?.ok ? ((await read.json()) as S['Exposures']).threatDate : null;
+        },
+      }));
     if (answer) return answer;
     if (request.method !== 'GET') return notFound();
 

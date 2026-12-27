@@ -122,12 +122,14 @@ describe('the breakdown', () => {
     renderApp('/figures?site=west');
     const breakdown = await region('TLS, SSH and certificates');
     const row = (term: string) => within(breakdown).getByText(term).closest('dl > div');
-    expect(row('TLS servers that accept quantum-safe')).toHaveTextContent('2 of 42 with ML-KEM (a NIST standard)');
+    expect(row('TLS servers that accept quantum-safe')).toHaveTextContent(
+      '2 of 42 with ML-KEM (a NIST standard). 1 of them with a certificate that is not quantum-safe',
+    );
     expect(row('SSH logins that offer quantum-safe')).toHaveTextContent(
       '1 of 11 with another hybrid (not a NIST standard)',
     );
-    await within(breakdown).findByText('0 of 3');
-    expect(row('Quantum-safe certificates')).toHaveTextContent('0 of 3');
+    await within(breakdown).findByText('1 of 6');
+    expect(row('Quantum-safe certificates')).toHaveTextContent('1 of 6');
     expect(document.querySelector('main')?.textContent?.match(/ML-KEM/g)).toHaveLength(1);
   });
 
@@ -352,7 +354,7 @@ describe('the words of All figures', () => {
     const breakdown = await region('TLS, SSH and certificates');
     await waitFor(() =>
       expect(breakdown).toHaveTextContent(
-        '0 of 3Only the 3 that end soonest are counted. More certificates are on record.',
+        '1 of 6Only the 6 that end soonest are counted. More certificates are on record.',
       ),
     );
   });

@@ -237,6 +237,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
                     PluginId = "groups",
                     ResultKind = ScanResultKinds.PqcOffered,
                     OfferedGroups = [group],
+                    // The signature of the handshake stands in the list beside the key exchange, as a use of its own.
+                    Items = state == EvidenceState.Tested ? [new(CryptoFunction.HandshakeAuthentication, "mldsa65", null, null)] : [],
                     TargetHostname = "payroll.example.test",
                     Port = 443,
                     EvidenceState = state,
@@ -289,8 +291,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             async Task<List<(string, string)>> SeenAsync(string query) => [.. Items(await ana.GetAsync("west", $"{Route}/system/{payroll}?{query}"), "assets").Where(a => Text(a, "origin") == "observed").Select(a => (Text(a, "name"), Text(a, "evidenceState")))];
             // A scanner names the whole suite. The list names its cipher, which COVE knows.
             Assert.Equal([("X448", "offered"), ("AES-256-GCM", "offered")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
-            Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
-            Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
+            Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
+            Assert.Equal([("secp521r1", "tested"), ("mldsa65", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
             Assert.Empty(await SeenAsync("from=2032-04-01T00:00:00Z&to=2032-05-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
 
             // Each side looks at the 30 days that end on its date. What the later 30 days no longer show is gone.

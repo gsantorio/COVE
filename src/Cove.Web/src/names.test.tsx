@@ -206,19 +206,20 @@ describe('one word for one thing', () => {
     expect(within(notice).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('says Quantum-safe on a Systems row, and how that was found inside the row', async () => {
+  it('says on a Systems row that the key exchange is quantum-safe, and how that was found inside the row', async () => {
     renderApp('/systems?site=west');
     const name = await screen.findByText('Payroll', { selector: 'summary *' });
     const row = name.closest('details') as HTMLDetailsElement;
     const badge = row.querySelector('summary .badge-good');
-    expect(badge?.textContent).toBe('Quantum-safe');
+    // The certificate of the same server is not, so the badge names what it speaks of.
+    expect(badge?.textContent).toBe('Quantum-safe key exchange');
     expect(row).toHaveTextContent('Accepted a test connection with X25519MLKEM768');
     const ssh = screen.getByText(whole('hr-portal.example.test:22')).closest('tr');
     // A long address may wrap after a dot or before its port, and copies without added characters.
     expect(ssh?.querySelector('td')?.innerHTML).toContain('hr-portal.</span><wbr>example.<wbr>test<wbr>:22');
     expect(ssh).toHaveTextContent('Offers sntrup761x25519-sha512@openssh.com');
     expect(ssh).toHaveTextContent('The test only read the server’s list.');
-    expect(document.body).not.toHaveTextContent(/Accepts quantum-safe|Offers quantum-safe|Quantum-safe key exchange/);
+    expect(document.body).not.toHaveTextContent(/Accepts quantum-safe|Offers quantum-safe/);
     expect(screen.queryByText(/What “accepts”/)).not.toBeInTheDocument();
   });
 

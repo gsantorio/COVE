@@ -180,7 +180,7 @@ public static class ReportBuilders
         int hybrid = Class(CryptoClass.Hybrid), pq = Class(CryptoClass.PostQuantum), classical = Class(CryptoClass.Classical);
         var scans = d.Capability.Endpoints.OrderBy(e => e.Hostname, StringComparer.Ordinal).ThenBy(e => e.Port).ThenBy(e => e.EndpointId).SelectMany(e =>
             (e.Evidence.Count == 0 ? [null] : e.Evidence.OrderByDescending(x => x.ObservedAt).ThenBy(x => x.Id).Cast<ScanEvidenceDto?>())
-            .Select(x => new object?[] { e.EndpointId, e.Hostname, e.Port, e.ServiceName, e.SystemName, e.Status, e.Reason, x?.Source, x?.ScanId, x?.PluginId, x?.ResultKind, x?.State, x?.ObservedAt, x?.OfferedGroups, x?.EvidenceId, Proof(e.Authentication), e.Authentication?.Signature, e.Authentication?.KeyAlgorithm, x?.HostKeys, x?.Ciphers, x?.Macs }));
+            .Select(x => new object?[] { e.EndpointId, e.Hostname, e.Port, e.ServiceName, e.SystemName, e.Status, e.Reason, x?.Source, x?.ScanId, x?.PluginId, x?.ResultKind, x?.State, x?.ObservedAt, x?.OfferedGroups, x?.EvidenceId, Proof(e.Authentication), e.Authentication?.Signature, e.Authentication is { KeyBits: { } bits } known ? $"{known.KeyAlgorithm} {bits}" : e.Authentication?.KeyAlgorithm, x?.HostKeys, x?.Ciphers, x?.Macs }));
         return
         [
             T("observations", "Observations", "One row per connection, as last reported before the cutoff. Open the evidence ID in COVE to see the source extract; access is checked again there.",

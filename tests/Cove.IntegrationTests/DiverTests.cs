@@ -268,11 +268,11 @@ public sealed class DiverTests(CoveFixture fx)
         async Task<JsonElement> ScanDiverAsync() => (await admin.GetAsync("east", "/api/v1/divers")).GetProperty("items").EnumerateArray().Single(d => d.GetProperty("id").GetGuid() == id);
         Assert.True((await ScanDiverAsync()).GetProperty("updateAvailable").GetBoolean());
         var hello = AsDiver(HttpMethod.Post, "/divers/hello", key);
-        hello.Headers.TryAddWithoutValidation("X-Cove-Diver-Version", "tls-scan 4 (OpenSSL 3.5.0)");
+        hello.Headers.TryAddWithoutValidation("X-Cove-Diver-Version", "tls-scan 5 (OpenSSL 3.5.0)");
         Assert.Equal(HttpStatusCode.NoContent, (await host.SendAsync(hello)).StatusCode);
         var updated = await ScanDiverAsync();
         Assert.False(updated.GetProperty("updateAvailable").GetBoolean());
-        Assert.Equal("tls-scan 4 (OpenSSL 3.5.0)", updated.GetProperty("reportedVersion").GetString());
+        Assert.Equal("tls-scan 5 (OpenSSL 3.5.0)", updated.GetProperty("reportedVersion").GetString());
 
         // Three scans of one host: it is named alpha, then beta, then alpha again, and its certificate is renewed on the way.
         async Task ScanAsync(string hour, string name, char certificate)
@@ -285,7 +285,7 @@ public sealed class DiverTests(CoveFixture fx)
         }
         // A machine that answers only SSH is found too, with the operating system its greeting names and what it offers.
         var linux = "{\"schema\":\"cove.tls-scan/1\",\"scanId\":\"t-ssh\",\"scanner\":\"COVE scan diver 2\",\"tls\":\"OpenSSL 3.5.0\",\"range\":\"192.168.50.0/24\",\"startedAt\":\"2026-12-01T03:30:00Z\",\"hosts\":[" +
-            "{\"address\":\"192.168.50.44\",\"hostname\":\"build-box.example.test\",\"hostnameSource\":\"dns\",\"endpoints\":[],\"ssh\":[{\"port\":22,\"observedAt\":\"2026-12-01T03:30:05Z\",\"banner\":\"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\",\"kex\":[\"sntrup761x25519-sha512@openssh.com\",\"curve25519-sha256\"],\"hostKeys\":[\"ssh-ed25519\"]}]}]}";
+            "{\"address\":\"192.168.50.44\",\"hostname\":\"build-box.example.test\",\"hostnameSource\":\"dns\",\"endpoints\":[],\"ssh\":[{\"port\":22,\"observedAt\":\"2026-12-01T03:30:05Z\",\"banner\":\"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\",\"kex\":[\"sntrup761x25519-sha512@openssh.com\",\"curve25519-sha256\"],\"hostKeys\":[\"ssh-ed25519\",\"ssh-rsa\"],\"ciphers\":[\"aes256-ctr\",\"aes128-cbc\"],\"macs\":[\"hmac-sha2-256\",\"hmac-md5\"]}]}]}";
         var sshSent = await host.SendAsync(AsDiver(HttpMethod.Post, "/divers/deliveries", key, new StringContent(linux, Encoding.UTF8, "application/json")));
         Assert.Equal("succeeded", await admin.WaitAsync("east", (await sshSent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("import").GetString()!));
         var box = (await (await fx.SignInAsync("demo:all")).GetAsync("east", "/api/v1/capability?" + CoveFixture.Window)).GetProperty("endpoints").EnumerateArray().Single(e => e.GetProperty("hostname").GetString() == "build-box.example.test");
@@ -296,6 +296,23 @@ public sealed class DiverTests(CoveFixture fx)
         // What the scan said beyond the result travels with it, so the owner reads the advice where the server is listed.
         var notes = box.GetProperty("evidence")[0].GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
         Assert.Contains(notes, n => n.StartsWith("advice:", StringComparison.Ordinal) && n.Contains("not a NIST standard", StringComparison.Ordinal));
+        // The rest of the greeting is kept as well: what it signs with, its ciphers and its MACs, and which are weak today.
+        string[] Listed(string name) => [.. box.GetProperty("evidence")[0].GetProperty(name).EnumerateArray().Select(v => v.GetString()!)];
+        Assert.Equal(["ssh-ed25519", "ssh-rsa"], Listed("hostKeys"));
+        Assert.Equal(["aes256-ctr", "aes128-cbc"], Listed("ciphers"));
+        Assert.Equal(["hmac-sha2-256", "hmac-md5"], Listed("macs"));
+        Assert.All(new[] { "ssh-rsa", "aes128-cbc", "hmac-md5" }, weak => Assert.Contains(notes, n => n.StartsWith("weak:", StringComparison.Ordinal) && n.Contains(weak, StringComparison.Ordinal)));
+        Assert.Equal("notQuantumSafe", box.GetProperty("authentication").GetProperty("state").GetString());
+
+        // Quantum-safe key exchange says nothing of the certificate: a classical one is a fact of its own beside it.
+        var both = "{\"schema\":\"cove.tls-scan/1\",\"scanId\":\"t-both\",\"scanner\":\"COVE scan diver 5\",\"tls\":\"OpenSSL 3.5.0\",\"range\":\"192.168.50.0/24\",\"startedAt\":\"2026-12-01T03:35:00Z\",\"hosts\":[" +
+            "{\"address\":\"192.168.50.47\",\"hostname\":\"half-ready.example.test\",\"hostnameSource\":\"dns\",\"endpoints\":[{\"port\":443,\"observedAt\":\"2026-12-01T03:35:05Z\",\"protocol\":\"TLSv1.3\",\"group\":\"X25519MLKEM768\",\"signature\":\"rsa_pss_rsae_sha256\",\"groupsAccepted\":[\"X25519MLKEM768\"],\"groupsRefused\":[]," +
+            "\"certificate\":{\"sha256\":\"" + new string('d', 64) + "\",\"subject\":\"half-ready.example.test\",\"issuer\":\"Example Test CA\",\"notBefore\":\"2026-01-01T00:00:00Z\",\"notAfter\":\"2027-06-01T00:00:00Z\",\"serial\":\"0D\",\"keyAlgorithm\":\"rsaEncryption\",\"keyBits\":2048,\"signatureAlgorithm\":\"sha256WithRSAEncryption\",\"names\":[]}}]}]}";
+        var bothSent = await host.SendAsync(AsDiver(HttpMethod.Post, "/divers/deliveries", key, new StringContent(both, Encoding.UTF8, "application/json")));
+        Assert.Equal("succeeded", await admin.WaitAsync("east", (await bothSent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("import").GetString()!));
+        var half = (await (await fx.SignInAsync("demo:all")).GetAsync("east", "/api/v1/capability?" + CoveFixture.Window)).GetProperty("endpoints").EnumerateArray().Single(e => e.GetProperty("hostname").GetString() == "half-ready.example.test");
+        var proof = half.GetProperty("authentication");
+        Assert.Equal(("offered", "notQuantumSafe", "rsa_pss_rsae_sha256", 2048), (half.GetProperty("status").GetString(), proof.GetProperty("state").GetString(), proof.GetProperty("signature").GetString(), proof.GetProperty("keyBits").GetInt32()));
 
         // A server whose only post-quantum offer is a withdrawn draft is not counted as quantum-safe, and one that speaks
         // TLS 1.2 at most never is, whatever the document claims.

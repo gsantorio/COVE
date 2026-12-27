@@ -494,7 +494,38 @@ describe('home and systems', () => {
     expect(ssh).toHaveTextContent('sntrup761x25519-sha512@openssh.com');
     expect(ssh).toHaveTextContent('Quantum-safe');
     expect(ssh).toHaveTextContent('not a NIST standard');
-    expect(ssh).toHaveTextContent('not a web certificate');
+    expect(ssh).toHaveTextContent('Host keys: not quantum-safe yet');
+    expect(ssh).toHaveTextContent('Weak today: Cipher aes128-cbc.');
+    expect(ssh).toHaveTextContent('MACs: hmac-sha2-256-etm@openssh.com, hmac-sha2-256, hmac-md5');
+    // The certificate is a fact of its own beside the key exchange.
+    expect(screen.getByText(whole('payroll.example.test:443')).closest('tr')).toHaveTextContent(
+      'Not quantum-safe yet: RSA, 3072-bit, signs with rsa_pss_rsae_sha256',
+    );
+    expect(screen.getByText(/^1 of 2 TLS servers that accept/)).toHaveTextContent('Key exchange comes first');
+  });
+
+  it('lists the authorities that outlive the threat date, and none without one', async () => {
+    const title = 'Authorities that outlive the threat date';
+    const { mock } = renderApp('/certificates?site=west');
+    await screen.findByRole('heading', { name: 'All certificates' });
+    expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument();
+    cleanup();
+    renderApp('/certificates?site=west', {
+      override: async (request, { pathname }) => {
+        if (pathname !== '/api/v1/certificates') return mock.handle(request);
+        const held = (await (await mock.handle(request)).json()) as { items: { subjectCommonName: string | null }[] };
+        const items = held.items.filter(({ subjectCommonName }) => subjectCommonName === 'Example Test Root CA');
+        return Response.json({
+          ...held,
+          outlivingAuthorities: { threatDate: '2035-01-01', yearOnly: true, total: 1, items },
+        });
+      },
+    });
+    const card = (await screen.findByRole('heading', { name: title })).closest('section');
+    expect(card).toHaveTextContent('1 certificate authority is still valid when the threat date (2035) comes');
+    expect(card).toHaveTextContent('Ends 2046-01-01');
+    expect(card).toHaveTextContent('There is nothing to re-key today.');
+    expect(screen.getAllByText(/^Still valid after the threat date/)).toHaveLength(1);
   });
 
   it('shows certificates by time left and lets an alert be added and fire', async () => {

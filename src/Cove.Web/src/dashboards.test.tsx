@@ -328,8 +328,8 @@ describe('systems and certificates', () => {
       'Expired1 certificate',
       '30 days or less1 certificate',
       '31 to 90 days0 certificates',
-      '91 days to 1 year0 certificates',
-      'Over 1 year1 certificate',
+      '91 days to 1 year1 certificate',
+      'Over 1 year3 certificates',
       'Renew themselves0 certificates',
     ]);
     const [expired] = bands;
