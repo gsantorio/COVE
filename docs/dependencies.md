@@ -56,6 +56,7 @@ Cipherazzi v1.4 (`NoMoreFood/Cipherazzi`, commit `a22ef216d0a091ac294f5dede2505c
   | `IBMPlexMono-Regular-Latin1.woff2` | `@ibm/plex-mono` 2.5.0, `fonts/split/woff2` | `e8993d946649b9d01abb1ed06d574b19d8ea3e66b5c3948602db335c44c18e56` |
 
   Keep the [license files](web/design/Licenses/) with the corresponding assets; IBM's is `ibm-plex-OFL.txt`.
+- `src/Cove.Data/Certificates/public-roots.json`: name, organization and SHA-256 of the 167 roots in Mozilla's program, 112 of them trusted for web servers. From the [Common CA Database (CCADB)](https://www.ccadb.org/) report [Included CA certificates](https://ccadb.my.salesforce-sites.com/mozilla/IncludedCACertificateReportCSVFormat), read on 2026-12-27. [CDLA-Permissive-2.0](https://www.ccadb.org/rootstores/usage), attribution required. To refresh it, take the same columns from the report and set `readOn`.
 - `contracts/schemas/cyclonedx/1.6` and `1.7`: unmodified CycloneDX JSON schemas from `CycloneDX/specification` tags `1.6.2` and `1.7.2` (Apache-2.0, license file included; SHA-256 values and source URLs in `contracts/schemas/cyclonedx/README.md`). They are embedded in `Cove.Connectors` so validation needs no network.
 
 Licenses in the .NET table were read from each package's nuspec in the local package cache on 2026-12-22, those of Npgsql on 2026-12-25.

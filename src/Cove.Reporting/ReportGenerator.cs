@@ -18,7 +18,7 @@ public sealed record GeneratedReport(byte[] Content, ReportMetadata Metadata, in
 /// Loads one report through the shared query layer, inside the site already bound to the unit of work, and renders it.
 /// Direct table reads below fetch names and identity links only; every count and rate comes from the query layer.
 /// </summary>
-public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, PlanningQueries planning, GoalQueries goals, RegisterQueries registers, SnapshotService snapshots,
+public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, LifetimeQueries lifetimes, PlanningQueries planning, GoalQueries goals, RegisterQueries registers, SnapshotService snapshots,
     WorkflowService workflow, CoveOptions options, TimeProvider clock)
 {
     /// <summary>Row limits. A table that reaches one says so in the file and in the metadata.</summary>
@@ -93,7 +93,7 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
             case ReportKinds.Certificates:
                 {
                     var rows = await inventory.CertificatesAsync(F("search"), F("expiringWithinDays") is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : null, null, ct);
-                    return (ReportBuilders.Certificates(rows), Limited(("Certificates", rows.Count, InventoryQueryLimit)));
+                    return (ReportBuilders.Certificates(rows, await lifetimes.OfAsync(rows, true, ct)), Limited(("Certificates", rows.Count, InventoryQueryLimit)));
                 }
             case ReportKinds.Suppliers:
                 {

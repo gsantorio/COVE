@@ -1,10 +1,11 @@
 import type { Schemas } from '../api/client';
 import { formatCount } from './format';
+import { isAuthority } from './systems';
 
 type Certificate = Schemas['Certificate'];
 
 /** Days a certificate was issued for, when both ends of its life are known. */
-const issuedFor = (certificate: Certificate) =>
+export const issuedFor = (certificate: Certificate) =>
   certificate.notBefore && certificate.notAfter
     ? (Date.parse(certificate.notAfter) - Date.parse(certificate.notBefore)) / 86_400_000
     : undefined;
@@ -60,6 +61,46 @@ export const countByTimeLeft = (certificates: readonly Certificate[]) =>
     ...bucket,
     count: inUse(certificates).filter((certificate) => timeLeftOf(certificate) === bucket.id).length,
   }));
+
+/**
+ * Servers' own certificates by who issued them, and those whose successor has to be shorter. None of it is a fault: a
+ * certificate issued before a limit changed stays valid.
+ */
+export const BY_ISSUER = [
+  { id: 'public', name: 'From a public authority', has: (row: Certificate) => row.issuer?.kind === 'public' },
+  { id: 'own', name: 'Your own, or not public', has: (row: Certificate) => row.issuer?.kind === 'own' },
+  { id: 'unknown', name: 'Not known if public', has: (row: Certificate) => (row.issuer?.kind ?? 'unknown') === 'unknown' },
+  { id: 'shorter', name: 'Next one must be shorter', has: (row: Certificate) => row.renewalLimitDays != null },
+] as const;
+
+/** An authority's certificate: servers sent it above their own, or another certificate names it. */
+export const isIssuing = (certificate: Certificate) => isAuthority(certificate) || (certificate.issuer?.isAuthority ?? false);
+
+export const countByIssuer = (certificates: readonly Certificate[]) => {
+  const own = inUse(certificates).filter((certificate) => !isIssuing(certificate));
+  return BY_ISSUER.map((group) => ({ ...group, count: own.filter(group.has).length }));
+};
+
+/** In a few words, for the list. What rests on a name only "appears". */
+export function issuerText({ issuer }: Certificate): string {
+  if (issuer?.kind === 'public') return issuer.certain ? 'Public' : 'Appears public';
+  if (issuer?.kind === 'own') return issuer.certain ? 'Your own' : 'Appears not public';
+  return 'Not known if public';
+}
+
+/**
+ * The one thing to do about a server's certificate that is not quantum-safe. For a public one: Baseline Requirements 2.3.2,
+ * section 6.1.5, allow RSA and the curves P-256, P-384 and P-521 and "no other algorithms", read on 2026-12-27:
+ * https://cabforum.org/working-groups/server/baseline-requirements/requirements/. It says nothing of what is on sale.
+ */
+export function adviceOn(certificate: Certificate): string | undefined {
+  if (isIssuing(certificate) || quantumState(certificate) !== 'classical') return undefined;
+  if (certificate.issuer?.kind === 'public')
+    return 'Nothing to buy yet: the rules for public TLS certificates allow only RSA and elliptic-curve keys (read 2026-12-27). Keep key exchange quantum-safe, and automate renewal.';
+  if (certificate.issuer?.kind === 'own')
+    return `${certificate.issuer.certain ? 'Your own authority' : 'If this authority is yours, it'} can issue ML-DSA certificates once its software supports them. Test that, and plan the new hierarchy.`;
+  return 'Ask whoever issued it whether and when they can issue a quantum-safe one.';
+}
 
 /** What to call a certificate: its subject, else a name it was issued for, else where it was seen. */
 export const nameOf = (

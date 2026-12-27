@@ -367,7 +367,7 @@ describe('systems and certificates', () => {
     expect(bands.map((band) => band.textContent)).toEqual([
       'Expired1 certificate',
       '30 days or less1 certificate',
-      '31 to 90 days0 certificates',
+      '31 to 90 days1 certificate',
       '91 days to 1 year1 certificate',
       'Over 1 year3 certificates',
       'Renew themselves0 certificates',

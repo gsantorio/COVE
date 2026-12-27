@@ -128,8 +128,8 @@ describe('the breakdown', () => {
     expect(row('SSH logins that offer quantum-safe')).toHaveTextContent(
       '1 of 11 with another hybrid (not a NIST standard)',
     );
-    await within(breakdown).findByText('1 of 6');
-    expect(row('Quantum-safe certificates')).toHaveTextContent('1 of 6');
+    await within(breakdown).findByText('1 of 7');
+    expect(row('Quantum-safe certificates')).toHaveTextContent('1 of 7');
     expect(document.querySelector('main')?.textContent?.match(/ML-KEM/g)).toHaveLength(1);
   });
 
@@ -354,7 +354,7 @@ describe('the words of All figures', () => {
     const breakdown = await region('TLS, SSH and certificates');
     await waitFor(() =>
       expect(breakdown).toHaveTextContent(
-        '1 of 6Only the 6 closest to their end date are counted. More certificates are on record.',
+        '1 of 7Only the 7 closest to their end date are counted. More certificates are on record.',
       ),
     );
   });

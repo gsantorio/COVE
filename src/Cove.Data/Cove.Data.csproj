@@ -24,6 +24,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Policy/Templates/*.json" LogicalName="Cove.PolicyTemplates.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Planning/obligation-library.json" LogicalName="Cove.obligation-library.json" />
+    <EmbeddedResource Include="Certificates/public-roots.json" LogicalName="Cove.public-roots.json" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Data.Certificates;
 using Cove.Data.Queries;
 using Cove.Reporting;
 using Cove.Reporting.Writers;
@@ -14,6 +15,19 @@ public sealed class ContentTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir!.FullName, "Cove.sln"))) dir = dir.Parent;
         return Path.Combine(dir.FullName, relative);
+    }
+
+    [Fact]
+    public void Certificates_name_who_issued_them_and_the_renewals_a_year_of_each_owner()
+    {
+        var issued = TestData.Certificate(1, "classical", "classical") with { Issuer = new(CertificateIssuerDto.Public, false, "Its chain names a public root.", false), RenewalLimitDays = 100 };
+        var sections = ReportBuilders.Certificates([issued], new(new("Rules", "https://example.test/rules", new(2026, 12, 27)), [new(new(2026, 3, 15), 200), new(new(2027, 3, 15), 100)], 3, 1, [6, 12],
+            [new("Dana Whitfield", 2, [4, 8]), new(null, 1, [2, 4])]));
+        var (list, renewals) = ((TableSection)sections[0], (TableSection)sections.Single(s => s.Key == "renewals"));
+        Assert.Equal(["Appears to be a public authority", "Its chain names a public root.", 100], list.Rows[0].TakeLast(3));
+        Assert.Equal(["Owner", "Certificates", "At most 200 days, from 2026-03-15", "At most 100 days, from 2027-03-15"], renewals.Columns.Select(c => c.Header));
+        Assert.Equal([["Dana Whitfield", 2, 4, 8], ["No owner on record", 1, 2, 4]], renewals.Rows);
+        Assert.Contains("https://example.test/rules", renewals.Note, StringComparison.Ordinal);
     }
 
     [Fact]

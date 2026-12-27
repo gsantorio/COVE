@@ -3,7 +3,7 @@ How to read this: "More → Records → CBOMs" is a path in the menu. A page wit
 MAIN PAGES
 Home: how many servers accept quantum-safe key exchange, what changed and what to do next. "All figures" there shows the rest.
 Systems: the servers that people and programs connect to, each with its test result, how it proves who it is, and what it takes to fix it (a setting, an upgrade or a replacement), and its open work. "Start work" there creates a work item where there is no finding.
-Certificates: every known one, soonest to end first. Readers of details also see authorities still valid after the threat date. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
+Certificates: every known one, soonest to end first; who issued each (public, your own, not known), and the renewals a year as public ones get shorter. Readers of details also see authorities still valid after the threat date. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
 Traffic: the encryption that computers really used, connection by connection. For readers of details.
 
 MORE → WORK

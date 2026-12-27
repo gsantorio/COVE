@@ -838,6 +838,20 @@ const ASSETS: S['Asset'][] = [
 
 export const assetId = (name: string) => ASSETS.find((row) => row.name === name)?.id;
 
+/** The issuing authority and the root are both on record, and no public list names them. */
+const OWN: S['CertificateIssuer'] = {
+  ...{ kind: 'own', certain: false, isAuthority: false },
+  basis: 'Its chain leads to Example Test Root CA, which is not on the list of public roots.',
+};
+const PUBLIC: S['CertificateIssuer'] = {
+  ...{ kind: 'public', certain: false, isAuthority: false },
+  basis: 'Its chain names Example Public Root, a public root of Example Trust Services (fictional).',
+};
+const NO_CHAIN: S['CertificateIssuer'] = {
+  ...{ kind: 'unknown', certain: false, isAuthority: false },
+  basis: 'Only the name of its issuer is on record, not the chain above it.',
+};
+
 const certificate = (id: number, name: string, changes: Partial<S['Certificate']>): S['Certificate'] => ({
   id: uuid(id),
   sha256: String(id).padStart(4, '0').repeat(16),
@@ -861,6 +875,8 @@ const certificate = (id: number, name: string, changes: Partial<S['Certificate']
   evidenceId: null,
   source: 'Context files',
   replaced: false,
+  issuer: OWN,
+  renewalLimitDays: null,
   ...changes,
 });
 
@@ -879,7 +895,11 @@ const presented = (role: string, chainPosition: number, hostname: string): Parti
 });
 
 const CERTIFICATES: S['Certificate'][] = [
+  // Issued for a year by a public authority: still valid, and the next one has to be shorter.
   certificate(1201, 'payroll.example.test', {
+    issuerCommonName: 'Example Public TLS CA 1',
+    issuer: PUBLIC,
+    renewalLimitDays: 200,
     observedUses: 1,
     binding: 'Seen in use at 1 place.',
     evidenceState: 'observed',
@@ -898,6 +918,8 @@ const CERTIFICATES: S['Certificate'][] = [
     ],
   }),
   certificate(1202, 'future-payroll.example.test', {
+    issuerCommonName: 'Example Partner CA',
+    issuer: NO_CHAIN,
     subjectKeyAlgorithm: 'ML-DSA-65',
     subjectKeyBits: null,
     subjectKeyClassification: 'postQuantum',
@@ -908,6 +930,7 @@ const CERTIFICATES: S['Certificate'][] = [
   certificate(1204, 'timekeeping.example.test', {
     ...presented('serverLeaf', 0, 'timekeeping.example.test'),
     issuerCommonName: 'Example Test Post-Quantum CA',
+    issuer: NO_CHAIN,
     subjectKeyAlgorithm: 'ML-DSA-65',
     subjectKeyBits: null,
     subjectKeyClassification: 'postQuantum',
@@ -918,6 +941,7 @@ const CERTIFICATES: S['Certificate'][] = [
   }),
   certificate(1205, 'Example Test Issuing CA', {
     ...presented('intermediate', 1, 'reports.example.test'),
+    issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
     daysToExpiry: 1490,
@@ -926,13 +950,44 @@ const CERTIFICATES: S['Certificate'][] = [
   // The kind of authority that is still trusted when a threat date such as 2035 comes.
   certificate(1206, 'Example Test Root CA', {
     ...presented('root', 2, 'reports.example.test'),
+    issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
     subjectKeyBits: 4096,
     daysToExpiry: 6970,
     notAfter: '2046-01-01T00:00:00Z',
   }),
+  // Renewed by a tool, and already shorter than any limit but the last.
+  certificate(1207, 'status.example.test', {
+    ...presented('serverLeaf', 0, 'status.example.test'),
+    issuerCommonName: 'Example Public TLS CA 1',
+    issuer: PUBLIC,
+    notBefore: '2026-11-01T00:00:00Z',
+    notAfter: '2027-01-30T00:00:00Z',
+    daysToExpiry: 60,
+  }),
 ];
+
+/** The steps as the server ships them, and the renewals of the two public certificates above. */
+const publicLifetimes = (owners: boolean): S['PublicLifetimes'] => ({
+  source: {
+    title: 'CA/Browser Forum, Baseline Requirements 2.3.2, section 6.3.2',
+    url: 'https://cabforum.org/working-groups/server/baseline-requirements/requirements/',
+    readOn: '2026-12-27',
+  },
+  steps: [
+    { from: '2026-03-15', days: 200 },
+    { from: '2027-03-15', days: 100 },
+    { from: '2029-03-15', days: 47 },
+  ],
+  ...{ certificates: 2, longer: 1, renewalsPerYear: [7, 9, 16] },
+  owners: owners
+    ? [
+        { name: 'Dana Whitfield', certificates: 1, renewalsPerYear: [2, 4, 8] },
+        { name: null, certificates: 1, renewalsPerYear: [5, 5, 8] },
+      ]
+    : null,
+});
 
 const BOM: S['BomSummary'] = {
   id: uuid(1301),
@@ -1393,6 +1448,10 @@ export function createG2(more = false) {
           outlivingAuthorities: threat?.date
             ? { threatDate: threat.date, yearOnly: threat.yearOnly, total: outliving.length, items: outliving }
             : null,
+          publicLifetimes:
+            state.west && !params.has('search') && within === null && !params.has('goal')
+              ? publicLifetimes(can(me, 'aggregates.read'))
+              : null,
         });
       }
       case 'crypto-uses':

@@ -18,13 +18,20 @@ import { Card } from '../components/charts';
 import { ROLES } from '../components/data';
 import { ConfirmButton, Form, Refusal, TextField, UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
+import { RenewalsAhead } from '../components/renewalsAhead';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import {
   addressesOf,
+  adviceOn,
+  BY_ISSUER,
   certificateTally,
+  countByIssuer,
   firingOnce,
   inUse,
+  isIssuing,
+  issuedFor,
+  issuerText,
   keyName,
   nameOf,
   partsApart,
@@ -41,7 +48,6 @@ import {
   endText,
   expiryText,
   expiryTone,
-  isAuthority,
   ownersOf,
   standalone,
 } from '../lib/systems';
@@ -231,6 +237,7 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
   const { items, total } = authorities;
   const date = threatText({ date: authorities.threatDate, yearOnly: authorities.yearOnly });
   const [verb, their] = total === 1 ? ['is', 'its name'] : ['are', 'their names'];
+  const anyOwn = items.some(({ issuer }) => issuer?.kind !== 'public');
   const unread = items.some((authority) => authority.subjectKeyClassification === 'unknown');
   return (
     <Card title="Authorities that outlive the threat date">
@@ -259,6 +266,7 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
                     ? 'Root'
                     : `Issued by ${authority.issuerCommonName ?? 'unknown'}`}{' '}
                   · {keyName(authority)}
+                  {authority.issuer?.kind === 'public' && ` · ${issuerText(authority)}`}
                 </span>
               </span>
               <span>Ends {formatDate(authority.notAfter)}</span>
@@ -270,10 +278,69 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
         <p className="text-sm text-muted">The {formatCount(items.length)} that end last are listed.</p>
       )}
       <p className="text-muted">
-        Plan a quantum-safe hierarchy now: a new root and new issuing authorities, trusted by your devices before that
-        date. There is nothing to re-key today.
+        {anyOwn
+          ? 'Plan a quantum-safe hierarchy now: a new root and new issuing authorities, trusted by your devices before that date.'
+          : 'They are public: whoever runs them has to replace them.'}{' '}
+        There is nothing to re-key today.
       </p>
     </Card>
+  );
+}
+
+/** Who issued the servers' own certificates. Each count opens its certificates in the list. */
+function Issuers({ certificates, selected }: { certificates: readonly Schemas['Certificate'][]; selected?: string }) {
+  const scoped = useScopedLink();
+  const [params] = useUrlState();
+  const [shared, own, unknown, shorter] = countByIssuer(certificates).map(({ id, count }) => {
+    const text = {
+      public: `${formatCount(count)} public`,
+      own: `${formatCount(count)} your own or not public`,
+      unknown: `${formatCount(count)} not known`,
+      shorter: `${plural(count, 'public certificate')} must be shorter when renewed`,
+    }[id];
+    return (
+      <span key={id} className={count === 0 ? 'text-muted' : undefined}>
+        {count === 0 ? (
+          text
+        ) : (
+          <Link
+            to={scoped('/certificates', { issuer: id, contains: params.get('contains') ?? '' })}
+            aria-current={selected === id ? 'true' : undefined}
+            className="link"
+          >
+            {text}
+          </Link>
+        )}
+      </span>
+    );
+  });
+  return (
+    <p>
+      Issued by: {shared} · {own} · {unknown}.{' '}
+      {certificates.some(({ renewalLimitDays, replaced }) => renewalLimitDays != null && !replaced) && <>{shorter}.</>}
+    </p>
+  );
+}
+
+/** What is known of the next certificate, the one thing to do, and what that rests on. */
+function NextStep({ certificate }: { certificate: Schemas['Certificate'] }) {
+  const advice = adviceOn(certificate);
+  const limit = certificate.renewalLimitDays;
+  if (!advice && limit == null) return null;
+  return (
+    <details className="pt-1 text-sm font-normal">
+      <summary>The next one</summary>
+      <div className="space-y-1.5 pt-1">
+        {limit != null && (
+          <p>
+            Issued for {plural(Math.ceil(issuedFor(certificate) ?? 0), 'day')}. The next one may last at most{' '}
+            {plural(limit, 'day')}.{!advice && ' Automate renewal.'}
+          </p>
+        )}
+        {advice && <p>{advice}</p>}
+        {certificate.issuer && <p className="text-muted">{certificate.issuer.basis}</p>}
+      </div>
+    </details>
   );
 }
 
@@ -313,6 +380,7 @@ export function Certificates() {
   const scoped = useScopedLink();
   const [params] = useUrlState();
   const left = TIME_LEFT.find((bucket) => bucket.id === params.get('left'));
+  const issued = BY_ISSUER.find((group) => group.id === params.get('issuer'));
   const search = params.get('contains') ?? '';
   const certificates = useQuery(certificatesQuery(site, {}));
   const goal = useGoalLeft('certificates');
@@ -351,6 +419,7 @@ export function Certificates() {
     .filter(
       ({ certificate, addresses, owners }) =>
         (!left || timeLeftOf(certificate) === left.id) &&
+        (!issued || (!isIssuing(certificate) && issued.has(certificate))) &&
         contains(
           search,
           certificate.subjectCommonName,
@@ -390,6 +459,10 @@ export function Certificates() {
               {tally.unknown > 0 && `, ${formatCount(tally.unknown)} with a method that is not known`}.{' '}
               <span className="text-muted">Time left says when to renew, not whether it is quantum-safe.</span>
             </p>
+            <Issuers certificates={certificates.data.items} selected={issued?.id} />
+            {certificates.data.publicLifetimes && certificates.data.publicLifetimes.certificates > 0 && (
+              <RenewalsAhead lifetimes={certificates.data.publicLifetimes} />
+            )}
           </Card>
           <WhenTheyEnd certificates={certificates.data.items} cut={cut} />
           {outliving && outliving.total > 0 && (
@@ -397,11 +470,11 @@ export function Certificates() {
           )}
           <section aria-labelledby="list" className="section">
             <h2 id="list">
-              {left ? left.name : 'All certificates'}
-              {(left ?? (search || goal.limits)) &&
+              {[left?.name, issued?.name].filter(Boolean).join(' · ') || 'All certificates'}
+              {(left ?? issued ?? (search || goal.limits)) &&
                 !ofGoal.isError &&
                 ` · ${formatCount(rows.length)} of ${plural(tally.total, 'certificate')}`}
-              {left && (
+              {(left ?? issued) && (
                 <Link to={scoped('/certificates', { contains: search })} className="ml-3 text-sm font-normal">
                   Show all
                 </Link>
@@ -417,7 +490,7 @@ export function Certificates() {
             <GoalLeft
               goal={goal}
               everything="Show every certificate"
-              shown={left || search || ofGoal.isError ? undefined : rows.length}
+              shown={left || issued || search || ofGoal.isError ? undefined : rows.length}
             />
             {ofGoal.isError ? (
               <ErrorNotice
@@ -425,7 +498,7 @@ export function Certificates() {
                 subject="the certificates of the goal"
                 onRetry={() => void ofGoal.refetch()}
               />
-            ) : rows.length === 0 && goal.left && ((!left && !search) || goal.left.items.length === 0) ? (
+            ) : rows.length === 0 && goal.left && ((!left && !issued && !search) || goal.left.items.length === 0) ? (
               <NothingToOpen left={goal.left} />
             ) : rows.length === 0 ? (
               <Notice title="No certificate matches">Change or clear the search.</Notice>
@@ -460,16 +533,21 @@ export function Certificates() {
                                 addresses,
                               )}
                             />
-                            {isAuthority(certificate) && (
+                            {isIssuing(certificate) && (
                               <span className="block pt-0.5 text-xs font-normal text-muted">
-                                Certificate authority, sent by the servers it signed for
+                                Certificate authority
+                                {addresses.length > 0 && ', sent by the servers it signed for'}
                               </span>
                             )}
                             {outlives.has(certificate.id) && (
                               <span className="block pt-0.5 text-xs font-normal text-muted">
-                                Still valid after the threat date. Plan a quantum-safe successor.
+                                Still valid after the threat date.{' '}
+                                {certificate.issuer?.kind === 'public'
+                                  ? 'Whoever runs it has to replace it.'
+                                  : 'Plan a quantum-safe successor.'}
                               </span>
                             )}
+                            <NextStep certificate={certificate} />
                           </td>
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-3`}>
                             {addresses.length > 0 ? (
@@ -498,6 +576,9 @@ export function Certificates() {
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-6`}>
                             <Said>Issued by </Said>
                             {certificate.issuerCommonName ?? 'Unknown'}
+                            {(!isIssuing(certificate) || certificate.issuer?.kind === 'public') && (
+                              <span className="block text-sm text-muted">{issuerText(certificate)}</span>
+                            )}
                           </td>
                           <td
                             {...ROLES.cell}
@@ -530,7 +611,7 @@ export function Certificates() {
               </TableRegion>
             )}
           </section>
-          {replaced.length > 0 && !left && !search && !goal.limits && (
+          {replaced.length > 0 && !left && !issued && !search && !goal.limits && (
             <section aria-labelledby="replaced" className="section text-muted">
               <h2 id="replaced">Replaced · {formatCount(replaced.length)}</h2>
               <p className="text-sm">
