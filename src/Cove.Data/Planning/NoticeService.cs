@@ -88,9 +88,10 @@ public sealed class NoticeService(CoveDbContext db, ISiteContext site, TimeProvi
             Want("dueDate", string.IsNullOrWhiteSpace(m.OwnerName) ? Unassigned : m.OwnerName, "milestone", m.Key, m.TargetDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 m.TargetDate < asOf ? $"Milestone {m.Key} was due on {m.TargetDate:yyyy-MM-dd}; earliest date now {m.EarliestDate:yyyy-MM-dd}." : $"Milestone {m.Key} is due on {m.TargetDate:yyyy-MM-dd}; earliest date now {m.EarliestDate:yyyy-MM-dd}.", m.TargetDate);
 
-        var keys = wanted.Select(n => n.DedupeKey).Distinct().ToList();
-        var existing = (await db.Notices.AsNoTracking().Where(n => keys.Contains(n.DedupeKey)).Select(n => n.DedupeKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-        var fresh = wanted.Where(n => !existing.Contains(n.DedupeKey)).DistinctBy(n => n.DedupeKey).ToList();
+        // The database takes two keys for one when only their letter case differs, and so does this.
+        var keys = wanted.Select(n => n.DedupeKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var existing = (await db.Notices.AsNoTracking().Where(n => keys.Contains(n.DedupeKey)).Select(n => n.DedupeKey).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fresh = wanted.Where(n => !existing.Contains(n.DedupeKey)).DistinctBy(n => n.DedupeKey, StringComparer.OrdinalIgnoreCase).ToList();
         db.Notices.AddRange(fresh);
         if (fresh.Count > 0) db.AuditEvents.Add(Pipeline.Audit.Event(site, clock.GetUtcNow(), "notices.raised", "notice", month, null, new { count = fresh.Count }));
         await db.SaveChangesAsync(ct);

@@ -30,6 +30,17 @@ public static class Common
         return true;
     }
 
+    /// <summary>An ID to filter by. A value that is no ID is refused: leaving the filter out would answer with everything.</summary>
+    public static bool TryId(HttpContext http, string name, out Guid? id, out IResult? refused)
+    {
+        (id, refused) = (null, null);
+        var text = http.Request.Query[name].ToString();
+        if (text.Length == 0) return true;
+        if (Guid.TryParse(text, out var parsed)) { id = parsed; return true; }
+        refused = Problems.Invalid(http, "invalid_filter", name + " must be a UUID.");
+        return false;
+    }
+
     public static int Limit(HttpContext http) =>
         int.TryParse(http.Request.Query["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 200) : 50;
 
