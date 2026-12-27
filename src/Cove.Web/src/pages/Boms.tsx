@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { type Schemas } from '../api/client';
 import { bomQuery, bomsQuery, connectorsQuery, suppliersQuery } from '../api/queries';
 import { ConnectionsLink, Gate } from '../components/access';
+import { classText } from '../components/crypto';
 import { DataTable, QueryView, Tabs, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
 import { UploadFile } from '../components/upload';
@@ -131,7 +132,7 @@ const COMPONENTS: Column<S['BomComponent']>[] = [
       [row.cryptoAssetType, row.primitive, row.parameterSetIdentifier].filter(Boolean).join(', ') || NONE,
   },
   { header: 'Function', cell: (row) => (row.function ? label(row.function) : NONE) },
-  { header: 'Classification', cell: (row) => (row.classification ? label(row.classification) : NONE) },
+  { header: 'Classification', cell: (row) => (row.classification ? classText(row.classification as S['CryptoClass'], row.weaknessReason) : NONE) },
   {
     header: 'Observed in use',
     cell: (row) => (row.observedInUse ? <Badge>Observed</Badge> : 'Not observed'),

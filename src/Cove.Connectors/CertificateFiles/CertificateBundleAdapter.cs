@@ -43,34 +43,6 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
         FieldAllowlist = ["fingerprint", "subject", "subjectAltName", "issuer", "serialNumber", "validity.notBefore", "validity.notAfter", "subjectPublicKeyInfo.algorithm", "subjectPublicKeyInfo.keySize", "signatureAlgorithm"],
     };
 
-    /// <summary>Fixed names, so that a revision does not change with the platform. Any other algorithm keeps its OID.</summary>
-    private static readonly Dictionary<string, string> Algorithms = new(StringComparer.Ordinal)
-    {
-        ["1.2.840.113549.1.1.1"] = "rsaEncryption",
-        ["1.2.840.113549.1.1.4"] = "md5WithRSAEncryption",
-        ["1.2.840.113549.1.1.5"] = "sha1WithRSAEncryption",
-        ["1.2.840.113549.1.1.10"] = "RSASSA-PSS",
-        ["1.2.840.113549.1.1.11"] = "sha256WithRSAEncryption",
-        ["1.2.840.113549.1.1.12"] = "sha384WithRSAEncryption",
-        ["1.2.840.113549.1.1.13"] = "sha512WithRSAEncryption",
-        ["1.2.840.10045.2.1"] = "ECDSA",
-        ["1.2.840.10045.4.1"] = "ecdsa-with-SHA1",
-        ["1.2.840.10045.4.3.2"] = "ecdsa-with-SHA256",
-        ["1.2.840.10045.4.3.3"] = "ecdsa-with-SHA384",
-        ["1.2.840.10045.4.3.4"] = "ecdsa-with-SHA512",
-        ["1.2.840.10040.4.1"] = "DSA",
-        ["2.16.840.1.101.3.4.3.2"] = "dsa-with-SHA256",
-        ["1.3.101.112"] = "Ed25519",
-        ["1.3.101.113"] = "Ed448",
-    };
-
-    private static readonly Dictionary<string, string> Curves = new(StringComparer.Ordinal)
-    {
-        ["1.2.840.10045.3.1.7"] = "P-256",
-        ["1.3.132.0.34"] = "P-384",
-        ["1.3.132.0.35"] = "P-521",
-    };
-
     /// <summary>Any armour line that names a private key or a PKCS#12 container, whatever the tool that wrote it.</summary>
     [GeneratedRegex(@"--\s?(BEGIN|END)[^\r\n]{0,64}?(PRIVATE KEY|PKCS ?#?12)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeyArmour();
@@ -243,9 +215,8 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
     private static string? Name(string? oid, string field, List<string> reasons)
     {
         if (string.IsNullOrEmpty(oid)) { reasons.Add($"{field}: not stated"); return null; }
-        if (Algorithms.TryGetValue(oid, out var name)) return name;
-        // The post-quantum and hybrid algorithms are named by the registry, from the lists NIST and IANA keep.
-        if (AlgorithmRegistry.ClassifySignature(oid).Identity is { } known) return known;
+        // Fixed names, so that a revision does not change with the platform. Any other algorithm keeps its OID.
+        if (AlgorithmRegistry.CertificateName(oid) is var name && name != oid) return name;
         reasons.Add($"{field}: kept as its object identifier, because this adapter has no name for it");
         return oid.Length <= MaxText ? oid : throw new RowRejectedException(ErrorCodes.LimitExceeded, $"Field '{field}' is too long.", field);
     }
@@ -261,7 +232,7 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
                     using (var rsa = key.GetRSAPublicKey()) return (rsa!.KeySize, null);
                 case "1.2.840.10045.2.1":
                     var curve = AsnDecoder.ReadObjectIdentifier(key.EncodedParameters?.RawData, AsnEncodingRules.DER, out _);
-                    using (var ec = key.GetECDsaPublicKey()) return (ec!.KeySize, Curves.GetValueOrDefault(curve, curve));
+                    using (var ec = key.GetECDsaPublicKey()) return (ec!.KeySize, AlgorithmRegistry.CurveName(curve));
             }
         }
         catch (Exception error) when (error is CryptographicException or AsnContentException or PlatformNotSupportedException)

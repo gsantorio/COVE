@@ -45,7 +45,9 @@ What one asset is:
 - **Code:** one algorithm for one use and one key size, however many lines have it. Keys written in the code: one for each file. Uses without a name: one for each kind of use.
 - **Supplier:** each cryptographic part of the bill, as the supplier wrote it. The name also gives the curve, mode and padding when the bill has them. "Where" names the component of the bill that holds or provides it. A dash means that the bill names none.
 
-A certificate is not quantum-safe when its key or its signature is not. A protocol version, such as TLS 1.3, is not known: the version does not say which algorithms are used.
+A certificate is not quantum-safe when its key or its signature is not. A protocol version, such as TLS 1.3, is not known: the version does not say which algorithms are used. SSL 2.0 and 3.0 and TLS 1.0 and 1.1 are not quantum-safe: they are no longer allowed, and quantum-safe key exchange needs TLS 1.3.
+
+A post-quantum algorithm that is a withdrawn draft (Kyber, Dilithium, SPHINCS+) or broken (SIKE, Rainbow) counts as weak today, not as quantum-safe. A certificate with one of them is not quantum-safe.
 
 ## Comparing two lists
 
@@ -58,6 +60,8 @@ SHA-1, 3DES and RC4 are written in many ways, so each is one asset for one use, 
 ## The file
 
 The download is a CycloneDX 1.6 JSON document. For a system, each asset has the properties `cove:evidenceState` and `cove:origin`, and the document names the window, the knowledge date and what was left out. A supplier's list is the bill as COVE read it, so it can also hold parts without cryptography. The list of a code review has one part for each asset the page counts, and one for each library. The page of the review and the CBOM page give the same file. A script that asks for `/api/v1/code-scans/{id}/export?format=cbom` gets one part for each algorithm instead, so its count is lower.
+
+Each algorithm has a kind (`primitive`), such as `signature`, `kem` or `mac`. `nistQuantumSecurityLevel` is the security category NIST gives a parameter set, such as 3 for ML-KEM-768. It is 0 for what a quantum computer breaks. It is missing when the name gives no parameter set, for hashes, for drafts and for hybrids, because NIST lists no category for those.
 
 The file names servers and weak spots. Treat it like a report. Each download is in the audit trail.
 

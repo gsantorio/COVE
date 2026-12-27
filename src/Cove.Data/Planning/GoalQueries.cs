@@ -220,7 +220,7 @@ public sealed class GoalQueries(CoveDbContext db, ISiteContext site, TimeProvide
         var last = addresses.Select(a => (a.Systems, Use: byEndpoint[a.Id].Concat(a.Hostname is null ? [] : byAddress[Address(a.Hostname, a.Port)]).MaxBy(u => u.At))).Where(x => x.Use is not null).ToList();
         var shas = last.Select(x => x.Use!.Sha256).Distinct().ToList();
         var certificates = (await db.Certificates.AsNoTracking().Where(c => shas.Contains(c.Sha256)).ToListAsync(ct)).ToDictionary(c => c.Sha256, c => new GoalItem(c.Id, c.SubjectCommonName ?? "",
-            GoalProgress.Certificate(AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits).Classification, AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm).Classification)), StringComparer.OrdinalIgnoreCase);
+            GoalProgress.Certificate(AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits), AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm))), StringComparer.OrdinalIgnoreCase);
         return last.Where(x => certificates.ContainsKey(x.Use!.Sha256)).SelectMany(x => x.Systems.Select(s => (System: s, Item: certificates[x.Use!.Sha256]))).ToLookup(x => x.System, x => x.Item);
     }
 

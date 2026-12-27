@@ -501,7 +501,8 @@ public static partial class CodeScanner
         /// <summary>The verdict is the registry's. This only chooses the question, and words an unknown for someone who reads code.</summary>
         private AlgorithmClass Judge(CodeRule rule, string written, int? bits)
         {
-            if (rule.Read == "protocol") return Unknown(CodeUnknown.Version);
+            if (rule.Read == "protocol")
+                return AlgorithmRegistry.ClassifyProtocol(rules.Names.GetValueOrDefault(written, written)) is { Classification: not CryptoClass.Unknown } old ? old : Unknown(CodeUnknown.Version);
             // "RSA/ECB/OAEPWithSHA-1AndMGF1Padding" is RSA encryption. The hash in its padding signs nothing.
             if (rule.Function == CodeFunction.Encryption && rule.Read is null) written = written.Split('/')[0].Trim();
             var name = rules.Names.GetValueOrDefault(written, written);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cove.Connectors.CodeScan;
 using Cove.Data.Pipeline;
+using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
@@ -14,10 +15,14 @@ public sealed record CodeRepositoryDto(string Url, string? Kind, string? Ref);
 /// <summary>Each library once, however many files declare it.</summary>
 public sealed record CodeLibraryCounts(int PublicKey, int PostQuantum, int NotAtRisk);
 /// <summary>Uses by class. <paramref name="Weak"/> is not one more class: these uses are in the others too, and are left out of the total.</summary>
-/// <param name="Weak">What a quantum computer does not break and is weak today, such as MD5. Of the findings COVE kept, because only they say so.</param>
+/// <param name="Weak">What is weak today and has no other verdict: MD5, or a withdrawn draft such as Dilithium. Of the findings COVE kept, because only they say so.</param>
 public sealed record CodeCountsDto(int Classical, int Hybrid, int PostQuantum, int Symmetric, int Hash, int Unknown, int Keys, int Weak)
 {
     public int Total => Classical + Hybrid + PostQuantum + Symmetric + Hash + Unknown + Keys;
+    /// <summary>The weak ones among the hybrid and the post-quantum ones: withdrawn drafts and broken schemes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int WeakPostQuantum { get; init; }
+    /// <summary>Hybrid and post-quantum, without those.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int QuantumSafe => Math.Max(0, Hybrid + PostQuantum - WeakPostQuantum);
 }
 /// <param name="Earlier">How many older reviews of the same project there are. Always 0 in the list of one project.</param>
 /// <param name="LibraryListVersion">Null for a review from before COVE read libraries: that it counts none then says nothing.</param>
@@ -119,9 +124,9 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
     }
 
     /// <summary>How many kept findings of each review <see cref="CodeGroup.IsWeak"/> is true for. A review without one is left out.</summary>
-    private Task<Dictionary<Guid, int>> WeakAsync(IReadOnlyList<Guid> scans, CancellationToken ct) => db.CodeScanFindings.AsNoTracking()
+    private Task<Dictionary<Guid, (int All, int PostQuantum)>> WeakAsync(IReadOnlyList<Guid> scans, CancellationToken ct) => db.CodeScanFindings.AsNoTracking()
         .Where(f => scans.Contains(f.CodeScanId) && f.Weakness != null && f.Classification != null && f.Classification != CryptoClass.Classical && f.Classification != CryptoClass.Unknown)
-        .GroupBy(f => f.CodeScanId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        .GroupBy(f => f.CodeScanId).Select(g => new { g.Key, Count = g.Count(), PostQuantum = g.Count(f => f.Classification == CryptoClass.Hybrid || f.Classification == CryptoClass.PostQuantum) }).ToDictionaryAsync(g => g.Key, g => (g.Count, g.PostQuantum), ct);
 
     /// <summary>The older reviews of the same project.</summary>
     private IQueryable<CodeScan> Before(CodeScan scan) =>
@@ -222,8 +227,8 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
         // Read apart from the filters and the page: the other findings of the same line may be on neither.
         var classical = page.Where(f => f.Classification == CryptoClass.Classical).Select(f => f.Path).Distinct().ToList();
         var others = classical.Count == 0 ? [] : await db.CodeScanFindings.AsNoTracking().Where(f => f.CodeScanId == id && classical.Contains(f.Path) && (f.Classification == CryptoClass.Hybrid || f.Classification == CryptoClass.PostQuantum || f.Classification == CryptoClass.Unknown))
-            .Select(f => new { f.Path, f.Line, f.RuleId, f.Function, f.Classification }).ToListAsync(ct);
-        var advice = new CodeLineAdvice(others.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification)));
+            .Select(f => new { f.Path, f.Line, f.RuleId, f.Function, f.Classification, Weak = f.Weakness != null }).ToListAsync(ct);
+        var advice = new CodeLineAdvice(others.Select(f => (f.Path, f.Line, f.RuleId, f.Function, (string?)f.Classification, f.Weak)));
         return new([.. page.Select(f =>
             {
                 var says = advice.For(new(f.Path, f.Line, f.RuleId, f.Function, f.Algorithm, f.KeyBits, f.Classification, f.Weakness, f.WeaknessReason, f.UnknownReason, null));
@@ -301,7 +306,8 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
         // Counts only: a line of code, a path or an algorithm never goes to the audit trail.
         db.AuditEvents.Add(Audit.Event(site, now, "codeScan.uploaded", "codeScan", scan.Id.ToString(), requestId, new { scan.Name, scan.FilesRead, scan.FilesSkipped, findings = result.Counts.Total, scan.Source, codeHost = review.Fetched?.Host, repository = review.Fetched?.Repository }));
         await db.SaveChangesAsync(ct);
-        return Dto(scan, review.System is null ? [] : new() { [review.System.Id] = review.System.Name }, true, await Before(scan).CountAsync(CancellationToken.None), result.Findings.Count(f => CodeGroup.IsWeak(f.Classification, f.Weakness)));
+        var weak = result.Findings.Where(f => CodeGroup.IsWeak(f.Classification, f.Weakness)).ToList();
+        return Dto(scan, review.System is null ? [] : new() { [review.System.Id] = review.System.Name }, true, await Before(scan).CountAsync(CancellationToken.None), (weak.Count, weak.Count(f => AlgorithmRegistry.IsPqSelection(f.Classification!))));
     }
 
     public Task<CodeScan?> ToDeleteAsync(Guid id, CancellationToken ct) => db.CodeScans.FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -325,9 +331,9 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
 
     private static IReadOnlyList<CodeLibrary> LibrariesOf(CodeScan scan) => JsonSerializer.Deserialize<List<CodeLibrary>>(scan.LibrariesJson, Canonical.Json) ?? [];
 
-    private static CodeCountsDto CountsOf(CodeScan s, int weak) => new(s.Classical, s.Hybrid, s.PostQuantum, s.Symmetric, s.Hash, s.Unknown, s.Keys, weak);
+    private static CodeCountsDto CountsOf(CodeScan s, (int All, int PostQuantum) weak) => new(s.Classical, s.Hybrid, s.PostQuantum, s.Symmetric, s.Hash, s.Unknown, s.Keys, weak.All) { WeakPostQuantum = weak.PostQuantum };
 
-    private static CodeScanDto Dto(CodeScan s, Dictionary<Guid, string> systems, bool mayDelete, int earlier, int weak)
+    private static CodeScanDto Dto(CodeScan s, Dictionary<Guid, string> systems, bool mayDelete, int earlier, (int All, int PostQuantum) weak)
     {
         var libraries = LibrariesOf(s);
         int Of(string kind) => libraries.Where(l => l.Kind == kind).DistinctBy(l => (l.Ecosystem, CodeLibraries.KeyOf(l.Ecosystem, l.Name))).Count();

@@ -119,6 +119,16 @@ public sealed partial class PdfTests
     }
 
     [Fact]
+    public void The_front_page_does_not_count_a_certificate_with_a_withdrawn_draft()
+    {
+        var safe = TestData.Certificate(1, "postQuantum", "postQuantum");
+        var draft = TestData.Certificate(2, "postQuantum", "postQuantum") with { SubjectKeyWeaknessReason = "This is a withdrawn draft." };
+        var front = PageText(Parsed.Read(PdfReportWriter.Write(Executive(TestData.Executive() with { Certificates = [safe, draft] }))), 0);
+        Assert.Contains("1 of 2", front, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be judged", front, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_front_page_says_not_known_and_why_when_there_is_no_data()
     {
         var front = PageText(Parsed.Read(PdfReportWriter.Write(Executive(TestData.Executive(flows: 0) with { Synthetic = false }))), 0);

@@ -208,7 +208,7 @@ public sealed class PolicyPurposeTests(CoveFixture fx)
         var steward = await fx.SignInAsync("demo:steward.west");
         var ana = await fx.SignInAsync("demo:ana.west");
         var templates = (await ana.GetAsync("west", "/api/v1/policy-templates")).GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["cnsa-2.0", "nist-ir-8547"], templates.Select(t => t.GetProperty("key").GetString()));
+        Assert.Equal(["cnsa-2.0", "nist-ir-8547", "uk-ncsc-pqc", "us-federal-m-26-15"], templates.Select(t => t.GetProperty("key").GetString()));
 
         const string Path = "/api/v1/policy-templates/nist-ir-8547/draft";
         await PostAsync(ana, Path, HttpStatusCode.Forbidden);

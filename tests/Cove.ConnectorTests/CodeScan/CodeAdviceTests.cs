@@ -13,12 +13,13 @@ public class CodeAdviceTests
         KemKey = "Make an ML-KEM key instead, or use the hybrid group X25519MLKEM768.", SignKey = "Make an ML-DSA key instead. SLH-DSA also works.", EitherKey = "Make an ML-KEM key for key exchange or an ML-DSA key for signatures instead.",
         SshSign = "Plan to move to the hybrid key type ssh-mldsa44-ed25519. It needs OpenSSH 10.6 or later and is still new.", Hmac = "Use HMAC-SHA-256.", Hash = "Use SHA-256 or SHA-3.", Cipher = "Use AES-256-GCM.", Value = "Look up the value. RSA, Diffie-Hellman and elliptic curves need a quantum-safe replacement.", Groups = "Check which key exchange groups this server allows.";
     private const string Kem = "FIPS 203", Signing = "FIPS 204, FIPS 205", Both = "FIPS 203, FIPS 204";
+    private const string NeedsNew = "Quantum-safe key exchange needs TLS 1.3.";
     private const string Later = "A quantum computer can later read traffic recorded today", Variable = "The algorithm used here is not known: it is set in a variable.";
 
     private static List<(CodeFinding Finding, CodeDirection Says)> Read(string file, string text)
     {
         var findings = Scan(file, text + "\n").Findings;
-        var advice = new CodeLineAdvice(findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification)));
+        var advice = new CodeLineAdvice(findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification, f.Weakness is not null)));
         return [.. findings.Select(f => (f, advice.For(f)))];
     }
 
@@ -61,6 +62,26 @@ public class CodeAdviceTests
     [InlineData("nginx.conf", "ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384;", "This TLS setting allows ECDHE key exchange, which is not quantum-safe.", Suite, Kem)]
     [InlineData("nginx.conf", "ssl_ciphers AES256-SHA;", "This TLS setting allows RSA key exchange, which is not quantum-safe. It is also weak today: whoever gets the server's key later can read all recorded traffic.", Suite, Kem)]
     [InlineData("nginx.conf", "ssl_protocols TLSv1.2 TLSv1.3;", "This sets the TLS version. It does not show whether the key exchange is quantum-safe.", Groups, null)]
+    [InlineData("nginx.conf", "ssl_protocols TLSv1.2;", "This sets the TLS version. It does not show whether the key exchange is quantum-safe.", Groups + " The quantum-safe ones need TLS 1.3.", null)]
+    // Old versions of TLS. RFC 6176, RFC 7568 and RFC 8996.
+    [InlineData("nginx.conf", "ssl_protocols SSLv2 SSLv3;", "This setting allows SSL 2.0 and SSL 3.0, which are out of date and weak today. " + NeedsNew, Suite, Kem)]
+    [InlineData("nginx.conf", "ssl_protocols TLSv1 TLSv1.1;", "This setting allows TLS 1.0 and TLS 1.1, which are out of date and weak today. " + NeedsNew, Suite, Kem)]
+    [InlineData("a.py", "c.minimum_version = ssl.TLSVersion.TLSv1", "This setting allows TLS 1.0, which is out of date and weak today. " + NeedsNew, Suite, Kem)]
+    [InlineData("a.cs", "o.EnabledSslProtocols = SslProtocols.Tls;", "This setting allows TLS 1.0, which is out of date and weak today. " + NeedsNew, Suite, Kem)]
+    [InlineData("a.go", "c.MinVersion = tls.VersionTLS11", "This setting allows TLS 1.1, which is out of date and weak today. " + NeedsNew, Suite, Kem)]
+    [InlineData("a.c", "SSL_CTX_set_min_proto_version(ctx, SSL3_VERSION);", "This setting allows SSL 3.0, which is out of date and weak today. " + NeedsNew, Suite, Kem)]
+    // Drafts, what is broken, and what is not finished.
+    [InlineData("a.java", "KEM.getInstance(\"Kyber768\");", "Kyber768 is a withdrawn draft and does not work with the final standard.", "Replace it with ML-KEM.", Kem)]
+    [InlineData("a.java", "Signature.getInstance(\"Dilithium3\");", "Dilithium3 is a withdrawn draft and does not work with the final standard.", "Replace it with ML-DSA.", "FIPS 204")]
+    [InlineData("a.java", "Signature.getInstance(\"SPHINCS+\");", "SPHINCS+ is a withdrawn draft and does not work with the final standard.", "Replace it with SLH-DSA.", "FIPS 205")]
+    [InlineData("nginx.conf", "ssl_ecdh_curve X25519Kyber768Draft00;", "X25519Kyber768Draft00 is a withdrawn draft and does not work with the final standard.", "Replace it with the hybrid group X25519MLKEM768.", Kem)]
+    [InlineData("nginx.conf", "ssl_ecdh_curve X25519MLKEM768:X25519Kyber768Draft00;", "X25519Kyber768Draft00 is a withdrawn draft and does not work with the final standard.", "Remove X25519Kyber768Draft00 from this list.", null)]
+    [InlineData("a.java", "KEM.getInstance(\"SIKEp434\");", "SIKEp434 is broken today. The attack needs no quantum computer.", "Replace it with ML-KEM.", Kem)]
+    [InlineData("a.java", "Signature.getInstance(\"Falcon-512\");", "NIST has not finished the standard for Falcon-512.", "Do not rely on it in production yet.", null)]
+    // Allowed, and with an end.
+    [InlineData("a.py", "hashlib.sha224(x)", "sha224 is allowed until 2030. After that, NIST no longer accepts this strength.", "Plan to move to SHA-256 or SHA-3.", null)]
+    [InlineData("a.java", "Cipher.getInstance(\"Blowfish/CBC/PKCS5Padding\");", "Blowfish is weak today: this cipher works in blocks of 64 bits, so long sessions leak data.", Cipher, null)]
+    [InlineData("a.java", "Cipher.getInstance(\"ECIES\");", "This uses ECIES encryption. A quantum computer can break it.", Agree, Kem)]
     [InlineData("nginx.conf", "ssl_ciphers HIGH:!aNULL;", "The name HIGH is not known, so it is unclear whether this is quantum-safe.", Groups, null)]
     [InlineData("nginx.conf", "ssl_ciphers PSK-AES256-CBC-SHA;", "This TLS setting uses a key that both sides already share. The code does not show how that key was made.", "Find out how both sides got the shared key.", null)]
     [InlineData("a.py", "ctx.set_ciphers(NAMES)", Variable, "Look up the value, then check which key exchange groups it allows.", null)]
@@ -126,6 +147,8 @@ public class CodeAdviceTests
         Assert.Equal([("X25519", add), ("X25519MLKEM768", CodeDirection.None)], Of("ssl_ecdh_curve X25519MLKEM768;\nssl_ecdh_curve X25519;"));
         // Beside a name COVE does not know, it is not said to be the only one.
         Assert.Equal("This TLS setting allows X25519, which is not quantum-safe.", Of("ssl_ecdh_curve X25519:example;")[0].Item2.Problem);
+        // A withdrawn draft beside it is another offer, and no quantum-safe one.
+        Assert.Equal(new CodeDirection("This TLS setting allows X25519, which is not quantum-safe.", Group, Kem), Of("ssl_ecdh_curve X25519Kyber768Draft00:X25519;")[0].Item2);
         // Several at once, one of them weak.
         static CodeDirection Beside(string file, string text) => Read(file, text).Single(f => f.Finding.Classification == CryptoClass.Classical).Says;
         Assert.Equal(new CodeDirection("X25519 and Diffie-Hellman are still allowed next to a quantum-safe key exchange. Part of this list is also weak today: it uses SHA-1.", "Remove diffie-hellman-group14-sha1 now, and the rest once every client supports the quantum-safe one."),
@@ -161,10 +184,10 @@ public class CodeAdviceTests
     public void Only_a_quantum_safe_group_of_the_same_line_changes_the_advice(string path, int line, string function, string classification)
     {
         var group = Finding(CodeFunction.TlsSetting, CryptoClass.Classical, "X25519");
-        Assert.Equal(CodeAdvice.For(group), new CodeLineAdvice([(path, line, "x", function, classification)]).For(group));
+        Assert.Equal(CodeAdvice.For(group), new CodeLineAdvice([(path, line, "x", function, classification, false)]).For(group));
         // Nor does one change the advice for a signature.
         var signature = Finding(CodeFunction.Signature, CryptoClass.Classical, "RSA");
-        Assert.Equal(CodeAdvice.For(signature), new CodeLineAdvice([("a.conf", 7, "x", CodeFunction.TlsSetting, CryptoClass.Hybrid)]).For(signature));
+        Assert.Equal(CodeAdvice.For(signature), new CodeLineAdvice([("a.conf", 7, "x", CodeFunction.TlsSetting, CryptoClass.Hybrid, false)]).For(signature));
     }
 
     /// <summary>Every kind of use with every verdict, also those no rule gives today, and with reasons an older version may have stored.</summary>
@@ -178,7 +201,7 @@ public class CodeAdviceTests
                         foreach (var reason in new[] { null, "An older reason.", CodeUnknown.InVariable, CodeUnknown.InVariableBefore, CodeUnknown.NoName, CodeUnknown.KeyLike, CodeUnknown.Version, CodeUnknown.HashOnly })
                         {
                             var says = CodeAdvice.For(Finding(function, classification, algorithm, weakness, reason));
-                            var wrong = function == CodeFunction.HardCodedKey || classification is null or CryptoClass.Classical or CryptoClass.Unknown || (weakness is not null && classification is (CryptoClass.Symmetric or CryptoClass.HashFunction));
+                            var wrong = function == CodeFunction.HardCodedKey || classification is null or CryptoClass.Classical or CryptoClass.Unknown || (weakness is not null && classification is not (CryptoClass.Classical or CryptoClass.Unknown or null));
                             var which = $"{function} {classification} {weakness} {algorithm} {reason}: {says}";
                             Assert.True(wrong == says.Problem is not null && wrong == says.Advice is not null, which);
                             Assert.True(says.Standard is null || says.Advice is not null, which);

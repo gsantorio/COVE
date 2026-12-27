@@ -238,8 +238,9 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
         // In-scope flows only: declared and scanner entries, and flows not matched to a service, are not samples of this metric.
         var uses = (await inventory.CryptoUsesAsync(w, CryptoFunction.HandshakeAuthentication, null, null, ct)).Where(u => u.ServiceId is not null && u.EvidenceState == EvidenceState.Observed).ToList();
         int Sum(Func<CryptoUseDto, bool> match) => uses.Where(match).Sum(u => u.Count);
-        var pq = Sum(u => AlgorithmRegistry.IsPqSelection(u.Classification));
-        var classical = Sum(u => u.Classification == CryptoClass.Classical);
+        static string Verdict(CryptoUseDto u) => AlgorithmRegistry.Verdict(u.Classification, u.Weakness is not null);
+        var pq = Sum(u => AlgorithmRegistry.IsPqSelection(Verdict(u)));
+        var classical = Sum(u => Verdict(u) == CryptoClass.Classical);
         return new AuthenticationCounts(readiness.ObservedPqKeySelection.Total, pq, classical, Sum(_ => true) - pq - classical);
     }
 

@@ -87,10 +87,21 @@ export function certificateTally(held: readonly Certificate[]) {
   return { total: certificates.length, safe: count('safe'), unknown: count('unknown') };
 }
 
+type Kind = Certificate['subjectKeyClassification'];
+
+/** The class that counts, as on the server: a withdrawn draft or a broken scheme counts as not quantum-safe. */
+export const verdictOf = (kind: Kind, weakness?: string | null): Kind =>
+  weakness && isSafe(kind) ? 'classical' : kind;
+
+const partsOf = (certificate: Certificate): [Kind, Kind] => [
+  verdictOf(certificate.subjectKeyClassification, certificate.subjectKeyWeaknessReason),
+  verdictOf(certificate.signatureClassification, certificate.signatureWeaknessReason),
+];
+
 export function quantumState(certificate: Certificate): 'safe' | 'classical' | 'unknown' {
-  const parts = [certificate.subjectKeyClassification, certificate.signatureClassification];
+  const parts = partsOf(certificate);
   if (parts.includes('classical')) return 'classical';
-  return parts.every((part) => part === 'postQuantum' || part === 'hybrid') ? 'safe' : 'unknown';
+  return parts.every(isSafe) ? 'safe' : 'unknown';
 }
 
 /** What a key is called by the tools that report it, in words. Names that are not here are shown as they came. */
@@ -99,7 +110,7 @@ const KEY_NAMES: [RegExp, string][] = [
   [/^(id-)?rsa(-?encryption)?$/i, 'RSA'],
 ];
 
-const isSafe = (part: Certificate['subjectKeyClassification']) => part === 'postQuantum' || part === 'hybrid';
+const isSafe = (part: Kind) => part === 'postQuantum' || part === 'hybrid';
 
 /** "Elliptic curve, 256-bit" for `id-ecPublicKey 256`. A quantum-safe key keeps its standard name, which says its size. */
 export function keyName({
@@ -114,11 +125,9 @@ export function keyName({
 }
 
 /** Which part is to blame, in words, when the certificate's own key and its issuer's signature differ. */
-export function partsApart({
-  subjectKeyClassification: key,
-  signatureClassification: signature,
-}: Certificate): string | undefined {
-  const says = (part: typeof key) => (isSafe(part) ? 'safe' : part === 'classical' ? 'unsafe' : 'unknown');
+export function partsApart(certificate: Certificate): string | undefined {
+  const [key, signature] = partsOf(certificate);
+  const says = (part: Kind) => (isSafe(part) ? 'safe' : part === 'classical' ? 'unsafe' : 'unknown');
   const [own, issued] = [says(key), says(signature)];
   if (own === issued) return undefined;
   if (own === 'safe')

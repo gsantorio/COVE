@@ -1,0 +1,152 @@
+{
+  "schema": "cove.policy-template/1",
+  "key": "uk-ncsc-pqc",
+  "version": 1,
+  "name": "UK NCSC, move to post-quantum cryptography by 2035",
+  "summary": "Finds key exchange and signatures that the UK’s National Cyber Security Centre (NCSC) wants replaced by 2035, and certificates that would still be in use then. Your most important systems should be done by 2031.",
+  "preparedOn": "2026-12-27",
+  "sources": [
+    {
+      "publisher": "UK National Cyber Security Centre",
+      "title": "Timelines for migration to post-quantum cryptography",
+      "status": "Version 1",
+      "published": "2025-03-20",
+      "url": "https://www.ncsc.gov.uk/guidance/pqc-migration-timelines",
+      "readOn": "2026-12-27",
+      "read": true
+    },
+    {
+      "publisher": "UK National Cyber Security Centre",
+      "title": "Next steps in preparing for post-quantum cryptography",
+      "status": "Version 2",
+      "published": "2024-08-14",
+      "url": "https://www.ncsc.gov.uk/paper/next-steps-in-preparing-for-post-quantum-cryptography",
+      "readOn": "2026-12-27",
+      "read": true
+    }
+  ],
+  "statements": [
+    {
+      "text": "By 2028: find out what has to change, and make a first plan.",
+      "where": "Timelines, key milestones",
+      "verified": true
+    },
+    {
+      "text": "By 2031: finish the most important changes, and refine the plan.",
+      "where": "Timelines, key milestones",
+      "verified": true
+    },
+    {
+      "text": "By 2035: complete the move for all systems, services and products.",
+      "where": "Timelines, key milestones",
+      "verified": true
+    },
+    {
+      "text": "A few rarely used technologies may need longer than 2035.",
+      "where": "Timelines, key milestones",
+      "verified": true
+    },
+    {
+      "text": "ML-KEM-768 and ML-DSA-65 suit most uses. All sizes of ML-KEM and ML-DSA are acceptable.",
+      "where": "Next steps, choosing algorithms and parameters",
+      "verified": true
+    },
+    {
+      "text": "SLH-DSA, LMS and XMSS are for uses such as signing firmware and software. They are not for general use.",
+      "where": "Next steps, choosing algorithms and parameters",
+      "verified": true
+    },
+    {
+      "text": "A combination with a classical method is an interim step, and should allow an easy move to post-quantum methods alone.",
+      "where": "Next steps, PQ/T hybrid schemes",
+      "verified": true
+    }
+  ],
+  "notCovered": [
+    "The NCSC names years and no exact days. The rules use the last day of 2035.",
+    "For your most important systems, set the deadlines to December 31, 2031 before you activate.",
+    "Classical key exchange and signatures are shown as findings from the first day, with the date to have them replaced. That is a list of work, not a statement that they are forbidden today.",
+    "Methods that combine ML-KEM or ML-DSA with a classical one are accepted. The NCSC sees them as an interim step.",
+    "SLH-DSA is not accepted where a server proves who it is, because the NCSC recommends it for firmware and software.",
+    "The milestones of 2028, a full inventory and a first plan, are not checked by a rule. Neither are firmware signing, stored data, e-mail and smart cards."
+  ],
+  "rules": {
+    "schema": "cove.policy-rules/1",
+    "rules": [
+      {
+        "key": "key-exchange",
+        "title": "Key exchange uses ML-KEM, alone or combined",
+        "family": "uk-ncsc-pqc",
+        "purpose": "keyEstablishment",
+        "acceptedAlgorithms": [
+          "MLKEM512",
+          "MLKEM768",
+          "MLKEM1024",
+          "X25519MLKEM768",
+          "SecP256r1MLKEM768",
+          "SecP384r1MLKEM1024",
+          "SecP256r1MLKEM512",
+          "MLKEM512X25519",
+          "SecP384r1MLKEM768",
+          "MLKEM1024X448",
+          "curveSM2MLKEM768",
+          "mlkem512-sha256",
+          "mlkem768-sha256",
+          "mlkem1024-sha384",
+          "mlkem768x25519-sha256",
+          "mlkem768nistp256-sha256",
+          "mlkem1024nistp384-sha384"
+        ],
+        "deadline": "2035-12-31"
+      },
+      {
+        "key": "handshake-signature",
+        "title": "Servers prove who they are with ML-DSA, alone or combined",
+        "family": "uk-ncsc-pqc",
+        "purpose": "handshakeAuthentication",
+        "acceptedAlgorithms": [
+          "ML-DSA-44",
+          "ML-DSA-65",
+          "ML-DSA-87",
+          "MLDSA44-RSA2048-PSS-SHA256",
+          "MLDSA44-RSA2048-PKCS15-SHA256",
+          "MLDSA44-Ed25519-SHA512",
+          "MLDSA44-ECDSA-P256-SHA256",
+          "MLDSA65-RSA3072-PSS-SHA512",
+          "MLDSA65-RSA3072-PKCS15-SHA512",
+          "MLDSA65-RSA4096-PSS-SHA512",
+          "MLDSA65-RSA4096-PKCS15-SHA512",
+          "MLDSA65-ECDSA-P256-SHA512",
+          "MLDSA65-ECDSA-P384-SHA512",
+          "MLDSA65-ECDSA-brainpoolP256r1-SHA512",
+          "MLDSA65-Ed25519-SHA512",
+          "MLDSA87-ECDSA-P384-SHA512",
+          "MLDSA87-ECDSA-brainpoolP384r1-SHA512",
+          "MLDSA87-Ed448-SHAKE256",
+          "MLDSA87-RSA3072-PSS-SHA512",
+          "MLDSA87-RSA4096-PSS-SHA512",
+          "MLDSA87-ECDSA-P521-SHA512",
+          "ssh-mldsa44-ed25519",
+          "ssh-mldsa87-p384"
+        ],
+        "deadline": "2035-12-31"
+      },
+      {
+        "key": "certificate-key",
+        "title": "No certificate with a classical key is valid after 2035",
+        "family": "uk-ncsc-pqc",
+        "purpose": "certificateSubjectKey",
+        "acceptedAlgorithms": [],
+        "noClassicalAfter": "2035-12-31"
+      },
+      {
+        "key": "certificate-signature",
+        "title": "No certificate with a classical signature is valid after 2035",
+        "family": "uk-ncsc-pqc",
+        "purpose": "issuerSignature",
+        "acceptedAlgorithms": [],
+        "noClassicalAfter": "2035-12-31"
+      }
+    ]
+  }
+}

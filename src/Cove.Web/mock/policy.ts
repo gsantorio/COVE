@@ -2,10 +2,12 @@
 import type { components } from '../src/api/schema.d.ts';
 import cnsa from '../../Cove.Data/Policy/Templates/cnsa-2.0.json' with { type: 'json' };
 import nist from '../../Cove.Data/Policy/Templates/nist-ir-8547.json' with { type: 'json' };
+import ncsc from '../../Cove.Data/Policy/Templates/uk-ncsc-pqc.json' with { type: 'json' };
+import federal from '../../Cove.Data/Policy/Templates/us-federal-m-26-15.json' with { type: 'json' };
 
 type S = components['schemas'];
 
-const view = (file: typeof cnsa | typeof nist): S['PolicyTemplate'] => ({
+const view = (file: typeof cnsa | typeof nist | typeof ncsc | typeof federal): S['PolicyTemplate'] => ({
   key: file.key,
   version: file.version,
   name: file.name,
@@ -21,4 +23,4 @@ const view = (file: typeof cnsa | typeof nist): S['PolicyTemplate'] => ({
     .join('; ')}.`,
 });
 
-export const POLICY_TEMPLATES: S['PolicyTemplate'][] = [view(cnsa), view(nist)];
+export const POLICY_TEMPLATES: S['PolicyTemplate'][] = [view(cnsa), view(nist), view(ncsc), view(federal)];

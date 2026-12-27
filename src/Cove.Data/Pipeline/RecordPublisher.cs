@@ -226,7 +226,8 @@ public sealed partial class RecordPublisher(CoveDbContext db)
                             CipherSuiteName = r.CipherSuiteName,
                             SelectedGroup = r.SelectedGroup,
                             SelectedGroupId = r.SelectedGroupId,
-                            Classification = cls.Classification,
+                            // A withdrawn draft counts as not quantum-safe, as it does for a server that offers nothing newer.
+                            Classification = AlgorithmRegistry.Verdict(cls.Classification, cls.Weakness is not null),
                             Authentication = r.Authentication,
                             HandshakeSignature = r.HandshakeSignature,
                             CertificateSha256 = r.CertificateSha256,

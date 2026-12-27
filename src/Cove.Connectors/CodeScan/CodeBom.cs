@@ -66,7 +66,7 @@ public static partial class CodeBom
         // Key.pem and key.pem can be two files.
         if (IsKey(use)) return Cbom.KeyOf(CbomAssetType.Key, use.Finding.Path, use.Finding.Function);
         // Bills and scans give a protocol version no use, so it has none here.
-        if (TypeOf(use) == CbomAssetType.Protocol) return Cbom.KeyOf(CbomAssetType.Protocol, Cbom.BareProtocol(use.Algorithm), null);
+        if (TypeOf(use) == CbomAssetType.Protocol) return Cbom.KeyOf(CbomAssetType.Protocol, Cbom.BareProtocol(CodeRules.Current.Names.GetValueOrDefault(use.Algorithm, use.Algorithm)), null);
         // An HMAC is not its hash: what breaks the hash does not break it.
         var hmac = IsHmac(use);
         var written = hmac ? CodeAdvice.WithoutHmac(use.Algorithm) : use.Algorithm;
@@ -103,7 +103,7 @@ public static partial class CodeBom
 
         var uses = review.Findings.SelectMany(f => eachUse ? EachUseOf(f) : UsesOf(f)).ToList();
         // The same words as the page and the CSV: a line that already offers a quantum-safe group is not told to add one.
-        var lines = new CodeLineAdvice(review.Findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification)));
+        var lines = new CodeLineAdvice(review.Findings.Select(f => (f.Path, f.Line, f.RuleId, f.Function, f.Classification, f.Weakness is not null)));
         foreach (var group in uses.GroupBy(u => eachUse ? (KeyOf(u), "", false) : (u.Algorithm.ToLowerInvariant(), u.Finding.Classification ?? "", ProtocolRules.Contains(u.Finding.RuleId))))
         {
             var bomRef = $"crypto:{components.Count + 1}";
@@ -116,10 +116,9 @@ public static partial class CodeBom
                 CryptoAssetType = type == CbomAssetType.Key ? "related-crypto-material" : type,
                 ProtocolType = type == CbomAssetType.Protocol ? "tls" : null,
                 RelatedMaterialType = type == CbomAssetType.Key ? "unknown" : null,
-                Primitive = Primitive(name, classification, functions),
+                Primitive = Primitive(group.All(IsHmac) ? "HMAC-" + name : name, classification, functions),
                 ParameterSetIdentifier = sizes is [{ } only] ? only.ToString(CultureInfo.InvariantCulture) : null,
-                // Zero is the schema's word for "meets none of the levels". The other levels depend on more than a name says.
-                NistQuantumSecurityLevel = classification == CryptoClass.Classical ? 0 : null,
+                NistQuantumSecurityLevel = type == CbomAssetType.Algorithm ? Level(CodeAdvice.Judged(group.First().Finding, group.First().Algorithm), classification, sizes is [{ } size] ? size : null) : null,
                 SafeProperties = Properties(("cove:code:verdict", classification), ("cove:code:weakness", group.Select(u => u.Weakness).OfType<string>().Order(StringComparer.Ordinal).FirstOrDefault()),
                     ("cove:code:problem", Joined(" ", directions.Select(d => d.Problem))), ("cove:code:advice", Joined(" ", directions.Select(d => d.Advice))),
                     ("cove:code:standard", Joined(", ", directions.SelectMany(d => d.Standard?.Split(", ") ?? []).Order(StringComparer.Ordinal)))),
@@ -204,12 +203,24 @@ public static partial class CodeBom
         return libraries.Select(l => l.Version is null && versions[(l.Ecosystem, KeyOf(l))].Distinct(StringComparer.Ordinal).ToList() is [var only] ? l with { Version = only } : l);
     }
 
+    /// <summary>
+    /// The security category of a named parameter set. Zero is the schema's word for "meets none of the levels". A verdict from before a name
+    /// was known keeps the category empty.
+    /// </summary>
+    internal static int? Level(AlgorithmClass algorithm, string? classification, int? keyBits = null) =>
+        classification == CryptoClass.Classical ? 0 : algorithm.Classification == classification ? AlgorithmRegistry.SecurityCategory(algorithm, keyBits) : null;
+
+    /// <summary>The words are those of the CycloneDX schema.</summary>
     internal static string? Primitive(string name, string? classification, HashSet<string> functions)
     {
         bool Has(params string[] parts) => parts.Any(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
-        if (classification == CryptoClass.HashFunction) return "hash";
-        if (classification == CryptoClass.Symmetric) return Has("GCM", "CCM", "POLY1305") ? "ae" : Has("AES", "DES", "Blowfish", "Camellia") ? "block-cipher" : "unknown";
-        if (classification == CryptoClass.Hybrid) return "combiner";
+        if (classification == CryptoClass.HashFunction)
+            return Has("PBKDF2", "HKDF", "Argon2", "scrypt", "bcrypt") ? "kdf" : Has("KMAC", "Poly1305") || CodeAdvice.NamesHmac(name) ? "mac" : Has("SHAKE", "XOF") ? "xof" : "hash";
+        if (classification == CryptoClass.Symmetric)
+            return Has("GCM", "CCM", "POLY1305", "Ascon") ? "ae" : Has("RC4", "ARCFOUR", "ChaCha20", "Salsa20") ? "stream-cipher"
+                : Has("AES", "DES", "Blowfish", "BF-", "CAST5", "Twofish", "Camellia", "ARIA", "SEED", "SM4", "IDEA", "RC2") ? "block-cipher" : "unknown";
+        // Two signatures in one are a signature. Two key exchanges in one are what the schema calls a combiner.
+        if (classification == CryptoClass.Hybrid) return functions.Contains(CodeFunction.Signature) || Has("MLDSA", "ML-DSA") ? "signature" : "combiner";
         if (functions.Contains(CodeFunction.Signature)) return "signature";
         if (functions.Contains(CodeFunction.KeyExchange)) return classification == CryptoClass.PostQuantum ? "kem" : "key-agree";
         return functions.Contains(CodeFunction.Encryption) && classification == CryptoClass.Classical ? "pke" : "unknown";

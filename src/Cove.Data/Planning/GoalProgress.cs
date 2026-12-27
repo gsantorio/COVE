@@ -51,9 +51,12 @@ public static class GoalProgress
             r.Status switch { "offered" => GoalState.Done, "untested" => GoalState.NotKnown, _ => GoalState.NotDone }, r is { Status: "untested", LastTestedAt: not null }))];
 
     /// <summary>Both its own key and its issuer's signature have to be quantum-safe, and one classical half settles it, as on Home.</summary>
-    public static GoalState Certificate(string keyClass, string signatureClass) =>
-        keyClass == CryptoClass.Classical || signatureClass == CryptoClass.Classical ? GoalState.NotDone
-            : AlgorithmRegistry.IsPqSelection(keyClass) && AlgorithmRegistry.IsPqSelection(signatureClass) ? GoalState.Done : GoalState.NotKnown;
+    public static GoalState Certificate(AlgorithmClass key, AlgorithmClass signature) => Certificate(AlgorithmRegistry.Verdict(key.Classification, key.Weakness is not null), AlgorithmRegistry.Verdict(signature.Classification, signature.Weakness is not null));
+    /// <param name="keyVerdict">As <see cref="AlgorithmRegistry.Verdict"/> gives it.</param>
+    /// <param name="signatureVerdict">The same.</param>
+    public static GoalState Certificate(string keyVerdict, string signatureVerdict) =>
+        keyVerdict == CryptoClass.Classical || signatureVerdict == CryptoClass.Classical ? GoalState.NotDone
+            : AlgorithmRegistry.IsPqSelection(keyVerdict) && AlgorithmRegistry.IsPqSelection(signatureVerdict) ? GoalState.Done : GoalState.NotKnown;
 
     /// <summary>Whether the rule speaks about this path step. The same test as in <see cref="PolicyEvaluator"/>.</summary>
     public static bool Covers(PolicyRule rule, string serviceName, string? clientGroup) =>

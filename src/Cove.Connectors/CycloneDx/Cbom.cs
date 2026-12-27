@@ -161,6 +161,10 @@ public static partial class Cbom
     }
 
     /// <summary>A certificate is as safe as the weaker of its key and the signature on it. What is not known stays not known, and so does a signature that names only its hash.</summary>
+    /// <remarks>A half that is broken or a withdrawn draft counts as not quantum-safe, as on the page of certificates.</remarks>
+    public static string OfCertificate(AlgorithmClass? key, AlgorithmClass? signature) => OfCertificate(Counted(key), Counted(signature));
+    private static string? Counted(AlgorithmClass? half) => half is null ? null : AlgorithmRegistry.Verdict(half.Classification, half.Weakness is not null);
+
     public static string OfCertificate(string? key, string? signature) =>
         key == CryptoClass.Classical || signature == CryptoClass.Classical ? CryptoClass.Classical
         : key is CryptoClass.Hybrid or CryptoClass.PostQuantum && signature is CryptoClass.Hybrid or CryptoClass.PostQuantum ? key!

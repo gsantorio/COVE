@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Cove.Connectors.CodeScan;
 using Cove.Domain.Normalized;
+using Cove.Domain.Classification;
 using Cove.Domain.Vocabulary;
 
 namespace Cove.Connectors.CycloneDx;
@@ -57,8 +58,7 @@ public static class SystemCbom
                 RelatedMaterialType = type == CbomAssetType.Key ? "unknown" : null,
                 ProtocolType = type == CbomAssetType.Protocol ? (asset.Name.Contains("TLS", StringComparison.OrdinalIgnoreCase) || asset.Name.StartsWith("SSL", StringComparison.OrdinalIgnoreCase) ? "tls" : "unknown") : null,
                 Primitive = type == CbomAssetType.Algorithm ? CodeBom.Primitive(asset.Name, asset.Classification, [Cbom.Use(asset.Function) ?? ""]) : null,
-                // Zero is the schema's word for "meets none of the levels". The other levels depend on more than a name says.
-                NistQuantumSecurityLevel = asset.Classification == CryptoClass.Classical ? 0 : null,
+                NistQuantumSecurityLevel = type == CbomAssetType.Algorithm ? CodeBom.Level(AlgorithmRegistry.ClassifyDeclared(asset.Name).Algorithm, asset.Classification) : null,
                 Hashes = certificate is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["SHA-256"] = certificate.Sha256 },
                 CertificateSubject = Shown(certificate?.Subject),
                 CertificateIssuer = Shown(certificate?.Issuer),

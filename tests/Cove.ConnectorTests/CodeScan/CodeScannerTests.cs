@@ -278,6 +278,16 @@ public sealed class CodeScannerTests
     [InlineData("apache.protocols", "a.conf", "SSLProtocol -all +TLSv1.3")]
     [InlineData("openssl-conf.ciphers", "a.cnf", "CipherString = ECDHE-RSA-AES128-GCM-SHA256")]
     [InlineData("openssl-conf.version", "a.cnf", "MinProtocol = TLSv1.2")]
+    [InlineData("jose.newer-name", "a.java", "String algorithm = \"ML-DSA-65\";")]
+    [InlineData("jose.newer-name", "a.go", "h.Alg = \"Ed25519\"")]
+    [InlineData("go.mldsa-key", "a.go", "k, err := mldsa.GenerateKey(mldsa.MLDSA65())")]
+    [InlineData("go.mldsa-key", "a.go", "k, err := mldsa.GenerateKey(size)")]
+    [InlineData("go.sign", "a.go", "err := mldsa.Verify(pub, m, s, nil)")]
+    [InlineData("go.signature-name", "a.go", "t.SignatureAlgorithm = x509.MLDSA65")]
+    [InlineData("ssh.go-name", "a.go", "c.HostKeyAlgorithms = []string{ssh.KeyAlgoMLDSA44Ed25519, ssh.KeyAlgoED25519}")]
+    [InlineData("ssh.signature-name", "a.java", "c.setHostKeyAlgorithms(\"ssh-mldsa44-ed25519,ssh-ed25519\");")]
+    [InlineData("ssh.code-signatures", "a.js", "x = { serverHostKey: ['ssh-mldsa-65'] }")]
+    [InlineData("liboqs.sig-call", "a.c", "OQS_SIG_slh_dsa_pure_sha2_128s_sign(s, n, m, l, k);")]
     public void Each_other_rule_finds_its_own_call_and_the_registry_knows_the_name(string rule, string file, string code)
     {
         var found = Scan(file, code + "\n").Findings.Where(f => f.RuleId == rule).ToList();
@@ -337,7 +347,7 @@ public sealed class CodeScannerTests
 
     [Theory]
     [InlineData("a.java", "Cipher.getInstance(ALGORITHM);", "variable")]
-    [InlineData("a.java", "Cipher.getInstance(\"Blowfish\");", "does not have this name")]
+    [InlineData("a.java", "Cipher.getInstance(\"Serpent\");", "does not have this name")]
     [InlineData("a.js", "crypto.createSign('SHA256')", "only the hash")]
     public void What_the_line_does_not_say_is_not_known_with_the_reason(string file, string code, string reason)
     {

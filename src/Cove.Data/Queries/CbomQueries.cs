@@ -298,7 +298,7 @@ public sealed class CbomQueries(CoveDbContext db)
             {
                 AlgorithmClass? Of(string? bomRef) => bomRef is null ? null : algorithms[(c.Row.DocumentId, bomRef)].FirstOrDefault();
                 var (key, signature) = (Of(c.Record?.SubjectPublicKeyRef), Of(c.Record?.SignatureAlgorithmRef));
-                var verdict = Cbom.OfCertificate(key?.Classification, signature?.Classification);
+                var verdict = Cbom.OfCertificate(key, signature);
                 return new Part(c.Row.DocumentId, Declared(CbomAssetType.Certificate,
                     Cbom.CanonicalCertificate(c.Record?.CertificateSubject ?? c.Row.Name, c.Record?.CertificateIssuer, c.Record?.CertificateNotAfter),
                     c.Row.Name, null, verdict, key?.Weakness is not null || signature?.Weakness is not null, verdict == CryptoClass.Unknown ? "The bill does not say which algorithms this certificate uses." : null, c.Row.BomRef), c.Row.Known, null);
@@ -375,9 +375,13 @@ public sealed class CbomQueries(CoveDbContext db)
     private static CbomAsset Declared(string type, string canonical, string name, string? function, string? classification, bool weak, string? reason, string where) =>
         new(Cbom.KeyOf(type, canonical, function), type, name, function, classification, weak, EvidenceState.Declared, CbomOrigin.Supplier, where, 1, null, null, reason, null);
 
-    /// <summary>A protocol version is no algorithm, so whether it is quantum-safe is not known from its name.</summary>
-    private static CbomAsset Protocol(string origin, string state, string name, string where) =>
-        new(Cbom.KeyOf(CbomAssetType.Protocol, Cbom.BareProtocol(name), null), CbomAssetType.Protocol, name, null, CryptoClass.Unknown, false, state, origin, where, 1, null, null, "This names a protocol version. It does not say which algorithms are used.", null);
+    /// <summary>A protocol version is no algorithm, so whether it is quantum-safe is not known from its name. An old one is known: it is weak today and cannot be.</summary>
+    private static CbomAsset Protocol(string origin, string state, string name, string where)
+    {
+        var read = AlgorithmRegistry.ClassifyProtocol(name);
+        return new(Cbom.KeyOf(CbomAssetType.Protocol, Cbom.BareProtocol(name), null), CbomAssetType.Protocol, name, null, read.Classification, read.Weakness is not null, state, origin, where, 1, null, null,
+            read.Classification == CryptoClass.Unknown ? "This names a protocol version. It does not say which algorithms are used." : null, null);
+    }
 
     private sealed record CodeRow(Guid Scan, string RuleId, string Function, string? Algorithm, int? KeyBits, string? Classification, string? Weakness, string? UnknownReason, string? Path, int Count, int First);
 
@@ -444,7 +448,7 @@ public sealed class CbomQueries(CoveDbContext db)
             var sha = u.Sha256.ToLowerInvariant();
             var c = certificates.GetValueOrDefault(sha);
             var (key, signature) = (AlgorithmRegistry.ClassifySignature(c?.SubjectKeyAlgorithm, c?.SubjectKeyBits), AlgorithmRegistry.ClassifySignature(c?.SignatureAlgorithm));
-            var verdict = Cbom.OfCertificate(key.Classification, signature.Classification);
+            var verdict = Cbom.OfCertificate(key, signature);
             seen.Add(new(u.Service, Cbom.KeyOf(CbomAssetType.Certificate, sha, null), CbomAssetType.Certificate, c?.SubjectCommonName ?? "Certificate " + sha[..Math.Min(12, sha.Length)], null, verdict, key.Weakness is not null || signature.Weakness is not null,
                 verdict != CryptoClass.Unknown ? null : c is null ? "Only the fingerprint of this certificate was seen, so its algorithms are not known." : key.UnknownReason ?? signature.UnknownReason,
                 u.State, u.Where, u.First, u.Last, new(sha, c?.SubjectCommonName, c?.IssuerCommonName, c?.NotBefore, c?.NotAfter)));
@@ -459,7 +463,7 @@ public sealed class CbomQueries(CoveDbContext db)
                     if (item.Function == CryptoFunction.ProtocolVersion)
                     {
                         var p = Protocol(CbomOrigin.Observed, state, item.Name, where);
-                        seen.Add(new(s, p.Key, p.AssetType, p.Name, null, CryptoClass.Unknown, false, p.UnknownReason, state, where, first, last, null));
+                        seen.Add(new(s, p.Key, p.AssetType, p.Name, null, p.Classification!, p.Weak, p.UnknownReason, state, where, first, last, null));
                     }
                     else
                     {

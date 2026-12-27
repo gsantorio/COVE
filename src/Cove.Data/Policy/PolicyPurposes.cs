@@ -109,7 +109,8 @@ public static class PolicyChecks
         if (rule.NoClassicalAfter is { } last)
         {
             bool? outlives = c.NotAfter is { } stop ? DateOnly.FromDateTime(stop.UtcDateTime) > last : null;
-            var kind = AlgorithmRegistry.ClassifySignature(algorithm, bits).Classification;
+            var read = AlgorithmRegistry.ClassifySignature(algorithm, bits);
+            var kind = AlgorithmRegistry.Verdict(read.Classification, read.Weakness is not null);
             // A certificate that ends in time meets the rule whatever its key is, and a quantum-safe one whenever it ends.
             parts.Add(outlives == false ? true : kind == CryptoClass.Unknown ? null : kind != CryptoClass.Classical ? true : outlives is null ? null : false);
         }

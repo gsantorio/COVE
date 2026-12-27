@@ -1,0 +1,177 @@
+{
+  "schema": "cove.policy-template/1",
+  "key": "us-federal-m-26-15",
+  "version": 1,
+  "name": "US federal civilian agencies, M-26-15",
+  "summary": "Finds key exchange and signatures that US federal agencies have to replace first: key exchange by the end of 2030 and signatures by the end of 2031, in high value assets, high impact systems and systems with highly sensitive data.",
+  "preparedOn": "2026-12-27",
+  "sources": [
+    {
+      "publisher": "US Office of Management and Budget",
+      "title": "OMB Memorandum M-26-15, Execution of the Migration to Post-Quantum Cryptography",
+      "status": "In force",
+      "published": "2026-06-24",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf",
+      "readOn": "2026-12-27",
+      "read": true
+    },
+    {
+      "publisher": "The White House",
+      "title": "Executive Order 14412, Securing the Nation Against Advanced Cryptographic Attacks",
+      "status": "In force",
+      "published": "2026-06-22",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/eo-14412.pdf",
+      "readOn": "2026-12-27",
+      "read": true
+    },
+    {
+      "publisher": "NIST",
+      "title": "NIST IR 8547, Transition to Post-Quantum Cryptography Standards",
+      "status": "Final. It replaced the initial public draft of November 12, 2024.",
+      "published": "2026-10-27",
+      "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+      "readOn": "2026-12-27",
+      "read": true
+    }
+  ],
+  "statements": [
+    {
+      "text": "High value assets and high impact systems use post-quantum key exchange by December 31, 2030.",
+      "where": "Executive Order 14412; M-26-15, phase 3",
+      "verified": true
+    },
+    {
+      "text": "The same systems use post-quantum signatures by December 31, 2031.",
+      "where": "Executive Order 14412; M-26-15, phase 4",
+      "verified": true
+    },
+    {
+      "text": "M-26-15 adds systems with highly sensitive data, and those an agency finds particularly vulnerable to attacks with a quantum computer.",
+      "where": "M-26-15, phases 3 and 4",
+      "verified": true
+    },
+    {
+      "text": "All other systems follow by 2035, depending on risk and on what the market offers.",
+      "where": "M-26-15, phase 5",
+      "verified": true
+    },
+    {
+      "text": "Agencies support TLS 1.3 or its successor no later than January 2, 2030.",
+      "where": "M-26-15, appendix, section 4",
+      "verified": true
+    },
+    {
+      "text": "Agencies may choose hybrid methods, based on their own risk assessment.",
+      "where": "M-26-15, appendix, section 3",
+      "verified": true
+    },
+    {
+      "text": "Plans have to align with NIST IR 8547, which names ML-KEM for key exchange, and ML-DSA, SLH-DSA, LMS and XMSS for signatures.",
+      "where": "M-26-15; NIST IR 8547, tables 3 and 5",
+      "verified": true
+    },
+    {
+      "text": "National security systems are not covered.",
+      "where": "M-26-15, section 1",
+      "verified": true
+    }
+  ],
+  "notCovered": [
+    "The dates are for the systems that come first. For all others, set the deadlines to 2035 before you activate, or limit the rules to the first group.",
+    "Classical key exchange and signatures are shown as findings from the first day, with the date to have them replaced. That is a list of work, not a statement that they are forbidden today.",
+    "There is no rule about the TLS version: the duty is to support TLS 1.3, and supporting a version is not the same as using it.",
+    "National security systems follow CNSA 2.0, which is a starting point of its own.",
+    "Inventories, plans and reports to OMB are not checked, and neither are firmware signing, stored data, e-mail and smart cards."
+  ],
+  "rules": {
+    "schema": "cove.policy-rules/1",
+    "rules": [
+      {
+        "key": "key-exchange",
+        "title": "Key exchange uses ML-KEM, alone or combined",
+        "family": "us-federal-m-26-15",
+        "purpose": "keyEstablishment",
+        "acceptedAlgorithms": [
+          "MLKEM512",
+          "MLKEM768",
+          "MLKEM1024",
+          "X25519MLKEM768",
+          "SecP256r1MLKEM768",
+          "SecP384r1MLKEM1024",
+          "SecP256r1MLKEM512",
+          "MLKEM512X25519",
+          "SecP384r1MLKEM768",
+          "MLKEM1024X448",
+          "curveSM2MLKEM768",
+          "mlkem512-sha256",
+          "mlkem768-sha256",
+          "mlkem1024-sha384",
+          "mlkem768x25519-sha256",
+          "mlkem768nistp256-sha256",
+          "mlkem1024nistp384-sha384"
+        ],
+        "deadline": "2030-12-31"
+      },
+      {
+        "key": "handshake-signature",
+        "title": "Servers prove who they are with ML-DSA or SLH-DSA, alone or combined",
+        "family": "us-federal-m-26-15",
+        "purpose": "handshakeAuthentication",
+        "acceptedAlgorithms": [
+          "ML-DSA-44",
+          "ML-DSA-65",
+          "ML-DSA-87",
+          "SLH-DSA-SHA2-128s",
+          "SLH-DSA-SHA2-128f",
+          "SLH-DSA-SHA2-192s",
+          "SLH-DSA-SHA2-192f",
+          "SLH-DSA-SHA2-256s",
+          "SLH-DSA-SHA2-256f",
+          "SLH-DSA-SHAKE-128s",
+          "SLH-DSA-SHAKE-128f",
+          "SLH-DSA-SHAKE-192s",
+          "SLH-DSA-SHAKE-192f",
+          "SLH-DSA-SHAKE-256s",
+          "SLH-DSA-SHAKE-256f",
+          "MLDSA44-RSA2048-PSS-SHA256",
+          "MLDSA44-RSA2048-PKCS15-SHA256",
+          "MLDSA44-Ed25519-SHA512",
+          "MLDSA44-ECDSA-P256-SHA256",
+          "MLDSA65-RSA3072-PSS-SHA512",
+          "MLDSA65-RSA3072-PKCS15-SHA512",
+          "MLDSA65-RSA4096-PSS-SHA512",
+          "MLDSA65-RSA4096-PKCS15-SHA512",
+          "MLDSA65-ECDSA-P256-SHA512",
+          "MLDSA65-ECDSA-P384-SHA512",
+          "MLDSA65-ECDSA-brainpoolP256r1-SHA512",
+          "MLDSA65-Ed25519-SHA512",
+          "MLDSA87-ECDSA-P384-SHA512",
+          "MLDSA87-ECDSA-brainpoolP384r1-SHA512",
+          "MLDSA87-Ed448-SHAKE256",
+          "MLDSA87-RSA3072-PSS-SHA512",
+          "MLDSA87-RSA4096-PSS-SHA512",
+          "MLDSA87-ECDSA-P521-SHA512",
+          "ssh-mldsa44-ed25519",
+          "ssh-mldsa87-p384"
+        ],
+        "deadline": "2031-12-31"
+      },
+      {
+        "key": "certificate-key",
+        "title": "No certificate with a classical key is valid after 2031",
+        "family": "us-federal-m-26-15",
+        "purpose": "certificateSubjectKey",
+        "acceptedAlgorithms": [],
+        "noClassicalAfter": "2031-12-31"
+      },
+      {
+        "key": "certificate-signature",
+        "title": "No certificate with a classical signature is valid after 2031",
+        "family": "us-federal-m-26-15",
+        "purpose": "issuerSignature",
+        "acceptedAlgorithms": [],
+        "noClassicalAfter": "2031-12-31"
+      }
+    ]
+  }
+}

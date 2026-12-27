@@ -23,6 +23,11 @@ public static partial class AlgorithmRegistry
         (Rc2Name(), "RC2", AlgorithmStanding.NotNist, new(AlgorithmWeakness.Disallowed, "TLS uses RC2 only with a 40-bit key, which TLS no longer allows (RFC 9325).")),
         (NullName(), "none", AlgorithmStanding.NotNist, new(AlgorithmWeakness.Disallowed, "This suite does not encrypt at all (RFC 9325).")),
         (IdeaName(), "IDEA", AlgorithmStanding.NotNist, new(AlgorithmWeakness.Weak, "The IETF advises against IDEA in TLS (RFC 5469).")),
+        (BlowfishName(), "Blowfish", AlgorithmStanding.NotNist, SmallBlock),
+        (CastName(), "CAST5", AlgorithmStanding.NotNist, SmallBlock),
+        (TwofishName(), "Twofish", AlgorithmStanding.NotNist, null),
+        (SalsaName(), "Salsa20", AlgorithmStanding.NotNist, null),
+        (AsconName(), "Ascon", AlgorithmStanding.NistStandard, null),
         (OtherName(), "", AlgorithmStanding.NotNist, null),
     ];
 
@@ -34,6 +39,12 @@ public static partial class AlgorithmRegistry
     [GeneratedRegex("^RC2(?![A-Z])")] private static partial Regex Rc2Name();
     [GeneratedRegex("^NULL(?![A-Z])")] private static partial Regex NullName();
     [GeneratedRegex("^IDEA(?![A-Z])")] private static partial Regex IdeaName();
+    [GeneratedRegex("^(BLOWFISH|BF-)")] private static partial Regex BlowfishName();
+    [GeneratedRegex("^CAST(5|-?128)")] private static partial Regex CastName();
+    [GeneratedRegex("^TWOFISH")] private static partial Regex TwofishName();
+    [GeneratedRegex("^X?SALSA20")] private static partial Regex SalsaName();
+    /// <summary>The cipher of NIST SP 800-232. Its hashes have names of their own.</summary>
+    [GeneratedRegex("^ASCON(?!-?(?:HASH|XOF|CXOF))")] private static partial Regex AsconName();
     [GeneratedRegex("^(CAMELLIA|ARIA|SEED|SM4|KUZNYECHIK|MAGMA)")] private static partial Regex OtherName();
     [GeneratedRegex("^(AES|ARIA|CAMELLIA)-?(128|192|256)(?:-(.+))?$")] private static partial Regex SizedCipher();
 
@@ -48,7 +59,7 @@ public static partial class AlgorithmRegistry
             // OpenSSL leaves the mode out when it is CBC.
             var set = sized.Success ? $"{sized.Groups[1].Value}-{sized.Groups[2].Value}-{(sized.Groups[3].Success ? sized.Groups[3].Value : "CBC")}" : upper;
             return new AlgorithmClass(rawName, null, family.Length > 0 ? family : match.Value, set, CryptoClass.Symmetric, [set], weak is null ? "standard" : "deprecated",
-                family == "AES" ? "NIST FIPS 197 / SP 800-38D" : SuiteSource)
+                family switch { "AES" => "NIST FIPS 197 / SP 800-38D", "Ascon" => "NIST SP 800-232", "Blowfish" or "CAST5" or "Twofish" or "Salsa20" => "", _ => SuiteSource })
             { Standing = standing, Weakness = weak?.Level, WeaknessReason = weak?.Reason };
         }
         return null;
@@ -60,6 +71,9 @@ public static partial class AlgorithmRegistry
     [GeneratedRegex("^MD5(?!\\d)")] private static partial Regex Md5Name();
     [GeneratedRegex("^MD-?4(?!\\d)")] private static partial Regex Md4Name();
     [GeneratedRegex("^MD-?2(?!\\d)")] private static partial Regex Md2Name();
+
+    /// <summary>Hashes that resist a collision with 112 bits. NIST IR 8547, section 4.1.3, ends that strength in 2030.</summary>
+    [GeneratedRegex("^SHA-?224(?!\\d)|^SHA-?2-224|^SHA-?512[-/T]?224|^SHA-?3-?224")] private static partial Regex ShortHashName();
 
     /// <summary>A hash by its name. One that is not SHA or MD is its own family.</summary>
     private static AlgorithmClass HashOf(string rawName, string hash)
@@ -74,9 +88,10 @@ public static partial class AlgorithmRegistry
             Md2Name().IsMatch(upper) ? ("MD2", AlgorithmStanding.NotNist, new Weak(AlgorithmWeakness.Weak, "Attacks on MD2 are known, and the IETF retired it in 2011 (RFC 6149).")) :
             Sha2Name().IsMatch(upper) ? ("SHA-2", AlgorithmStanding.NistStandard, null) :
             (hash, AlgorithmStanding.NotNist, (Weak?)null);
-        return new AlgorithmClass(rawName, null, family, hash, CryptoClass.HashFunction, [hash], weak is null ? "standard" : "deprecated",
+        int? until = weak is null && ShortHashName().IsMatch(upper) ? 2030 : null;
+        return new AlgorithmClass(rawName, null, family, hash, CryptoClass.HashFunction, [hash], weak is not null ? "deprecated" : until is { } year ? $"allowed until {year}" : "standard",
             standing == AlgorithmStanding.NistStandard ? "NIST FIPS 180-4 / FIPS 202" : "")
-        { Standing = standing, Weakness = weak?.Level, WeaknessReason = weak?.Reason };
+        { Standing = standing, Weakness = weak?.Level, WeaknessReason = weak?.Reason, AllowedUntil = until };
     }
 
     /// <summary>
@@ -92,12 +107,13 @@ public static partial class AlgorithmRegistry
 
         if (Cipher(name, name) is { } cipher)
             return new(CryptoFunction.DataProtection, cipher with { ParameterSet = name, Components = [name] });
+        if (Keyed(name) is { } keyed) return new(CryptoFunction.Hash, keyed);
         if (p is "ae" or "block-cipher" or "stream-cipher")
             return new(CryptoFunction.DataProtection, new AlgorithmClass(name, null, "symmetric", name, CryptoClass.Symmetric, [name], "unknown", ""));
         // A protocol version (TLSv1.3) is not an algorithm. Saying it is "not in the registry" would send someone looking for a gap that is not there.
-        if (upper.StartsWith("TLS", StringComparison.Ordinal) && !upper.StartsWith("TLS-", StringComparison.Ordinal) || upper.StartsWith("SSLV", StringComparison.Ordinal) || upper.StartsWith("DTLS", StringComparison.Ordinal))
-            return new(CryptoFunction.KeyEstablishment, Unknown(name, "This names a protocol version, not an algorithm. The algorithms it used are listed on their own lines."));
-        if (p is "hash" || upper.StartsWith("SHA", StringComparison.Ordinal) || Sha3Name().IsMatch(upper) || Md5Name().IsMatch(upper) || Md4Name().IsMatch(upper) || Md2Name().IsMatch(upper))
+        if (upper.StartsWith("TLS", StringComparison.Ordinal) && !upper.StartsWith("TLS-", StringComparison.Ordinal) || upper.StartsWith("SSLV", StringComparison.Ordinal) || upper.StartsWith("DTLS", StringComparison.Ordinal) || ProtocolVersion(name) is not null)
+            return new(CryptoFunction.KeyEstablishment, ClassifyProtocol(name));
+        if (p is "hash" || upper.StartsWith("SHA", StringComparison.Ordinal) || Sha3Name().IsMatch(upper) || Md5Name().IsMatch(upper) || Md4Name().IsMatch(upper) || Md2Name().IsMatch(upper) || OtherHashName().IsMatch(upper))
             // sha256WithRSAEncryption and SHA256-RSA are signatures that use a hash, not hashes.
             return ClassifySignature(name) is { Classification: not CryptoClass.Unknown } signed ? new(CryptoFunction.HandshakeAuthentication, signed) : new(CryptoFunction.Hash, HashOf(name, name));
 

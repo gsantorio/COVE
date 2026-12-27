@@ -222,13 +222,13 @@ public sealed class ScopeQueries(CoveDbContext db)
     /// <summary>Whole days read better than 192 hours.</summary>
     private static string Span(int hours) => hours % 24 == 0 ? Policy.Said.Of(hours / 24, "day") : Policy.Said.Of(hours, "hour");
 
-    /// <summary>How good the best offered method is: `nist` when it uses ML-KEM, `other` for a hybrid that is not a NIST standard, `obsolete` for a withdrawn draft.</summary>
+    /// <summary>How good the best offered method is: `nist` when it uses ML-KEM, `other` for a hybrid that is not a NIST standard, `obsolete` for a withdrawn draft or a broken method.</summary>
     public static string? StandardOf(IEnumerable<string> groups)
     {
         var offers = groups.Select(g => AlgorithmRegistry.ClassifyGroup(g)).Where(c => AlgorithmRegistry.IsPqSelection(c.Classification)).ToList();
         return offers.Count == 0 ? null
-            : offers.Any(c => c.Components.Any(name => name.StartsWith("ML-KEM", StringComparison.Ordinal))) ? "nist"
-            : offers.Any(c => !c.Standardization.StartsWith("obsolete", StringComparison.Ordinal)) ? "other"
+            : offers.Any(c => c.Weakness is null && c.Components.Any(name => name.StartsWith("ML-KEM", StringComparison.Ordinal))) ? "nist"
+            : offers.Any(c => c.Weakness is null) ? "other"
             : "obsolete";
     }
 

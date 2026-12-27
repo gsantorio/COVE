@@ -269,7 +269,7 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
                 PluginId = "groups",
                 ResultKind = ScanResultKinds.PqcOffered,
                 OfferedGroupsJson = """["X448"]""",
-                ItemsJson = """[{"function":"dataProtection","name":"TLS_AES_256_GCM_SHA384"}]""",
+                ItemsJson = """[{"function":"dataProtection","name":"TLS_AES_256_GCM_SHA384"},{"function":"protocolVersion","name":"TLSv1.0"},{"function":"protocolVersion","name":"TLSv1.3"}]""",
                 TargetHostname = "payroll.example.test",
                 Port = 443,
                 EvidenceState = EvidenceState.Offered,
@@ -288,7 +288,11 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             var ana = await fx.SignInAsync("demo:ana.west");
             async Task<List<(string, string)>> SeenAsync(string query) => [.. Items(await ana.GetAsync("west", $"{Route}/system/{payroll}?{query}"), "assets").Where(a => Text(a, "origin") == "observed").Select(a => (Text(a, "name"), Text(a, "evidenceState")))];
             // A scanner names the whole suite. The list names its cipher, which COVE knows.
-            Assert.Equal([("X448", "offered"), ("AES-256-GCM", "offered")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
+            const string March = "from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-05-01T00:00:00Z";
+            Assert.Equal(new[] { ("AES-256-GCM", "offered"), ("TLSv1.0", "offered"), ("TLSv1.3", "offered"), ("X448", "offered") }, (await SeenAsync(March)).Order());
+            // An old version of TLS cannot be quantum-safe. A new one does not say which algorithms are used.
+            var versions = Items(await ana.GetAsync("west", $"{Route}/system/{payroll}?{March}"), "assets").Where(a => Text(a, "assetType") == "protocol" && Text(a, "origin") == "observed").ToDictionary(a => Text(a, "name")!, a => (Text(a, "classification"), a.GetProperty("weak").GetBoolean()));
+            Assert.Equal((("classical", true), ("unknown", false)), (versions["TLSv1.0"], versions["TLSv1.3"]));
             Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-04-01T00:00:00Z&asOf=2032-03-05T00:00:00Z"));
             Assert.Equal([("secp521r1", "tested")], await SeenAsync("from=2032-03-01T00:00:00Z&to=2032-03-05T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
             Assert.Empty(await SeenAsync("from=2032-04-01T00:00:00Z&to=2032-05-01T00:00:00Z&asOf=2032-05-01T00:00:00Z"));
