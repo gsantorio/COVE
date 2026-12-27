@@ -22,8 +22,9 @@ public sealed class PolicyEvidence
 
     /// <param name="scansFrom">The oldest scan that still speaks for a server. The newest look before <paramref name="to"/> counts.</param>
     /// <param name="scans">False for a snapshot: it froze connections, and a scan result keeps only its newest state.</param>
+    /// <param name="everywhere">False when only what belongs to <paramref name="segments"/> is asked for: nothing else is read, and <see cref="Unlinked"/> stays empty.</param>
     public static async Task<PolicyEvidence> LoadAsync(CoveDbContext db, IReadOnlyList<ServiceSegment> segments, IReadOnlyList<Sample> flows, DateTimeOffset from, DateTimeOffset scansFrom,
-        DateTimeOffset to, DateTimeOffset cutoff, bool scans, CancellationToken ct)
+        DateTimeOffset to, DateTimeOffset cutoff, bool scans, bool everywhere, CancellationToken ct)
     {
         var found = new List<(Guid? Segment, string Sha, Guid? Flow, DateTimeOffset? At)>();
         var offers = new List<(Guid Segment, Sample Sample)>();
@@ -32,32 +33,72 @@ public sealed class PolicyEvidence
         if (scans)
         {
             var bySample = flows.DistinctBy(f => f.FlowId).ToDictionary(f => f.FlowId);
-            var uses = await (from u in db.CertificateUses.AsNoTracking()
-                              where u.Role != "clientLeaf" && u.ObservedAt < to && u.ObservedAt >= (u.FlowKey != null ? @from : scansFrom) && (u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested)
-                              join r in db.SourceRecordRevisions.AsNoTracking() on u.SourceRevisionId equals r.Id
-                              where r.IngestedAt <= cutoff
-                              select new { u.Sha256, u.FlowId, u.FlowKey, u.Hostname, u.Port, u.ObservedAt }).ToListAsync(ct);
-            foreach (var use in uses.Where(u => u.FlowId is { } id && bySample.ContainsKey(id)))
-                found.Add((bySample[use.FlowId!.Value].SegmentId, use.Sha256, use.FlowId, use.ObservedAt));
+            var steps = segments.Select(s => s.Id).ToList();
+            var targets = segments.Where(s => s.TargetEndpointId != null).Select(s => s.TargetEndpointId!.Value).Distinct().ToList();
+            var ofFlows = db.CertificateUses.AsNoTracking().Where(u => u.FlowKey != null && u.FlowId != null);
+            if (!everywhere) ofFlows = ofFlows.Where(u => db.Flows.Any(f => f.Id == u.FlowId && f.SegmentId != null && steps.Contains(f.SegmentId.Value)));
+            foreach (var use in await (from u in ofFlows
+                                       where u.Role != "clientLeaf" && u.ObservedAt < to && u.ObservedAt >= @from && (u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested)
+                                       join r in db.SourceRecordRevisions.AsNoTracking() on u.SourceRevisionId equals r.Id
+                                       where r.IngestedAt <= cutoff
+                                       select new { u.Sha256, FlowId = u.FlowId!.Value, u.ObservedAt }).ToListAsync(ct))
+                if (bySample.TryGetValue(use.FlowId, out var shown)) found.Add((shown.SegmentId, use.Sha256, use.FlowId, use.ObservedAt));
 
-            var results = await (from s in db.ScanResults.AsNoTracking()
-                                 where s.RetiredAt == null && s.EndpointId != null && s.ObservedAt < to && s.ObservedAt >= scansFrom
+            var tested = db.ScanResults.AsNoTracking().Where(s => s.RetiredAt == null && s.EndpointId != null && (everywhere || targets.Contains(s.EndpointId.Value)));
+            var results = await (from s in tested
+                                 where s.ObservedAt < to && s.ObservedAt >= scansFrom
                                  join r in db.SourceRecordRevisions.AsNoTracking() on s.CurrentRevisionId equals r.Id
                                  where r.IngestedAt <= cutoff
                                  select new { s.Id, EndpointId = s.EndpointId!.Value, s.TargetHostname, s.TargetAddress, s.Port, s.ItemsJson, s.PluginName, s.ObservedAt, s.RecordKind, Extract = s.RecordKind == RecordKinds.ScanResult ? r.ExtractJson : null }).ToListAsync(ct);
+            // A result holds its newest test. When that one came later, the newest one that fits is in the source records.
+            var earlierTests = await (from s in tested
+                                      where s.ObservedAt >= to || db.SourceRecordRevisions.Any(r => r.Id == s.CurrentRevisionId && r.IngestedAt > cutoff)
+                                      from r in db.SourceRecordRevisions.Where(r => r.SourceInstanceId == s.SourceInstanceId && r.RecordKind == s.RecordKind && !r.AmbiguousContent
+                                          && r.NativeKey == (s.RecordKind == RecordKinds.CipherInventory ? s.NativeKey.Substring(Pipeline.RecordPublisher.InventoryKey.Length) : s.NativeKey)
+                                          && r.IngestedAt <= cutoff && r.ObservedAt < to && r.ObservedAt >= scansFrom).OrderByDescending(r => r.ObservedAt).ThenByDescending(r => r.IngestedAt).Take(1)
+                                      select new { s.Id, EndpointId = s.EndpointId!.Value, s.TargetHostname, s.TargetAddress, s.Port, s.PluginName, r.ObservedAt, s.RecordKind, r.ExtractJson }).ToListAsync(ct);
+            results.AddRange(earlierTests.Select(e => new
+            {
+                e.Id,
+                e.EndpointId,
+                e.TargetHostname,
+                e.TargetAddress,
+                e.Port,
+                ItemsJson = Canonical.Deserialize(e.ExtractJson) is CipherInventoryRecord i ? JsonSerializer.Serialize(i.Items, Canonical.Json) : null,
+                e.PluginName,
+                e.ObservedAt,
+                e.RecordKind,
+                Extract = e.RecordKind == RecordKinds.ScanResult ? e.ExtractJson : null,
+            })!);
 
             // The names a scan used for an endpoint, so that a certificate it saw under an address reaches the same endpoint.
-            var endpoints = await db.Endpoints.AsNoTracking().Where(e => e.RetiredAt == null && e.Hostname != null).Select(e => new { e.Id, Hostname = e.Hostname!, e.Port }).ToListAsync(ct);
+            var endpoints = await db.Endpoints.AsNoTracking().Where(e => e.RetiredAt == null && e.Hostname != null && (everywhere || targets.Contains(e.Id))).Select(e => new { e.Id, Hostname = e.Hostname!, e.Port }).ToListAsync(ct);
             var addresses = endpoints.Select(e => (e.Id, Address: Address(e.Hostname, e.Port)))
                 .Concat(results.Where(r => r.Port != null).SelectMany(r => new[] { r.TargetHostname, r.TargetAddress }.OfType<string>().Select(h => (Id: r.EndpointId, Address: Address(h, r.Port!.Value)))))
                 .Distinct().ToLookup(x => x.Id, x => x.Address);
             var segmentsAt = segments.SelectMany(s => (s.TargetEndpointId is { } e ? addresses[e] : []).Concat(s.TargetHostname is { } h ? [Address(h, s.TargetPort)] : []).Distinct().Select(a => (a, s.Id))).ToLookup(x => x.a, x => x.Id);
 
+            var atAddresses = db.CertificateUses.AsNoTracking().Where(u => u.FlowKey == null && u.Hostname != null && u.Port != null);
+            if (!everywhere)
+            {
+                var hosts = segments.Select(s => s.TargetHostname).OfType<string>().Concat(endpoints.Select(e => e.Hostname)).Concat(results.SelectMany(r => new[] { r.TargetHostname, r.TargetAddress }.OfType<string>())).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                atAddresses = atAddresses.Where(u => hosts.Contains(u.Hostname!));
+            }
+            // A certificate that stays in place has a row for its first and its latest sighting. The source records hold those in between.
+            var uses = await (from u in atAddresses
+                              where u.Role != "clientLeaf" && (u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested)
+                              join r in db.SourceRecordRevisions.AsNoTracking() on u.SourceRevisionId equals r.Id
+                              let own = r.IngestedAt <= cutoff && u.ObservedAt < to && u.ObservedAt >= scansFrom ? u.ObservedAt : null
+                              let earlier = db.SourceRecordRevisions.Where(x => x.SourceInstanceId == r.SourceInstanceId && x.SourceEpoch == r.SourceEpoch && x.RecordKind == r.RecordKind && x.NativeKey == r.NativeKey && !x.AmbiguousContent
+                                  && x.IngestedAt <= cutoff && x.ObservedAt < to && x.ObservedAt >= scansFrom).Max(x => x.ObservedAt)
+                              where own != null || earlier != null
+                              select new { u.Sha256, u.Hostname, u.Port, ObservedAt = own > earlier || earlier == null ? own : earlier }).ToListAsync(ct);
+
             // What a server presents is a state, not a series: only the newest look at each address counts, so a replaced certificate does not.
-            foreach (var place in uses.Where(u => u.FlowKey is null && u is { Hostname: not null, Port: not null }).GroupBy(u => Address(u.Hostname!, u.Port!.Value)))
+            foreach (var place in uses.GroupBy(u => Address(u.Hostname!, u.Port!.Value)))
             {
                 var newest = place.Max(u => u.ObservedAt);
-                foreach (var use in place.Where(u => u.ObservedAt == newest))
+                foreach (var use in place.Where(u => u.ObservedAt == newest).Distinct())
                 {
                     var here = segmentsAt[place.Key].Select(id => (Guid?)id).DefaultIfEmpty(null);
                     found.AddRange(here.Select(segment => (segment, use.Sha256, (Guid?)null, use.ObservedAt)));

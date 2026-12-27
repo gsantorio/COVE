@@ -26,6 +26,8 @@ public sealed partial class RecordPublisher
 
     private static string? Json<T>(IReadOnlyCollection<T> list) => list.Count == 0 ? null : JsonSerializer.Serialize(list, Canonical.Json);
 
+    internal const string InventoryKey = "inventory:";
+
     private async Task ApplyG2Async(NormalizedRecord record, SourceRecordRevision revision, SourceInstance source, long order, DateTimeOffset observed,
         DateTimeOffset now, Result result, CancellationToken ct)
     {
@@ -50,7 +52,7 @@ public sealed partial class RecordPublisher
             case CipherInventoryRecord r:
                 {
                     // Shares the scan-result table; the prefix keeps its key apart from the plugin result that refers to it.
-                    var key = "inventory:" + r.NativeKey;
+                    var key = InventoryKey + r.NativeKey;
                     var e = await FindNativeAsync(db.ScanResults, source, key, ct)
                         ?? Start(db.ScanResults, new ScanResult { NativeKey = key, RecordKind = RecordKinds.CipherInventory, ScanId = r.ScanId, PluginId = r.PluginId, ResultKind = ScanResultKinds.CipherInventory, EvidenceState = r.EvidenceState }, source, now);
                     if (IsNewer(e, order, r.ContentDigest))
@@ -261,6 +263,24 @@ public sealed partial class RecordPublisher
             """, ct);
         await LinkFactsAsync(ct);
     }
+
+    /// <summary>
+    /// A server that keeps its certificate is seen again with every scan. Of the sightings that differ in nothing but the time, the
+    /// first and the latest stay; each one remains in the source records. Covers what this run brought, and with it the rows that
+    /// earlier versions kept for the same certificate. A certificate seen in one connection is an event of its own and is left alone.
+    /// </summary>
+    public Task FoldCertificateUsesAsync(Guid importRunId, Guid sourceId, CancellationToken ct) => db.Database.ExecuteSqlAsync($"""
+        WITH brought AS (
+            SELECT DISTINCT u."Sha256" FROM "SourceRecordRevisions" AS r JOIN "CertificateUses" AS u ON u."SourceRevisionId" = r."Id"
+            WHERE r."ImportRunId" = {importRunId} AND u."FlowRunId" IS NULL),
+        ranked AS (
+            SELECT u."Id",
+                row_number() OVER (PARTITION BY u."Sha256", u."Hostname", u."Port", u."Role", u."ChainPosition", u."EndpointId", u."EvidenceState", u."Method" ORDER BY u."ObservedAt", u."Id") AS "FromFirst",
+                row_number() OVER (PARTITION BY u."Sha256", u."Hostname", u."Port", u."Role", u."ChainPosition", u."EndpointId", u."EvidenceState", u."Method" ORDER BY u."ObservedAt" DESC, u."Id" DESC) AS "FromLast"
+            FROM brought AS b JOIN "CertificateUses" AS u ON u."Sha256" = b."Sha256"
+            WHERE u."SourceInstanceId" = {sourceId} AND u."FlowRunId" IS NULL AND u."ObservedAt" IS NOT NULL AND u."RetiredAt" IS NULL)
+        DELETE FROM "CertificateUses" AS u USING ranked WHERE u."Id" = ranked."Id" AND ranked."FromFirst" > 1 AND ranked."FromLast" > 1
+        """, ct);
 
     /// <summary>What one import brought that is not tied to anything: its own rows, not what was already waiting in the site.</summary>
     public async Task<int> UnresolvedAsync(Guid importRunId, CancellationToken ct)

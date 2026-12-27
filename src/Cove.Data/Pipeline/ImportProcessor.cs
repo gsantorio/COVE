@@ -97,6 +97,13 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
         }
         const string OtherSource = "The file carries the code of another connection (sourceId). Send it to that connection, or take the sourceId line out of the file. It is then filled in for you.";
 
+        // How old a complete export is decides whether what it leaves out may be retired.
+        var complete = run is { Mode: "commit", CompleteSnapshot: true } && source.Authoritative && descriptor.DeletionSemantics == "fullSnapshotTombstone";
+        DateTimeOffset? exportedAt = null;
+        var olderRows = false;
+        if (complete && adapter is not null)
+            await using (var head = await store.OpenStagedAsync(siteId, run.StagedObjectRef!, ct)) exportedAt = await SnapshotAge.ExportedAtAsync(head, ct);
+
         var publishedAccepted = 0;
         try
         {
@@ -167,7 +174,7 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             return;
         }
         await OwnAsync(run.Id, mine => { Counts(mine); return Task.CompletedTask; }, ct);
-        await PublishAsync(importRunId, source, descriptor, ct);
+        await PublishAsync(importRunId, source, descriptor, ct, exportedAt: exportedAt, olderRows: olderRows);
         return;
 
         async Task StageChunkAsync(List<AdapterRow> rows)
@@ -239,9 +246,12 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             var newest = prior.GroupBy(r => (r.RecordKind, r.NativeKey)).ToDictionary(g => g.Key, g => g
                 .Select(r => (Order: r.RevisionOrder ?? (r.ObservedAt is { } t ? t.ToUnixTimeMilliseconds() * 1000 + t.Microsecond : 0), r.ContentDigest))
                 .OrderBy(r => r.Order).ThenBy(r => r.ContentDigest, StringComparer.Ordinal).Last());
+            var lastSeen = !complete ? [] : prior.Where(r => r.ObservedAt is not null).GroupBy(r => (r.RecordKind, r.NativeKey)).ToDictionary(g => g.Key, g => g.Max(r => r.ObservedAt));
             foreach (var (row, original, kind) in candidates)
             {
                 var record = original;
+                // This file holds an earlier state of the record than an import before it did.
+                olderRows |= lastSeen.TryGetValue((kind, record.NativeKey), out var seen) && record.ObservedAt < seen;
                 var identity = (kind, record.NativeKey, record.SourceRevision, record.ContentDigest);
                 // A source that names revisions by content sends the same name when a value returns (A, B, then A again).
                 // If something else has been newest since, and this copy is later, it is a new revision and gets its own name.
@@ -328,7 +338,8 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
     }
 
     /// <summary>Publishes the staged batch in one transaction, then purges staging and transient bytes.</summary>
-    private async Task PublishAsync(Guid importRunId, SourceInstance source, AdapterDescriptor descriptor, CancellationToken ct, bool finalize = true, string? checkpointJson = null)
+    private async Task PublishAsync(Guid importRunId, SourceInstance source, AdapterDescriptor descriptor, CancellationToken ct, bool finalize = true, string? checkpointJson = null,
+        DateTimeOffset? exportedAt = null, bool olderRows = false)
     {
         var siteId = site.SiteId!.Value;
         string? stagedRef;
@@ -390,7 +401,14 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             // A partial batch cannot retire absent assets; only a complete authoritative snapshot may.
             // Rows skipped as exact duplicates are still part of the snapshot: they are present, not absent.
             var reconciled = 0;
+            var retires = false;
+            string? keptBecause = null;
             if (finalize && run.CompleteSnapshot && run.Rejected == 0 && source.Authoritative && descriptor.DeletionSemantics == "fullSnapshotTombstone")
+            {
+                keptBecause = SnapshotAge.WhyOlder(exportedAt, await SnapshotAge.LastExportAsync(db, source.Id, ct), olderRows);
+                retires = keptBecause is null;
+            }
+            if (retires)
             {
                 var unchanged = await db.ImportRowOutcomes.AsNoTracking().Where(o => o.ImportRunId == importRunId && o.Outcome == RowOutcomeKind.Duplicate && o.RecordKind != null && o.NativeKey != null)
                     .Select(o => new { o.RecordKind, o.NativeKey }).ToListAsync(ct);
@@ -415,6 +433,8 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             // New or newly matched observations are assessed against the active policies in the same transaction.
             await evaluator.OnFlowsChangedAsync(correlated, ct);
             if (result.ScanEvidenceChanged || result.DeclaredEvidenceChanged) await evaluator.OnScansChangedAsync(importRunId, ct);
+            // After the policies were checked: they look at everything this import brought.
+            if (result.DeclaredEvidenceChanged) await publisher.FoldCertificateUsesAsync(importRunId, source.Id, ct);
             // The headline server figure can only have changed when servers or scan results did; today's record follows it.
             if (result.InventoryChanged || reconciled > 0 || result.ScanEvidenceChanged)
             {
@@ -438,8 +458,13 @@ public sealed class ImportProcessor(CoveDbContext db, IEvidenceStore store, ISit
             run.FinishedAt = clock.GetUtcNow();
             var reference = run.StagedObjectRef;
             run.StagedObjectRef = null;
+            // A time in the future would make every later export look old.
+            if (retires && exportedAt is { } exported) run.ManifestJson = SnapshotAge.Note(run.ManifestJson, exported < now ? exported : now);
+            // Before the first row, so that it is read first.
+            if (keptBecause is not null)
+                db.ImportRowOutcomes.Add(new ImportRowOutcome { ImportRunId = run.Id, Offset = -1, RowLocator = "Whole file", Outcome = RowOutcomeKind.Accepted, Code = SnapshotAge.Code, Message = keptBecause });
             db.AuditEvents.Add(Audit.Event(site, run.FinishedAt.Value, "import.published", "import", run.Id.ToString(), run.CorrelationId,
-                new { status = run.Status, run.Total, run.Accepted, run.Rejected, run.Duplicate, run.Unresolved }));
+                new { status = run.Status, run.Total, run.Accepted, run.Rejected, run.Duplicate, run.Unresolved, nothingRetired = keptBecause is null ? null : SnapshotAge.Code }));
             await db.SaveChangesAsync(ct);
             await db.StagedRecords.Where(s => s.ImportRunId == importRunId).ExecuteDeleteAsync(ct);
             await tx.CommitAsync(ct);

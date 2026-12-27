@@ -47,4 +47,5 @@ Deletion semantics are `fullSnapshotTombstone`, but the adapter itself never ret
 
 - A manifest that declares a complete snapshot is refused when the JSON export says `"complete": false`.
 - CSV has no completeness statement. A CSV snapshot covers its one table only.
+- An export older than the last complete one retires nothing, and the import says so. `exportedAt` decides. A CSV file states no such time, so it is older when it holds an earlier state of a record than an import before it did. A CSV file in which no record changed since cannot be recognized as older.
 - If any row was rejected, its record is missing from the output. The pipeline must not read that as a deletion.

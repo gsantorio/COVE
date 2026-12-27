@@ -78,15 +78,16 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
                              from r in jr.DefaultIfEmpty()
                              select new Sample(s.FlowId, s.SegmentId, s.ClientGroup, s.ClientRelease, s.ObservedAt, s.SelectedGroup, s.KeyClass, s.Completion, s.HandshakeSignature, false, r.SelectedGroupId, r.CipherSuiteName, r.Protocol, r.ProtocolVersion, r.CertificateSha256)).ToListAsync(ct);
         }
-        else samples = await LiveSamplesAsync(request.From, request.To, cutoff, ct);
+        else samples = await LiveSamplesAsync(request.From, request.To, cutoff, request.OnlySegments, ct);
 
         var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null).ToListAsync(ct);
         var segments = await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).OrderBy(s => s.Sequence).ToListAsync(ct);
+        if (request.OnlySegments is { } only) segments = [.. segments.Where(s => only.Contains(s.Id))];
         var bySegment = samples.ToLookup(s => s.SegmentId!.Value);
         // Read only when a rule asks for it: most policies are about key exchange alone.
         var frozen = request.SnapshotId is not null;
         var beyond = rules.Rules.Any(r => PolicyPurposes.IsBeyondHandshake(r.Purpose));
-        var evidence = beyond ? await PolicyEvidence.LoadAsync(db, segments, samples, request.From, request.ScansFrom ?? request.From, request.To, cutoff, scans: !frozen, ct) : PolicyEvidence.None;
+        var evidence = beyond ? await PolicyEvidence.LoadAsync(db, segments, samples, request.From, request.ScansFrom ?? request.From, request.To, cutoff, scans: !frozen, everywhere: request.OnlySegments is null, ct) : PolicyEvidence.None;
         // A scan from before a recorded change does not say how the server stands now.
         var changes = beyond && !request.Simulate ? await db.Findings.AsNoTracking().Where(f => f.ProfileId == profile.Id && f.EvidenceFloor != null && f.EvidenceFloor < request.To).ToDictionaryAsync(f => f.Key, f => f.EvidenceFloor!.Value, ct) : [];
         var results = new List<(Assessment Assessment, PolicyRule Rule, ServiceSegment? Segment, BusinessService? Service, List<Sample> Failing, List<Sample> Rows)>();
@@ -139,7 +140,6 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
                 }
                 foreach (var seg in segs)
                 {
-                    if (request.OnlySegments is not null && !request.OnlySegments.Contains(seg.Id)) continue;
                     var rows = bySegment[seg.Id].ToList();
                     if (other)
                     {
@@ -182,8 +182,8 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
     public static string FindingKey(PolicyProfile profile, PolicyRule rule, ServiceSegment segment) =>
         $"{profile.Key}/{rule.Family}/{rule.Key}/{rule.Purpose}/segment:{segment.Id:N}";
 
-    private Task<List<Sample>> LiveSamplesAsync(DateTimeOffset from, DateTimeOffset to, DateTimeOffset cutoff, CancellationToken ct) =>
-        (from f in db.Flows
+    private Task<List<Sample>> LiveSamplesAsync(DateTimeOffset from, DateTimeOffset to, DateTimeOffset cutoff, IReadOnlyCollection<Guid>? only, CancellationToken ct) =>
+        (from f in only is null ? db.Flows : db.Flows.Where(f => only.Contains(f.SegmentId!.Value))
          where f.FirstIngestedAt <= cutoff && f.SegmentId != null
          from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= cutoff).OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
              // A name lookup or plain HTTP has no key exchange for a rule to judge.
@@ -425,13 +425,20 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
             touched.AddRange(segments.Where(s => (s.TargetHostname is { } h && PolicyEvidence.Address(h, s.TargetPort) == address)
                 || (s.TargetEndpointId is { } e && (names.GetValueOrDefault(e) == address || scanned[address].Contains(e)))).Select(s => (s.Id, u.At)));
         }
-        foreach (var group in touched.GroupBy(t => t.Segment))
-        {
-            var from = new DateTimeOffset(group.Min(t => t.At).UtcDateTime.Date, TimeSpan.Zero);
-            var to = new DateTimeOffset(group.Max(t => t.At).UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
-            foreach (var version in versions)
-                await EvaluateAsync(new EvaluationRequest(version.Id, from, to, Trigger: "import", OnlySegments: [group.Key]) { ScansFrom = DateTimeOffset.MinValue, ScanRulesOnly = true }, ct);
-        }
+        await EvaluateImportAsync(versions, touched.GroupBy(t => t.Segment).Select(g => (g.Key,
+            new DateTimeOffset(g.Min(t => t.At).UtcDateTime.Date, TimeSpan.Zero), new DateTimeOffset(g.Max(t => t.At).UtcDateTime.Date.AddDays(1), TimeSpan.Zero))), scanRulesOnly: true, ct);
+    }
+
+    /// <summary>How many path steps are read together: few enough to hold in memory, enough that an import does not read once per step.</summary>
+    private const int Together = 50;
+
+    /// <summary>Checks the path steps an import touched. Steps whose new evidence covers the same days are read together.</summary>
+    private async Task EvaluateImportAsync(IReadOnlyList<PolicyVersion> versions, IEnumerable<(Guid Segment, DateTimeOffset From, DateTimeOffset To)> touched, bool scanRulesOnly, CancellationToken ct)
+    {
+        foreach (var window in touched.GroupBy(t => (t.From, t.To)))
+            foreach (var segments in window.Select(t => t.Segment).Chunk(Together))
+                foreach (var version in versions)
+                    await EvaluateAsync(new EvaluationRequest(version.Id, window.Key.From, window.Key.To, Trigger: "import", OnlySegments: segments) { ScansFrom = DateTimeOffset.MinValue, ScanRulesOnly = scanRulesOnly }, ct);
     }
 
     /// <summary>
@@ -450,6 +457,7 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
         var segmentIds = touched.Select(t => t.SegmentId).Distinct().ToList();
         var closed = await db.Findings.Where(f => f.SegmentId != null && segmentIds.Contains(f.SegmentId.Value) && f.Status == FindingStatus.VerifiedClosed).ToListAsync(ct);
 
+        var due = new List<(Guid, DateTimeOffset, DateTimeOffset)>();
         foreach (var group in touched.GroupBy(t => t.SegmentId))
         {
             var floor = closed.Where(f => f.SegmentId == group.Key).Select(f => f.EvidenceFloor).Where(f => f != null).Max();
@@ -478,10 +486,9 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
             var from = new DateTimeOffset(current.Min(t => t.ObservedAt).UtcDateTime.Date, TimeSpan.Zero);
             if (floor is not null && from < floor) from = floor.Value;
             var to = new DateTimeOffset(current.Max(t => t.ObservedAt).UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
-            await db.SaveChangesAsync(ct);
-            foreach (var version in versions)
-                await EvaluateAsync(new EvaluationRequest(version.Id, from, to, Trigger: "import", OnlySegments: [group.Key]) { ScansFrom = DateTimeOffset.MinValue }, ct);
+            due.Add((group.Key, from, to));
         }
         await db.SaveChangesAsync(ct);
+        await EvaluateImportAsync(versions, due, scanRulesOnly: false, ct);
     }
 }
