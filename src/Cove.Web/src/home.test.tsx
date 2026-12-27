@@ -295,15 +295,15 @@ describe('to fix', () => {
   it('groups equal problems of a system, worst first, and links each row to its system', async () => {
     const box = (index: number, changes: Partial<Endpoint> = {}) => endpoint(index, { systemName: 'Box', ...changes });
     home({
-      endpoints: [box(1), box(2), box(3), endpoint(4, refuses), endpoint(5, untested), box(6, refuses)],
+      endpoints: [box(1), box(2), box(3), endpoint(4, { ...refuses, takes: { verdict: 'upgrade', step: null, basis: [] } }), endpoint(5, untested), box(6, refuses)],
       certificates: [soon('a', 'srv-1.example.test'), soon('b', 'srv-2.example.test'), soon('c', 'srv-3.example.test')],
     });
     const list = await rows();
     await waitFor(() => expect(list[0]).toHaveTextContent('No owner yet'));
     expect(list.map((row) => row.textContent)).toEqual([
       'BoxCertificate expires today, on 3 of 4 addressesRenew itNo owner yet',
-      'System 4Not quantum-safeUpdate its TLS software or settingsNo owner yet',
-      'BoxNot quantum-safe, on 1 of 4 addressesUpdate its TLS software or settingsNo owner yet',
+      'System 4Not quantum-safeUpgrade itNo owner yet',
+      'BoxNot quantum-safe, on 1 of 4 addressesFind out what it runsNo owner yet',
       'System 5Not testedScan itNo owner yet',
     ]);
     const link = target(within(list[1] as HTMLElement).getByRole('link', { name: 'System 4' }));

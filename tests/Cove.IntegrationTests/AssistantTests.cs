@@ -806,7 +806,7 @@ public sealed class AssistantTests(CoveFixture fx, ITestOutputHelper output) : I
         string[] findings = ["openFindings", "openWorkItems", "exceptionsByStatus", "policies"];
         string[] plan = ["planMilestones", "goals", "threatDate", "obligations", "sharedUpgradesByStatus"];
         string[] connections = ["sourcesByStatus", "diversByStatus"];
-        string[] totals = ["serversTestedForQuantumSafeKeyExchange", "changedInTheLastDayOfThePeriod"];
+        string[] totals = ["serversTestedForQuantumSafeKeyExchange", "whatTheServersThatAreNotQuantumSafeNeed", "changedInTheLastDayOfThePeriod"];
         string[] all = [.. detail, .. findings, .. plan, .. connections, .. totals, "codeReviews", "cboms"];
         foreach (var (user, expected) in new (string, string[])[]
         {

@@ -3454,6 +3454,31 @@ components:
         operatingSystem: { type: [string, 'null'], description: "The operating system of the machine, when a source stated it. From a scan it is what the SSH server's greeting says." }
         discovered: { type: boolean, description: True when COVE added this endpoint itself from traffic. }
         seenBy: { type: array, items: { type: string }, description: "Names of every connection that describes it. It is one thing and counts once." }
+        takes: { anyOf: [{ $ref: '#/components/schemas/WhatItTakes' }, { type: 'null' }], description: "What it takes to make this address quantum-safe. Absent without a current test, because the test comes first." }
+    WhatItTakes:
+      type: object
+      description: "Worked out when read, from the software on record for the machine and the catalog shipped with this release. It says what a version can do, never what the server does. Without detail.read only the verdict is filled."
+      required: [verdict, step, basis]
+      properties:
+        verdict: { type: string, enum: [quantumSafeNow, settingOnly, upgrade, replace, notKnown], description: "quantumSafeNow: a scan found it on offer. settingOnly: the version on record can. upgrade: a later version can. replace: support has ended. notKnown: nothing on record says, which never means nothing to do." }
+        step: { type: [string, 'null'], description: What to do. }
+        basis: { type: array, items: { $ref: '#/components/schemas/TakesBasis' }, description: The products on record that the catalog knows. The first one decided. }
+    TakesBasis:
+      type: object
+      required: [product, found, version, where, source, verdict, canFrom, byDefaultFrom, signaturesFrom, note, sourceUrl, readOn]
+      properties:
+        product: { type: string }
+        found: { type: string, description: The product as its source wrote it. }
+        version: { type: [string, 'null'], description: The version as it was read. Null when none is on record. }
+        where: { type: string, enum: [installed, operatingSystem, sshGreeting] }
+        source: { type: [string, 'null'], description: The connection that said it. }
+        verdict: { type: string, enum: [settingOnly, upgrade, replace, notKnown] }
+        canFrom: { type: [string, 'null'], description: 'The first version of each release line with quantum-safe key exchange, such as "9.7 or 10.1". Null when no version will have it.' }
+        byDefaultFrom: { type: [string, 'null'], description: The first versions that have it on without a setting. }
+        signaturesFrom: { type: [string, 'null'], description: The first versions with quantum-safe signatures. }
+        note: { type: [string, 'null'] }
+        sourceUrl: { type: string, format: uri, description: The page of the vendor or project this was read at. }
+        readOn: { type: string, format: date }
     Capability:
       type: object
       description: "What endpoints offer according to scanners. It is not adoption."
@@ -3468,6 +3493,7 @@ components:
         offeredRate: { $ref: '#/components/schemas/Rate' }
         endpoints: { type: array, items: { $ref: '#/components/schemas/EndpointCapability' } }
         definition: { type: string }
+        catalogReadOn: { type: [string, 'null'], format: date, description: The day the catalog behind `takes` was read at its sources. }
         detailHidden: { type: boolean, description: 'The caller may not see scanner results. Empty then means hidden, not nothing.' }
     CapabilityCounts:
       type: object

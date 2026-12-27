@@ -29,6 +29,7 @@ export function renderApp(
     pageSize?: number;
     setup?: 'required' | 'offered';
     certificate?: OwnCertificate;
+    everyAnswer?: boolean;
     override?: Override;
   } = {},
 ) {

@@ -321,6 +321,8 @@ export function createMock(
     pageSize?: number;
     setup?: Setup;
     certificate?: OwnCertificate;
+    /** Adds a server for each answer to what it takes (mock/takes.ts). */
+    everyAnswer?: boolean;
   } = {},
 ): Mock {
   const sample = options.demo ?? options.setup === undefined;
@@ -331,7 +333,7 @@ export function createMock(
     handle,
   };
 
-  const g2 = createG2();
+  const g2 = createG2(options.everyAnswer);
   const g3 = createG3();
   const assistant = createAssistant();
   const code = createCode();

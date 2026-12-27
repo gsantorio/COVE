@@ -4705,6 +4705,47 @@ export interface components {
             discovered?: boolean;
             /** @description Names of every connection that describes it. It is one thing and counts once. */
             seenBy?: string[];
+            /** @description What it takes to make this address quantum-safe. Absent without a current test, because the test comes first. */
+            takes?: components["schemas"]["WhatItTakes"] | null;
+        };
+        /** @description Worked out when read, from the software on record for the machine and the catalog shipped with this release. It says what a version can do, never what the server does. Without detail.read only the verdict is filled. */
+        WhatItTakes: {
+            /**
+             * @description quantumSafeNow: a scan found it on offer. settingOnly: the version on record can. upgrade: a later version can. replace: support has ended. notKnown: nothing on record says, which never means nothing to do.
+             * @enum {string}
+             */
+            verdict: "quantumSafeNow" | "settingOnly" | "upgrade" | "replace" | "notKnown";
+            /** @description What to do. */
+            step: string | null;
+            /** @description The products on record that the catalog knows. The first one decided. */
+            basis: components["schemas"]["TakesBasis"][];
+        };
+        TakesBasis: {
+            product: string;
+            /** @description The product as its source wrote it. */
+            found: string;
+            /** @description The version as it was read. Null when none is on record. */
+            version: string | null;
+            /** @enum {string} */
+            where: "installed" | "operatingSystem" | "sshGreeting";
+            /** @description The connection that said it. */
+            source: string | null;
+            /** @enum {string} */
+            verdict: "settingOnly" | "upgrade" | "replace" | "notKnown";
+            /** @description The first version of each release line with quantum-safe key exchange, such as "9.7 or 10.1". Null when no version will have it. */
+            canFrom: string | null;
+            /** @description The first versions that have it on without a setting. */
+            byDefaultFrom: string | null;
+            /** @description The first versions with quantum-safe signatures. */
+            signaturesFrom: string | null;
+            note: string | null;
+            /**
+             * Format: uri
+             * @description The page of the vendor or project this was read at.
+             */
+            sourceUrl: string;
+            /** Format: date */
+            readOn: string;
         };
         /** @description What endpoints offer according to scanners. It is not adoption. */
         Capability: {
@@ -4717,6 +4758,11 @@ export interface components {
             offeredRate: components["schemas"]["Rate"];
             endpoints: components["schemas"]["EndpointCapability"][];
             definition: string;
+            /**
+             * Format: date
+             * @description The day the catalog behind `takes` was read at its sources.
+             */
+            catalogReadOn?: string | null;
             /** @description The caller may not see scanner results. Empty then means hidden, not nothing. */
             detailHidden: boolean;
         };

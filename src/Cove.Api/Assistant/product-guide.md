@@ -2,12 +2,12 @@ How to read this: "More → Records → CBOMs" is a path in the menu. A page wit
 
 MAIN PAGES
 Home: how many servers accept quantum-safe key exchange, what changed, and what to do next. "All figures" there shows the rest.
-Systems: the servers that people and programs connect to, each with its test result.
+Systems: the servers that people and programs connect to, each with its test result and what it takes to fix it: a setting, an upgrade or replacement.
 Certificates: every known certificate, soonest to end first. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
 Traffic: the encryption that computers really used, connection by connection. For readers of details.
 
 MORE → WORK
-Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. To draft a ticket, open a finding and choose "Draft a ticket" under its next action. COVE AI writes the text; a person corrects and copies it, and COVE sends it nowhere.
+Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. To draft a ticket, open a finding and choose "Draft a ticket" under its next action. COVE AI writes it; a person corrects and copies it. COVE sends it nowhere.
 Rules: policies say what connections and certificates must meet and by when. "Evaluate" checks the evidence against them; an analyst, data steward or reviewer runs it. Both are for readers of details. "Snapshots" keeps dated figures.
 Plan: goals, milestones by date, shared upgrades, budget and obligations. For readers of details and the executive viewer. An analyst, service owner or data steward adds a goal with "Add a goal".
 Reports: request and download reports, such as Executive readiness, Owner action list, Certificate usage and expiry, and Migration plan. This needs the extra right to create reports, given on top of a role. Executive readiness and Baseline comparison are open to every role with that right; the others are for readers of details.
@@ -21,7 +21,7 @@ Code: reviews of source code, one row for each project with its newest review. F
 2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".
 3. "Pipeline keys": an integration operator or platform administrator makes a key, and a build pipeline sends each version with it.
 An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with the problem and how to fix it, keys written in the code, what is weak today, libraries that do cryptography, and what changed since the review before. "Review again" reads the same code with today's rules. Findings download as CSV with the right to create reports.
-CBOMs: lists of the cryptography in a product, in code or in a system. They come from suppliers, from code reviews, or from COVE itself, which makes one for each system it has evidence for. To compare two, tick "Compare" beside both and choose "Compare these two", or open one and use "Compare with". A list can be downloaded with the extra right to create reports. Readers of details see all; the platform administrator sees those from code.
+CBOMs: lists of the cryptography in a product, in code or in a system. They come from suppliers, from code reviews, or from COVE itself, which makes one for each system it has evidence for. To compare two, tick "Compare" beside both and choose "Compare these two". A list can be downloaded with the extra right to create reports. Readers of details see all; the platform administrator sees those from code.
 Unplaced traffic: traffic COVE cannot match to a system. A data steward or reviewer says where it belongs. For readers of details.
 
 MORE → ADMIN
@@ -35,7 +35,7 @@ Audit trail: who did what. For the platform administrator and auditor.
 
 OUTSIDE THOSE LISTS
 COVE AI: this chat. Open it at the foot of the menu, or with the button at the bottom right of every page (Ctrl+J or Cmd+J), which Profile can hide. The help desk does not have it.
-About: at the foot of the menu. The version, and the glossary, which explains the words COVE uses.
+About: at the foot of the menu. The version, and the glossary, which explains the words used.
 Profile: open it from your name at the top of the page. Your own name, password, two-step sign-in and preferences. Who signs in through a provider keeps name and password there.
 
 LIMITS TO TELL PEOPLE ABOUT

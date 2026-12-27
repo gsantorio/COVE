@@ -10,6 +10,7 @@ using Cove.Data.Queries;
 using Cove.Domain.Entities;
 using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
+using Verdicts = Cove.Connectors.Readiness.Takes;
 
 namespace Cove.Api.Assistant;
 
@@ -27,7 +28,7 @@ public sealed record AssistantFacts(string Json, bool Names, int LeftOut);
 /// text from somebody's code); keys, tokens and pipeline keys; the audit trail; how people sign in; addresses of evidence, and evidence.
 /// </summary>
 public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, InventoryQueries inventory, WorkQueries work, PlanningQueries planning, WorkflowService workflow, CoveDbContext db, TimeProvider clock,
-    CodeScanQueries code, CodeSummaryQueries codeSummary, CbomQueries cboms, GoalQueries goals, AlertQueries alerts, CapabilityHistory history, ChangeQueries changes)
+    CodeScanQueries code, CodeSummaryQueries codeSummary, CbomQueries cboms, GoalQueries goals, AlertQueries alerts, CapabilityHistory history, ChangeQueries changes, WhatItTakesQueries takes)
 {
     public const int MaxLength = 20_000;
     private const int MaxRows = 40;
@@ -51,7 +52,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
 
         if (access.Has(Permissions.ReadAggregates))
         {
-            var capability = await scope.CapabilityAsync(w, ct);
+            var capability = await takes.AddAsync(await scope.CapabilityAsync(w, ct), ct);
             counts["serversTestedForQuantumSafeKeyExchange"] = new
             {
                 quantumSafe = capability.Offered,
@@ -60,6 +61,15 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 notTested = capability.Untested,
                 capability.Total,
                 meaning = capability.Definition,
+            };
+            int Takes(string verdict) => capability.Endpoints.Count(e => e.Takes?.Verdict == verdict);
+            counts["whatTheServersThatAreNotQuantumSafeNeed"] = new
+            {
+                onlyASetting = Takes(Verdicts.SettingOnly),
+                anUpgrade = Takes(Verdicts.Upgrade),
+                aReplacement = Takes(Verdicts.Replace),
+                notKnown = Takes(Verdicts.NotKnown),
+                meaning = $"What the versions on record could do by a catalog of {capability.CatalogReadOn:yyyy-MM-dd}, not what a test found. Servers whose tests disagree are included. Not known is never nothing to do.",
             };
             var coverage = await scope.CoverageAsync(w, ct);
             counts["systemsWatched"] = new { fully = coverage.Full, partly = coverage.Partial, onlyOldEvidence = coverage.Stale, notSeen = coverage.Unseen, inScope = coverage.Eligible, coverage.Excluded, meaning = coverage.Definition };

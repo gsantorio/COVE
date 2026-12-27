@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { capabilityQuery, certificatesQuery, coverageQuery, trafficGroupsQuery } from '../api/queries';
@@ -10,6 +10,7 @@ import { UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { OutsideServices } from '../components/traffic';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
+import { WhatItTakes } from '../components/whatItTakes';
 import { can } from '../lib/access';
 import { formatCount, formatWhen, plural, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
@@ -33,6 +34,7 @@ import {
   type SystemEndpoint,
   type SystemRow,
 } from '../lib/systems';
+import { neededBy, TAKES } from '../lib/takes';
 
 /** The color of a close end, as on the badge of the same row. */
 const ENDS = { bad: 'text-bad', warn: 'text-warn' } as const;
@@ -168,44 +170,56 @@ function System({
               const method = methodText(endpoint);
               // Every role that sees the result sees when it was found; the single scans are for some roles only.
               const tested = endpoint.lastTestedAt ?? endpoint.evidence[0]?.observedAt;
+              // What it takes says what to do, so the general advice of the scan does not stand beside it.
+              const notes = notesOf(endpoint).filter(
+                ({ label }) => !neededBy(endpoint) || !endpoint.takes?.step || label !== 'What to do',
+              );
               return (
-                <tr
-                  key={endpoint.endpointId}
-                  className="align-top @max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:border-t @max-2xl:border-line @max-2xl:py-2.5"
-                >
-                  <td className="font-mono @max-[17rem]:col-span-2 @2xl:py-1.5 @2xl:pr-4">
-                    <Address text={address} />
-                    {isSsh(endpoint) && <span className="block font-sans text-sm text-muted">SSH login</span>}
-                  </td>
-                  <td className="@max-2xl:contents @2xl:py-1.5 @2xl:pr-4">
-                    <span className="@max-[17rem]:col-span-2 @max-2xl:*:whitespace-normal">
-                      <Badge tone={TONE[stateOf(endpoint)]}>{keyExchangeText(endpoint)}</Badge>
-                    </span>
-                    {method && (
-                      <span className="block text-sm [overflow-wrap:anywhere] text-muted @max-2xl:col-span-2 @2xl:mt-0.5">
-                        {method}
+                <Fragment key={endpoint.endpointId}>
+                  <tr
+                    className="align-top @max-2xl:grid @max-2xl:grid-cols-[minmax(0,1fr)_auto] @max-2xl:gap-x-3 @max-2xl:gap-y-1 @max-2xl:border-t @max-2xl:border-line @max-2xl:py-2.5"
+                  >
+                    <td className="font-mono @max-[17rem]:col-span-2 @2xl:py-1.5 @2xl:pr-4">
+                      <Address text={address} />
+                      {isSsh(endpoint) && <span className="block font-sans text-sm text-muted">SSH login</span>}
+                    </td>
+                    <td className="@max-2xl:contents @2xl:py-1.5 @2xl:pr-4">
+                      <span className="@max-[17rem]:col-span-2 @max-2xl:*:whitespace-normal">
+                        <Badge tone={TONE[stateOf(endpoint)]}>{keyExchangeText(endpoint)}</Badge>
                       </span>
-                    )}
-                    {notesOf(endpoint).length > 0 && (
-                      <ul className="mt-1 space-y-1 text-sm @max-2xl:col-span-2">
-                        {notesOf(endpoint).map((note) => (
-                          <li key={note.label + note.text}>
-                            <span className="font-semibold">{note.label}: </span>
-                            <span className="text-muted">{note.text}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                  <td className="@max-2xl:col-span-2 @2xl:py-1.5 @2xl:pr-4">
-                    <CertificateCell {...{ endpoint, address, certificate }} {...context} />
-                  </td>
-                  <td className="text-muted @max-2xl:col-span-2 @2xl:py-1.5">
-                    {/* Out of sight the heading cannot name the clock, so the line does. */}
-                    <span className="@2xl:hidden">{whenHeading('Last checked')} </span>
-                    {tested ? formatWhen(tested) : 'Never'}
-                  </td>
-                </tr>
+                      {method && (
+                        <span className="block text-sm [overflow-wrap:anywhere] text-muted @max-2xl:col-span-2 @2xl:mt-0.5">
+                          {method}
+                        </span>
+                      )}
+                      {notes.length > 0 && (
+                        <ul className="mt-1 space-y-1 text-sm @max-2xl:col-span-2">
+                          {notes.map((note) => (
+                            <li key={note.label + note.text}>
+                              <span className="font-semibold">{note.label}: </span>
+                              <span className="text-muted">{note.text}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="@max-2xl:col-span-2 @2xl:py-1.5 @2xl:pr-4">
+                      <CertificateCell {...{ endpoint, address, certificate }} {...context} />
+                    </td>
+                    <td className="text-muted @max-2xl:col-span-2 @2xl:py-1.5">
+                      {/* Out of sight the heading cannot name the clock, so the line does. */}
+                      <span className="@2xl:hidden">{whenHeading('Last checked')} </span>
+                      {tested ? formatWhen(tested) : 'Never'}
+                    </td>
+                  </tr>
+                  {neededBy(endpoint) && (
+                    <tr className="@max-2xl:block">
+                      <td colSpan={4} className="pb-2.5 @max-2xl:block">
+                        <WhatItTakes endpoint={endpoint} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -289,6 +303,7 @@ export function Systems() {
   const owners = ownersOf(coverage.data);
   const search = params.get('contains') ?? '';
   const state = STATES.find(({ value }) => value === params.get('state'))?.value;
+  const takes = TAKES.find(({ value }) => value === params.get('takes'))?.value;
   const every = capability.data?.endpoints ?? [];
   const held = certificates.data?.items ?? [];
   const all = systemRows(every, held);
@@ -296,6 +311,7 @@ export function Systems() {
   const rows = (left ? systemRows(left, held) : all).filter(
     (row) =>
       (!state || row.endpoints.some(({ endpoint }) => stateOf(endpoint) === state)) &&
+      (!takes || row.endpoints.some(({ endpoint }) => neededBy(endpoint) === takes)) &&
       contains(
         search,
         row.name,
@@ -340,7 +356,10 @@ export function Systems() {
             <div>
               <UrlFilters
                 search={{ name: 'contains', text: 'Find a name, address or owner', hint: 'payroll' }}
-                selects={[{ name: 'state', text: 'Key exchange', options: STATES }]}
+                selects={[
+                  { name: 'state', text: 'Key exchange', options: STATES },
+                  { name: 'takes', text: 'What it takes', options: TAKES },
+                ]}
               />
             </div>
             <div className="flex flex-wrap gap-x-12 gap-y-5">
@@ -362,7 +381,7 @@ export function Systems() {
                 : `${formatCount(rows.length)} of ${plural(all.length, 'system')}`}
               , worst first
             </h2>
-            {rows.length === 0 && goal.left && ((!state && !search) || goal.left.items.length === 0) ? (
+            {rows.length === 0 && goal.left && ((!state && !takes && !search) || goal.left.items.length === 0) ? (
               <NothingToOpen left={goal.left} />
             ) : rows.length === 0 ? (
               <Notice title="No system matches">Change or clear the search.</Notice>
