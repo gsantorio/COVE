@@ -96,8 +96,14 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             .GroupBy(o => o.SubjectId).ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.EffectiveFrom).Select(o => new OwnerDto(o.OwnerName ?? o.OwnerReference ?? "Unnamed owner", o.OwnerReference, o.SupportGroup, null)).First());
         var links = await (from l in db.WorkItemFindings.AsNoTracking() where l.Active && ids.Contains(l.FindingId) join w in db.WorkItems.AsNoTracking() on l.WorkItemId equals w.Id select new { l.FindingId, Item = w }).ToListAsync(ct);
         var exceptions = await db.Exceptions.AsNoTracking().Where(e => ids.Contains(e.FindingId)).OrderByDescending(e => e.RequestedAt).ToListAsync(ct);
-        var assessmentIds = findings.Where(f => f.CurrentAssessmentId != null).Select(f => f.CurrentAssessmentId!.Value).ToList();
-        var failing = await db.Assessments.AsNoTracking().Where(a => a.FindingId != null && ids.Contains(a.FindingId.Value) && a.Result == AssessmentResult.Fail).Select(a => new { a.FindingId, a.SupportingJson, a.CreatedAt, a.WindowTo, a.FailingCount, a.Purpose }).ToListAsync(ct);
+        // Supporting flows of the most recent failing assessment: the last known failure is kept when later evidence is missing.
+        // A check of a window that ended before the recorded change counts only when nothing later failed.
+        // Only its count is read. The list of connections behind it can be megabytes, and there is one for every import.
+        var supporting = await (from f in db.Findings.AsNoTracking()
+                                where ids.Contains(f.Id)
+                                from a in db.Assessments.Where(a => a.FindingId == f.Id && a.Result == AssessmentResult.Fail)
+                                    .OrderByDescending(a => f.EvidenceFloor == null || a.WindowTo > f.EvidenceFloor).ThenByDescending(a => a.CreatedAt).Take(1)
+                                select new { f.Id, a.FailingCount }).ToDictionaryAsync(x => x.Id, x => x.FailingCount, ct);
 
         // An owner's designation goes before the inventory record, as on the designations page; a statement about the service before one about its system.
         var designations = (await db.EvidenceFacts.AsNoTracking().Where(d => d.RetiredAt == null && d.FactKind == FactKinds.Designation && (d.SystemId != null || d.ServiceId != null)).OrderByDescending(d => d.ObservedAt)
@@ -120,10 +126,6 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             var system = service?.SystemId is { } systemId ? systems.GetValueOrDefault(systemId) : null;
             var item = links.FirstOrDefault(l => l.FindingId == f.Id)?.Item;
             var exception = exceptions.FirstOrDefault(e => e.FindingId == f.Id);
-            // Supporting flows of the most recent failing assessment: the last known failure is kept when later evidence is missing.
-            // A check of a window that ended before the recorded change counts only when nothing later failed.
-            var supporting = failing.Where(a => a.FindingId == f.Id).OrderByDescending(a => f.EvidenceFloor is null || a.WindowTo > f.EvidenceFloor).ThenByDescending(a => a.CreatedAt)
-                .Select(a => PolicyPurposes.IsBeyondHandshake(a.Purpose) ? a.FailingCount : List<Guid>(a.SupportingJson).Count).FirstOrDefault();
             var deadline = item?.DueDate ?? rule?.Deadline;
             var closed = f.Status == FindingStatus.VerifiedClosed;
             var review = new List<string>();
@@ -151,7 +153,7 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             };
             return (Finding: f, Dto: new FindingSummaryDto(f.Id, f.PublicId, f.Title, f.Status, f.CurrentResult, f.Purpose, f.RuleKey, f.PolicyFamily, profile?.Key ?? "", profile?.Fictional ?? false,
                 f.ServiceId, service?.Name, f.SegmentId, f.SegmentId is { } sid ? segments.GetValueOrDefault(sid) : null, f.ClientGroup, owners.GetValueOrDefault(f.ServiceId ?? Guid.Empty),
-                f.FirstDetectedAt, f.LastAssessedAt, f.LastFailureObservedAt, supporting, f.ReopenCount,
+                f.FirstDetectedAt, f.LastAssessedAt, f.LastFailureObservedAt, supporting.GetValueOrDefault(f.Id), f.ReopenCount,
                 item is null ? null : new WorkItemRefDto(item.Id, item.PublicId, item.Status, item.Assignee, item.AssigneeName, item.DueDate),
                 exception?.Status, deadline, !closed && deadline is { } due && due < today, new PriorityDto(0, factors, "highValue, longLivedSensitivity, identityDependency, affectedServices, deadlineSlack, changeLeadTime; ties by finding number"), review, rule?.Deadline, warnings),
                 Slack: deadline is { } dl ? dl.DayNumber - today.DayNumber : int.MaxValue, Lead: rule?.ChangeLeadDays ?? 0);
@@ -254,9 +256,11 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
         return id.StartsWith("wk-", StringComparison.Ordinal) && long.TryParse(id.AsSpan(3), out var n) ? await db.WorkItems.AsNoTracking().FirstOrDefaultAsync(w => w.Number == n, ct) : null;
     }
 
-    public async Task<List<WorkItemDto>> WorkItemsAsync(string? status, string? assignee, Guid? only, CancellationToken ct)
+    /// <param name="among">Only these work items, applied before the list is cut.</param>
+    public async Task<List<WorkItemDto>> WorkItemsAsync(string? status, string? assignee, Guid? only, CancellationToken ct, IReadOnlyCollection<Guid>? among = null)
     {
         var q = db.WorkItems.AsNoTracking().AsQueryable();
+        if (among is not null) q = q.Where(w => among.Contains(w.Id));
         if (only is { } id) q = q.Where(w => w.Id == id);
         if (status is { Length: > 0 }) q = status == "active" ? q.Where(w => w.Status != FindingStatus.VerifiedClosed) : q.Where(w => w.Status == status);
         if (assignee is { Length: > 0 }) q = q.Where(w => w.Assignee == assignee);

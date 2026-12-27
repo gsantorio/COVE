@@ -66,6 +66,42 @@ public sealed class ScopeQueries(CoveDbContext db)
     private static IReadOnlyList<string> List(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<string>>(json, Canonical.Json) ?? [];
     private static DateTimeOffset End(QueryWindow w) => w.To ?? w.AsOf;
 
+    /// <summary>What <see cref="Pipeline.RecordPublisher"/> puts before the key of a cipher inventory, in the table and not in the history.</summary>
+    internal const string InventoryKey = "inventory:";
+
+    internal sealed class EarlierScan
+    {
+        public required ScanResult Scan { get; init; }
+        public required SourceRecordRevision Revision { get; init; }
+    }
+
+    /// <summary>
+    /// The newest result of each row that was made before <paramref name="end"/> and known at <paramref name="asOf"/>. A repeated scan of an
+    /// address overwrites its row, so when the row holds a later result the one that fits is in the history.
+    /// </summary>
+    internal static (IQueryable<ScanResult> Fits, IQueryable<EarlierScan> Earlier) ScansAt(CoveDbContext db, IQueryable<ScanResult> of, DateTimeOffset end, DateTimeOffset asOf) => (
+        of.Where(s => (s.ObservedAt == null || s.ObservedAt < end) && !db.SourceRecordRevisions.Any(r => r.Id == s.CurrentRevisionId && r.IngestedAt > asOf)),
+        from s in of
+        where s.ObservedAt >= end || db.SourceRecordRevisions.Any(r => r.Id == s.CurrentRevisionId && r.IngestedAt > asOf)
+        from r in db.SourceRecordRevisions.AsNoTracking().Where(r => r.SourceInstanceId == s.SourceInstanceId && r.RecordKind == s.RecordKind
+            && r.NativeKey == (s.RecordKind == RecordKinds.CipherInventory ? s.NativeKey.Substring(InventoryKey.Length) : s.NativeKey)
+            && !r.AmbiguousContent && r.IngestedAt <= asOf && r.ObservedAt < end).OrderByDescending(r => r.ObservedAt).ThenByDescending(r => r.IngestedAt).Take(1)
+        select new EarlierScan { Scan = s, Revision = r });
+
+    /// <summary>One scanner result about an endpoint, from its row or from the history.</summary>
+    private sealed record Tested(Guid Id, Guid EndpointId, Guid Source, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, string? State, IReadOnlyList<string> Offered, IReadOnlyList<string> Notes, Guid? EvidenceId);
+
+    private async Task<ILookup<Guid, Tested>> TestedAsync(List<Guid> endpoints, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
+    {
+        var (fits, earlier) = ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.EndpointId != null && endpoints.Contains(s.EndpointId.Value) && s.RecordKind == RecordKinds.ScanResult && s.RetiredAt == null && s.FirstKnownAt <= asOf), end, asOf);
+        var tested = (await fits.Where(s => s.ObservedAt != null && (s.ResultKind == ScanResultKinds.PqcOffered || s.ResultKind == ScanResultKinds.PqcNotOffered)).ToListAsync(ct))
+            .Select(s => new Tested(s.Id, s.EndpointId!.Value, s.SourceInstanceId, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.State, List(s.OfferedGroupsJson), List(s.NotesJson), s.CurrentRevisionId)).ToList();
+        foreach (var e in await earlier.Select(e => new { e.Scan.Id, EndpointId = e.Scan.EndpointId!.Value, e.Scan.SourceInstanceId, RevisionId = e.Revision.Id, e.Revision.ExtractJson }).ToListAsync(ct))
+            if (Canonical.Deserialize(e.ExtractJson) is ScanResultRecord { ResultKind: ScanResultKinds.PqcOffered or ScanResultKinds.PqcNotOffered } r)
+                tested.Add(new Tested(e.Id, e.EndpointId, e.SourceInstanceId, r.ScanId, r.PluginId, r.ResultKind, r.ObservedAt, r.State, r.OfferedGroups, r.Uncertainty, e.RevisionId));
+        return tested.ToLookup(t => t.EndpointId);
+    }
+
     internal async Task<Dictionary<Guid, ScopeExclusion>> ExclusionsAsync(QueryWindow w, CancellationToken ct)
     {
         var at = End(w);
@@ -81,16 +117,16 @@ public sealed class ScopeQueries(CoveDbContext db)
         var systems = await db.Systems.AsNoTracking().Where(s => (s.RetiredAt == null || (s.RetiredAt > end && s.SupersededById == null && !db.SourceInstances.Any(x => x.Id == s.SourceInstanceId && x.RemovedAt != null))) && s.SystemClass != Pipeline.TrafficDiscovery.OutsideClass).OrderBy(s => s.Name).ToListAsync(ct);
         var exclusions = await ExclusionsAsync(w, ct);
         var requirements = await db.CoverageRequirements.AsNoTracking().ToListAsync(ct);
-        var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.SystemId != null).ToListAsync(ct);
-        var segments = await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).ToListAsync(ct);
-        var assets = await db.Assets.AsNoTracking().Where(a => a.RetiredAt == null && a.SystemId != null).Select(a => new { a.Id, a.SystemId }).ToListAsync(ct);
-        var endpoints = await db.Endpoints.AsNoTracking().Where(e => e.RetiredAt == null).ToListAsync(ct);
-        var scans = await db.ScanResults.AsNoTracking().Where(s => s.AssetId != null && s.ObservedAt < end && s.FirstKnownAt <= w.AsOf && s.RetiredAt == null)
-            .Select(s => new { s.AssetId, s.EndpointId, s.ObservedAt }).ToListAsync(ct);
-        var flows = await (from f in db.Flows
-                           where f.SegmentId != null && f.FirstIngestedAt <= w.AsOf && f.ObservedAt < end
-                           group f by f.SegmentId into g
-                           select new { SegmentId = g.Key, Latest = g.Max(x => x.ObservedAt) }).ToListAsync(ct);
+        var services = (await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.SystemId != null).Select(s => new { s.Id, s.SystemId }).ToListAsync(ct)).ToLookup(s => s.SystemId!.Value, s => s.Id);
+        var segments = (await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).ToListAsync(ct)).ToLookup(s => s.ServiceId!.Value);
+        var assets = (await db.Assets.AsNoTracking().Where(a => a.RetiredAt == null && a.SystemId != null).Select(a => new { a.Id, a.SystemId }).ToListAsync(ct)).ToLookup(a => a.SystemId!.Value, a => a.Id);
+        var (fits, earlier) = ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.AssetId != null && s.FirstKnownAt <= w.AsOf && s.RetiredAt == null), end, w.AsOf);
+        var scans = (await fits.Where(s => s.ObservedAt != null).Select(s => new { s.AssetId, s.EndpointId, s.ObservedAt }).ToListAsync(ct))
+            .Concat(await earlier.Select(e => new { e.Scan.AssetId, e.Scan.EndpointId, e.Revision.ObservedAt }).ToListAsync(ct)).ToLookup(s => s.AssetId!.Value);
+        var flows = (await (from f in db.Flows
+                            where f.SegmentId != null && f.FirstIngestedAt <= w.AsOf && f.ObservedAt < end
+                            group f by f.SegmentId into g
+                            select new { SegmentId = g.Key!.Value, Latest = g.Max(x => x.ObservedAt) }).ToListAsync(ct)).ToDictionary(f => f.SegmentId, f => f.Latest);
         var owners = await OwnersAsync(systems.Select(s => s.Id).ToList(), w.AsOf, ct);
 
         var rows = new List<SystemCoverageDto>();
@@ -98,9 +134,7 @@ public sealed class ScopeQueries(CoveDbContext db)
         {
             var required = requirements.Where(r => (r.SystemClass == null || r.SystemClass == system.SystemClass) && (r.Criticality == null || r.Criticality == system.Criticality))
                 .GroupBy(r => r.Area).Select(g => g.OrderBy(r => r.FreshnessHours).First()).OrderBy(r => r.Area, StringComparer.Ordinal).ToList();
-            var assetIds = assets.Where(a => a.SystemId == system.Id).Select(a => a.Id).ToHashSet();
-            var serviceIds = services.Where(s => s.SystemId == system.Id).Select(s => s.Id).ToHashSet();
-            var systemSegments = segments.Where(s => serviceIds.Contains(s.ServiceId!.Value)).OrderBy(s => s.Sequence).ToList();
+            var systemSegments = services[system.Id].SelectMany(id => segments[id]).OrderBy(s => s.Sequence).ToList();
             var areas = new List<AreaStatusDto>();
             foreach (var requirement in required)
             {
@@ -109,7 +143,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                 DateTimeOffset? latest;
                 if (requirement.Area == "scanner")
                 {
-                    var mine = scans.Where(s => assetIds.Contains(s.AssetId!.Value)).ToList();
+                    var mine = assets[system.Id].SelectMany(id => scans[id]).ToList();
                     latest = mine.Max(s => s.ObservedAt);
                     // Every client-facing service endpoint of the system should have a current scan result.
                     foreach (var segment in systemSegments.Where(s => s.InitiatorClientGroup != null && s.TargetEndpointId != null))
@@ -118,10 +152,9 @@ public sealed class ScopeQueries(CoveDbContext db)
                 }
                 else
                 {
-                    var mine = flows.Where(f => systemSegments.Any(s => s.Id == f.SegmentId)).ToList();
-                    latest = mine.Max(f => f.Latest);
+                    latest = systemSegments.Max(s => flows.GetValueOrDefault(s.Id));
                     foreach (var segment in systemSegments)
-                        if (!mine.Any(f => f.SegmentId == segment.Id && f.Latest >= freshFrom))
+                        if (!(flows.GetValueOrDefault(segment.Id) >= freshFrom))
                             gaps.Add($"No current traffic seen on path step '{segment.Name}'.");
                     if (systemSegments.Count == 0) gaps.Add("No path step is on record for this system, so it is not known which traffic belongs to it.");
                 }
@@ -179,17 +212,16 @@ public sealed class ScopeQueries(CoveDbContext db)
                                  where e.SupersededById != null && ids.Contains(e.SupersededById.Value)
                                  join a in db.Assets.AsNoTracking() on e.AssetId equals a.Id
                                  select new { Id = e.SupersededById!.Value, a.SourceInstanceId }).ToListAsync(ct)).Concat(targets.Select(t => new { t.Endpoint.Id, SourceInstanceId = t.AssetSource })).ToLookup(x => x.Id, x => x.SourceInstanceId);
-        var scans = await db.ScanResults.AsNoTracking().Where(s => s.EndpointId != null && ids.Contains(s.EndpointId.Value) && s.RecordKind == RecordKinds.ScanResult
-                && (s.ResultKind == ScanResultKinds.PqcOffered || s.ResultKind == ScanResultKinds.PqcNotOffered) && s.ObservedAt < end && s.FirstKnownAt <= w.AsOf && s.RetiredAt == null).ToListAsync(ct);
+        var scans = await TestedAsync(ids, end, w.AsOf, ct);
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
 
         var rows = new List<EndpointCapabilityDto>();
         foreach (var t in eligible)
         {
-            var mine = scans.Where(s => alike[t.Endpoint.Id].Contains(s.EndpointId!.Value)).ToList();
+            var mine = alike[t.Endpoint.Id].SelectMany(id => scans[id]).ToList();
             var current = mine.Where(s => s.ObservedAt >= freshFrom && s.State != "mitigated").ToList();
             // The newest result of each scan is what that scan says; scans that disagree are shown as a conflict, with both.
-            var latestPerScan = current.GroupBy(s => (s.SourceInstanceId, s.ScanId)).Select(g => g.OrderByDescending(s => s.ObservedAt).First()).ToList();
+            var latestPerScan = current.GroupBy(s => (s.Source, s.ScanId)).Select(g => g.OrderByDescending(s => s.ObservedAt).First()).ToList();
             var newest = latestPerScan.Count == 0 ? null : latestPerScan.Max(s => s.ObservedAt);
             var deciding = latestPerScan.Where(s => s.ObservedAt == newest).ToList();
             var kinds = deciding.Select(s => s.ResultKind).Distinct().ToList();
@@ -200,8 +232,8 @@ public sealed class ScopeQueries(CoveDbContext db)
                 1 => ("negative", "The scan found no quantum-safe key exchange on offer, on the path and at the time it tested."),
                 _ => ("conflicting", "The newest scans disagree. Each is listed with its data source and its date."),
             };
-            var evidence = current.OrderByDescending(s => s.ObservedAt).Select(s => new ScanEvidenceDto(s.Id, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, List(s.OfferedGroupsJson), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.State, s.CurrentRevisionId) { Notes = List(s.NotesJson) }).ToList();
-            var offered = status == "offered" ? deciding.SelectMany(s => List(s.OfferedGroupsJson)).Where(g => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifyGroup(g).Classification)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList() : [];
+            var evidence = current.OrderByDescending(s => s.ObservedAt).Select(s => new ScanEvidenceDto(s.Id, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.Offered, sources.GetValueOrDefault(s.Source, ""), s.State, s.EvidenceId) { Notes = s.Notes }).ToList();
+            var offered = status == "offered" ? deciding.SelectMany(s => s.Offered).Where(g => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifyGroup(g).Classification)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList() : [];
             // A withdrawn draft (the Kyber hybrids of 2023) is post-quantum in name only: current clients no longer
             // offer it, so a server that accepts nothing newer is not counted as quantum-safe. The names stay listed.
             if (status == "offered" && StandardOf(offered) == "obsolete")
@@ -210,7 +242,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                 // The newest test of any age, so an endpoint whose test has aged out reads as stale, not as never tested.
                 mine.Max(s => s.ObservedAt), t.AssetKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), t.Endpoint.Protocol, t.AssetSystem, StandardOf(offered))
             {
-                SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.SourceInstanceId)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
+                SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.Source)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
                 SystemIds = [.. alike[t.Endpoint.Id].SelectMany(id => users[id]).Distinct()],
             });
         }

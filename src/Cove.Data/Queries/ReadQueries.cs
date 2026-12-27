@@ -86,7 +86,7 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
 
     public async Task<FreshnessDto> FreshnessAsync(QueryWindow w, CancellationToken ct)
     {
-        var latestObs = await db.FlowRevisions.Where(r => r.IngestedAt <= w.AsOf).MaxAsync(r => (DateTimeOffset?)r.ObservedAt, ct);
+        var latestObs = await db.FlowRevisions.Where(r => r.IngestedAt <= w.AsOf && db.Flows.Any(f => f.Id == r.FlowId)).MaxAsync(r => (DateTimeOffset?)r.ObservedAt, ct);
         var latestIngest = await db.SourceRecordRevisions.Where(r => r.IngestedAt <= w.AsOf).MaxAsync(r => (DateTimeOffset?)r.IngestedAt, ct);
         return new FreshnessDto(latestObs, latestIngest, await SourcesAsync(ct));
     }
@@ -123,15 +123,15 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
     private async Task<List<ServiceSummaryDto>> SummariesAsync(List<BusinessService> services, QueryWindow w, CancellationToken ct)
     {
         var ids = services.Select(s => s.Id).ToList();
-        var buckets = (await BucketsAsync(w, null, null, ct)).Where(b => b.ServiceId != null && ids.Contains(b.ServiceId.Value)).ToList();
-        var segments = await db.ServiceSegments.AsNoTracking().Where(g => g.ServiceId != null && ids.Contains(g.ServiceId.Value) && g.RetiredAt == null).Select(g => new { g.Id, g.ServiceId }).ToListAsync(ct);
+        var buckets = (await BucketsAsync(w, null, null, ct)).Where(b => b.ServiceId != null).ToLookup(b => b.ServiceId!.Value);
+        var segments = (await db.ServiceSegments.AsNoTracking().Where(g => g.ServiceId != null && ids.Contains(g.ServiceId.Value) && g.RetiredAt == null).Select(g => new { g.Id, ServiceId = g.ServiceId!.Value }).ToListAsync(ct)).ToLookup(g => g.ServiceId, g => g.Id);
         var owners = await OwnersAsync("service", ids, w.AsOf, ct);
         var list = new List<ServiceSummaryDto>();
         foreach (var s in services)
         {
-            var mine = buckets.Where(b => b.ServiceId == s.Id).ToList();
-            var segs = segments.Where(g => g.ServiceId == s.Id).ToList();
-            var unobserved = segs.Count(g => !mine.Any(b => b.SegmentId == g.Id));
+            var mine = buckets[s.Id].ToList();
+            var segs = segments[s.Id].ToList();
+            var unobserved = segs.Count(g => !mine.Any(b => b.SegmentId == g));
             var k = KeySelection(mine);
             list.Add(new ServiceSummaryDto(s.Id, s.Name, owners.GetValueOrDefault(s.Id), s.BusinessImpact, s.Environment, segs.Count, unobserved, k, mine.Max(b => b.Latest), []));
         }
@@ -157,7 +157,8 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         // service, those whose key exchange could not be read included. One that came in is the other end of one sent by
         // somebody else, so it is not in the site's figure; a service's own rows keep it as evidence.
         var buckets = (await BucketsAsync(w, null, null, ct)).Where(b => !b.Inbound).ToList();
-        var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf).OrderBy(s => s.Name).Take(500).ToListAsync(ct);
+        var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf).OrderBy(s => s.Name).ToListAsync(ct);
+        // Every service, so that the one with the most to do is in the answer whatever its name. Its length is also read as the count.
         var summaries = await SummariesAsync(services, w, ct);
         var unresolved = await FlowsAsOf(w).CountAsync(x => x.Flow.ServiceId == null, ct);
         // Each of these counts is a reason by itself, and each reader words it: the console, a report and COVE AI.

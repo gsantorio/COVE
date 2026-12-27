@@ -62,9 +62,9 @@ public sealed class ChangeQueries(CoveDbContext db, ScopeQueries scope)
             .Select(e => new ChangeItemDto(e.EndpointId, (e.Hostname ?? e.AssetName) + ":" + e.Port, e.Status == "negative" ? "The newest test found no quantum-safe key exchange. The one before did." : "The newest tests disagree. The one before found quantum-safe key exchange.", e.LastTestedAt))]);
     }
 
-    /// <summary>Every revision of a connection sent by a computer of the site, as known at the cutoff and observed before the end.</summary>
+    /// <summary>Every revision of a connection sent by a computer of the site, as known at the cutoff and observed before the end. One of a removed connection is not counted anywhere.</summary>
     private IQueryable<FlowRevision> Sent(DateTimeOffset until, DateTimeOffset asOf) =>
-        db.FlowRevisions.AsNoTracking().Where(r => r.IngestedAt <= asOf && r.ObservedAt < until && r.ObservedRole != ObservedRole.Server);
+        db.FlowRevisions.AsNoTracking().Where(r => r.IngestedAt <= asOf && r.ObservedAt < until && r.ObservedRole != ObservedRole.Server && db.Flows.Any(f => f.Id == r.FlowId));
 
     /// <summary>Outside services, and names no system accounts for. What a system of this site answers for is not outside.</summary>
     private async Task<ChangeGroupDto> DestinationsAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, CancellationToken ct)
