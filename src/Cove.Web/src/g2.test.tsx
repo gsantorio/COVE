@@ -152,10 +152,13 @@ describe('authorization', () => {
 
 describe('findings and work', () => {
   it('shows missing priority inputs, the next action and the evidence', async () => {
-    const { user, url } = renderApp('/findings/fnd-000002');
+    const { user, url } = renderApp('/findings/fnd-000001');
+    await user.click(await screen.findByText('Priority factors'));
     const factors = await screen.findByRole('region', { name: 'Priority factors table' });
-    expect(within(factors).getAllByText('Missing input')).toHaveLength(2);
+    expect(within(factors).getAllByText('Missing input')).toHaveLength(1);
+    await user.click(screen.getByText('How to check it, and how to undo it'));
     expect(screen.getByText('PayrollClient 4.2.0')).toBeVisible();
+    await user.click(screen.getByText('Assessments and evidence (1)'));
     await user.click(screen.getByRole('button', { name: /^Open evidence 1 of 2/ }));
     expect(url().params.get('observation')).toBe('00000000-0000-4000-8000-000000001007');
     expect(await screen.findByRole('dialog', { name: 'Evidence' })).toBeVisible();
@@ -168,9 +171,10 @@ describe('findings and work', () => {
     const body = (await detail.json()) as { history: unknown[] };
     body.history.push({ ...event, kind: 'lateEvidence', fromStatus: null }, { ...event, kind: 'reopened', fromStatus: null });
     document.body.innerHTML = '';
-    renderApp('/findings/fnd-000001', {
+    const { user } = renderApp('/findings/fnd-000001', {
       override: (_, { pathname }) => (pathname === '/api/v1/findings/fnd-000001' ? Response.json(body) : undefined),
     });
+    await user.click(await screen.findByText('History (3)'));
     expect(await screen.findByText('Late evidence, did not reopen')).toBeVisible();
     expect(screen.getByText('Regression, reopened')).toBeVisible();
   });
@@ -199,6 +203,7 @@ describe('findings and work', () => {
   it('creates and assigns a work item, then uses the new version', async () => {
     const { user, calls } = renderApp('/findings/fnd-000002');
     await user.click(await screen.findByRole('button', { name: 'Create work item' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
     await user.click(await screen.findByRole('link', { name: 'Open work item wk-000002' }));
     await user.click(await screen.findByRole('button', { name: 'Use my account' }));
     await user.type(screen.getByLabelText('Due date'), '2099-01-31');
@@ -216,6 +221,7 @@ describe('findings and work', () => {
   it('no longer calls the assignee wrong once "Use my account" has filled it in', async () => {
     const { user } = renderApp('/findings/fnd-000002');
     await user.click(await screen.findByRole('button', { name: 'Create work item' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
     await user.click(await screen.findByRole('link', { name: 'Open work item wk-000002' }));
     await user.click(await screen.findByRole('button', { name: 'Assign' }));
     const assignee = screen.getByLabelText('Assignee account ID');
@@ -244,6 +250,7 @@ describe('findings and work', () => {
 
   it('requests an exception that its requester cannot decide', async () => {
     const { user, mock } = renderApp('/findings/fnd-000001');
+    await user.click(await screen.findByRole('button', { name: 'Request an exception' }));
     await user.type(await screen.findByLabelText('Justification'), 'Fictional reason');
     // One year is the most, and both answers are asked for, not optional.
     const measures = screen.getByLabelText('Compensating measures: what limits the risk meanwhile');

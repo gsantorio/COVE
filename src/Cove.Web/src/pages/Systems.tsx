@@ -8,6 +8,7 @@ import { Address, Unbroken } from '../components/address';
 import { CellLegend, SystemCells } from '../components/cells';
 import { UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
+import { SystemWork, useOpenWork, WorkBadge } from '../components/openWork';
 import { OutsideServices } from '../components/traffic';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { WhatItTakes } from '../components/whatItTakes';
@@ -86,12 +87,14 @@ function System({
   used,
   open,
   serviceId,
+  work,
   ...context
 }: Context & {
   row: SystemRow;
   used: Schemas['TrafficGroup'] | undefined;
   open: boolean;
   serviceId: string | undefined;
+  work: ReturnType<typeof useOpenWork>;
 }) {
   const scoped = useScopedLink();
   const discovered = row.endpoints.every(({ endpoint }) => endpoint.discovered);
@@ -131,6 +134,7 @@ function System({
           {used && used.notEncrypted > 0 && (
             <Badge tone="bad">{plural(used.notEncrypted, 'connection')} not encrypted</Badge>
           )}
+          <WorkBadge row={row} all={work} />
           {discovered && <Badge>Found in traffic only</Badge>}
           {expiring(row.soonest) && (
             <Badge tone={expiryTone(row.soonest?.daysToExpiry ?? 0)}>
@@ -224,6 +228,7 @@ function System({
             })}
           </tbody>
         </table>
+        <SystemWork row={row} all={work} />
         {serviceId && (
           <p className="mb-2 text-sm">
             <Link to={scoped(`/services/${serviceId}`)} className="link inline-flex min-h-[24px] items-center">
@@ -275,6 +280,7 @@ export function Systems() {
   const traffic = useQuery({ ...trafficGroupsQuery(scope), enabled: detail });
   const { services } = useSubjects();
   const goal = useGoalLeft('servers');
+  const work = useOpenWork();
   const loading = capability.isPending || (seesCertificates && certificates.isPending) || goal.pending;
 
   // A square, on Home or above the list, leads to its system: open the row and put focus on it.
@@ -395,6 +401,7 @@ export function Systems() {
                     open={row.state !== 'safe' && rows.length <= OPEN_UP_TO}
                     owner={owners.get(row.name)}
                     serviceId={serviceOf(row)}
+                    work={work}
                     seesOwners={coverage.isSuccess}
                     seesCertificates={seesCertificates}
                   />

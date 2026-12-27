@@ -71,6 +71,8 @@ function home({
     }),
     // The sample goals have a test of their own.
     'goals/pressing': { goal: null, total: 0 },
+    // So have the sample findings.
+    findings: { items: [], total: 0, cut: false },
     ...others,
   };
   return renderApp('/?site=west', {
@@ -484,6 +486,25 @@ describe('the next step', () => {
       others: { matches: { items: [], total: 0, cut: false } },
     });
     expect(done.words).toContain('Nothing needs doing');
+  });
+
+  it('is an overdue finding before a server to upgrade and after a certificate about to end', async () => {
+    const late = (index: number, deadline: string) => ({
+      ...{ id: `f${index}`, publicId: `fnd-00000${index}`, title: 'Use a safe method', status: 'open', purpose: 'keyEstablishment' },
+      ...{ systemName: 'System 1', serviceName: null, workItem: null, exceptionStatus: null, overdue: true, deadline },
+    });
+    const all = { endpoints: [endpoint(1, refuses)], certificates: [] };
+    const found = (...items: ReturnType<typeof late>[]) => ({ findings: { items, total: items.length, cut: false } });
+    const one = await step({ ...all, others: found(late(1, '2026-11-30')) });
+    expect(one.words).toContain('Finish overdue work on System 1');
+    expect([one.path, one.bright]).toEqual(['/findings/fnd-000001', 1]);
+    // Several of one system are one row, and the page that lists them.
+    const two = await step({ ...all, others: found(late(1, '2026-11-30'), late(2, '2026-10-31')) });
+    expect(two.words).toContain('2 findings are overdue, the oldest since 2026-10-31');
+    expect([two.path, two.find.get('overdue')]).toEqual(['/findings', 'true']);
+    const due = certificate('a', { daysToExpiry: 5, uses: [seenAt('srv-1.example.test')] });
+    const renew = await step({ ...all, certificates: [due], others: found(late(1, '2026-11-30')) });
+    expect(renew.words).toContain('Renew the certificate');
   });
 
   it('tells a reader who cannot open Connections who starts a scan, and gives no button to it', async () => {

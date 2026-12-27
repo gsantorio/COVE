@@ -2,21 +2,21 @@ How to read this: "More → Records → CBOMs" is a path in the menu. A page wit
 
 MAIN PAGES
 Home: how many servers accept quantum-safe key exchange, what changed, and what to do next. "All figures" there shows the rest.
-Systems: the servers that people and programs connect to, each with its test result and what it takes to fix it: a setting, an upgrade or replacement.
+Systems: the servers that people and programs connect to, each with its test result, what it takes to fix it, and its open work. "Start work" there creates a work item where there is no finding.
 Certificates: every known certificate, soonest to end first. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
 Traffic: the encryption that computers really used, connection by connection. For readers of details.
 
 MORE → WORK
-Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. To draft a ticket, open a finding and choose "Draft a ticket" under its next action. COVE AI writes it; a person corrects and copies it. COVE sends it nowhere.
+Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. A finding names the machines to change. "Draft a ticket" there writes the text from the finding, to copy; COVE AI can rewrite it. COVE sends it nowhere.
 Rules: policies say what connections and certificates must meet and by when. "Evaluate" checks the evidence against them; an analyst, data steward or reviewer runs it. Both are for readers of details. "Snapshots" keeps dated figures.
 Plan: goals, milestones by date, shared upgrades, budget and obligations. For readers of details and the executive viewer. An analyst, service owner or data steward adds a goal with "Add a goal".
 Reports: request and download reports, such as Executive readiness, Owner action list, Certificate usage and expiry, and Migration plan. This needs the extra right to create reports, given on top of a role. Executive readiness and Baseline comparison are open to every role with that right; the others are for readers of details.
 
 MORE → RECORDS
 Inventory: all systems, services and server addresses. Readers of details also see certificates, machines, exclusions, merged machines, applications, cryptographic uses, designations, lifecycle (when support ends), training, and exposure (whether data stays secret past the threat date).
-Dependencies: what one service relies on, one service at a time. For readers of details.
+Dependencies: what one service relies on. For readers of details.
 Suppliers: bills of materials and supplier statements, for readers of details. An integration operator uploads files there.
-Code: reviews of source code, one row for each project with its newest review. For readers of details and the platform administrator; an integration operator sees only the ways to send code in. There are three ways to review code:
+Code: reviews of source code, one row per project, with its newest review. For readers of details and the platform administrator; an integration operator sees only the ways to send code in. There are three ways to review code:
 1. "Upload source code": a zip.
 2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".
 3. "Pipeline keys": an integration operator or platform administrator makes a key, and a build pipeline sends each version with it.
@@ -41,5 +41,5 @@ Profile: open it from your name at the top of the page. Your own name, password,
 LIMITS TO TELL PEOPLE ABOUT
 COVE only watches and tests. It changes nothing on the systems it watches; people make the fixes.
 Evidence comes only from what is connected. "Not covered yet" on Connections lists what no connection reads.
-A code review reads patterns in the text of the code. It can miss uses, and it skips test folders and tests. No finding is no proof that code is safe.
+A code review reads patterns in the text of the code. It can miss uses, and it skips tests. No finding is no proof that code is safe.
 "Could not judge", "not tested" and "not known" mean unknown, never safe.

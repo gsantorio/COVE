@@ -27,6 +27,7 @@ import { Dial } from '../components/dial';
 import { ServerTrend } from '../components/serverTrend';
 import { ATTENTION, SOURCE_STATE } from '../components/sourceDetail';
 import { TrafficFigures, useTraffic } from '../components/traffic';
+import { covered, useOpenWork, workOf, type OpenWork } from '../components/openWork';
 import { OwnCertificateNotice } from '../components/ownCertificate';
 import { Badge, ErrorNotice, Skeleton, type Tone } from '../components/ui';
 import { TakesFigure } from '../components/whatItTakes';
@@ -98,6 +99,7 @@ function Summary() {
   // A goal is about today, so a look at the past says nothing of it.
   const goals = useQuery({ ...pressingGoalQuery(scope.site), enabled: can(scope.me, 'plan.read') });
   const goal = scope.asOf ? null : goals.data?.goal;
+  const work = useOpenWork();
   // The server chart always shows a month up to the end of the chosen window, so a one-day window still has a past.
   const month = { ...scope, from: new Date(Date.parse(scope.to) - 30 * DAY_MS).toISOString().replace('.000Z', 'Z') };
   const history = useQuery(capabilityHistoryQuery(month));
@@ -133,7 +135,7 @@ function Summary() {
   const certified = certificates.data && certificateTally(held);
   const systems = systemRows(endpoints, held);
   const newest = readiness.data.freshness.latestIngestAt;
-  const fixes = fixesOf(systems, firingOnce(alerts.data?.items ?? []), held);
+  const fixes = fixesOf(systems, firingOnce(alerts.data?.items ?? []), held, work);
 
   // A source that has stopped reporting leaves every figure on this page getting older without saying so.
   const diverSources = new Set((divers.data?.items ?? []).map((diver) => diver.sourceCode));
@@ -354,7 +356,7 @@ function Summary() {
 }
 
 /**
- * One thing to do: a silent source, then a certificate about to end, a server to upgrade, a certificate somebody asked
+ * One thing to do: a silent source, then a certificate about to end, an overdue finding, a server to upgrade, a certificate somebody asked
  * to hear about early, a server to test, and the rest. For what is in "To fix" that is the order of URGENCY.
  */
 function nextStep(
@@ -378,6 +380,18 @@ function nextStep(
   const first = (kind: Fix['kind']) => fixes.find((fix) => fix.kind === kind);
   const soon = first('expiring');
   if (soon) return renewal(soon);
+  const late = first('overdue');
+  if (late)
+    return {
+      title: (
+        <>
+          Finish overdue work on <Host name={late.name} />
+        </>
+      ),
+      text: `${late.why}. ${late.todo}.`,
+      ...late.link,
+      action: late.link?.filter ? 'Open the findings' : 'Open the finding',
+    };
   const at = (kind: Fix['kind']) =>
     fixes.filter((fix) => fix.kind === kind).flatMap((fix) => fix.addresses.map((address) => ({ ...fix, address })));
   const weak = at('unsafe');
@@ -715,7 +729,7 @@ function Certificates({
 type Fix = {
   key: string;
   /** `alert` is a certificate somebody asked to be told about, which COVE itself would not raise yet. */
-  kind: 'expiring' | 'unsafe' | 'alert' | 'untested';
+  kind: 'expiring' | 'overdue' | 'unsafe' | 'alert' | 'untested';
   /** The system's name, or the certificate's when no system presents it. */
   name: string;
   system: boolean;
@@ -728,10 +742,15 @@ type Fix = {
   days: number;
   addresses: string[];
   of: number;
+  /** Where an overdue finding opens, and who has to act on it. */
+  link?: { to: string; filter?: Record<string, string> };
+  owner?: string;
+  /** What is already open for a system that is not quantum-safe. */
+  open?: { to: string; text: string };
 };
 
 /** The order of the next step, so the first row and the bright button never disagree. */
-const URGENCY: Fix['kind'][] = ['expiring', 'unsafe', 'alert', 'untested'];
+const URGENCY: Fix['kind'][] = ['expiring', 'overdue', 'unsafe', 'alert', 'untested'];
 
 /** For a certificate that software renews: nobody has to renew it, somebody has to look whether that worked. */
 const CHECK = 'Check that it renewed itself';
@@ -745,7 +764,7 @@ const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: n
 });
 
 /** What is wrong with one address, in the words Home and the next step use. */
-function problemsOf({ endpoint, certificate }: SystemEndpoint): Pick<Fix, 'kind' | 'tone' | 'what' | 'why' | 'todo' | 'days'>[] {
+function problemsOf({ endpoint, certificate }: SystemEndpoint): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
   const state = stateOf(endpoint);
   const keyExchange =
     endpoint.status === 'conflicting'
@@ -786,6 +805,7 @@ function fixesOf(
   systems: readonly SystemRow[],
   firing: ReturnType<typeof firingOnce>,
   held: readonly Schemas['Certificate'][],
+  work: OpenWork | undefined,
 ): Fix[] {
   const rows = new Map<string, Fix>();
   const add = (name: string, system: SystemRow | undefined, address: string | undefined, problem: Problem) => {
@@ -834,7 +854,51 @@ function fixesOf(
     for (const { system, address } of places) add(system.name, system, address, problem);
     if (places.length === 0) add(name, undefined, undefined, problem);
   }
-  return [...rows.values()].sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.days - b.days);
+  for (const row of rows.values()) if (work && row.kind === 'unsafe') row.open = openFor(row.name, systems, work);
+  return [...rows.values(), ...overdueOf(work?.findings ?? [])].sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.days - b.days);
+}
+
+/** The work item on a system, or else its finding: the one thing to open. */
+function openFor(name: string, systems: readonly SystemRow[], all: OpenWork): Fix['open'] {
+  const services = new Set(
+    systems.find((system) => system.name === name)?.endpoints.flatMap(({ endpoint }) => endpoint.serviceName ?? []),
+  );
+  const work = workOf(all, name, services);
+  if (!covered(work)) return undefined;
+  const [item] = work.items;
+  if (item) return { to: `/work/${item.publicId}`, text: `Work item ${item.publicId}` };
+  const finding = work.findings.find(({ purpose }) => purpose === 'keyEstablishment');
+  return finding && { to: `/findings/${finding.publicId}`, text: `Finding ${finding.publicId}` };
+}
+
+/** Findings past their date, one row per system. One that an approved exception covers waits for that to end. */
+function overdueOf(findings: readonly Schemas['FindingSummary'][]): Fix[] {
+  const late = findings.filter((finding) => finding.overdue && finding.exceptionStatus !== 'approved');
+  return [...Map.groupBy(late, (finding) => finding.systemName ?? finding.serviceName ?? finding.publicId)].flatMap(
+    ([name, own]) => {
+      const [first] = own.sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''));
+      if (!first) return [];
+      const one = own.length === 1;
+      const item = first.workItem;
+      return {
+        ...{ key: `${name}/overdue`, kind: 'overdue' as const, name, system: false, tone: 'bad' as const },
+        what: one ? `Finding overdue, was due ${formatDate(first.deadline)}` : `${formatCount(own.length)} findings overdue`,
+        why: one
+          ? `${first.title}. It was due ${formatDate(first.deadline)}`
+          : `${formatCount(own.length)} findings are overdue, the oldest since ${formatDate(first.deadline)}`,
+        todo: !one
+          ? 'Go through them'
+          : item
+            ? item.assignee
+              ? `${item.assigneeName ?? item.assignee} has it, on ${item.publicId}`
+              : `${item.publicId} has no assignee yet`
+            : 'Nobody has started work on it',
+        ...{ days: 0, addresses: [], of: 0 },
+        link: one ? { to: `/findings/${first.publicId}` } : { to: '/findings', filter: { overdue: 'true' } },
+        owner: first.owner?.name,
+      };
+    },
+  );
 }
 
 /** "on 3 addresses", or "on 1 of 3 addresses" when the others are fine. Nothing when the system has only the one. */
@@ -857,7 +921,8 @@ function ToFix({
   const scoped = useScopedLink();
   // A certificate that no known system presents is not on the Systems page, so it is not promised there.
   const there = fixes.filter(({ system }) => system).length;
-  const unlisted = fixes.slice(FIXES_SHOWN).filter(({ system }) => !system).length;
+  const unlisted = fixes.slice(FIXES_SHOWN).filter(({ system, kind }) => !system && kind !== 'overdue').length;
+  const late = fixes.slice(FIXES_SHOWN).some(({ kind }) => kind === 'overdue');
   return (
     <Card
       title="To fix"
@@ -883,7 +948,13 @@ function ToFix({
               className="grid gap-x-6 gap-y-1 border-b border-line py-2.5 last:border-b-0 @2xl:grid-cols-[minmax(11rem,4fr)_minmax(0,7fr)_minmax(0,6fr)] @4xl:grid-cols-[minmax(11rem,4fr)_minmax(0,7fr)_minmax(0,5fr)_minmax(0,3fr)] @2xl:items-baseline"
             >
               <Link
-                to={fix.system ? scoped('/systems', { system: fix.name }) : scoped('/certificates')}
+                to={
+                  fix.link
+                    ? scoped(fix.link.to, fix.link.filter)
+                    : fix.system
+                      ? scoped('/systems', { system: fix.name })
+                      : scoped('/certificates')
+                }
                 className="link min-h-[24px] w-fit max-w-full font-semibold max-[711px]:min-h-11 max-[711px]:content-center"
               >
                 <Address text={fix.name} />
@@ -894,10 +965,18 @@ function ToFix({
                   {where(fix)}
                 </Badge>
               </span>
-              <span className="text-muted">{fix.todo}</span>
+              <span className="text-muted">
+                {fix.todo}
+                {fix.open && (
+                  <>
+                    {'. '}
+                    <Link to={scoped(fix.open.to)}>{fix.open.text}</Link>
+                  </>
+                )}
+              </span>
               {/* Without room for a fourth column the owner stands under what to do. */}
               <span className="text-muted empty:hidden @2xl:col-start-3 @4xl:col-start-4">
-                {owners && ((fix.system && owners.get(fix.name)) || 'No owner yet')}
+                {owners && (fix.owner || (fix.system && owners.get(fix.name)) || 'No owner yet')}
               </span>
             </li>
           ))}
@@ -906,6 +985,11 @@ function ToFix({
       {unlisted > 0 && (
         <p className="text-muted">
           and <Link to={scoped('/certificates')}>{plural(unlisted, 'more certificate')}</Link>
+        </p>
+      )}
+      {late && (
+        <p className="text-muted">
+          and <Link to={scoped('/findings', { overdue: 'true' })}>more overdue findings</Link>
         </p>
       )}
       {certificates === 'failed' && (

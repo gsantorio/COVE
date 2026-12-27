@@ -1,18 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { findingQuery, siteHeader } from '../api/queries';
+import { Address } from '../components/address';
 import { DateWarnings } from '../components/constraints';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { ExceptionCard, ExceptionRequestForm } from '../components/decisions';
 import { Form, Refusal, SelectField, TextField } from '../components/forms';
+import { FormPanel } from '../components/openForm';
+import { WORK_TYPE_OPTIONS } from '../components/openWork';
 import { OtherEvidence } from '../components/policy';
 import { PriorityOverrides } from '../components/override';
 import { FictionalBadge, Overdue, StatusBadge } from '../components/status';
 import { TicketDraft } from '../components/ticketDraft';
-import { Badge, Definition, Notice, PageTitle } from '../components/ui';
-import { can } from '../lib/access';
+import { Badge, Definition, PageTitle } from '../components/ui';
+import { can, canVerify } from '../lib/access';
 import { formatDate, formatUtc, formatWhen, label, plural, releaseLabel, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List } from './Inventory';
@@ -40,10 +44,14 @@ export function FindingDetail() {
 }
 
 function Detail({ data }: { data: S['FindingDetail'] }) {
-  const { summary, nextAction } = data;
+  const { summary } = data;
   const scoped = useScopedLink();
+  const closed = summary.status === 'verifiedClosed';
+  const item = summary.workItem;
+  // That nobody asked for work is what the button below says.
+  const reasons = summary.reviewReasons.filter((reason) => reason !== 'No corrective work has been requested.');
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <div>
         <PageTitle title={`${summary.publicId}: ${summary.title}`}>
           <span className="flex flex-wrap gap-1.5">
@@ -54,8 +62,9 @@ function Detail({ data }: { data: S['FindingDetail'] }) {
             {summary.exceptionStatus && <Badge>Exception {summary.exceptionStatus}</Badge>}
           </span>
         </PageTitle>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-3 @4xl:grid-cols-5">
-          <Definition term="Service">
+        <p className="mb-3 text-base">{deciding(data)?.reason ?? 'No check is recorded.'}</p>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-2 @4xl:grid-cols-4">
+          <Definition term="Where">
             {summary.serviceId ? (
               <Link className="link" to={scoped(`/services/${summary.serviceId}`)}>
                 {summary.serviceName ?? 'Unnamed service'}
@@ -63,22 +72,16 @@ function Detail({ data }: { data: S['FindingDetail'] }) {
             ) : (
               'No service'
             )}
+            {summary.segmentName && `, ${summary.segmentName}`}
           </Definition>
-          <Definition term="Path step">{summary.segmentName ?? 'Not recorded'}</Definition>
-          <Definition term="Client group">{summary.clientGroup ?? 'Not recorded'}</Definition>
-          <Definition term="Owner">{summary.owner?.name ?? 'No owner on record'}</Definition>
+          <Definition term={item?.assignee ? 'Assigned to' : 'Owner'}>
+            {item?.assignee
+              ? (item.assigneeName ?? item.assignee)
+              : (summary.owner?.name ?? 'No owner on record')}
+          </Definition>
           <Definition term="Due">
             {summary.deadline ? formatDate(summary.deadline) : 'No due date'} {summary.overdue && <Overdue />}
           </Definition>
-          {summary.policyDeadline && summary.policyDeadline !== summary.deadline && (
-            <Definition term="Policy deadline">{formatDate(summary.policyDeadline)}</Definition>
-          )}
-          <Definition term="Purpose">{label(summary.purpose)}</Definition>
-          <Definition term="Rule">
-            {summary.ruleKey} in {summary.profileKey}
-          </Definition>
-          <Definition term="First detected">{formatUtc(summary.firstDetectedAt)}</Definition>
-          <Definition term="Last assessed">{formatUtc(summary.lastAssessedAt)}</Definition>
           <Definition term="Last failing evidence">
             {formatUtc(summary.lastFailureObservedAt)}
             {data.evidenceFloor &&
@@ -86,79 +89,240 @@ function Detail({ data }: { data: S['FindingDetail'] }) {
               Date.parse(summary.lastFailureObservedAt) <= Date.parse(data.evidenceFloor) &&
               ', before the recorded change'}
           </Definition>
-          {data.evidenceFloor && (
-            <Definition term="Evidence counts from">{formatUtc(data.evidenceFloor)}, the recorded change</Definition>
-          )}
         </dl>
         {summary.dateWarnings.length > 0 && (
           <div className="mt-3">
             <DateWarnings warnings={summary.dateWarnings} />
           </div>
         )}
-        {summary.reviewReasons.length > 0 && (
+        {reasons.length > 0 && (
           <ul className="mt-3 list-disc pl-5 font-medium">
-            {summary.reviewReasons.map((reason) => (
+            {reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
         )}
       </div>
 
-      <section aria-labelledby="next" className="panel px-4 py-3">
-        <h2 id="next">Next action</h2>
-        {nextAction ? (
-          <div className="mt-1.5 space-y-3">
-            <p className="font-medium">{nextAction.action}</p>
-            <p>{nextAction.rationale}</p>
-            <dl className="grid gap-x-8 gap-y-2 @2xl:grid-cols-2">
-              <Definition term="Impacted versions">
-                <List items={nextAction.impactedVersions.map(releaseLabel)} empty="None identified" />
-              </Definition>
-              <Definition term="Known good versions">
-                <List
-                  items={nextAction.knownGoodVersions.map(releaseLabel)}
-                  empty="None seen on this path yet. Test one first."
-                />
-              </Definition>
-              <Definition term="Change owner">{nextAction.changeOwner}</Definition>
-              <Definition term="Validation">{nextAction.validation}</Definition>
-              <Definition term="Rollback">{nextAction.rollback}</Definition>
-            </dl>
-          </div>
-        ) : (
-          <p className="text-muted">No next action recorded.</p>
-        )}
-        {summary.status !== 'verifiedClosed' && (
-          <div className="mt-3">
-            <TicketDraft findingId={summary.publicId} />
-          </div>
-        )}
-      </section>
+      {!closed && <Next data={data} />}
 
-      <Work data={summary} />
-
-      <section aria-labelledby="priority" className="section">
-        <h2 id="priority">Priority factors</h2>
-        <DataTable
-          name="Priority factors table"
-          columns={FACTORS}
-          rows={summary.priority.factors}
-          rowKey={(row) => row.factor}
-        />
-        {summary.priority.factors.some(({ missing }) => missing) && (
-          <p className="mt-1.5 text-xs text-muted">A missing input counts last and is never guessed.</p>
-        )}
-        <PriorityOverrides finding={summary} />
-      </section>
-
-      <section aria-labelledby="assessments" className="section">
-        <h2 id="assessments">Assessments</h2>
-        <Assessments data={data} />
-      </section>
-
-      <History events={data.history} />
       <Exceptions data={data} />
+
+      <div className="folds">
+        <Fold title="Rule and dates">
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-3 @4xl:grid-cols-5">
+            <Definition term="Purpose">{label(summary.purpose)}</Definition>
+            <Definition term="Rule">
+              {summary.ruleKey} in {summary.profileKey}
+            </Definition>
+            <Definition term="Client group">{summary.clientGroup ?? 'Not recorded'}</Definition>
+            {summary.policyDeadline && summary.policyDeadline !== summary.deadline && (
+              <Definition term="Policy deadline">{formatDate(summary.policyDeadline)}</Definition>
+            )}
+            {item?.assignee && <Definition term="Owner">{summary.owner?.name ?? 'No owner on record'}</Definition>}
+            <Definition term="First detected">{formatUtc(summary.firstDetectedAt)}</Definition>
+            <Definition term="Last assessed">{formatUtc(summary.lastAssessedAt)}</Definition>
+            {data.evidenceFloor && (
+              <Definition term="Evidence counts from">{formatUtc(data.evidenceFloor)}, the recorded change</Definition>
+            )}
+          </dl>
+        </Fold>
+        <Fold title="Priority factors">
+          <DataTable
+            name="Priority factors table"
+            columns={FACTORS}
+            rows={summary.priority.factors}
+            rowKey={(row) => row.factor}
+          />
+          {summary.priority.factors.some(({ missing }) => missing) && (
+            <p className="mt-1.5 text-xs text-muted">A missing input counts last and is never guessed.</p>
+          )}
+          <PriorityOverrides finding={summary} />
+        </Fold>
+        <Fold title={`Assessments and evidence (${data.assessments.length})`}>
+          <Assessments data={data} />
+        </Fold>
+        <Fold title={`History (${data.history.length})`}>
+          <History events={data.history} />
+        </Fold>
+      </div>
     </div>
+  );
+}
+
+const Fold = ({ title, children }: { title: string; children: ReactNode }) => (
+  <details>
+    <summary>{title}</summary>
+    <div className="space-y-3 pt-1">{children}</div>
+  </details>
+);
+
+/** Simulations say what would be. After a recorded change only newer evidence counts. */
+const sinceChange = ({ assessments, evidenceFloor }: S['FindingDetail']) =>
+  assessments.findLast(
+    (row) => !row.simulated && (!evidenceFloor || Date.parse(row.windowTo) > Date.parse(evidenceFloor)),
+  );
+
+/** The check that says what is wrong: the newest that counts, or the one the finding came from while none does. */
+const deciding = (data: S['FindingDetail']) => {
+  const latest = sinceChange(data);
+  const failing = data.assessments.findLast((row) => !row.simulated && row.result === 'fail');
+  return latest && latest.result !== 'insufficientEvidence' ? latest : (failing ?? latest);
+};
+
+/** What to do now, on which machines, and the work on it. After a recorded change: what everyone waits for. */
+function Next({ data }: { data: S['FindingDetail'] }) {
+  const { summary, nextAction } = data;
+  const waiting = summary.status === 'awaitingVerification' && summary.workItem;
+  const after = waiting ? sinceChange(data) : undefined;
+  // The change did not work: the finding is back to what to do.
+  const change = !waiting || after?.result === 'fail';
+  return (
+    <section aria-labelledby="next" className="panel space-y-4 px-4 py-3">
+      <div className="space-y-1.5">
+        <h2 id="next">Next action</h2>
+        {waiting && <Confirming data={data} item={waiting} after={after} />}
+        {change && (
+          <p className={waiting ? undefined : 'font-medium'}>{nextAction?.action ?? 'No next action recorded.'}</p>
+        )}
+      </div>
+      {after?.result !== 'pass' && <Machines data={data} waiting={!change} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <Work data={summary} />
+        {change && data.ticket && <TicketDraft findingId={summary.publicId} ticket={data.ticket} />}
+        <AskException data={data} />
+      </div>
+      {nextAction && (
+        <details>
+          <summary className="w-fit">How to check it, and how to undo it</summary>
+          <dl className="grid gap-x-8 gap-y-2 pl-[1.35rem] @2xl:grid-cols-2">
+            <Definition term="Validation">{nextAction.validation}</Definition>
+            <Definition term="Rollback">{nextAction.rollback}</Definition>
+            <Definition term="Impacted versions">
+              <List items={nextAction.impactedVersions.map(releaseLabel)} empty="None identified" />
+            </Definition>
+            <Definition term="Known good versions">
+              <List
+                items={nextAction.knownGoodVersions.map(releaseLabel)}
+                empty="None seen on this path yet. Test one first."
+              />
+            </Definition>
+            <Definition term="Change owner">{nextAction.changeOwner}</Definition>
+          </dl>
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** A change is recorded, so nobody has to change anything. This says what is still missing, and who acts then. */
+function Confirming({
+  data,
+  item,
+  after,
+}: {
+  data: S['FindingDetail'];
+  item: S['WorkItemRef'];
+  after: S['Assessment'] | undefined;
+}) {
+  const { me } = useScope();
+  const mine = canVerify(me) && item.assignee !== me.subject;
+  const since = data.evidenceFloor && ` on ${formatUtc(data.evidenceFloor)}`;
+  if (after?.result === 'fail')
+    return (
+      <p className="font-medium">
+        The change recorded{since} did not solve it: connections seen after it still fail. Return {item.publicId} to in
+        progress.
+      </p>
+    );
+  const closes = mine ? 'If you did not do the work, close it' : 'A reviewer who did not do the work closes it';
+  if (after?.result === 'pass')
+    return (
+      <p className="font-medium">
+        Connections seen after the change meet the rule. {closes} on {item.publicId}.
+      </p>
+    );
+  const seen = after ? `${plural(after.sampleCount, 'connection')} counted so far. ` : '';
+  return (
+    <>
+      <p className="font-medium">
+        The change was recorded{since}. Wait for new {CONFIRMS[data.summary.purpose] ?? 'evidence'} to confirm it.
+      </p>
+      <p className="text-muted">
+        {seen}
+        {closes} on {item.publicId} after that.
+      </p>
+    </>
+  );
+}
+
+const CONFIRMS: Partial<Record<string, string>> = {
+  keyEstablishment: 'connections',
+  handshakeAuthentication: 'connections',
+  certificateSubjectKey: 'certificate scans',
+  issuerSignature: 'certificate scans',
+};
+
+const MACHINES_SHOWN = 5;
+
+function Machines({ data, waiting }: { data: S['FindingDetail']; waiting: boolean }) {
+  const all = data.machines ?? [];
+  // A server confirms a change by a scan or a certificate, not by connecting.
+  const machines = waiting ? all.filter(({ role }) => role === 'client') : all;
+  const count = waiting ? machines.length : (data.machineCount ?? machines.length);
+  if (machines.length === 0) return null;
+  const rest = machines.slice(MACHINES_SHOWN);
+  return (
+    <div className="space-y-1">
+      <h3>{waiting ? 'Machines whose new connections count' : `Machines to change (${count})`}</h3>
+      <MachineList rows={machines.slice(0, MACHINES_SHOWN)} />
+      {rest.length > 0 && (
+        <details>
+          <summary className="w-fit">Show {rest.length} more</summary>
+          <MachineList rows={rest} />
+        </details>
+      )}
+      {count > machines.length && (
+        <p className="text-xs text-muted">
+          The first {machines.length} of {count}, most connections first.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MachineList({ rows }: { rows: readonly S['FindingMachine'][] }) {
+  const [, patch] = useUrlState();
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map((row) => (
+        <li
+          key={`${row.role}/${row.name}/${row.program}/${row.release}`}
+          className="flex flex-wrap items-baseline gap-x-4 py-1.5"
+        >
+          <span className="font-semibold">
+            <Address text={row.name} />
+          </span>
+          <span className="text-muted">
+            {[row.role === 'server' && 'The server', row.program, row.release && releaseLabel(row.release)]
+              .filter(Boolean)
+              .join(', ') || 'Program not known'}
+          </span>
+          {row.observationId ? (
+            <button
+              type="button"
+              className="link"
+              aria-label={`Open the newest connection of ${row.name}`}
+              onClick={() => patch({ observation: row.observationId ?? undefined })}
+            >
+              {plural(row.connections, 'connection')}, last seen {formatUtc(row.lastSeenAt)}
+            </button>
+          ) : (
+            <span className="text-muted">Last seen {formatUtc(row.lastSeenAt)}</span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -314,9 +478,7 @@ const EVENT_NOTE: Record<string, { text: string; tone: 'warn' | 'neutral' }> = {
 
 function History({ events }: { events: readonly S['FindingEvent'][] }) {
   return (
-    <section aria-labelledby="history" className="section">
-      <h2 id="history">History</h2>
-      <ol className="panel divide-y divide-line">
+    <ol className="panel divide-y divide-line">
         {[...events].reverse().map((event, index) => {
           const special = EVENT_NOTE[event.kind];
           return (
@@ -340,20 +502,11 @@ function History({ events }: { events: readonly S['FindingEvent'][] }) {
             </li>
           );
         })}
-      </ol>
-    </section>
+    </ol>
   );
 }
 
-const WORK_TYPES = [
-  'investigation',
-  'configurationChange',
-  'upgrade',
-  'replacement',
-  'retirement',
-  'riskReview',
-] as const;
-
+/** The work on this finding, or the way to start it: the page's one bright button. */
 function Work({ data }: { data: S['FindingSummary'] }) {
   const { me } = useScope();
   const scoped = useScopedLink();
@@ -366,71 +519,69 @@ function Work({ data }: { data: S['FindingSummary'] }) {
     ),
   );
   const item = data.workItem;
+  if (item)
+    return (
+      <>
+        <Link className="btn btn-primary no-underline" to={scoped(`/work/${item.publicId}`)}>
+          Open work item {item.publicId}
+        </Link>
+        <span className="text-muted">
+          {label(item.status)}
+          {item.dueDate && `, due ${formatDate(item.dueDate)}`}
+        </span>
+      </>
+    );
+  if (!can(me, 'work.write')) return <p className="text-muted">Nobody has started work on this yet.</p>;
   return (
-    <section aria-labelledby="work" className="panel space-y-3 px-4 py-3">
-      <h2 id="work">Work item</h2>
-      {item ? (
-        <p className="flex flex-wrap items-center gap-2">
-          <Link className="link font-medium" to={scoped(`/work/${item.publicId}`)}>
-            Open work item {item.publicId}
-          </Link>
-          <StatusBadge value={item.status} />
-          <span>
-            {item.assigneeName ?? item.assignee ?? 'Not assigned'}
-            {item.dueDate && `, due ${formatDate(item.dueDate)}`}
-          </span>
-        </p>
-      ) : can(me, 'work.write') ? (
+    <FormPanel title="Create work item" next onOpen={create.reset}>
+      {(close) => (
         <>
-          <p className="text-muted">No corrective work requested yet. A finding has one active work item.</p>
           <Form
             label="Create a work item"
-            submit="Create work item"
+            submit="Create"
+            kind="primary"
             pending={create.isPending}
             onSubmit={(values) => {
-              create.mutate({ type: values('type') as S['WorkType'], title: values('title') });
+              create.mutate({ type: values('type') as S['WorkType'], title: values('title') }, { onSuccess: close });
               return undefined;
             }}
           >
-            <SelectField
-              name="type"
-              text="Type"
-              required
-              options={WORK_TYPES.map((value) => ({ value, text: label(value) }))}
-            />
+            <SelectField name="type" text="Type" required options={WORK_TYPE_OPTIONS} />
             <TextField name="title" text="Title" width="w-96" hint={data.title} />
           </Form>
           <Refusal error={create.error} />
         </>
-      ) : (
-        <p className="text-muted">No corrective work requested yet.</p>
       )}
-    </section>
+    </FormPanel>
+  );
+}
+
+/** For a finding that cannot be fixed in time. One at a time. */
+function AskException({ data }: { data: S['FindingDetail'] }) {
+  const { me } = useScope();
+  const undecided = data.exceptions.some(({ status }) => status === 'requested' || status === 'approved');
+  if (undecided || !can(me, 'exceptions.request')) return null;
+  return (
+    <FormPanel title="Request an exception">
+      <p className="text-muted">
+        For a finding that cannot be fixed in time. It lasts 1 year at most, and someone else decides it. The result
+        stays visible.
+      </p>
+      <ExceptionRequestForm findingId={data.summary.id} />
+    </FormPanel>
   );
 }
 
 function Exceptions({ data }: { data: S['FindingDetail'] }) {
-  const { me } = useScope();
-  const undecided = data.exceptions.some(({ status }) => status === 'requested' || status === 'approved');
-  const closed = data.summary.status === 'verifiedClosed';
+  if (data.exceptions.length === 0) return null;
   return (
     <section aria-labelledby="exceptions" className="section">
       <h2 id="exceptions">Exceptions</h2>
-      {data.exceptions.length === 0 && (
-        <Notice title="No exception">Handle the finding through work or an approved exception that expires.</Notice>
-      )}
       {data.exceptions.map((exception) => (
         <div key={exception.id} className="panel px-4 py-3">
           <ExceptionCard exception={exception} />
         </div>
       ))}
-      {!undecided && !closed && can(me, 'exceptions.request') && (
-        <div className="panel space-y-2 px-4 py-3">
-          <h3>Request an exception</h3>
-          <p className="text-muted">It lasts 1 year at most, and someone else decides it. The result stays visible.</p>
-          <ExceptionRequestForm findingId={data.summary.id} />
-        </div>
-      )}
     </section>
   );
 }

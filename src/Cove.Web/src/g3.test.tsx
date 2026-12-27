@@ -398,7 +398,8 @@ describe('priority override', () => {
   });
 
   it('offers no override to a reader', async () => {
-    renderApp('/findings/fnd-000002', { user: 'auditor.west' });
+    const { user } = renderApp('/findings/fnd-000002', { user: 'auditor.west' });
+    await user.click(await screen.findByText('Priority factors'));
     expect(await table('Priority factors table')).toBeVisible();
     expect(screen.queryByText('Override the priority')).not.toBeInTheDocument();
   });
