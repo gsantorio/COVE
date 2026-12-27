@@ -261,7 +261,7 @@ describe('the three counts of Home', () => {
     });
     await title();
     expect(screen.getByRole('heading', { name: 'Certificates' }).closest('section')).toHaveTextContent(
-      '1 of 2 is quantum-safe.Only the 2 that end soonest are counted. More certificates are on record.',
+      '1 of 2 is quantum-safe.Only the 2 closest to their end date are counted. More certificates are on record.',
     );
   });
 

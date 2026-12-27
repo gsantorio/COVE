@@ -748,7 +748,7 @@ const certificate = (id: number, name: string, changes: Partial<S['Certificate']
 const CERTIFICATES: S['Certificate'][] = [
   certificate(1201, 'payroll.example.test', {
     observedUses: 1,
-    binding: 'Seen in use once.',
+    binding: 'Seen in use at 1 place.',
     evidenceState: 'observed',
     source: 'Weekly TLS scan',
     uses: [

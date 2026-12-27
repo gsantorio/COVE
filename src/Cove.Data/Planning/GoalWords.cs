@@ -66,7 +66,7 @@ public static class GoalWords
     public static IReadOnlyList<string> Notes(GoalDto g)
     {
         var (left, notes) = (g.LeftOut, new List<string>());
-        if (g.Progress.Cut) notes.Add("Only the certificates that end soonest are counted.");
+        if (g.Progress.Cut) notes.Add("Only the certificates closest to their end date are counted.");
         if (left.Removed > 0) notes.Add($"{Said.Of(left.Removed, "chosen system")} no longer in the inventory and not counted.");
         if (left.Silent > 0) notes.Add($"{Said.Of(left.Silent, "chosen system")} {Said.Verb(left.Silent, "has", "have")} no known {(g.Measure == GoalMeasure.Servers ? "server address" : "certificate")}.");
         if (left.Excluded > 0) notes.Add($"{Said.Of(left.Excluded, "system")} left out by an approved exclusion.");

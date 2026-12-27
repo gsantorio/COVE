@@ -266,7 +266,7 @@ describe('when certificates end', () => {
     const cut = [certificate('a', '2030-01-01'), certificate('b', '2031-01-01')];
     render(<CertificateYears certificates={cut} cut threat={{ date: '2035-01-01', yearOnly: true }} />);
     expect(
-      screen.getByText('Of the 2 certificates that end soonest: none ends after the threat date.'),
+      screen.getByText('Of the 2 certificates closest to their end date: none ends after the threat date.'),
     ).toBeVisible();
   });
 

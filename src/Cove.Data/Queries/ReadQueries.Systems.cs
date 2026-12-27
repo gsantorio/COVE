@@ -32,8 +32,12 @@ public sealed partial class ReadQueries
                                let viaService = (from g in db.ServiceSegments join s in db.Services on g.ServiceId equals s.Id where g.TargetEndpointId == e.Id && g.RetiredAt == null select s.SystemId).FirstOrDefault()
                                select new { e.Id, Hostname = e.Hostname!, e.Port, SystemId = viaService ?? a.SystemId }).ToListAsync(ct);
         var end = w.To ?? w.AsOf;
-        var uses = (await db.CertificateUses.AsNoTracking().Where(u => u.Role == "serverLeaf" && u.Port != null && (u.Hostname != null || u.EndpointId != null) && (u.ObservedAt == null || u.ObservedAt < end))
+        var leaves = db.CertificateUses.AsNoTracking().Where(u => u.Role == "serverLeaf" && u.Port != null && (u.Hostname != null || u.EndpointId != null));
+        var uses = (await leaves.Where(u => u.ObservedAt == null || u.ObservedAt < end)
                 .GroupBy(u => new { u.EndpointId, u.Hostname, u.Port, u.Sha256 }).Select(g => new { g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
+            // Without these, a server that went back to its earlier certificate would show the one in between.
+            .Concat(await CertificateSightings.Between(db, leaves.Where(u => u.ObservedAt >= end), null, end, w.AsOf)
+                .GroupBy(s => new { s.Use.EndpointId, s.Use.Hostname, s.Use.Port, s.Use.Sha256 }).Select(g => new { g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(s => s.Last) }).ToListAsync(ct))
             .Concat((await db.FlowRevisions.AsNoTracking().Where(r => r.CertificateSha256 != null && r.Sni != null && r.DestinationPort != null && r.IngestedAt <= w.AsOf && (r.ObservedAt == null || r.ObservedAt < end) && db.Flows.Any(f => f.Id == r.FlowId))
                 .GroupBy(r => new { r.Sni, r.DestinationPort, r.CertificateSha256 }).Select(g => new { g.Key.Sni, g.Key.DestinationPort, g.Key.CertificateSha256, At = g.Max(r => r.ObservedAt) }).ToListAsync(ct))
                 .Select(r => new { EndpointId = (Guid?)null, Hostname = r.Sni, Port = r.DestinationPort, Sha256 = r.CertificateSha256!, r.At })).ToList();

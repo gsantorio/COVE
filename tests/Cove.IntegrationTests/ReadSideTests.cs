@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Cove.Api.Assistant;
+using Cove.Api.Auth;
 using Cove.Data;
 using Cove.Data.Pipeline;
 using Cove.Data.Planning;
@@ -146,7 +148,7 @@ public sealed class ReadSideTests(CoveFixture fx)
         var certificate = Assert.Single(await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default)));
         Assert.Equal([("b.example.test", Ago(3)), ("a.example.test", Ago(1))], certificate.Uses.Select(u => (u.Hostname!, u.ObservedAt!.Value)));
         Assert.All(certificate.Uses, u => Assert.Equal(("serverLeaf", 0, EvidenceState.Observed, ObservationMethod.Scanner, 443), (u.Role, u.ChainPosition, u.EvidenceState, u.Method, u.Port)));
-        Assert.Equal((41, "Seen in use 41 times.", false), (certificate.ObservedUses, certificate.Binding, certificate.Replaced));
+        Assert.Equal((2, "Seen in use at 2 places.", false), (certificate.ObservedUses, certificate.Binding, certificate.Replaced));
     }
 
     [Fact]
@@ -288,6 +290,36 @@ public sealed class ReadSideTests(CoveFixture fx)
         Assert.Equal([EvidenceState.Declared, EvidenceState.Installed], server.EvidenceStates);
         Assert.Equal(2011, lifecycle.Single(l => l.Product.Equals("product 3", StringComparison.OrdinalIgnoreCase)).Devices);
         Assert.Equal(["product 3", "Web server"], onPath.Select(i => i.Product));
+
+        // The list of all of it is cut, and says so. The list of one service is not.
+        var code = await lab.RunAsync(async (_, db) =>
+        {
+            db.RoleBindings.Add(new RoleBinding { SiteId = lab.Site, SubjectKind = "user", Subject = "demo:ana.west", DisplayName = "Synthetic analyst", Role = Roles.Analyst, CreatedAt = Now });
+            await db.SaveChangesAsync();
+            return (await db.Sites.FirstAsync(s => s.Id == lab.Site)).Code;
+        });
+        var analyst = await fx.SignInAsync("demo:ana.west");
+        var all = await analyst.GetAsync(code, "/api/v1/installed-software");
+        Assert.Equal((PlanningQueries.MaxFacts, true), (all.GetProperty("items").GetArrayLength(), all.GetProperty("cut").GetBoolean()));
+        Assert.False((await analyst.GetAsync(code, $"/api/v1/installed-software?serviceId={lab.Service.Id}")).GetProperty("cut").GetBoolean());
+        await lab.RunAsync((_, db) => db.RoleBindings.Where(r => r.SiteId == lab.Site).ExecuteDeleteAsync());
+    }
+
+    [Fact]
+    public async Task COVE_AI_is_told_when_its_certificate_counts_come_from_a_list_that_was_cut()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        async Task<(int Total, bool Cut)> CountedAsync()
+        {
+            var facts = await lab.RunAsync(async (sp, db) => await sp.GetRequiredService<AssistantContext>().BuildAsync(
+                new Access { Subject = "test", DisplayName = "Test", Kind = "user", Provider = "test", Groups = [], Sites = [], ActiveSite = await db.Sites.FirstAsync(s => s.Id == lab.Site), Roles = [Roles.Analyst] }, false, new QueryWindow(Ago(30), Now, Now), default));
+            var certificates = JsonDocument.Parse(facts.Json).RootElement.GetProperty("counts").GetProperty("certificates");
+            return (certificates.GetProperty("total").GetInt32(), certificates.GetProperty("onlyThoseClosestToTheirEndDateAreCounted").GetBoolean());
+        }
+        await lab.AddAsync([.. Enumerable.Range(0, InventoryQueries.MaxRows - 1).Select(i => lab.Certificate(Sha(i), $"c-{i}", Now.AddDays(i)))]);
+        Assert.Equal((InventoryQueries.MaxRows - 1, false), await CountedAsync());
+        await lab.AddAsync(lab.Certificate(Sha(900_001), "a", Now.AddDays(9000)), lab.Certificate(Sha(900_002), "b", Now.AddDays(9001)));
+        Assert.Equal((InventoryQueries.MaxRows, true), await CountedAsync());
     }
 
     [Fact]

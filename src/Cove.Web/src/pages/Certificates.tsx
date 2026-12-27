@@ -61,9 +61,12 @@ function Alerts({ alerts, sentOut }: { alerts: readonly Alert[]; sentOut: boolea
     <Card
       title="Alerts"
       aside={
-        sentOut
-          ? 'Shown here and on Home, and sent once to the address set for this console.'
-          : 'Shown here and on Home. Whoever runs this console can add an address to send them to.'
+        <>
+          {sentOut
+            ? 'Shown here and on Home, and sent once to the address set for this console.'
+            : 'Shown here and on Home. Whoever runs this console can add an address to send them to.'}{' '}
+          A certificate that expired more than 30 days ago counts only if it was seen in use.
+        </>
       }
     >
       {alerts.length === 0 ? (
@@ -307,7 +310,7 @@ export function Certificates() {
     <>
       <PageTitle title="Certificates">
         {cut
-          ? `The ${formatCount(certificates.data?.items.length ?? 0)} certificates that end soonest. More certificates are on record.`
+          ? `The ${formatCount(certificates.data?.items.length ?? 0)} certificates closest to their end date. More certificates are on record.`
           : 'Every known certificate, soonest to end first.'}
       </PageTitle>
       {certificates.isPending || goal.pending || (goal.limits && ofGoal.isPending) ? (

@@ -659,7 +659,7 @@ function Certificates({
   first,
 }: {
   held: readonly Schemas['Certificate'][];
-  /** The list reached its limit, so the certificates that end last are not in it. */
+  /** The list reached its limit, so the certificates whose end is farthest from today are not in it. */
   cut: boolean;
   failed: boolean;
   first: boolean;

@@ -352,7 +352,7 @@ describe('the words of All figures', () => {
     const breakdown = await region('TLS, SSH and certificates');
     await waitFor(() =>
       expect(breakdown).toHaveTextContent(
-        '0 of 3Only the 3 that end soonest are counted. More certificates are on record.',
+        '0 of 3Only the 3 closest to their end date are counted. More certificates are on record.',
       ),
     );
   });

@@ -149,7 +149,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
         // The row names the newest of the connections that showed it; their IDs are in the order they were made.
         var uses = await db.CertificateUses.AsNoTracking().Where(u => shas.Contains(u.Sha256))
             .GroupBy(u => new { u.Sha256, u.Hostname, u.Port, u.Role, u.EvidenceState, u.Method })
-            .Select(g => new { g.Key.Sha256, g.Key.Hostname, g.Key.Port, g.Key.Role, g.Key.EvidenceState, g.Key.Method, ChainPosition = g.Min(u => u.ChainPosition), FlowId = g.Max(u => u.FlowId.ToString()), LastSeen = g.Max(u => u.ObservedAt), N = g.Count() })
+            .Select(g => new { g.Key.Sha256, g.Key.Hostname, g.Key.Port, g.Key.Role, g.Key.EvidenceState, g.Key.Method, ChainPosition = g.Min(u => u.ChainPosition), FlowId = g.Max(u => u.FlowId.ToString()), LastSeen = g.Max(u => u.ObservedAt) })
             .OrderBy(u => u.LastSeen).ToListAsync(ct);
         // A flow that reported this fingerprint is also an observed use, even when the source sent no separate use record.
         // One row per place it was seen, however many connections there were, so a busy source cannot grow the answer.
@@ -171,21 +171,18 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
         return [.. certificates.Select(c =>
         {
             var mine = usesOf[c.Sha256].Select(u => new CertificateUseDto(u.Role, u.ChainPosition, Guid.TryParse(u.FlowId, out var flow) ? flow : null, u.Hostname, u.Port, u.EvidenceState, u.Method, u.LastSeen)).ToList();
-            var times = usesOf[c.Sha256].Sum(u => u.N);
             var known = mine.Select(m => (m.Hostname?.ToLowerInvariant(), m.Port)).ToHashSet();
             foreach (var f in flowUses[c.Sha256].Where(f => !known.Contains((f.Sni?.ToLowerInvariant(), f.DestinationPort))))
-            {
-                times++;
                 mine.Add(new CertificateUseDto("serverLeaf", null, null, f.Sni, f.DestinationPort, EvidenceState.Observed, ObservationMethod.Packet, f.ObservedAt));
-            }
             // Replaced: every place it was seen has since been seen without it. One never seen at a place is not replaced.
             var places = mine.Where(u => u.Hostname is not null && u.Port is not null).Select(u => Place(u.Hostname!, u.Port!.Value)).Distinct().ToList();
             var replaced = places.Count > 0 && places.All(p => lastAt.TryGetValue((c.Sha256.ToLowerInvariant(), p), out var at) && newestAt[p] - at > SameScan);
             var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
             var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);
             return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
-                c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, times,
-                times == 0 ? "Not seen in use. An issued certificate does not show where, or whether, a server uses it." : $"Seen in use {(times == 1 ? "once" : $"{times} times")}.", mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
+                c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
+                // Places and not times: of the many looks at a server that keeps its certificate, the first and the latest have a row.
+                mine.Count == 0 ? "Not seen in use. An issued certificate does not show where, or whether, a server uses it." : places.Count == 0 ? "Seen in use." : $"Seen in use at {Policy.Said.Of(places.Count, "place")}.", mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
                 key.Standing, key.WeaknessReason, signature.Standing, signature.WeaknessReason, replaced);
         })];
     }

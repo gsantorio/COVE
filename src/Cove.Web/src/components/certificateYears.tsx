@@ -83,7 +83,7 @@ export function CertificateYears({
   to,
 }: {
   certificates: readonly Certificate[];
-  /** The list reached its limit, so the certificates that end last are not in it. */
+  /** The list reached its limit, so the certificates whose end is farthest from today are not in it. */
   cut?: boolean;
   threat: Threat | null;
   /** The row of a certificate in the list below. */
@@ -98,7 +98,7 @@ export function CertificateYears({
   const text = drawn.length > 0 ? endingsText(drawn, threatDay) : 'No end date to draw.';
   // "None" or "All" would speak of the whole site, and what is missing is exactly what ends last.
   const sentence = cut
-    ? `Of the ${formatCount(certificates.length)} certificates that end soonest: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+    ? `Of the ${formatCount(certificates.length)} certificates closest to their end date: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
     : text;
 
   const now = new Date().getUTCFullYear();

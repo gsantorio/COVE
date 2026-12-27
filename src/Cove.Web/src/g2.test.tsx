@@ -500,6 +500,9 @@ describe('home and systems', () => {
   it('shows certificates by time left and lets an alert be added and fire', async () => {
     const { user, calls } = renderApp('/certificates?site=west', { user: 'steward.west' });
     expect(await screen.findByRole('list', { name: 'Certificates by time left' })).toBeVisible();
+    expect(
+      screen.getByText(/A certificate that expired more than 30 days ago counts only if it was seen in use\./),
+    ).toBeVisible();
     const form = await screen.findByRole('form', { name: 'Add an alert' });
     await user.type(within(form).getByLabelText(/^Name/), 'Everything');
     await user.clear(within(form).getByLabelText(/^Days before expiry/));

@@ -7,6 +7,7 @@ using System.Text.Json;
 using Cove.Api.Auth;
 using Cove.Api.Offline;
 using Cove.Connectors.Abstractions;
+using Cove.Connectors.CycloneDx;
 using Cove.Data;
 using Cove.Data.Pipeline;
 using Cove.Data.Planning;
@@ -74,6 +75,13 @@ public sealed class WriteSideTests(CoveFixture fx)
 
     // ---------- 2: certificate sightings ----------
 
+    /// <summary>A scan that found this certificate on keeps.example.test:443.</summary>
+    private Task ScanCertificateAsync(Guid source, DateTimeOffset at, string certificate)
+    {
+        var t = at.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        return ImportAsync(source, "cove.tls-scan", $$"""{"schema":"cove.tls-scan/1","scanId":"{{t}}","scanner":"COVE TLS scan diver 1","tls":"OpenSSL 3.5.0","range":"10.79.0.0/24","startedAt":"{{t}}","hosts":[{"address":"10.79.0.9","hostname":"keeps.example.test","endpoints":[{"port":443,"observedAt":"{{t}}","protocol":"TLSv1.3","groupsAccepted":["X25519"],"groupsRefused":[],"certificate":{"sha256":"{{certificate}}","subject":"keeps.example.test","issuer":"Example Test CA","notBefore":"2026-01-01T00:00:00Z","notAfter":"2027-06-01T00:00:00Z","serial":"0a","keyAlgorithm":"rsaEncryption","keyBits":2048,"signatureAlgorithm":"sha256WithRSAEncryption","names":[]} }]}]}""");
+    }
+
     [Fact]
     public async Task A_server_that_keeps_its_certificate_has_one_row_for_the_first_and_one_for_the_latest_sighting()
     {
@@ -81,11 +89,7 @@ public sealed class WriteSideTests(CoveFixture fx)
         var source = Source("cove.tls-scan", "observed,tested");
         await InAsync(async (_, db) => { db.Add(source); return await db.SaveChangesAsync(); });
         var (sha, other) = (new string('a', 64), new string('b', 64));
-        async Task ScanAsync(DateTimeOffset at, string certificate)
-        {
-            var t = at.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
-            await ImportAsync(source.Id, "cove.tls-scan", $$"""{"schema":"cove.tls-scan/1","scanId":"{{t}}","scanner":"COVE TLS scan diver 1","tls":"OpenSSL 3.5.0","range":"10.79.0.0/24","startedAt":"{{t}}","hosts":[{"address":"10.79.0.9","hostname":"keeps.example.test","endpoints":[{"port":443,"observedAt":"{{t}}","protocol":"TLSv1.3","groupsAccepted":["X25519"],"groupsRefused":[],"certificate":{"sha256":"{{certificate}}","subject":"keeps.example.test","issuer":"Example Test CA","notBefore":"2026-01-01T00:00:00Z","notAfter":"2027-06-01T00:00:00Z","serial":"0a","keyAlgorithm":"rsaEncryption","keyBits":2048,"signatureAlgorithm":"sha256WithRSAEncryption","names":[]} }]}]}""");
-        }
+        Task ScanAsync(DateTimeOffset at, string certificate) => ScanCertificateAsync(source.Id, at, certificate);
         Task<List<DateTimeOffset?>> RowsAsync(string certificate) => InAsync((_, db) => db.CertificateUses.AsNoTracking().Where(u => u.Sha256 == certificate).OrderBy(u => u.ObservedAt).Select(u => u.ObservedAt).ToListAsync());
 
         for (var day = 0; day < 4; day++) await ScanAsync(Day.AddDays(day), sha);
@@ -109,6 +113,42 @@ public sealed class WriteSideTests(CoveFixture fx)
         // A policy check of a day in between still finds the certificate: the source records hold every sighting.
         var seen = await InAsync((_, db) => PolicyEvidence.LoadAsync(db, [], [], Day.AddDays(2), Day.AddDays(2), Day.AddDays(3), DateTimeOffset.UtcNow, scans: true, everywhere: true, default));
         Assert.Equal((sha, Day.AddDays(2)), (Assert.Single(seen.Unlinked).Certificate!.Sha256, seen.Unlinked[0].ObservedAt));
+    }
+
+    [Fact]
+    public async Task A_past_window_shows_the_certificate_that_was_in_place_between_its_first_and_its_latest_sighting()
+    {
+        await SiteAsync();
+        var source = Source("cove.tls-scan", "observed,tested");
+        await InAsync(async (_, db) => { db.Add(source); return await db.SaveChangesAsync(); });
+        var before = DateTimeOffset.UtcNow;
+        // One certificate, another for a day, and the first one back again.
+        var (kept, between) = (new string('a', 64), new string('b', 64));
+        foreach (var (day, sha) in new[] { (0, kept), (1, between), (2, kept), (3, kept), (5, kept) }) await ScanCertificateAsync(source.Id, Day.AddDays(day), sha);
+        Assert.Equal([(kept, Day), (between, Day.AddDays(1)), (kept, Day.AddDays(5))], await InAsync(async (_, db) => (await db.CertificateUses.AsNoTracking().OrderBy(u => u.ObservedAt).ToListAsync()).Select(u => (u.Sha256, u.ObservedAt!.Value)).ToList()));
+
+        // The scan itself names the server, and a system with one service for it.
+        var service = await InAsync((_, db) => db.Services.AsNoTracking().SingleAsync());
+        async Task<List<(string, DateTimeOffset?, DateTimeOffset?)>> InCbomAsync(QueryWindow w) => [.. (await InAsync((_, db) => new CbomQueries(db).FindAsync(new CbomRights(true, false, false), CbomKind.System, service.Id, w, default)))!
+            .Assets.Where(a => a.Certificate is not null).Select(a => (a.Certificate!.Sha256, a.FirstSeen, a.LastSeen)).OrderBy(a => a.Item2)];
+        Assert.Equal([(kept, Day.AddDays(2), Day.AddDays(3))], await InCbomAsync(new(Day.AddDays(1.5), Day.AddDays(4), DateTimeOffset.UtcNow)));
+        Assert.Equal([(kept, Day, Day.AddDays(5)), (between, Day.AddDays(1), Day.AddDays(1))], await InCbomAsync(new(Day, Day.AddDays(6), DateTimeOffset.UtcNow)));
+        // Nothing is shown that was not known yet.
+        Assert.Empty(await InCbomAsync(new(Day.AddDays(1.5), Day.AddDays(4), before)));
+
+        async Task<(Guid, DateTimeOffset?)> PresentedAsync(DateTimeOffset to)
+        {
+            var shown = Assert.Single((await InAsync((sp, _) => sp.GetRequiredService<ReadQueries>().SystemEvidenceAsync(new QueryWindow(null, to, DateTimeOffset.UtcNow), default))).Single(y => y.Id == service.SystemId).Certificates);
+            return (shown.CertificateId, shown.SeenAt);
+        }
+        var ids = await InAsync((_, db) => db.Certificates.ToDictionaryAsync(c => c.Sha256, c => c.Id));
+        Assert.Equal((ids[between], Day.AddDays(1)), await PresentedAsync(Day.AddDays(1.5)));
+        Assert.Equal((ids[kept], Day.AddDays(3)), await PresentedAsync(Day.AddDays(4)));
+        Assert.Equal((ids[kept], Day.AddDays(5)), await PresentedAsync(Day.AddDays(6)));
+
+        // Two rows stand for all sightings, so the list counts places and not rows.
+        var listed = (await InAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, ids[kept], default))).Single();
+        Assert.Equal((1, "Seen in use at 1 place.", Day.AddDays(5)), (listed.ObservedUses, listed.Binding, Assert.Single(listed.Uses).ObservedAt));
     }
 
     [Fact]
