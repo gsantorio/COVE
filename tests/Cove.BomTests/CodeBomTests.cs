@@ -150,6 +150,16 @@ public class CodeBomTests
     }
 
     [Fact]
+    public void The_same_list_can_be_written_as_1_7()
+    {
+        var review = Review([Finding("a.java", 3, "signature", "RSA", "classical", 2048), Finding("c.conf", 2, "tlsSetting", "TLSv1.3", "unknown", rule: "java.ssl-context"), Finding("e.pem", 1, "hardCodedKey", null, null)], [new("npm", "jose", "5.2.0", "package.json", "publicKey", "Example")]);
+        var (old, now) = (JsonNode.Parse(CodeBom.Export(review, "seed", At, eachUse: true).Json)!, JsonNode.Parse(CodeBom.Export(review, "seed", At, eachUse: true, CycloneDxSchemas.V17).Json)!);
+        Assert.Equal(("1.6", "1.7"), (old["specVersion"]!.GetValue<string>(), now["specVersion"]!.GetValue<string>()));
+        Assert.True(JsonNode.DeepEquals(old["components"], now["components"]));
+        Assert.NotEqual(old["serialNumber"]!.GetValue<string>(), now["serialNumber"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void An_empty_review_is_still_a_valid_document() => Assert.Empty(Write(Review([]))["components"]!.AsArray());
 
     [Fact]
@@ -158,6 +168,10 @@ public class CodeBomTests
         var json = CodeBom.Export(Review([Finding("a.java", 3, "signature", "RSA", "classical")], [new("npm", "jose", "5.2.0", "package.json", "publicKey", "Example")]), "seed", At).Json;
         var model = await Read.Model(json);
         Assert.Equal(["Example payroll", "RSA", "jose"], model.Components.Select(c => c.Name));
-        Assert.DoesNotContain("evidence", Encoding.UTF8.GetString(CycloneDxExporter.Export(model, new("1.6", "seed", At)).Json));
+        Assert.Equal(("a.java:3", 1), (model.Components[1].FirstPlace, model.Components[1].Places));
+        // The place and the line are kept. What a tool wrote beside them can be a line of code and is not.
+        var again = Encoding.UTF8.GetString(CycloneDxExporter.Export(model, new("1.6", "seed", At)).Json);
+        Assert.Contains("\"a.java\"", again);
+        Assert.DoesNotContain("additionalContext", again);
     }
 }

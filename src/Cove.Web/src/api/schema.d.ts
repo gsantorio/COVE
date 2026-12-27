@@ -2005,7 +2005,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Needs what the kind needs and the export entitlement (403 `forbidden`). A CycloneDX 1.6 JSON document. `supplier`: as `/boms/{id}/export`. `code`: one component for each asset the list counts, so one for each algorithm, use and key size, one for each file with a key in it and one for each kind of use without a name; and the libraries of the review. `/code-scans/{id}/export?format=cbom` has one for each algorithm instead. `system`: written by COVE with a serial number of its own; each asset carries how COVE knows it (`cove:evidenceState`) and where it comes from (`cove:origin`) as properties, and what the caller may not read is left out and named in `cove:leftOut`. Audited as `cbom.exported`. */
+        /** @description Needs what the kind needs and the export entitlement (403 `forbidden`). A CycloneDX JSON document, 1.6 unless `specVersion` asks for 1.7. Another version is 422 `bom_not_exportable`. `supplier`: as `/boms/{id}/export`. `code`: one component for each asset the list counts, so one for each algorithm, use and key size, one for each file with a key in it and one for each kind of use without a name; and the libraries of the review. `/code-scans/{id}/export?format=cbom` has one for each algorithm instead. `system`: written by COVE with a serial number of its own; each asset carries how COVE knows it (`cove:evidenceState`) and where it comes from (`cove:origin`) as properties, and what the caller may not read is left out and named in `cove:leftOut`. Audited as `cbom.exported`. */
         get: operations["exportCbom"];
         put?: never;
         post?: never;
@@ -2109,7 +2109,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `code.read` and the export entitlement (403 `forbidden`). `csv`: one row for each kept finding, then the libraries. `cbom`: a CycloneDX 1.6 document with one cryptographic asset for each algorithm and its places, and the libraries as components. A last row or a property says when the review is not complete. Audited. 422 `invalid_format`, `bom_not_exportable`. */
+        /** @description Requires `code.read` and the export entitlement (403 `forbidden`). `csv`: one row for each kept finding, then the libraries. `sarif`: SARIF 2.1.0 with one result for each kept finding that needs work, the file and line, never the line of code. `cbom`: a CycloneDX document, 1.6 unless `specVersion` asks for 1.7, with one cryptographic asset for each algorithm and its places, and the libraries as components. A last row, a notification or a property says when the review is not complete. Audited. 422 `invalid_format`, `bom_not_exportable`. */
         get: operations["exportCodeScan"];
         put?: never;
         post?: never;
@@ -11472,6 +11472,7 @@ export interface operations {
     exportCbom: {
         parameters: {
             query?: {
+                specVersion?: "1.6" | "1.7";
                 /** @description Inclusive UTC start of the observation window. */
                 from?: components["parameters"]["From"];
                 /** @description Exclusive UTC end of the observation window. */
@@ -11738,7 +11739,9 @@ export interface operations {
     exportCodeScan: {
         parameters: {
             query: {
-                format: "csv" | "cbom";
+                format: "csv" | "sarif" | "cbom";
+                /** @description For `cbom` only. */
+                specVersion?: "1.6" | "1.7";
             };
             header?: {
                 /** @description Selects one of the caller's site memberships. Defaults to the first. */
@@ -11760,6 +11763,7 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                    "application/sarif+json": string;
                     "application/vnd.cyclonedx+json": string;
                 };
             };

@@ -200,7 +200,17 @@ public sealed class CodeScanProjectTests(CoveFixture fx)
         Assert.Equal("library,web/package.json,,,,,Needs a look,,,,,,jose,^5.9.6,npm,Signs and checks tokens (JWT)", lines[4]);
         Assert.DoesNotContain("bWFkZSB1cCBh", table);
 
+        var (sarif, log) = await GetAsync("sarif");
+        Assert.Equal(("application/sarif+json", $"cove-code-review-{Guid.Parse(id):N}.sarif"), (sarif.Content.Headers.ContentType!.MediaType, sarif.Content.Headers.ContentDisposition!.FileName));
+        using var run = JsonDocument.Parse(log);
+        // SHA-256 is no result.
+        Assert.Equal([("warning", "%3Dcmd.java"), ("error", "server.pem")], run.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray().Select(r => (r.GetProperty("level").GetString(), r.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("artifactLocation").GetProperty("uri").GetString())));
+        // The files name the place and hold no line of the code.
+        Assert.All(new[] { table, log }, text => { Assert.DoesNotContain("bWFkZSB1cCBh", text); Assert.DoesNotContain("getInstance", text); });
+
         var (_, bom) = await GetAsync("cbom");
+        using (var newer = JsonDocument.Parse((await GetAsync("cbom&specVersion=1.7")).Text)) Assert.True(Cove.Connectors.CycloneDx.CycloneDxSchemas.For("1.7").IsValid(newer.RootElement));
+        Assert.Equal(422, await ana.StatusAsync("west", $"{Route}/{id}/export?format=cbom&specVersion=1.5"));
         using var document = JsonDocument.Parse(bom);
         Assert.True(Cove.Connectors.CycloneDx.CycloneDxSchemas.For("1.6").IsValid(document.RootElement));
         Assert.Equal(["cryptographic-asset", "cryptographic-asset", "library", "library", "library"], document.RootElement.GetProperty("components").EnumerateArray().Select(c => c.GetProperty("type").GetString()));
@@ -209,14 +219,14 @@ public sealed class CodeScanProjectTests(CoveFixture fx)
 
         var events = await InWestAsync(db => db.AuditEvents.AsNoTracking().Where(e => e.Action == "codeScan.exported" && e.ResourceId == id).OrderBy(e => e.At).ToListAsync());
         Assert.All(events, e => Assert.Equal("demo:ana.west", e.Actor));
-        Assert.Equal([("csv", 3), ("cbom", 3)], events.Select(e => JsonDocument.Parse(e.DetailsJson!).RootElement).Select(d => { Assert.Equal(2, d.EnumerateObject().Count()); return (d.GetProperty("format").GetString(), Int(d, "findings")); }));
+        Assert.Equal([("csv", 3), ("sarif", 3), ("cbom", 3), ("cbom", 3)], events.Select(e => JsonDocument.Parse(e.DetailsJson!).RootElement).Select(d => { Assert.Equal(2, d.EnumerateObject().Count()); return (d.GetProperty("format").GetString(), Int(d, "findings")); }));
     }
 
     [Fact]
     public async Task A_download_needs_both_rights_and_another_site_gets_nothing()
     {
         var id = Id(await UploadAsync(await fx.SignInAsync("demo:ana.west"), Name(), Zip(("a.java", Rsa))));
-        foreach (var format in new[] { "csv", "cbom" })
+        foreach (var format in new[] { "csv", "sarif", "cbom" })
         {
             var export = $"{Route}/{id}/export?format={format}";
             // These read the review and may not download it.

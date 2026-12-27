@@ -113,6 +113,19 @@ describe('the list of CBOMs', () => {
     expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
+  it('writes the CBOM in the version that is chosen, 1.6 when nobody chooses', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
+    const { user, calls } = renderApp(`/cboms/supplier/${BILL_ID}`);
+    const button = await screen.findByRole('button', { name: 'Download CBOM' });
+    const versions = () =>
+      calls(`/api/v1/cboms/supplier/${BILL_ID}/export`).map(({ url }) => url.searchParams.get('specVersion'));
+    await user.click(button);
+    await waitFor(() => expect(versions()).toEqual(['1.6']));
+    await user.selectOptions(screen.getByLabelText('CBOM version'), 'CycloneDX 1.7');
+    await user.click(await screen.findByRole('button', { name: 'Download CBOM' }));
+    await waitFor(() => expect(versions()).toEqual(['1.6', '1.7']));
+  });
+
   it('compares two that are ticked, the older one first, and no third', async () => {
     const { user, url } = renderApp(LIST);
     await table();

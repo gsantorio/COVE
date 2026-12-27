@@ -988,15 +988,35 @@ export function createCode() {
           'Forbidden.',
           'Downloading a code review needs an account that may create and download reports.',
         );
-      const csv = params.get('format') === 'csv';
+      const format = params.get('format');
+      const [type, ending, text] =
+        format === 'csv'
+          ? [
+              'text/csv; charset=utf-8',
+              'csv',
+              `path,line\n${row.findings.map(({ path, line }) => `${path},${line}`).join('\n')}\n`,
+            ]
+          : format === 'sarif'
+            ? [
+                'application/sarif+json',
+                'sarif',
+                JSON.stringify({ version: '2.1.0', runs: [{ tool: { driver: { name: 'COVE' } }, results: [] }] }),
+              ]
+            : [
+                'application/vnd.cyclonedx+json',
+                'cdx.json',
+                JSON.stringify({
+                  bomFormat: 'CycloneDX',
+                  specVersion: params.get('specVersion') ?? '1.6',
+                  components: [],
+                }),
+              ];
       return new Response(
-        csv
-          ? `path,line\n${row.findings.map(({ path, line }) => `${path},${line}`).join('\n')}\n`
-          : JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6', components: [] }),
+        text,
         {
           headers: {
-            'Content-Type': csv ? 'text/csv; charset=utf-8' : 'application/vnd.cyclonedx+json',
-            'Content-Disposition': `attachment; filename=cove-code-example.${csv ? 'csv' : 'cdx.json'}`,
+            'Content-Type': type,
+            'Content-Disposition': `attachment; filename=cove-code-example.${ending}`,
           },
         },
       );

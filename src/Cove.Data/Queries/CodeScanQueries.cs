@@ -67,11 +67,8 @@ public static class CodeGroup
     public const string NotAtRisk = "notAtRisk";
     public static readonly IReadOnlyList<string> All = [Attention, QuantumSafe, NotAtRisk];
 
-    /// <summary>
-    /// A quantum computer does not break it, and it needs work all the same: MD5 or 3DES. What is not quantum-safe or not known has that
-    /// verdict already, and keeps it when it is weak too.
-    /// </summary>
-    public static bool IsWeak(string? classification, string? weakness) => weakness is not null && classification is not (null or CryptoClass.Classical or CryptoClass.Unknown);
+    /// <inheritdoc cref="CodeWords.IsWeak"/>
+    public static bool IsWeak(string? classification, string? weakness) => CodeWords.IsWeak(classification, weakness);
 
     /// <summary><see cref="Of(IQueryable{CodeScanFinding}, string)"/> says the same to the database.</summary>
     internal static string Of(string? classification, bool weak) => classification switch

@@ -127,3 +127,42 @@ Do not run it for pull requests from forks: they must not get the key.
 | 429 | This key is sending another upload, COVE is busy, or the key sent 30 uploads within an hour. Wait as long as `Retry-After` says. Refused uploads count too. With several API processes, each counts for itself |
 
 A proxy in front of COVE has to pass `/pipeline/` on, with the same limits on size and time as for [uploads](code-review.md#limits). If your build system is outside your network, publish only this path.
+
+## 4. Show the findings in a code host
+
+Download the review as [SARIF](code-review.md#the-sarif-file), and a pipeline can upload it to a code host that shows SARIF, such as GitHub code scanning. **COVE itself sends nothing to a code host.** Whoever can read the alerts there then sees which files and lines are weak.
+
+**A pipeline cannot fetch this file yet.** Its key only adds reviews and reads their counts, and never the findings. So a person downloads the file on the page of the review, under **Download SARIF**, and puts it where the job can read it, for example on a branch of its own. This job uploads it (GitHub Actions; text to adapt):
+
+```yaml
+on:
+  workflow_dispatch:
+jobs:
+  findings:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: cove.sarif
+          ref: refs/heads/main
+          sha: ${{ vars.REVIEWED_COMMIT }}
+```
+
+`sha` is the commit that was reviewed, in full. With another one, findings stand on the wrong lines. GitHub takes at most 25,000 results and 10 MB compressed, and shows the first 5,000 results. For a private repository, code scanning needs a license of GitHub.
+
+## 5. Send the list of another tool
+
+COVE does not scan container images or folders on a disk. If you have a tool that does and that writes CycloneDX 1.6 or 1.7, send its CBOM to COVE. It then stands on the CBOMs page beside the others, marked as sent by a supplier, and each asset is `declared`: the tool says so, and COVE has not seen it in use.
+
+1. Run the tool on the image or the folder and have it write CycloneDX JSON.
+2. Name what was scanned. Scanners often leave this out, and COVE then shows a serial number instead of a name:
+
+   ```sh
+   jq '.metadata.component //= {type: "container", "bom-ref": "scanned", name: "payroll-image", version: "7.4.0"}' scan.cdx.json > payroll-image.cdx.json
+   ```
+
+3. Upload the file on the Connections page, to a connection of the kind CycloneDX. For a script, see [sending files without a person](../connectors/sending-files-by-script.md), which also says why a pipeline cannot do this in a real installation yet: the key above takes only code.
+
+COVE keeps the algorithms, certificates, protocols and keys, how they refer to each other, and the file and line where the tool found them. It drops the value of a public key, and refuses an asset that carries any other key. [What COVE keeps of a CycloneDX file](../connectors/cyclonedx.md#kept-fields).

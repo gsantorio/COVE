@@ -4,6 +4,9 @@ import { api, unwrap, type Schemas } from './client';
 import { siteHeader, windowQuery } from './queries';
 
 export type CbomKind = Schemas['CbomKind'];
+/** The versions of CycloneDX a CBOM can be written in. The first is what a download is when nobody chooses. */
+export const CYCLONEDX = ['1.6', '1.7'] as const;
+export type CycloneDx = (typeof CYCLONEDX)[number];
 export type CbomFilter = { kind?: CbomKind; serviceId?: string; search?: string };
 /** One side of a comparison. `asOf` is for a system only. */
 export type CbomSide = { kind: CbomKind; id: string; asOf?: string };
@@ -30,10 +33,10 @@ export const cbomQuery = (scope: Scope, kind: CbomKind, id: string) => {
   });
 };
 
-export const downloadCbom = async (scope: Scope, kind: CbomKind, id: string) =>
+export const downloadCbom = async (scope: Scope, kind: CbomKind, id: string, specVersion: CycloneDx) =>
   (await unwrap(
     api.GET('/cboms/{kind}/{id}/export', {
-      params: { header: siteHeader(scope.site), path: { kind, id }, query: datesOf(kind, scope) },
+      params: { header: siteHeader(scope.site), path: { kind, id }, query: { ...datesOf(kind, scope), specVersion } },
       parseAs: 'blob',
     }),
   )) as unknown as Blob;

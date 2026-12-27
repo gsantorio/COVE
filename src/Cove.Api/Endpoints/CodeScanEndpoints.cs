@@ -74,19 +74,27 @@ public static class CodeScanEndpoints
     {
         if (!http.Access().Export) return Problems.Forbidden(http, "Downloading a code review needs an account that may create and download reports.");
         var format = http.Request.Query["format"].ToString();
-        if (format is not ("csv" or "cbom")) return Problems.Invalid(http, "invalid_format", "Choose csv or cbom.");
+        if (format is not ("csv" or "sarif" or "cbom")) return Problems.Invalid(http, "invalid_format", "Choose csv, sarif or cbom.");
+        if (!CbomEndpoints.TrySpec(http, out var spec) && format == "cbom") return CbomEndpoints.UnknownSpec(http);
         if (await q.ExportAsync(id, ct) is not { } export) return Problems.NotFound(http);
         var now = clock.GetUtcNow();
         byte[] file;
-        try { file = format == "csv" ? Encoding.UTF8.GetBytes(CodeReviewCsv.Write(export.Review, export.RepositoryKind)) : CodeBom.Export(export.Review, $"{export.SiteId:N}/{id:N}", now).Json; }
+        try
+        {
+            file = format switch
+            {
+                "csv" => Encoding.UTF8.GetBytes(CodeReviewCsv.Write(export.Review, export.RepositoryKind)),
+                "sarif" => CodeSarif.Write(export.Review),
+                _ => CodeBom.Export(export.Review, $"{export.SiteId:N}/{id:N}", now, spec: spec).Json,
+            };
+        }
         catch (BomExportException ex) { return Problems.Invalid(http, "bom_not_exportable", ex.Message); }
         db.AuditEvents.Add(Audit.Event(site, now, "codeScan.exported", "codeScan", id.ToString(), http.TraceIdentifier, new { format, findings = export.Review.Findings.Count }));
         await db.SaveChangesAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";
-        return format == "csv"
-            ? Results.File(file, "text/csv; charset=utf-8", $"cove-code-review-{id:N}.csv")
-            : Results.File(file, "application/vnd.cyclonedx+json", $"cove-code-review-{id:N}.cdx.json");
+        var (type, ending) = format switch { "csv" => ("text/csv; charset=utf-8", "csv"), "sarif" => ("application/sarif+json", "sarif"), _ => ("application/vnd.cyclonedx+json", "cdx.json") };
+        return Results.File(file, type, $"cove-code-review-{id:N}.{ending}");
     }
 
     private static bool MayDelete(Access access, CodeScan scan) =>

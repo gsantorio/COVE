@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Cove.Connectors.CycloneDx;
 using Cove.Data;
 using Cove.Data.Queries;
@@ -477,10 +478,57 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
         var events = await EventsAsync();
         Dictionary<string, string> Details(JsonElement e) => Items(e, "details").ToDictionary(d => Text(d, "name"), d => Text(d, "value"));
         var one = Details(events.Single(e => Text(e, "resourceId") == review));
-        Assert.Equal(["assets", "bytes", "kind"], one.Keys.Order());
+        Assert.Equal(["assets", "bytes", "kind", "spec"], one.Keys.Order());
         Assert.Equal(("code", "1"), (one["kind"], one["assets"]));
         Assert.Contains(events.Where(e => Text(e, "resourceId") == bill).Select(Details), d => d["kind"] == "supplier" && d["assets"] == parts.ToString(CultureInfo.InvariantCulture));
         Assert.Contains(events.Where(e => Text(e, "resourceId") == payroll.ToString()).Select(Details), d => d["kind"] == "system" && d["assets"] == assets.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Each_kind_is_written_as_1_6_and_on_request_as_1_7()
+    {
+        var (payroll, _) = await PayrollAsync();
+        await SampleBillAsync();
+        var ana = await fx.SignInAsync("demo:ana.west");
+        var review = await UploadAsync(ana, Name(), null, ("a.java", Rsa));
+        var bill = Text(Items(await ana.GetAsync("west", $"{Route}?kind=supplier&search=Payroll%20Client"))[0], "id");
+        foreach (var path in new[] { $"code/{review}", $"supplier/{bill}", $"system/{payroll}" })
+        {
+            var export = $"{Route}/{path}/export?{CoveFixture.Window}";
+            var counts = new List<int>();
+            foreach (var (query, version) in new[] { ("", "1.6"), ("&specVersion=1.6", "1.6"), ("&specVersion=1.7", "1.7") })
+            {
+                var response = await ana.SendAsync(HttpMethod.Get, "west", export + query);
+                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal(version, Text(document.RootElement, "specVersion"));
+                Assert.True(CycloneDxSchemas.For(version).IsValid(document.RootElement));
+                counts.Add(CryptoIn(document.RootElement).Count);
+            }
+            Assert.Single(counts.Distinct());
+            Assert.Equal(422, await ana.StatusAsync("west", export + "&specVersion=2.0"));
+        }
+    }
+
+    [Theory]
+    [InlineData("1.6")]
+    [InlineData("1.7")]
+    public async Task A_scan_of_an_image_gives_each_certificate_its_verdict_and_each_asset_its_place(string spec)
+    {
+        // A name of its own, as the guide has the pipeline add one: the file of the scanner names no product.
+        var product = Name();
+        var scan = JsonNode.Parse(File.ReadAllBytes(Path.Combine(fx.RepoRoot, $"fixtures/cyclonedx/image-scan-{spec}.cdx.json")))!;
+        scan["metadata"]!["component"] = new JsonObject { ["type"] = "container", ["bom-ref"] = "image", ["name"] = product, ["version"] = "1.0" };
+        scan["serialNumber"] = $"urn:uuid:{Guid.NewGuid()}";
+        await IngestBillAsync($"scan-{spec}.cdx.json", JsonSerializer.SerializeToUtf8Bytes(scan));
+        var ana = await fx.SignInAsync("demo:ana.west");
+        var row = Items(await ana.GetAsync("west", $"{Route}?kind=supplier&search={Uri.EscapeDataString(product)}")).Single();
+        var assets = Items(await ana.GetAsync("west", $"{Route}/supplier/{Text(row, "id")}"), "assets");
+        Assert.Equal(13, assets.Count);
+        JsonElement Of(string start) => assets.First(a => Text(a, "name").StartsWith(start, StringComparison.Ordinal));
+        // The certificate names its key, and the key its algorithm.
+        Assert.Equal(("classical", "postQuantum"), (Text(Of("CN=shop."), "classification"), Text(Of("CN=next."), "classification")));
+        Assert.Equal(("etc/ssl/certs/shop.crt", 2), (Text(Of("CN=shop."), "where"), Int(Of("CN=shop."), "places")));
+        Assert.EndsWith("/ReceiptSigner.java:41", Text(Of("ECDSA"), "where"));
     }
 
     [Fact]
@@ -812,7 +860,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             var many = await ListAsync();
             Assert.Equal(few.Systems + 300, many.Systems);
             Assert.Equal(few.Commands, many.Commands);
-            Assert.True(many.Commands is > 5 and <= 17, $"{many.Commands} queries");
+            // One of them looks up the keys that certificates of bills name. It is one, however many bills there are.
+            Assert.True(many.Commands is > 5 and <= 18, $"{many.Commands} queries");
             Assert.True(many.Took < TimeSpan.FromSeconds(5), $"{many.Took}");
         }
         finally
