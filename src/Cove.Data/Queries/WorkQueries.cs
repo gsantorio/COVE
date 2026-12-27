@@ -22,7 +22,11 @@ public sealed record FindingSummaryDto(Guid Id, string PublicId, string Title, s
     bool FictionalPolicy, Guid? ServiceId, string? ServiceName, Guid? SegmentId, string? SegmentName, string? ClientGroup, OwnerDto? Owner, DateTimeOffset FirstDetectedAt,
     DateTimeOffset LastAssessedAt, DateTimeOffset? LastFailureObservedAt, int SupportingCount, int ReopenCount, WorkItemRefDto? WorkItem, string? ExceptionStatus,
     DateOnly? Deadline, bool Overdue, PriorityDto Priority, IReadOnlyList<string> ReviewReasons,
-    DateOnly? PolicyDeadline = null, IReadOnlyList<string>? DateWarnings = null);
+    DateOnly? PolicyDeadline = null, IReadOnlyList<string>? DateWarnings = null)
+{
+    /// <summary>The system of the service, as the Systems page names it. Null when the service belongs to none.</summary>
+    public string? SystemName { get; init; }
+}
 public sealed record AssessmentDto(Guid Id, int PolicyVersion, Guid PolicyVersionId, string RuleKey, string Purpose, string Result, string Reason, IReadOnlyList<Guid> SupportingFlowIds,
     IReadOnlyList<string> Gaps, int SampleCount, int FailingCount, DateTimeOffset WindowFrom, DateTimeOffset WindowTo, DateTimeOffset DataCutoff, string? SnapshotId, bool Simulated,
     string Trigger, string CreatedBy, DateTimeOffset CreatedAt, Guid? ServiceId, Guid? SegmentId, string? ClientGroup, Guid? FindingId, bool DeadlineNotProven, IReadOnlyList<EvidenceItem> OtherEvidence);
@@ -30,12 +34,29 @@ public sealed record PolicyTemplateDto(string Key, int Version, string Name, str
     IReadOnlyList<PolicyTemplateStatement> Statements, IReadOnlyList<string> NotCovered, JsonElement Rules);
 public sealed record FindingEventDto(DateTimeOffset At, string Actor, string Kind, string? FromStatus, string? ToStatus, string? Note, DateTimeOffset? KnownAsOf, JsonElement? Details);
 public sealed record FindingDetailDto(FindingSummaryDto Summary, JsonElement? NextAction, IReadOnlyList<AssessmentDto> Assessments, IReadOnlyList<FindingEventDto> History,
-    IReadOnlyList<ExceptionDto> Exceptions, DateTimeOffset? EvidenceFloor, string Version);
+    IReadOnlyList<ExceptionDto> Exceptions, DateTimeOffset? EvidenceFloor, string Version)
+{
+    /// <summary>The machines to change, as the last failing check saw them. Null for a role that may not read details.</summary>
+    public IReadOnlyList<FindingMachineDto>? Machines { get; init; }
+    /// <summary>How many there are: the list stops at <see cref="WorkQueries.MaxMachines"/>.</summary>
+    public int? MachineCount { get; init; }
+    /// <summary>The text of a ticket about this finding, written from its own fields. For a person to copy.</summary>
+    public FindingTicketDto? Ticket { get; init; }
+}
+/// <param name="Role">client when its own software chose the method, server when the setting or the certificate is the server's.</param>
+/// <param name="Connections">Those that broke the rule in that check. 0 for a server that only a scan or a certificate describes.</param>
+/// <param name="ObservationId">The newest of them, to open its evidence.</param>
+public sealed record FindingMachineDto(string Name, string Role, string? Program, string? Release, int Connections, DateTimeOffset? LastSeenAt, Guid? ObservationId);
+public sealed record FindingTicketDto(string Title, string Body);
 public sealed record WorkItemEventDto(DateTimeOffset At, string Actor, string Action, string? FromStatus, string? ToStatus, string? Note);
 public sealed record WorkItemDto(Guid Id, string PublicId, string Type, string Title, string Status, string? Assignee, string? AssigneeName, DateOnly? DueDate, bool Overdue, string? Blockers,
     string? ChangeReference, DateTimeOffset? ChangeRecordedAt, string? Implementer, string? VerifiedBy, DateTimeOffset? VerifiedAt, string CreatedBy, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, string Version, IReadOnlyList<FindingRefDto> Findings, IReadOnlyList<WorkItemEventDto> History, IReadOnlyList<string> AllowedTransitions,
-    IReadOnlyList<ServiceConstraintDto>? Constraints = null, IReadOnlyList<string>? DateWarnings = null);
+    IReadOnlyList<ServiceConstraintDto>? Constraints = null, IReadOnlyList<string>? DateWarnings = null)
+{
+    /// <summary>The system this work was started from, as the Systems page names it. Null for work requested for a finding.</summary>
+    public string? SystemName { get; init; }
+}
 public sealed record FindingRefDto(Guid Id, string PublicId, string Title, string Status, string CurrentResult);
 public sealed record PolicyVersionDto(Guid Id, int Number, string Status, JsonElement Rules, string? Reasoning, string RegistryVersion, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo,
     string CreatedBy, DateTimeOffset CreatedAt, string? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetiredAt, string Version,
@@ -155,7 +176,8 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
                 f.ServiceId, service?.Name, f.SegmentId, f.SegmentId is { } sid ? segments.GetValueOrDefault(sid) : null, f.ClientGroup, owners.GetValueOrDefault(f.ServiceId ?? Guid.Empty),
                 f.FirstDetectedAt, f.LastAssessedAt, f.LastFailureObservedAt, supporting.GetValueOrDefault(f.Id), f.ReopenCount,
                 item is null ? null : new WorkItemRefDto(item.Id, item.PublicId, item.Status, item.Assignee, item.AssigneeName, item.DueDate),
-                exception?.Status, deadline, !closed && deadline is { } due && due < today, new PriorityDto(0, factors, "highValue, longLivedSensitivity, identityDependency, affectedServices, deadlineSlack, changeLeadTime; ties by finding number"), review, rule?.Deadline, warnings),
+                exception?.Status, deadline, !closed && deadline is { } due && due < today, new PriorityDto(0, factors, "highValue, longLivedSensitivity, identityDependency, affectedServices, deadlineSlack, changeLeadTime; ties by finding number"), review, rule?.Deadline, warnings)
+            { SystemName = system?.Name },
                 Slack: deadline is { } dl ? dl.DayNumber - today.DayNumber : int.MaxValue, Lead: rule?.ChangeLeadDays ?? 0);
         }).ToList();
 
@@ -193,8 +215,56 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
         var history = await db.FindingEvents.AsNoTracking().Where(e => e.FindingId == finding.Id).OrderBy(e => e.At).ThenBy(e => e.Id)
             .Select(e => new { e.At, e.Actor, e.Kind, e.FromStatus, e.ToStatus, e.Note, e.KnownAsOf, e.DetailsJson }).ToListAsync(ct);
         var exceptions = await ExceptionsAsync(finding.Id, null, ct);
+        var machines = await MachinesAsync(finding, assessments, ct);
         return new FindingDetailDto(summary, Parse(await WithKnownGoodAsync(finding, ct)), assessments,
-            [.. history.Select(e => new FindingEventDto(e.At, e.Actor, e.Kind, e.FromStatus, e.ToStatus, e.Note, e.KnownAsOf, Parse(e.DetailsJson)))], exceptions, finding.EvidenceFloor, WorkflowService.Version(finding.RowVersion));
+            [.. history.Select(e => new FindingEventDto(e.At, e.Actor, e.Kind, e.FromStatus, e.ToStatus, e.Note, e.KnownAsOf, Parse(e.DetailsJson)))], exceptions, finding.EvidenceFloor, WorkflowService.Version(finding.RowVersion))
+        {
+            Machines = [.. machines.Take(MaxMachines)],
+            MachineCount = machines.Count,
+        };
+    }
+
+    public const int MaxMachines = 50;
+
+    /// <summary>
+    /// Whose software or settings the finding is about. A certificate, a signature, a TLS version and a cipher are the server's. Key
+    /// exchange is the choice of the client that connects, and of the server too when its newest scan offers nothing quantum-safe.
+    /// The clients are those of the last failing check, after the recorded change when one failed there.
+    /// </summary>
+    private async Task<List<FindingMachineDto>> MachinesAsync(Finding finding, IReadOnlyList<AssessmentDto> assessments, CancellationToken ct)
+    {
+        var failed = assessments.Where(a => a.Result == AssessmentResult.Fail).ToList();
+        var last = failed.LastOrDefault(a => finding.EvidenceFloor is null || a.WindowTo > finding.EvidenceFloor) ?? failed.LastOrDefault();
+        if (last is null) return [];
+        var clients = finding.Purpose == Domain.Vocabulary.CryptoFunction.KeyEstablishment;
+        var ids = last.SupportingFlowIds;
+        List<FindingMachineDto> servers = [];
+        if (!clients || await ServerCannotAsync(finding, ct))
+        {
+            var server = await (from g in db.ServiceSegments.AsNoTracking()
+                                where g.Id == finding.SegmentId
+                                from e in db.Endpoints.AsNoTracking().Where(e => e.Id == g.TargetEndpointId).DefaultIfEmpty()
+                                from a in db.Assets.AsNoTracking().Where(a => a.Id == (g.TargetAssetId ?? e.AssetId)).DefaultIfEmpty()
+                                select a.Name ?? g.TargetHostname ?? e.Hostname).FirstOrDefaultAsync(ct);
+            if (server is not null) servers.Add(new(server, "server", null, null, ids.Count, finding.LastFailureObservedAt, ids.Count == 0 ? null : ids[0]));
+            if (!clients) return servers;
+        }
+        var seen = await (from f in db.Flows.AsNoTracking()
+                          where ids.Contains(f.Id)
+                          from a in db.Assets.AsNoTracking().Where(a => a.Id == f.ClientAssetId).DefaultIfEmpty()
+                          from r in db.FlowRevisions.AsNoTracking().Where(r => r.Id == f.CurrentRevisionId).DefaultIfEmpty()
+                          select new { f.Id, Name = a.Name ?? f.Computer, Program = r.ProcessName, f.ClientRelease, f.ObservedAt }).ToListAsync(ct);
+        // One machine can run two programs that both have to change, so each stands on its own line.
+        return [.. servers, .. seen.GroupBy(f => (Name: f.Name.ToLowerInvariant(), Program: f.Program?.ToLowerInvariant(), f.ClientRelease)).Select(g => (Rows: g.Count(), Newest: g.OrderByDescending(f => f.ObservedAt).ThenBy(f => f.Id).First()))
+            .OrderByDescending(m => m.Rows).ThenBy(m => m.Newest.Name, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.Newest.Program, StringComparer.Ordinal).ThenBy(m => m.Newest.ClientRelease, StringComparer.Ordinal)
+            .Select(m => new FindingMachineDto(m.Newest.Name, "client", m.Newest.Program, m.Newest.ClientRelease, m.Rows, m.Newest.ObservedAt, m.Newest.Id))];
+    }
+
+    /// <summary>Whether the newest scan of the server behind this finding says that it offers no quantum-safe key exchange. Not tested is not "cannot".</summary>
+    private async Task<bool> ServerCannotAsync(Finding finding, CancellationToken ct)
+    {
+        if (await db.ServiceSegments.AsNoTracking().Where(g => g.Id == finding.SegmentId).Select(g => g.TargetEndpointId).FirstOrDefaultAsync(ct) is not { } endpoint) return false;
+        return (await new ScopeQueries(db).CapabilityAsync(new QueryWindow(null, null, clock.GetUtcNow()), ct)).Endpoints.Any(e => e.EndpointIds.Contains(endpoint) && e.Status is "negative" or "conflicting");
     }
 
     /// <summary>
@@ -275,6 +345,7 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
         var live = findings.Where(f => f.Status != FindingStatus.VerifiedClosed).ToList();
         var warnings = live.Count == 0 ? [] : (await SummariesAsync([.. live.Select(f => f.Finding).DistinctBy(f => f.Id)], ct)).ToDictionary(f => f.Id, f => f.DateWarnings ?? []);
         var constraints = (live.Count == 0 ? [] : await ServiceConstraints.LoadAsync(db, today, ct)).Where(c => c.HoldsUp).ToLookup(c => c.ServiceId);
+        var startedFrom = await WorkSubjects.NamesAsync(db, items, ct);
         string[] Next(string s) => s switch
         {
             FindingStatus.Open => [FindingStatus.Assigned],
@@ -288,7 +359,8 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             [.. findings.Where(f => f.WorkItemId == w.Id).OrderBy(f => f.Number).Select(f => new FindingRefDto(f.Id, "fnd-" + f.Number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture), f.Title, f.Status, f.CurrentResult))],
             [.. events.Where(e => e.WorkItemId == w.Id).Select(e => new WorkItemEventDto(e.At, e.Actor, e.Action, e.FromStatus, e.ToStatus, e.Note))], Next(w.Status),
             [.. live.Where(f => f.WorkItemId == w.Id && f.ServiceId != null).Select(f => f.ServiceId!.Value).Distinct().SelectMany(s => constraints[s])],
-            [.. live.Where(f => f.WorkItemId == w.Id).SelectMany(f => warnings[f.Id]).Distinct()]))];
+            [.. live.Where(f => f.WorkItemId == w.Id).SelectMany(f => warnings[f.Id]).Distinct()])
+        { SystemName = startedFrom.GetValueOrDefault(w.Id) })];
     }
 
     public async Task<List<PolicyProfileDto>> PoliciesAsync(Guid? profileId, CancellationToken ct)

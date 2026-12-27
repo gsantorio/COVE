@@ -30,6 +30,10 @@ public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, in
     public IReadOnlyList<string> SeenBy { get; init; } = [];
     /// <summary>Every system that uses this address. `SystemName` is only the first of them. For goals, which are counted on the server.</summary>
     [JsonIgnore] public IReadOnlyList<Guid> SystemIds { get; init; } = [];
+    /// <summary>The system that `SystemName` names.</summary>
+    [JsonIgnore] public Guid? SystemId { get; init; }
+    /// <summary>The machine that `AssetName` names.</summary>
+    [JsonIgnore] public Guid AssetId { get; init; }
     /// <summary>Every record of this address, itself first. For <see cref="WhatItTakesQueries"/>.</summary>
     [JsonIgnore] public IReadOnlyList<Guid> EndpointIds { get; init; } = [];
     /// <summary>What it takes to make this address quantum-safe. Null until it is asked for, and without a current test.</summary>
@@ -249,6 +253,8 @@ public sealed class ScopeQueries(CoveDbContext db)
                 mine.Max(s => s.ObservedAt), t.AssetKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), t.Endpoint.Protocol, t.AssetSystem, StandardOf(offered))
             {
                 SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.Source)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
+                SystemId = t.SystemId,
+                AssetId = t.Endpoint.AssetId,
                 EndpointIds = [t.Endpoint.Id, .. alike[t.Endpoint.Id].Where(id => id != t.Endpoint.Id)],
                 SystemIds = [.. alike[t.Endpoint.Id].SelectMany(id => users[id]).Distinct()],
             });

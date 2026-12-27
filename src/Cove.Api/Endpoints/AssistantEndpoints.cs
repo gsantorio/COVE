@@ -197,7 +197,7 @@ public static class AssistantEndpoints
             catch (AssistantException ex) { return Problems.Create(http, 502, "assistant_no_answer", "COVE AI gave no answer.", ex.Message); }
         }).Require(Permissions.AskAssistant);
 
-        // A draft is text for a person to copy. COVE creates, sends and keeps no ticket from it.
+        // Rewrites the ticket that the finding's page already shows. It is text for a person to copy. COVE creates, sends and keeps no ticket from it.
         api.MapPost("/findings/{id}/ticket-draft", async (string id, HttpContext http, CoveDbContext db, ISiteContext site, WorkQueries findings, WorkflowService work, TicketDrafts drafts, AssistantClient client, TimeProvider clock, CancellationToken ct) =>
         {
             var connection = await db.AssistantConnections.AsNoTracking().FirstOrDefaultAsync(ct);
@@ -214,7 +214,7 @@ public static class AssistantEndpoints
             await db.SaveChangesAsync(ct);
             try
             {
-                var answer = await client.AskAsync(connection, TicketDrafts.Instructions, [new("user", $"<cove-data>\n{facts.Json}\n</cove-data>\n\nDraft the ticket.")], ct);
+                var answer = await client.AskAsync(connection, TicketDrafts.Instructions, [new("user", $"<cove-data>\n{facts.Json}\n</cove-data>\n\nRewrite the ticket.")], ct);
                 var (title, text) = TicketDrafts.Read(answer, facts.StandIns, finding.Title);
                 return Results.Ok(new TicketDraftDto(title, text, facts.Names, connection.Model));
             }

@@ -175,6 +175,11 @@ public sealed class G2WorkflowTests(CoveFixture fx)
         Assert.Equal("Dana Whitfield", finding.GetProperty("owner").GetProperty("name").GetString());
         var detail = await ana.GetAsync("west", "/api/v1/findings/" + fid);
         Assert.Contains("OpenJDK|17.0.9", detail.GetProperty("nextAction").GetProperty("impactedVersions").EnumerateArray().Select(v => v.GetString()));
+        // The machines whose software chose the method the rule does not accept, so that nobody has to open the connections one by one.
+        var machines = detail.GetProperty("machines").EnumerateArray().Select(m => (m.GetProperty("name").GetString(), m.GetProperty("role").GetString(), m.GetProperty("release").GetString())).ToList();
+        Assert.Contains(machines, m => m.Item2 == "client" && m.Item3 == "OpenJDK|17.0.9");
+        Assert.Equal(machines.Count, detail.GetProperty("machineCount").GetInt32());
+        Assert.Contains(machines[0].Item1!, detail.GetProperty("ticket").GetProperty("body").GetString());
         // Evaluating the same window again does not raise a second finding.
         await JsonAsync(await PostAsync(ana, $"/api/v1/policies/{versionId}/evaluate", new { from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z" }));
         Assert.Equal(1, (await ana.GetAsync("west", "/api/v1/findings")).GetProperty("total").GetInt32());

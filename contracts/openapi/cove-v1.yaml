@@ -869,7 +869,7 @@ paths:
     post:
       tags: [assistant]
       operationId: draftTicket
-      description: "Requires `assistant.ask` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Asks the site's provider for the text of a ticket about this finding. COVE creates, sends and keeps no ticket. The provider gets this finding only. Unless names are shared it gets stand-ins such as [SYSTEM-1], and the server puts the names back. 409 `assistant_not_set_up`, 429 `rate_limited` (shared with questions, 10 a minute per person), 502 `assistant_no_answer` with the reason in plain words."
+      description: "Requires `assistant.ask` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Asks the site's provider to rewrite the `ticket` of this finding, which needs no provider. COVE creates, sends and keeps no ticket. The provider gets this finding only. Unless names are shared it gets stand-ins such as [SYSTEM-1], and the server puts the names back. 409 `assistant_not_set_up`, 429 `rate_limited` (shared with questions, 10 a minute per person), 502 `assistant_no_answer` with the reason in plain words."
       parameters:
         - { name: id, in: path, required: true, description: 'UUID or public ID (fnd-000001).', schema: { type: string } }
         - { $ref: '#/components/parameters/Site' }
@@ -908,6 +908,20 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/WorkItem' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [work]
+      operationId: startSystemWork
+      description: "Requires `work.write` and `detail.read` (analyst, serviceOwner, dataSteward, reviewer). Starts work on a system that a test found not quantum-safe, where no rule has opened a finding. A system has one active item: 201 when created, 200 with the existing one otherwise. It closes only when a scan made after the change finds every server address of the system quantum-safe (409 `stale_evidence`, `verification_failed`). 404 when the address is not in scope, 409 `nothing_to_fix` when no current test shows a problem, 422 `invalid_type`, `assignee_required`, `due_date_required`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SystemWorkRequest' } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WorkItem' } } } }
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/WorkItem' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /work-items/{id}:
     get:
       tags: [work]
@@ -4035,6 +4049,7 @@ components:
         reviewReasons: { type: array, items: { type: string } }
         policyDeadline: { type: [string, 'null'], format: date, description: "The rule's own deadline, whatever the work item says." }
         dateWarnings: { type: array, items: { type: string }, description: "Dates that contradict each other, in plain words." }
+        systemName: { type: [string, 'null'], description: "The system of the service, as the capability list names it. Null when the service belongs to none." }
     Assessment:
       type: object
       description: "Immutable."
@@ -4130,6 +4145,26 @@ components:
         exceptions: { type: array, items: { $ref: '#/components/schemas/Exception' } }
         evidenceFloor: { type: [string, 'null'], format: date-time, description: "Only evidence observed after this instant counts toward verification or a regression." }
         version: { type: string }
+        machines: { type: [array, 'null'], maxItems: 50, items: { $ref: '#/components/schemas/FindingMachine' }, description: "The machines to change, as the last failing check saw them. Null without `detail.read`." }
+        machineCount: { type: [integer, 'null'], description: "How many there are, also when the list stops at 50." }
+        ticket: { anyOf: [{ $ref: '#/components/schemas/FindingTicket' }, { type: 'null' }], description: "Text of a ticket, written from the finding's own fields without a model. For a person to copy; it is sent nowhere. Null for a closed finding and without `detail.read`." }
+    FindingMachine:
+      type: object
+      required: [name, role, program, release, connections, lastSeenAt, observationId]
+      properties:
+        name: { type: string }
+        role: { type: string, enum: [client, server], description: "client: its own software chose the method. server: the setting or the certificate is the server's, or its newest scan offers nothing quantum-safe." }
+        program: { type: [string, 'null'] }
+        release: { type: [string, 'null'], description: "Written product|release." }
+        connections: { type: integer, description: "Those that broke the rule in that check. 0 for a server that only a scan or a certificate describes." }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        observationId: { type: [string, 'null'], format: uuid, description: The newest of those connections. }
+    FindingTicket:
+      type: object
+      required: [title, body]
+      properties:
+        title: { type: string }
+        body: { type: string, description: Plain text. }
     FindingRef:
       type: object
       required: [id, publicId, title, status, currentResult]
@@ -4178,6 +4213,18 @@ components:
         allowedTransitions: { type: array, items: { $ref: '#/components/schemas/FindingStatus' }, description: "By state only. Authorization and evidence are checked when the transition is requested." }
         constraints: { type: array, items: { $ref: '#/components/schemas/ServiceConstraint' }, description: "Statements that can delay a change to the services of these findings. `blockers` holds only what a person entered." }
         dateWarnings: { type: array, items: { type: string } }
+        systemName: { type: [string, 'null'], description: "The system this work was started from, as the capability list names it. Null for work requested for a finding." }
+    SystemWorkRequest:
+      type: object
+      description: "type defaults to investigation, title to \"Make <system> quantum-safe\". An assignee needs a due date."
+      required: [endpointId]
+      properties:
+        endpointId: { type: string, format: uuid, description: One server address of the system. The work covers all of them. }
+        type: { $ref: '#/components/schemas/WorkType' }
+        title: { type: string }
+        assignee: { type: string }
+        assigneeName: { type: string }
+        dueDate: { type: string, format: date }
     WorkItemRequest:
       type: object
       description: "type defaults to investigation, title to the finding title. An assignee needs a due date."
