@@ -197,28 +197,40 @@ public static class AssistantEndpoints
             catch (AssistantException ex) { return Problems.Create(http, 502, "assistant_no_answer", "COVE AI gave no answer.", ex.Message); }
         }).Require(Permissions.AskAssistant);
 
-        // Rewrites the ticket that the finding's page already shows. It is text for a person to copy. COVE creates, sends and keeps no ticket from it.
-        api.MapPost("/findings/{id}/ticket-draft", async (string id, HttpContext http, CoveDbContext db, ISiteContext site, WorkQueries findings, WorkflowService work, TicketDrafts drafts, AssistantClient client, TimeProvider clock, CancellationToken ct) =>
-        {
-            var connection = await db.AssistantConnections.AsNoTracking().FirstOrDefaultAsync(ct);
-            if (connection is not { Enabled: true }) return NotSetUp(http);
-            if (await findings.FindFindingAsync(id, ct) is not { } finding) return Problems.NotFound(http);
-            if (!client.MayAsk(http.Access().Subject)) return TooMany(http);
-
-            // The finding's page does this first too, so an exception that ran out is not still sent as in force.
-            await work.ExpireDueAsync(ct);
-            if (await drafts.BuildAsync(http.Access(), id, connection.ShareNames, ct) is not { } facts) return Problems.NotFound(http);
-            // Recorded before it is sent, as for a question: which finding, and never what was written.
-            db.AuditEvents.Add(Audit.Event(site, clock.GetUtcNow(), "assistant.drafted", "finding", finding.Id.ToString(), http.TraceIdentifier,
-                new { connection.Provider, connection.Model, namesShared = facts.Names }));
-            await db.SaveChangesAsync(ct);
-            try
+        // Rewrites the ticket that the page of a finding, or of work on a system, already shows. It is text for a person to copy. COVE creates, sends and keeps no ticket from it.
+        api.MapPost("/findings/{id}/ticket-draft", async (string id, HttpContext http, CoveDbContext db, ISiteContext site, WorkQueries work, WorkflowService workflow, TicketDrafts drafts, AssistantClient client, TimeProvider clock, CancellationToken ct) =>
+            await RewriteAsync(http, db, site, client, clock, async () => await work.FindFindingAsync(id, ct) is { } finding ? ("finding", finding.Id, finding.Title) : null, async names =>
             {
-                var answer = await client.AskAsync(connection, TicketDrafts.Instructions, [new("user", $"<cove-data>\n{facts.Json}\n</cove-data>\n\nRewrite the ticket.")], ct);
-                var (title, text) = TicketDrafts.Read(answer, facts.StandIns, finding.Title);
-                return Results.Ok(new TicketDraftDto(title, text, facts.Names, connection.Model));
-            }
-            catch (AssistantException ex) { return Problems.Create(http, 502, "assistant_no_answer", "COVE AI gave no answer.", TicketDrafts.Explain(ex.Message)); }
+                // The finding's page does this first too, so an exception that ran out is not still sent as in force.
+                await workflow.ExpireDueAsync(ct);
+                return await drafts.BuildAsync(http.Access(), id, names, ct);
+            }, ct)).Require(Permissions.AskAssistant).Require(Permissions.ReadFindings);
+        api.MapPost("/work-items/{id}/ticket-draft", async (string id, HttpContext http, CoveDbContext db, ISiteContext site, WorkQueries work, TicketDrafts drafts, AssistantClient client, TimeProvider clock, CancellationToken ct) =>
+        {
+            var item = await work.FindWorkItemAsync(id, ct);
+            return await RewriteAsync(http, db, site, client, clock, () => Task.FromResult<(string, Guid, string)?>(item is null ? null : ("workItem", item.Id, item.Title)), names => drafts.BuildAsync(http.Access(), item!, names, ct), ct);
         }).Require(Permissions.AskAssistant).Require(Permissions.ReadFindings);
+    }
+
+    /// <param name="find">What the ticket is about: its kind for the audit trail, its ID and the title COVE gave it.</param>
+    /// <param name="build">What the provider is told, given whether the administrator shares names.</param>
+    private static async Task<IResult> RewriteAsync(HttpContext http, CoveDbContext db, ISiteContext site, AssistantClient client, TimeProvider clock, Func<Task<(string Kind, Guid Id, string Title)?>> find, Func<bool, Task<TicketFacts?>> build, CancellationToken ct)
+    {
+        var connection = await db.AssistantConnections.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (connection is not { Enabled: true }) return NotSetUp(http);
+        if (await find() is not { } about) return Problems.NotFound(http);
+        if (!client.MayAsk(http.Access().Subject)) return TooMany(http);
+        if (await build(connection.ShareNames) is not { } facts) return Problems.NotFound(http);
+        // Recorded before it is sent, as for a question: what it is about, and never what was written.
+        db.AuditEvents.Add(Audit.Event(site, clock.GetUtcNow(), "assistant.drafted", about.Kind, about.Id.ToString(), http.TraceIdentifier,
+            new { connection.Provider, connection.Model, namesShared = facts.Names }));
+        await db.SaveChangesAsync(ct);
+        try
+        {
+            var answer = await client.AskAsync(connection, TicketDrafts.Instructions, [new("user", $"<cove-data>\n{facts.Json}\n</cove-data>\n\nRewrite the ticket.")], ct);
+            var (title, text) = TicketDrafts.Read(answer, facts.StandIns, about.Title);
+            return Results.Ok(new TicketDraftDto(title, text, facts.Names, connection.Model));
+        }
+        catch (AssistantException ex) { return Problems.Create(http, 502, "assistant_no_answer", "COVE AI gave no answer.", TicketDrafts.Explain(ex.Message)); }
     }
 }

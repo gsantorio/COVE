@@ -56,6 +56,8 @@ public sealed record WorkItemDto(Guid Id, string PublicId, string Type, string T
 {
     /// <summary>The system this work was started from, as the Systems page names it. Null for work requested for a finding.</summary>
     public string? SystemName { get; init; }
+    /// <summary>The text of a ticket about this work, when it started from a system and something is left to fix. For one item only, never in a list.</summary>
+    public FindingTicketDto? Ticket { get; init; }
 }
 public sealed record FindingRefDto(Guid Id, string PublicId, string Title, string Status, string CurrentResult);
 public sealed record PolicyVersionDto(Guid Id, int Number, string Status, JsonElement Rules, string? Reasoning, string RegistryVersion, DateTimeOffset? EffectiveFrom, DateTimeOffset? EffectiveTo,

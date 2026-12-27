@@ -199,6 +199,8 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
     },
   );
   const count = (status: string) => endpoints.filter((endpoint) => endpoint.status === status).length;
+  // Like the server: no machine for a role without details.
+  for (const endpoint of detail ? [] : endpoints) endpoint.assetName = '';
   return {
     window,
     offered: count('offered'),
@@ -349,6 +351,45 @@ const machine = (name: string, program: string, release: string, connections: nu
   ...{ name, role: 'client', program, release, connections, lastSeenAt, observationId },
 });
 
+/** As the server writes a day in a ticket: always with its year. */
+const ticketDay = (value: string | null | undefined) =>
+  value ? new Date(value).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : 'not known';
+
+const NEEDS = { settingOnly: 'only a setting', upgrade: 'an upgrade', replace: 'a replacement' } as Record<string, string>;
+
+/** The ticket for work that started from a system. None once nothing of it is left to fix. */
+function systemTicketOf(item: S['WorkItem'], servers: S['EndpointCapability'][], owner: string | undefined): S['FindingTicket'] | null {
+  const open = servers.filter(({ systemName, status }) => systemName === item.systemName && status === 'negative');
+  if (!item.systemName || item.status === 'verifiedClosed' || open.length === 0) return null;
+  const one = open.length === 1;
+  return {
+    title: item.title,
+    body: [
+      'What is wrong',
+      one ? 'The server does not use quantum-safe key exchange.' : `${open.length} server addresses do not use quantum-safe key exchange.`,
+      `Last checked: ${ticketDay(open[0]?.lastTestedAt)}.`,
+      `Work item ${item.publicId}.`,
+      '',
+      'Why it matters',
+      'Traffic recorded today could be read later with a quantum computer.',
+      '',
+      'Where',
+      `System: ${item.systemName}`,
+      `${one ? 'Server address' : 'Server addresses'}: ${open.map(({ hostname, port }) => `${hostname}:${port}`).join(', ')}`,
+      `Machine: ${[...new Set(open.map(({ assetName }) => assetName))].join(', ')}`,
+      `Owner: ${owner ?? 'none on record'}`,
+      '',
+      'What to do',
+      ...open.map(({ takes }) => `What it takes: ${NEEDS[takes?.verdict ?? ''] ?? 'not known'}. ${takes?.step ?? 'Find out what it runs.'}`),
+      item.dueDate ? `Finish by ${ticketDay(item.dueDate)}.${item.overdue ? ' That date has passed.' : ''}` : 'No due date is set.',
+      'If it goes wrong: put back the version and the settings from before the change.',
+      '',
+      'How to check it is fixed',
+      `Scan again after the change. The scan has to find every address of ${item.systemName} quantum-safe.`,
+    ].join('\n'),
+  };
+}
+
 /** The server writes this text from the same fields, in the same order. */
 function ticketOf({ summary: f, nextAction: next, machines, assessments }: Finding, address: string): S['FindingTicket'] {
   return {
@@ -356,8 +397,8 @@ function ticketOf({ summary: f, nextAction: next, machines, assessments }: Findi
     body: [
       'What is wrong',
       assessments[0]?.reason ?? 'The rule is not met.',
-      `Last seen: ${f.lastFailureObservedAt?.slice(0, 10) ?? 'not known'}.`,
-      `Finding ${f.publicId}, rule ${f.ruleKey}, to be met by ${f.policyDeadline}. The policy is made up for a demonstration.`,
+      `Last seen: ${ticketDay(f.lastFailureObservedAt)}.`,
+      `Finding ${f.publicId}, rule ${f.ruleKey}, to be met by ${ticketDay(f.policyDeadline)}. The policy is made up for a demonstration.`,
       '',
       'Why it matters',
       'Traffic recorded today could be read later with a quantum computer.',
@@ -373,7 +414,7 @@ function ticketOf({ summary: f, nextAction: next, machines, assessments }: Findi
       'What to do',
       next?.action ?? 'not known',
       ...(next?.knownGoodVersions.length ? [`Known to work: ${next.knownGoodVersions.join(', ')}.`] : []),
-      `Finish by ${f.deadline}.${f.overdue ? ' That date has passed.' : ''}`,
+      `Finish by ${ticketDay(f.deadline)}.${f.overdue ? ' That date has passed.' : ''}`,
       `If it goes wrong: ${next?.rollback}`,
       '',
       'How to check it is fixed',
@@ -1576,7 +1617,12 @@ export function createG2(more = false) {
         }
         const item = state.work.find((candidate) => candidate.publicId === id || candidate.id === id);
         if (!item) return missing();
-        if (!write) return json(viewWork(item));
+        if (!write) {
+          const view = viewWork(item);
+          const owner = systems(state, true).find(({ name }) => name === view.systemName)?.owner?.name;
+          const ticket = can(user, 'detail.read') ? systemTicketOf(view, capability(state, window, true, true, more).endpoints, owner) : null;
+          return json({ ...view, ticket });
+        }
         return transition(item, body as S['TransitionRequest'], user, now, String(next()), fail) ?? json(viewWork(item));
       }
 

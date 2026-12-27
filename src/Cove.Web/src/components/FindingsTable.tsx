@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
-import { formatAge, formatDate, label, plural } from '../lib/format';
-import { useScopedLink } from '../lib/scope';
+import { formatAge, formatDayOf, label, plural } from '../lib/format';
+import { useNow, useScopedLink } from '../lib/scope';
 import { DataTable, type Column } from './data';
 import { OverrideNote } from './override';
 import { FictionalBadge, Overdue, StatusBadge } from './status';
@@ -11,7 +11,7 @@ type Finding = Schemas['FindingSummary'];
 /** Findings in priority order. The service comes first because that is what its owner recognizes. */
 export function FindingsTable({ name, rows }: { name: string; rows: readonly Finding[] }) {
   const scoped = useScopedLink();
-  const now = new Date().toISOString();
+  const now = useNow();
   const columns: Column<Finding>[] = [
     { header: 'Priority', kind: 'number', cell: (row) => row.priority.rank },
     {
@@ -60,7 +60,7 @@ export function FindingsTable({ name, rows }: { name: string; rows: readonly Fin
       kind: 'tight',
       cell: (row) => (
         <>
-          {row.deadline ? formatDate(row.deadline) : 'No due date'}
+          {row.deadline ? formatDayOf(row.deadline) : 'No due date'}
           {row.overdue && (
             <div>
               <Overdue />

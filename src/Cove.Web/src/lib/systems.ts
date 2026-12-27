@@ -22,7 +22,13 @@ export type SystemRow = {
 /** Certificates this close to expiry are worth saying out loud. */
 export const EXPIRY_WARNING_DAYS = 30;
 
-export const addressOf = (endpoint: Endpoint) => `${endpoint.hostname ?? endpoint.assetName}:${endpoint.port}`;
+/** Without a host name the machine stands in for it. A role that may not see machines gets an empty name. */
+export const addressOf = ({ hostname, assetName, port }: Endpoint) =>
+  hostname || assetName ? `${hostname ?? assetName}:${port}` : `Port ${port}, no host name`;
+
+/** What a server is listed under: its system, or else its machine, or what a role without machines may know it by. */
+export const listedAs = ({ systemName, assetName, serviceName, hostname }: Endpoint) =>
+  systemName ?? (assetName || serviceName || hostname || 'A server without a host name');
 
 /** One that renews itself is not worth saying: its last day is every day. */
 export const expiring = (certificate: Certificate | undefined) =>
@@ -280,7 +286,7 @@ export function systemRows(endpoints: readonly Endpoint[], certificates: readonl
   const presented = presentedAt(certificates);
   const rows = new Map<string, SystemRow>();
   for (const endpoint of endpoints) {
-    const name = endpoint.systemName ?? endpoint.assetName;
+    const name = listedAs(endpoint);
     const row: SystemRow = rows.get(name) ?? {
       name,
       state: 'safe',

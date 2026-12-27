@@ -100,7 +100,7 @@ describe('the dial', () => {
     expect(await answer()).toHaveTextContent('Not known now: 3 of 3 tests are out of date');
     expect(screen.getAllByText('Not known')).toHaveLength(2);
     expect(screen.getByRole('list', { name: 'Counts' })).toHaveTextContent('ServersNot known');
-    expect(screen.getByText(/Old tests do not count\. The last one was on 2026-11-01/)).toBeVisible();
+    expect(screen.getByText(/Old tests do not count\. The last one was on Nov 1/)).toBeVisible();
   });
 
   it('gives no figure when half of the tests are out of date, even with one good result', async () => {
@@ -300,10 +300,11 @@ describe('the grid of systems', () => {
 });
 
 describe('systems and certificates', () => {
-  it('tells hidden from absent, and says whom to ask', async () => {
+  it('never calls a certificate absent that the role may not see', async () => {
     renderApp('/systems', { user: 'viewer.west' });
-    expect((await screen.findAllByText('Not in your role')).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/COVE has no certificate/)).not.toBeInTheDocument();
+    // How the server proves itself is a total this role has; the certificate behind it is not.
+    expect((await screen.findAllByText('Not quantum-safe yet')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/No certificate on record|did not read a certificate/)).not.toBeInTheDocument();
   });
 
   it('says who can have an address scanned, and never sends an owner to themselves', async () => {
@@ -312,7 +313,9 @@ describe('systems and certificates', () => {
     const untested = (await screen.findByText('Benefits West', { selector: 'summary *' })).closest('details');
     expect(untested).toHaveTextContent(`Never checked${ask}`);
     const tested = screen.getByText('HR Portal', { selector: 'summary *' }).closest('details') as HTMLElement;
-    expect(tested).toHaveTextContent(`No certificate on record. ${ask}`);
+    expect(tested).toHaveTextContent('The scan did not read a certificate.');
+    // A scan reaches it already, so nobody is sent to set one up.
+    expect(tested).not.toHaveTextContent(ask);
     expect(document.body).not.toHaveTextContent(/ask Dana Whitfield/i);
     expect(within(tested).queryByRole('link', { name: 'Connections', hidden: true })).not.toBeInTheDocument();
   });

@@ -66,4 +66,13 @@ describe('the EU roadmap risk level (figure 2.7 of the PQC Migration Handbook, w
   it('judges with a path that is stated and hidden for the role', () => {
     expect(level({ exposedPath: null })).toBe('high');
   });
+
+  it('names what connections used before the certificate', () => {
+    const safe = server({ status: 'offered', standard: 'nist', authentication: { state: 'notQuantumSafe' } });
+    const used = { name: 'Payroll', systemName: 'Payroll', quantumSafe: 6, notQuantumSafe: 3, unreadable: 1 };
+    const first = (traffic: object[]) => euRisk(row(), [safe], TODAY, traffic as Schemas['TrafficGroup'][]).inputs[0];
+    expect(first([used])).toBe('3 of 10 connections not quantum-safe');
+    expect(first([{ ...used, systemName: 'Other' }])).toMatch(/^Certificate not quantum-safe, by the roadmap/);
+    expect(first([{ ...used, notQuantumSafe: 0 }])).toMatch(/^Certificate not quantum-safe/);
+  });
 });

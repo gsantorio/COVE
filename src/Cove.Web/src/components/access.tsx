@@ -66,11 +66,19 @@ export function OrCheckConnections() {
 export function RulesLink() {
   const { me } = useScope();
   const scoped = useScopedLink();
+  if (!can(me, 'findings.read')) return null;
   return (
     <Link className="link" to={scoped('/readiness')}>
       {can(me, 'policy.write') ? 'Set a rule' : 'See the rules'}
     </Link>
   );
+}
+
+/** For a role that does not see owners: whom to pass a call to. A role, never a person. */
+export function PassOn() {
+  const { me } = useScope();
+  if (can(me, 'aggregates.read')) return null;
+  return <p className="mb-4 text-muted">To pass a call on, ask an analyst: your role does not see owners.</p>;
 }
 
 /** What fills the lists of systems, services and machines, said the same way wherever one is empty. */

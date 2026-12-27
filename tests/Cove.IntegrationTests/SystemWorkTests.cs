@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Cove.Api.Assistant;
+using Cove.Api.Auth;
 using Cove.Data;
 using Cove.Data.Pipeline;
 using Cove.Data.Policy;
@@ -174,5 +176,35 @@ public sealed class SystemWorkTests(CoveFixture fx)
         foreach (var user in new[] { "demo:audit.west", "demo:exec.west" })
             Assert.Equal(HttpStatusCode.Forbidden, (await (await fx.SignInAsync(user)).SendAsync(HttpMethod.Post, "west", "/api/v1/work-items", JsonContent.Create(body))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await (await fx.SignInAsync("demo:ana.west")).SendAsync(HttpMethod.Post, "west", "/api/v1/work-items", JsonContent.Create(body))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_work_item_carries_its_ticket_until_nothing_is_left_and_only_for_who_may_see_machines()
+    {
+        await SiteAsync();
+        var web = await ServerAsync("web-01", true, ScanResultKinds.PqcNotOffered);
+        await ServerAsync("lone-01", false, ScanResultKinds.PqcNotOffered);
+        var (item, _) = await StartAsync(web, assignee: "sam", due: new DateOnly(2027, 3, 1));
+
+        Task<string?> BodyAsync(string role) => AsAsync("ana", async (sp, db) =>
+        {
+            var site = await db.Sites.AsNoTracking().SingleAsync(x => x.Id == _site);
+            var access = new Access { Subject = "ana", DisplayName = "Ana", Kind = "user", Provider = "test", Groups = [], Sites = [site], ActiveSite = site, Roles = [role] };
+            var tickets = sp.GetRequiredService<TicketDrafts>();
+            var row = await db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == item.Id);
+            var shown = (await sp.GetRequiredService<WorkQueries>().WorkItemsAsync(null, null, item.Id, default))[0];
+            Assert.Null(shown.Ticket);
+            var ticket = (await tickets.WithTicketAsync(access, row, shown, default)).Ticket;
+            Assert.Equal(ticket is null, await tickets.BuildAsync(access, row, false, default) is null);
+            return ticket?.Body;
+        });
+
+        var body = await BodyAsync(Roles.Analyst);
+        Assert.All(["System: Orders", "Server address: web-01.example.test:443", "Machine: web-01", "Finish by Mar 1, 2027.", item.PublicId, "What it takes: not known. No software on record says what this server runs."], part => Assert.Contains(part, body));
+        Assert.DoesNotContain("lone-01", body);
+        Assert.Null(await BodyAsync(Roles.ExecutiveViewer));
+
+        await ScanAsync(web, ScanResultKinds.PqcOffered, Now.AddMinutes(-5));
+        Assert.Null(await BodyAsync(Roles.Analyst));
     }
 }

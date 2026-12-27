@@ -60,6 +60,12 @@ export function useScope(): ScopeValue {
   return value;
 }
 
+/** The moment that ages are counted to. The sample data stands still, so there it is the end of its day. */
+export function useNow(): string {
+  const { me, asOf } = useScope();
+  return asOf ?? (me.demo ? DEMO_WINDOW.to : new Date().toISOString());
+}
+
 /** Who is reading, or undefined where nobody is signed in yet. For words that depend on the role. */
 export const useReader = (): Schemas['Me'] | undefined => use(ScopeContext)?.me;
 

@@ -2,7 +2,7 @@ import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { siteHeader } from '../api/queries';
 import { can } from '../lib/access';
-import { formatDate, formatUtc } from '../lib/format';
+import { formatDayOf, formatMoment } from '../lib/format';
 import { useScope } from '../lib/scope';
 import { Form, Refusal, SelectField, TextArea, TextField } from './forms';
 import { FormPanel } from './openForm';
@@ -15,7 +15,7 @@ const placementText = ({ placement }: S['PriorityOverride']) => (placement === '
 const reviewText = ({ reviewDate }: S['PriorityOverride']) => {
   if (!reviewDate) return 'No review date';
   const due = reviewDate < new Date().toISOString().slice(0, 10);
-  return `${due ? 'Review was due' : 'Review'} ${formatDate(reviewDate)}`;
+  return `${due ? 'Review was due' : 'Review'} ${formatDayOf(reviewDate)}`;
 };
 
 /** Marks a row that a person moved, with everything needed to question the decision. */
@@ -26,7 +26,7 @@ export function OverrideNote({ override }: { override: S['PriorityOverride'] | n
       <Badge>Override: {placementText(override).toLowerCase()}</Badge>
       <div>{override.reason}</div>
       <div className="text-muted">
-        {override.decidedBy}, {formatUtc(override.decidedAt)}. {reviewText(override)}
+        {override.decidedBy}, {formatMoment(override.decidedAt)}. {reviewText(override)}
       </div>
     </div>
   );
@@ -53,7 +53,7 @@ export function PriorityOverrides({ finding }: { finding: S['FindingSummary'] })
         <Notice tone="info" title={`${placementText(override)} by a person, not by the factors`}>
           <p>{override.reason}</p>
           <p className="text-xs">
-            Decided {formatUtc(override.decidedAt)} by {override.decidedBy}. {reviewText(override)}.
+            Decided {formatMoment(override.decidedAt)} by {override.decidedBy}. {reviewText(override)}.
           </p>
         </Notice>
       )}

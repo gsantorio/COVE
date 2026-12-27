@@ -17,7 +17,7 @@ import {
 import { FormPanel } from '../components/openForm';
 import { isCertificateRule, OtherEvidence, PolicyTemplates, Purpose, requirements } from '../components/policy';
 import { FictionalBadge, StatusBadge } from '../components/status';
-import { ActionButton, Definition, ErrorNotice, Notice, NotInRole, PageTitle } from '../components/ui';
+import { ActionButton, Definition, ErrorNotice, Notice, PageTitle } from '../components/ui';
 import { can } from '../lib/access';
 import { formatDate, formatUtc, formatWhen, label, NONE, whenHeading } from '../lib/format';
 import { useSubjectNames } from '../lib/names';
@@ -40,7 +40,7 @@ function RuleTabs() {
   );
 }
 
-/** For a role that may not read rules, every address of this page is one refusal with the snapshots beneath it. */
+/** For a role that may not read rules, every address of this page is the snapshots. */
 function RulesOnly({ children }: { children: ReactNode }) {
   const { me } = useScope();
   return can(me, 'findings.read') ? children : <Snapshots />;
@@ -677,6 +677,7 @@ function Results({
 
 export function Snapshots() {
   const { site, me, from, to, asOf } = useScope();
+  const rules = can(me, 'findings.read');
   const [params, patch] = useUrlState();
   const query = useQuery(snapshotsQuery(site));
   const create = useSiteMutation((body: S['SnapshotRequest'], target) =>
@@ -734,14 +735,8 @@ export function Snapshots() {
   ];
   return (
     <>
-      <PageTitle title="Rules" />
-      {can(me, 'findings.read') ? (
-        <RuleTabs />
-      ) : (
-        <div className="mb-10">
-          <NotInRole address="/readiness" />
-        </div>
-      )}
+      <PageTitle title={rules ? 'Rules' : 'Snapshots'} />
+      {rules && <RuleTabs />}
       <div className="space-y-10">
         {can(me, 'snapshots.write') && (
           <section aria-labelledby="freeze" className="panel space-y-2 px-4 py-3">
@@ -768,7 +763,9 @@ export function Snapshots() {
           </section>
         )}
         <section aria-labelledby="snapshots" className="section">
-          <h2 id="snapshots">Snapshots</h2>
+          <h2 id="snapshots" className={rules ? undefined : 'sr-only'}>
+            {rules ? 'Snapshots' : 'All snapshots'}
+          </h2>
           <QueryView query={query} subject="snapshots">
             {({ items }) =>
               items.length === 0 ? (

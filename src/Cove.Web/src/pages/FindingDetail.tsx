@@ -17,7 +17,7 @@ import { FictionalBadge, Overdue, StatusBadge } from '../components/status';
 import { TicketDraft } from '../components/ticketDraft';
 import { Badge, Definition, PageTitle } from '../components/ui';
 import { can, canVerify } from '../lib/access';
-import { formatDate, formatUtc, formatWhen, label, plural, releaseLabel, whenHeading } from '../lib/format';
+import { formatDayOf, formatMoment, formatWhen, label, plural, releaseLabel, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List } from './Inventory';
 
@@ -80,10 +80,10 @@ function Detail({ data }: { data: S['FindingDetail'] }) {
               : (summary.owner?.name ?? 'No owner on record')}
           </Definition>
           <Definition term="Due">
-            {summary.deadline ? formatDate(summary.deadline) : 'No due date'} {summary.overdue && <Overdue />}
+            {summary.deadline ? formatDayOf(summary.deadline) : 'No due date'} {summary.overdue && <Overdue />}
           </Definition>
           <Definition term="Last failing evidence">
-            {formatUtc(summary.lastFailureObservedAt)}
+            {formatMoment(summary.lastFailureObservedAt)}
             {data.evidenceFloor &&
               summary.lastFailureObservedAt &&
               Date.parse(summary.lastFailureObservedAt) <= Date.parse(data.evidenceFloor) &&
@@ -117,13 +117,13 @@ function Detail({ data }: { data: S['FindingDetail'] }) {
             </Definition>
             <Definition term="Client group">{summary.clientGroup ?? 'Not recorded'}</Definition>
             {summary.policyDeadline && summary.policyDeadline !== summary.deadline && (
-              <Definition term="Policy deadline">{formatDate(summary.policyDeadline)}</Definition>
+              <Definition term="Policy deadline">{formatDayOf(summary.policyDeadline)}</Definition>
             )}
             {item?.assignee && <Definition term="Owner">{summary.owner?.name ?? 'No owner on record'}</Definition>}
-            <Definition term="First detected">{formatUtc(summary.firstDetectedAt)}</Definition>
-            <Definition term="Last assessed">{formatUtc(summary.lastAssessedAt)}</Definition>
+            <Definition term="First detected">{formatMoment(summary.firstDetectedAt)}</Definition>
+            <Definition term="Last assessed">{formatMoment(summary.lastAssessedAt)}</Definition>
             {data.evidenceFloor && (
-              <Definition term="Evidence counts from">{formatUtc(data.evidenceFloor)}, the recorded change</Definition>
+              <Definition term="Evidence counts from">{formatMoment(data.evidenceFloor)}, the recorded change</Definition>
             )}
           </dl>
         </Fold>
@@ -189,7 +189,7 @@ function Next({ data }: { data: S['FindingDetail'] }) {
       {after?.result !== 'pass' && <Machines data={data} waiting={!change} />}
       <div className="flex flex-wrap items-center gap-3">
         <Work data={summary} />
-        {change && data.ticket && <TicketDraft findingId={summary.publicId} ticket={data.ticket} />}
+        {change && data.ticket && <TicketDraft about={{ kind: 'finding', id: summary.publicId }} ticket={data.ticket} />}
         <AskException data={data} />
       </div>
       {nextAction && (
@@ -227,7 +227,7 @@ function Confirming({
 }) {
   const { me } = useScope();
   const mine = canVerify(me) && item.assignee !== me.subject;
-  const since = data.evidenceFloor && ` on ${formatUtc(data.evidenceFloor)}`;
+  const since = data.evidenceFloor && ` on ${formatMoment(data.evidenceFloor)}`;
   if (after?.result === 'fail')
     return (
       <p className="font-medium">
@@ -315,10 +315,10 @@ function MachineList({ rows }: { rows: readonly S['FindingMachine'][] }) {
               aria-label={`Open the newest connection of ${row.name}`}
               onClick={() => patch({ observation: row.observationId ?? undefined })}
             >
-              {plural(row.connections, 'connection')}, last seen {formatUtc(row.lastSeenAt)}
+              {plural(row.connections, 'connection')}, last seen {formatMoment(row.lastSeenAt)}
             </button>
           ) : (
-            <span className="text-muted">Last seen {formatUtc(row.lastSeenAt)}</span>
+            <span className="text-muted">Last seen {formatMoment(row.lastSeenAt)}</span>
           )}
         </li>
       ))}
@@ -377,9 +377,9 @@ function Assessments({ data: { assessments, evidenceFloor, summary } }: { data: 
   return (
     <div className="space-y-4">
       <p>
-        A change was recorded on {formatUtc(evidenceFloor)}, so there are two evidence periods. Only connections seen
+        A change was recorded on {formatMoment(evidenceFloor)}, so there are two evidence periods. Only connections seen
         after the change decide the result at the top of this page. “Last assessed” (
-        {formatUtc(summary.lastAssessedAt)}) is the last check of that period. A later check of older connections does
+        {formatMoment(summary.lastAssessedAt)}) is the last check of that period. A later check of older connections does
         not change the result.
       </p>
       <div>
@@ -456,7 +456,7 @@ function AssessmentTable({ name, rows }: { name: string; rows: readonly S['Asses
                     type="button"
                     className="link"
                     data-observation-id={flow}
-                    aria-label={`Open evidence ${index + 1} of ${row.supportingFlowIds.length}, assessed ${formatUtc(row.createdAt)}`}
+                    aria-label={`Open evidence ${index + 1} of ${row.supportingFlowIds.length}, assessed ${formatMoment(row.createdAt)}`}
                     onClick={() => patch({ observation: flow })}
                   >
                     {index + 1}
@@ -495,7 +495,7 @@ function History({ events }: { events: readonly S['FindingEvent'][] }) {
                   </span>
                 )}
                 <span className="text-xs text-muted">
-                  {formatUtc(event.at)} by {event.actor}
+                  {formatMoment(event.at)} by {event.actor}
                 </span>
               </p>
               {event.note && <p className="[overflow-wrap:anywhere]">{event.note}</p>}
@@ -527,7 +527,7 @@ function Work({ data }: { data: S['FindingSummary'] }) {
         </Link>
         <span className="text-muted">
           {label(item.status)}
-          {item.dueDate && `, due ${formatDate(item.dueDate)}`}
+          {item.dueDate && `, due ${formatDayOf(item.dueDate)}`}
         </span>
       </>
     );

@@ -2,7 +2,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { siteHeader } from '../api/queries';
-import { formatDate, formatUtc } from '../lib/format';
+import { formatDayOf, formatMoment } from '../lib/format';
 import { useScope } from '../lib/scope';
 import { Form, Refusal, SelectField, startOfDay, TextArea, TextField } from './forms';
 import { StatusBadge } from './status';
@@ -85,16 +85,16 @@ export function ExceptionCard({ exception }: { exception: Schemas['Exception'] }
       </p>
       <dl className="grid gap-x-8 gap-y-2 @2xl:grid-cols-2 @4xl:grid-cols-4">
         <Definition term="Requested by">
-          {exception.requestedBy}, {formatUtc(exception.requestedAt)}
+          {exception.requestedBy}, {formatMoment(exception.requestedAt)}
         </Definition>
         <Definition term="Expires">
-          {formatUtc(exception.expiresAt)}
-          {exception.expiredAt && ` (ended ${formatUtc(exception.expiredAt)})`}
+          {formatMoment(exception.expiresAt)}
+          {exception.expiredAt && ` (ended ${formatMoment(exception.expiredAt)})`}
         </Definition>
-        <Definition term="Review date">{formatDate(exception.reviewDate)}</Definition>
+        <Definition term="Review date">{formatDayOf(exception.reviewDate)}</Definition>
         <Definition term="Decided by">
           {exception.decisionMaker
-            ? `${exception.decisionMaker}, ${formatUtc(exception.decidedAt)}${exception.approvalReference ? `, ${exception.approvalReference}` : ''}`
+            ? `${exception.decisionMaker}, ${formatMoment(exception.decidedAt)}${exception.approvalReference ? `, ${exception.approvalReference}` : ''}`
             : 'Not decided'}
         </Definition>
         <Definition term="Justification">{exception.justification}</Definition>

@@ -9,7 +9,7 @@ import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { UrlFilters } from '../components/forms';
 import { Overdue, StatusBadge } from '../components/status';
 import { Notice, PageTitle } from '../components/ui';
-import { formatDate, formatWhen, label, whenHeading } from '../lib/format';
+import { formatDayOf, formatWhen, label, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { Total } from './Inventory';
 
@@ -184,7 +184,7 @@ function WorkItemList() {
       kind: 'tight',
       cell: (row) => (
         <>
-          {row.dueDate ? formatDate(row.dueDate) : 'No due date'} {row.overdue && <Overdue />}
+          {row.dueDate ? formatDayOf(row.dueDate) : 'No due date'} {row.overdue && <Overdue />}
         </>
       ),
     },

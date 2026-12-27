@@ -16,9 +16,9 @@ const WHERE: Record<Basis['where'], string> = {
 
 /** From which version, as one sentence. A product whose support ended has none. */
 function versions({ canFrom, byDefaultFrom, signaturesFrom }: Basis): string {
-  if (!canFrom) return 'No version of it can.';
+  if (!canFrom) return 'No version supports quantum-safe key exchange.';
   return [
-    `Can from ${canFrom}`,
+    `Supported from ${canFrom}`,
     byDefaultFrom && (byDefaultFrom === canFrom ? 'on by default' : `on by default from ${byDefaultFrom}`),
     signaturesFrom && `quantum-safe signatures from ${signaturesFrom}`,
   ]

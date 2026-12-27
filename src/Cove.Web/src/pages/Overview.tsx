@@ -11,7 +11,7 @@ import { FindingsTable } from '../components/FindingsTable';
 import { FreshnessBanner, SourceLines } from '../components/freshness';
 import { ErrorNotice, Notice, NotInRole, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can } from '../lib/access';
-import { formatAge, formatCount, formatShare, formatUtc, plural } from '../lib/format';
+import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { notKnownText, stateOf, tally } from '../lib/systems';
 
@@ -86,9 +86,9 @@ function Explanation({ data }: { data: Schemas['Readiness'] }) {
       <summary>Where these figures come from</summary>
       <div className="mt-3 space-y-3 text-muted">
         <p>
-          They cover {me.activeSite.name} from {window.from ? formatUtc(window.from) : 'the first record'} to{' '}
-          {window.to ? formatUtc(window.to) : 'the latest record'}
-          {asOf ? `, as known on ${formatUtc(window.asOf)}` : ''}.
+          They cover {me.activeSite.name} from {window.from ? formatMoment(window.from) : 'the first record'} to{' '}
+          {window.to ? formatMoment(window.to) : 'the latest record'}
+          {asOf ? `, as known on ${formatMoment(window.asOf)}` : ''}.
         </p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
@@ -108,8 +108,8 @@ function Explanation({ data }: { data: Schemas['Readiness'] }) {
         </ul>
         {freshness.sources.length > 0 && (
           <>
-            <p>These connections deliver the evidence:</p>
-            <SourceLines label="Connections that deliver evidence" sources={freshness.sources} />
+            <p>These sources deliver the evidence:</p>
+            <SourceLines label="Sources that deliver evidence" sources={freshness.sources} />
           </>
         )}
       </div>

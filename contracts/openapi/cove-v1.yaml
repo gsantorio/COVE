@@ -516,7 +516,7 @@ paths:
     get:
       tags: [observations]
       operationId: listTrafficGroups
-      description: The window's connections counted by destination and by program. A connection matched to a service counts under that service.
+      description: "Requires `aggregates.read`. The window's connections counted by destination and by program. A connection matched to a service counts under that service. Without `detail.read`, `destinations` holds the systems of this site only, `programs` is empty, and `fromServiceId` gives 403."
       parameters:
         - { $ref: '#/components/parameters/Site' }
         - { $ref: '#/components/parameters/From' }
@@ -944,6 +944,21 @@ paths:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WorkItem' } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /work-items/{id}/ticket-draft:
+    post:
+      tags: [assistant]
+      operationId: draftWorkItemTicket
+      description: "The same as POST /findings/{id}/ticket-draft, for the `ticket` of a work item that started from a system. 404 also when the work item has no ticket."
+      parameters:
+        - { name: id, in: path, required: true, description: 'UUID or public ID (wk-000001).', schema: { type: string } }
+        - { $ref: '#/components/parameters/Site' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/TicketDraft' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '502': { $ref: '#/components/responses/Problem' }
   /work-items/{id}/transitions:
     post:
       tags: [work]
@@ -3217,6 +3232,7 @@ components:
         evidenceGaps: { type: array, items: { $ref: '#/components/schemas/EvidenceGap' } }
         keySelection: { $ref: '#/components/schemas/KeySelectionCounts' }
         confirmed: { $ref: '#/components/schemas/ConfirmedCounts' }
+        detailHidden: { type: boolean, description: "The caller has no `detail.read`, so names of machines are empty, and so is the address that a machine connects to. Empty then means hidden, not unknown." }
     DependencyGraph:
       type: object
       required: [serviceId, nodes, edges]
@@ -3497,7 +3513,7 @@ components:
         keyBits: { type: [integer, 'null'] }
     EndpointCapability:
       type: object
-      description: "Callers without detail.read receive empty evidence, and `detailHidden` is true."
+      description: "Callers without detail.read receive empty evidence and an empty assetName, and `detailHidden` is true."
       required: [endpointId, hostname, port, assetName, serviceName, systemName, status, offeredGroups, evidence, reason]
       properties:
         endpointId: { type: string, format: uuid }
@@ -4336,6 +4352,7 @@ components:
         constraints: { type: array, items: { $ref: '#/components/schemas/ServiceConstraint' }, description: "Statements that can delay a change to the services of these findings. `blockers` holds only what a person entered." }
         dateWarnings: { type: array, items: { type: string } }
         systemName: { type: [string, 'null'], description: "The system this work was started from, as the capability list names it. Null for work requested for a finding." }
+        ticket: { anyOf: [{ $ref: '#/components/schemas/FindingTicket' }, { type: 'null' }], description: "The text of a ticket about this work, for a person to copy. Only in GET /work-items/{id}, for work that started from a system of which an address is still not quantum-safe." }
     SystemWorkRequest:
       type: object
       description: "type defaults to investigation, title to \"Make <system> quantum-safe\". An assignee needs a due date."

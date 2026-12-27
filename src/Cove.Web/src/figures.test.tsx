@@ -245,20 +245,20 @@ describe('the words of All figures', () => {
 
   type Status = Schemas['SourceStatus']['status'];
   it.each<[string, Status[], string]>([
-    ['nothing connected', [], 'No connection reports for this site yet'],
-    ['one connection', ['fresh'], '1 connection, all delivering'],
-    ['every connection delivering', ['fresh', 'fresh', 'fresh'], '3 connections, all delivering'],
+    ['nothing connected', [], 'No source reports for this site yet'],
+    ['one source', ['fresh'], '1 source, all delivering'],
+    ['every source delivering', ['fresh', 'fresh', 'fresh'], '3 sources, all delivering'],
     [
       'one that never delivered',
       ['fresh', 'neverRun'],
-      '1 of 2 connections needs attention: Source 2 has never delivered',
+      '1 of 2 sources needs attention: Source 2 has never delivered',
     ],
     [
       'four that are off',
       ['failed', 'stale', 'neverRun', 'paused'],
-      '4 of 4 connections need attention: Source 1 failed, Source 2 is out of date, and 2 more',
+      '4 of 4 sources need attention: Source 1 failed, Source 2 is out of date, and 2 more',
     ],
-    ['a paused one', ['paused'], '1 of 1 connection needs attention: Source 1 is paused'],
+    ['a paused one', ['paused'], '1 of 1 source needs attention: Source 1 is paused'],
   ])('says in words whether evidence is arriving: %s', async (_name, statuses, sentence) => {
     const sources = statuses.map((status, index) => {
       const number = index + 1;

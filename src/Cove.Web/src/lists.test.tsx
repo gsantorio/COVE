@@ -101,7 +101,7 @@ describe('the list of connections', () => {
   });
 });
 
-it('lists only the connections that need attention, and the way to the others for who may see them', async () => {
+it('lists only the sources that need attention, and the way to the others for who may see them', async () => {
   const fresh = {
     code: 'west-flow',
     name: 'Delivers well',
@@ -125,13 +125,13 @@ it('lists only the connections that need attention, and the way to the others fo
   };
 
   const banner = await show('operator.both');
-  expect(banner.getByText('1 of 2 connections needs attention')).toBeVisible();
-  const items = within(banner.getByRole('list', { name: 'Connections that need attention' })).getAllByRole('listitem');
+  expect(banner.getByText('1 of 2 sources needs attention')).toBeVisible();
+  const items = within(banner.getByRole('list', { name: 'Sources that need attention' })).getAllByRole('listitem');
   expect(items).toHaveLength(1);
   expect(items[0]).toHaveTextContent('Failing');
   expect(items[0]).toHaveTextContent('Name server log');
   expect(banner.queryByText('Delivers well')).not.toBeInTheDocument();
-  expect(banner.getByRole('link', { name: 'See every connection' })).toHaveAttribute(
+  expect(banner.getByRole('link', { name: 'See every source' })).toHaveAttribute(
     'href',
     expect.stringMatching(/^\/integrations/),
   );
@@ -139,7 +139,7 @@ it('lists only the connections that need attention, and the way to the others fo
   cleanup();
   const without = await show('analyst.both');
   expect(without.getByText('Name server log')).toBeVisible();
-  expect(without.queryByRole('link', { name: 'See every connection' })).not.toBeInTheDocument();
+  expect(without.queryByRole('link', { name: 'See every source' })).not.toBeInTheDocument();
 });
 
 it('shows the guidance on the page while there is no policy, and ends the page with its sources', async () => {

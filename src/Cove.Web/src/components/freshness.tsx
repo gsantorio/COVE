@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { can } from '../lib/access';
-import { formatAge, formatUtc, label, NONE, plural } from '../lib/format';
+import { formatAge, formatMoment, label, NONE, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { Badge, type Tone } from './ui';
 
@@ -58,13 +58,13 @@ const PROBLEM: Record<Source['status'], string> = {
 };
 
 /**
- * One sentence that says whether evidence is arriving. It names what is wrong unless `listed`: then the connections
+ * One sentence that says whether evidence is arriving. It names what is wrong unless `listed`: then the sources
  * that need attention stand right under it.
  */
 function headline(sources: readonly Source[], listed: boolean): { mark: string; text: string } {
-  if (sources.length === 0) return { mark: 'bg-warn', text: 'No connection reports for this site yet' };
+  if (sources.length === 0) return { mark: 'bg-warn', text: 'No source reports for this site yet' };
   const off = sources.filter(({ status }) => status !== 'fresh');
-  const all = plural(sources.length, 'connection');
+  const all = plural(sources.length, 'source');
   if (off.length === 0) return { mark: 'bg-teal', text: `${all}, all delivering` };
   const named = off
     .slice(0, 2)
@@ -85,7 +85,7 @@ export const SourceLines = ({ label: name, sources }: { label: string; sources: 
         <SourceStatusBadge status={source.status} />
         <span className="font-medium text-navy">{source.name}</span>
         <span className="text-xs text-muted">
-          {source.lastSuccessfulRunAt ? `last delivery ${formatUtc(source.lastSuccessfulRunAt)}` : 'no delivery yet'}
+          {source.lastSuccessfulRunAt ? `last delivery ${formatMoment(source.lastSuccessfulRunAt)}` : 'no delivery yet'}
           {' · '}
           {verificationText(source.verification)}
         </span>
@@ -127,11 +127,11 @@ export function FreshnessBanner({
           {latestIngestAt && `. Last delivery is ${formatAge(latestIngestAt, asOf)}`}.
         </p>
       </div>
-      {details && off.length > 0 && <SourceLines label="Connections that need attention" sources={off} />}
+      {details && off.length > 0 && <SourceLines label="Sources that need attention" sources={off} />}
       {details && sources.length > 0 && can(me, 'connectors.read') && (
         <p>
           <Link className="link" to={scoped('/integrations')}>
-            See every connection
+            See every source
           </Link>
         </p>
       )}

@@ -18,7 +18,7 @@ public sealed class ChangeQueries(CoveDbContext db, ScopeQueries scope)
 
     public async Task<ChangesDto> ChangesAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, bool detail, bool connectors, CancellationToken ct)
     {
-        var groups = new List<ChangeGroupDto> { await SystemsAsync(since, until, ct), await AddressesAsync(since, until, ct), await WorseAsync(since, until, asOf, ct) };
+        var groups = new List<ChangeGroupDto> { await SystemsAsync(since, until, ct), await AddressesAsync(since, until, detail, ct), await WorseAsync(since, until, asOf, detail, ct) };
         var notShown = new List<string>();
         if (detail) groups.AddRange([await DestinationsAsync(since, until, asOf, ct), await ProgramsAsync(since, until, asOf, ct), await CertificatesAsync(since, until, ct)]);
         else notShown.AddRange(["outsideDestinations", "programs", "certificates"]);
@@ -42,24 +42,32 @@ public sealed class ChangeQueries(CoveDbContext db, ScopeQueries scope)
         orderby y.FirstKnownAt descending, y.Name
         select new ChangeItemDto(y.Id, y.Name, y.SystemClass, y.FirstKnownAt), ct);
 
-    private Task<ChangeGroupDto> AddressesAsync(DateTimeOffset since, DateTimeOffset until, CancellationToken ct) => CutAsync("serverAddresses",
+    /// <summary>Without <paramref name="detail"/> no machine is named: all are counted, and the list holds the addresses clients connect to, which the Systems page shows too.</summary>
+    private async Task<ChangeGroupDto> AddressesAsync(DateTimeOffset since, DateTimeOffset until, bool detail, CancellationToken ct)
+    {
+        var all = await CutAsync("serverAddresses", Addresses(since, until, false), ct);
+        return detail ? all : all with { Items = await Addresses(since, until, true).Take(Limit).ToListAsync(ct) };
+    }
+
+    private IQueryable<ChangeItemDto> Addresses(DateTimeOffset since, DateTimeOffset until, bool facing) =>
         from e in db.Endpoints.AsNoTracking()
         where e.RetiredAt == null && e.FirstKnownAt > since && e.FirstKnownAt <= until
         join a in db.Assets.AsNoTracking() on e.AssetId equals a.Id
         join y in db.Systems.AsNoTracking() on a.SystemId equals y.Id into jy
         from y in jy.DefaultIfEmpty()
         where y == null || y.SystemClass != Pipeline.TrafficDiscovery.OutsideClass
+        where !facing || (e.Hostname != null && db.ServiceSegments.Any(g => g.TargetEndpointId == e.Id && g.RetiredAt == null && g.InitiatorClientGroup != null))
         orderby e.FirstKnownAt descending, e.Hostname, e.Port
-        select new ChangeItemDto(e.Id, (e.Hostname ?? a.Name) + ":" + e.Port, y == null ? a.Name : y.Name, e.FirstKnownAt), ct);
+        select new ChangeItemDto(e.Id, (e.Hostname ?? a.Name) + ":" + e.Port, y == null ? (facing ? null : a.Name) : y.Name, e.FirstKnownAt);
 
     /// <summary>The newest test then and now, by the same rule as the Systems page. An address nobody tested, or whose test aged out, did not get worse.</summary>
-    private async Task<ChangeGroupDto> WorseAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, CancellationToken ct)
+    private async Task<ChangeGroupDto> WorseAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, bool detail, CancellationToken ct)
     {
         static int Rank(string status) => status switch { "offered" => 2, "conflicting" => 1, "negative" => 0, _ => -1 };
         var before = (await scope.CapabilityAsync(new QueryWindow(null, since, asOf), ct)).Endpoints.ToDictionary(e => e.EndpointId, e => Rank(e.Status));
         var now = (await scope.CapabilityAsync(new QueryWindow(null, until, asOf), ct)).Endpoints;
         return Cut("worseServers", [.. now.Where(e => Rank(e.Status) >= 0 && before.GetValueOrDefault(e.EndpointId, -1) > Rank(e.Status))
-            .Select(e => new ChangeItemDto(e.EndpointId, (e.Hostname ?? e.AssetName) + ":" + e.Port, e.Status == "negative" ? "The newest test found no quantum-safe key exchange. The one before did." : "The newest tests disagree. The one before found quantum-safe key exchange.", e.LastTestedAt))]);
+            .Select(e => new ChangeItemDto(e.EndpointId, (e.Hostname ?? (detail ? e.AssetName : "An address without a name, port")) + (e.Hostname is null && !detail ? " " : ":") + e.Port, e.Status == "negative" ? "The newest test found no quantum-safe key exchange. The one before did." : "The newest tests disagree. The one before found quantum-safe key exchange.", e.LastTestedAt))]);
     }
 
     /// <summary>Every revision of a connection sent by a computer of the site, as known at the cutoff and observed before the end. One of a removed connection is not counted anywhere.</summary>

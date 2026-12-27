@@ -1,8 +1,10 @@
 import type { Schemas } from '../api/client';
-import { isSsh, stateOf } from './systems';
+import { formatCount, plural } from './format';
+import { encryptedOf, isSsh, stateOf } from './systems';
 
 type Exposure = Schemas['Exposure'];
 type Endpoint = Schemas['EndpointCapability'];
+type TrafficGroup = Schemas['TrafficGroup'];
 
 /**
  * The risk level of the EU roadmap: "A Coordinated Implementation Roadmap for the Transition to Post-Quantum
@@ -28,14 +30,23 @@ const later = (day: string, years: number) => `${Number(day.slice(0, 4)) + years
 const addressesOf = ({ subjectKind, subjectName }: Exposure, endpoints: readonly Endpoint[]) =>
   endpoints.filter(({ systemName, serviceName }) => (subjectKind === 'system' ? systemName : serviceName) === subjectName);
 
+/** "3 of 10 connections not quantum-safe", for what connections to the system or service used. */
+function weakUse({ subjectKind, subjectName }: Exposure, traffic: readonly TrafficGroup[]): string | undefined {
+  const own = traffic.filter(({ name, systemName }) => (subjectKind === 'system' ? systemName : name) === subjectName);
+  const unsafe = own.reduce((sum, group) => sum + group.notQuantumSafe, 0);
+  const total = own.reduce((sum, group) => sum + encryptedOf(group), 0);
+  return unsafe > 0 ? `${formatCount(unsafe)} of ${plural(total, 'connection')} not quantum-safe` : undefined;
+}
+
 /**
  * The level for data that travels, with the inputs it used. Without a level, `missing` says why. The weakest algorithm
- * counts, so a classical certificate is enough. That none is weak is never concluded: ciphers are not judged here.
+ * counts, so a classical certificate is enough. It is named last: recorded traffic is read through its key exchange. That none is weak is never concluded: ciphers are not judged here.
  */
 export function euRisk(
   row: Exposure,
   endpoints: readonly Endpoint[],
   today: string,
+  traffic: readonly TrafficGroup[] = [],
 ): { level?: RiskLevel; inputs: string[]; missing: string[] } {
   const own = addressesOf(row, endpoints);
   // Scans that disagree prove neither, so they do not raise the level.
@@ -44,7 +55,8 @@ export function euRisk(
   const proof = own.find(({ authentication }) => authentication?.state === 'notQuantumSafe');
   const weak = keyExchange
     ? 'Key exchange not quantum-safe'
-    : proof && `${isSsh(proof) ? 'Host keys' : 'Certificate'} not quantum-safe`;
+    : (weakUse(row, traffic) ??
+      (proof && `${isSsh(proof) ? 'Host keys' : 'Certificate'} not quantum-safe, by the roadmap’s rule`));
   const tested = own.length > 0 && settled.length === own.length && own.every((endpoint) => stateOf(endpoint) !== 'untested');
 
   // A statement that the data cannot be recorded settles the impact, whatever its end of secrecy.

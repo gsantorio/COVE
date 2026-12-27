@@ -37,7 +37,7 @@ describe('Systems', () => {
     expect(intranet).toHaveTextContent('What it takes: An upgradeUpgrade to Red Hat Enterprise Linux 9.7 or later.');
     await user.click(within(intranet).getByText('Certificate and test details'));
     expect(intranet).toHaveTextContent('Red Hat Enterprise Linux 9.4Operating system, from West CMDB');
-    expect(intranet).toHaveTextContent('Can from 9.7 or 10.1, on by default from 10.1.');
+    expect(intranet).toHaveTextContent('Supported from 9.7 or 10.1, on by default from 10.1.');
     const source = within(intranet).getByRole('link', { name: /^Red Hat Enterprise Linux: source, read Dec 27(, 2026)?$/ });
     expect(source).toHaveAttribute('href', 'https://access.redhat.com/security/pqc/rhel');
     expect(await system('Service Desk')).toHaveTextContent('What it takes: Not knownNo software on record');

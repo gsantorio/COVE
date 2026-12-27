@@ -62,6 +62,12 @@ export function formatWhen(value: string | null | undefined): string {
   return `${MONTHS[Number(month) - 1]} ${Number(day)}${inYear} ${time}`;
 }
 
+/** An instant in a sentence or beside a label: "Dec 1, 14:41 UTC", or "Jan 5, 2027, 14:41 UTC". */
+export function formatMoment(value: string | null | undefined): string {
+  const [, minute, zone] = /^\S+ (\d{2}:\d{2}):\S+ (.+)$/.exec(formatUtc(value)) ?? [];
+  return minute ? `${formatDayOf(value)}, ${minute} ${zone}` : formatUtc(value);
+}
+
 /**
  * The first or last moment of a period: "Jul 1", with the time only when it is not midnight. A period is mostly set by
  * day, and its midnight tells nobody anything.
