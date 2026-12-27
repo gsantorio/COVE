@@ -132,7 +132,7 @@ public sealed class FactFileAdapter : IFileAdapter
             throw new AdapterDocumentException(ErrorCodes.MalformedDocument, "The CSV file has no readable header row.");
         var columns = header.Fields.Select(f => f.Trim()).ToList();
         if (columns.Any(FactMapper.NamesSecret)) throw FactMapper.SecretField("The CSV header");
-        var kind = FactKinds.Attributes.Keys.FirstOrDefault(k => FactTemplates.Columns(k).SequenceEqual(columns, StringComparer.Ordinal)) ??
+        var kind = FactTemplates.KindOf(columns) ??
             throw new AdapterDocumentException(ErrorCodes.MalformedDocument, "The CSV header is not the header of a fact template. Use a file from contracts/templates/facts and keep its columns unchanged.");
 
         while (await reader.ReadRecordAsync(cancellationToken).ConfigureAwait(false) is { } record)

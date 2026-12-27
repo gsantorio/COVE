@@ -18,7 +18,7 @@ public sealed record GeneratedReport(byte[] Content, ReportMetadata Metadata, in
 /// Loads one report through the shared query layer, inside the site already bound to the unit of work, and renders it.
 /// Direct table reads below fetch names and identity links only; every count and rate comes from the query layer.
 /// </summary>
-public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, PlanningQueries planning, GoalQueries goals, SnapshotService snapshots,
+public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, PlanningQueries planning, GoalQueries goals, RegisterQueries registers, SnapshotService snapshots,
     WorkflowService workflow, CoveOptions options, TimeProvider clock)
 {
     /// <summary>Row limits. A table that reaches one says so in the file and in the metadata.</summary>
@@ -44,14 +44,14 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
             return new GeneratedReport(content, metadata, rows);
         }
 
-        var (sections, limited) = await SectionsAsync(job, p, window, ct);
+        var (sections, limited) = await SectionsAsync(job, p, window, metadata.Sources, ct);
         metadata = metadata with { Truncated = [.. ReportBuilders.Truncations(sections), .. limited] };
         // The plan has no principal list, so like the summaries it states no row count.
-        int? rowCount = info.Audience == ReportAudience.Detail && job.Kind != ReportKinds.MigrationPlan ? sections.OfType<TableSection>().First().Rows.Count : null;
+        int? rowCount = info.Audience == ReportAudience.Detail && job.Kind is not (ReportKinds.MigrationPlan or ReportKinds.FederalPlan) ? sections.OfType<TableSection>().First().Rows.Count : null;
         return new GeneratedReport(ReportRenderer.Render(new ReportDocument(metadata, sections, rowCount)), metadata, rowCount);
     }
 
-    private async Task<(IReadOnlyList<ReportSection> Sections, IReadOnlyList<string> Limited)> SectionsAsync(ReportJob job, ReportParameters p, QueryWindow w, CancellationToken ct)
+    private async Task<(IReadOnlyList<ReportSection> Sections, IReadOnlyList<string> Limited)> SectionsAsync(ReportJob job, ReportParameters p, QueryWindow w, IReadOnlyList<ReportSource> sources, CancellationToken ct)
     {
         string? F(string name) => p.Filters.GetValueOrDefault(name);
         Guid? Id(string name) => F(name) is { } v ? Guid.Parse(v) : null;
@@ -121,7 +121,19 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                     var (services, segments) = await NamesAsync(ct);
                     return (ReportBuilders.Baseline(new ComparisonData(baseline, current, await snapshots.CompareAsync(baseline.Id, current.Id, ct), services, segments)), []);
                 }
-            case ReportKinds.MigrationPlan:
+            case ReportKinds.FederalInventory:
+                return (AuditRegisters.FederalInventory(new(await registers.SystemsAsync(Day(w), ct), await registers.VulnerableAsync(w, ct))), []);
+            case ReportKinds.ProtocolRegister:
+                {
+                    var register = await registers.ProtocolsAsync(w, ct);
+                    return (AuditRegisters.Protocols(new(await registers.SystemsAsync(Day(w), ct), register)), Cut(register.Cut));
+                }
+            case ReportKinds.CertificateRegister:
+                {
+                    var register = await registers.CertificatesAsync(ct);
+                    return (AuditRegisters.Certificates(new(await registers.SystemsAsync(Day(w), ct), register)), Cut(register.Cut));
+                }
+            case ReportKinds.MigrationPlan or ReportKinds.FederalPlan:
                 {
                     // The site code and the synthetic mark are on the report itself; the plan's change log has its own export.
                     var plan = await planning.PlanAsync("", options.Demo.SampleDataEnabled, 0, ct);
@@ -131,12 +143,21 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                     var exposure = await planning.ExposureAsync(plan.AsOf, w.AsOf, ct);
                     var data = new MigrationPlanData(plan, await planning.ObligationsAsync(ct), await scope.CoverageAsync(w, ct), findings, exposure.Items, await planning.UpgradesAsync(ct),
                         await planning.LifecycleAsync(ct), await planning.ScheduleAsync(ct), await planning.BudgetAsync(null, null, false, ct), pilots, await planning.TrainingAsync(ct), exceptions, await planning.ConstraintsAsync(null, ct), exposure.ThreatDate);
-                    return (MigrationPlanReport.Build(data), Limited(("Open findings", findings.Count, WorkQueryLimit), ("Risk exceptions", exceptions.Count, WorkQueryLimit), ("Pilot results", pilots.Count, MigrationPlanReport.PilotLimit)));
+                    var limited = Limited(("Open findings", findings.Count, WorkQueryLimit), ("Risk exceptions", exceptions.Count, WorkQueryLimit), ("Pilot results", pilots.Count, MigrationPlanReport.PilotLimit));
+                    if (job.Kind == ReportKinds.MigrationPlan) return (MigrationPlanReport.Build(data), limited);
+                    Task<List<Cove.Data.Planning.FactDto>> Facts(string kind) => planning.FactsAsync(new FactFilter(kind, null, null, null, null, null, null), RegisterQueries.MaxRows, ct);
+                    var protocols = await registers.ProtocolsAsync(w, ct);
+                    return (FederalPlanReport.Build(new(data, await registers.SystemsAsync(Day(w), ct), protocols, sources, await Facts(FactKinds.ChangePath), await Facts(FactKinds.RoleAssignment), await work.ExceptionsAsync(null, "approved", ct))),
+                        [.. limited, .. Cut(protocols.Cut)]);
                 }
             default:
                 throw new ReportException("unsupported_kind", 422, "The report kind is not known.");
         }
     }
+
+    private static DateOnly Day(QueryWindow w) => DateOnly.FromDateTime(w.AsOf.UtcDateTime);
+
+    private static List<string> Cut(bool cut) => cut ? [string.Create(CultureInfo.InvariantCulture, $"Register: the limit of {RegisterQueries.MaxRows} rows was reached; further rows may exist.")] : [];
 
     private static List<string> Limited(params (string Table, int Rows, int Limit)[] checks) =>
         [.. checks.Where(c => c.Rows >= c.Limit).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Table}: the limit of {c.Limit} rows was reached; further rows may exist."))];
@@ -188,6 +209,9 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
         ReportKinds.BaselineComparison => "Both snapshots are frozen at their own time. Names, data sources and policies listed here are as they stood when the report was made.",
         ReportKinds.DataQuality => "Counts in the window and rejected rows use the cutoff. Open match cases and source lag are as of generation.",
         ReportKinds.MigrationPlan => "How much COVE can see uses the period and the time given under Data known by. The threat date is the one that applied at that time. Everything else is the plan as it stood when the report was made.",
+        ReportKinds.FederalPlan => "How much is visible and the TLS versions use the period and the time given under Data known by. The threat date is the one that applied at that time. Everything else is the plan as it stood when the report was made.",
+        ReportKinds.FederalInventory => "Algorithms use the period and the time given under Data known by. What owners state about a system is as it stood when the report was made.",
+        ReportKinds.ProtocolRegister => "Connections and scans use the period and the time given under Data known by. Systems and their purpose are as they stood when the report was made.",
         ReportKinds.Inventory => "Service counts and observed cryptographic uses use the window and cutoff. All other records are the current inventory at generation.",
         _ => "This list shows the state when the report was generated; the window and cutoff describe only the scope header.",
     };

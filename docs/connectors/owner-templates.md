@@ -45,7 +45,7 @@ The attributes of each kind are the template's columns after `evidenceState`. In
 | Format | Attributes |
 |---|---|
 | Date `yyyy-MM-dd` | every name ending in `Date`, and `protectUntil`, `lastInventoryAt`, `testedAt`, `completedOn` |
-| `true` or `false` | `highValue`, `backupProtected`, `anchorUpdatable`, `needsOutage`, `needsSupplier`, `needsEquipment`, `fallbackObserved`, `rolledBack` |
+| `true` or `false` | `highValue`, `criticalFunction`, `backupProtected`, `anchorUpdatable`, `needsOutage`, `needsSupplier`, `needsEquipment`, `fallbackObserved`, `rolledBack` |
 | Whole number, no sign or leading zero, at most 9 digits | names ending in `Days`, `Years` or `Bytes`, and the three latency values in milliseconds |
 | `sha256:` and 64 lower-case hexadecimal digits | `artifactDigest`, `dependencyDigest` |
 | `category` | `operatingSystem`, `product`, `cryptographicProvider` |
@@ -54,8 +54,13 @@ The attributes of each kind are the template's columns after `evidenceState`. In
 | `outcome` | `passed`, `failed`, `inconclusive` |
 | `pathKind` | `configuration`, `code`, `equipment`, `supplier` |
 | `purpose` | `identity`, `software`, `firmware`, `update` |
+| `fips199` | `low`, `moderate`, `high` |
+| `softwareType` | `cots`, `gots`, `other` |
+| `hosting` | `agency`, `commercialCloud`, `governmentCloud`, `hybrid` |
 
 Everything else is free text, up to 2000 characters.
+
+The last nine columns of `designation`, from `criticalFunction` on, fill the reports for auditors (see [Reports](../reports.md)). A CSV file with the former header, which ends at `approvedBy`, is still accepted.
 
 ## Evidence state
 

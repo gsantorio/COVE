@@ -874,6 +874,41 @@ const REPORT_KINDS: S['ReportKind'][] = [
     formats: ['csv', 'json'],
     audience: 'Service owners',
   },
+  {
+    kind: 'migrationPlan',
+    title: 'Migration plan',
+    description: 'Obligations, risk order, dependencies, milestones by date track, staffing and cost, pilots, training and what is unresolved.',
+    formats: ['pdf', 'xlsx', 'csv', 'json'],
+    audience: 'detail',
+  },
+  {
+    kind: 'federalPlan',
+    title: 'Federal migration plan',
+    description: 'The migration plan in the nine parts OMB M-26-15 requires. Each missing part is named, with where to record it.',
+    formats: ['pdf', 'xlsx', 'csv', 'json'],
+    audience: 'detail',
+  },
+  {
+    kind: 'federalInventory',
+    title: 'Federal cryptographic inventory',
+    description: 'One row for each system and quantum-vulnerable algorithm, with the items OMB M-23-02 lists. Missing items are counted at the top.',
+    formats: ['xlsx', 'csv', 'json'],
+    audience: 'detail',
+  },
+  {
+    kind: 'protocolRegister',
+    title: 'Protocol and cipher suite register',
+    description: 'Protocols and cipher suites in use, with purpose and place, for PCI DSS requirement 12.3.3.',
+    formats: ['xlsx', 'csv', 'json'],
+    audience: 'detail',
+  },
+  {
+    kind: 'certificateRegister',
+    title: 'Certificate and device register',
+    description: 'Certificates and the devices that present them, critical or important functions first, for the EU rules under DORA.',
+    formats: ['xlsx', 'csv', 'json'],
+    audience: 'detail',
+  },
 ];
 
 function cryptoUses(flows: MockFlow[], west: boolean): S['CryptoUse'][] {

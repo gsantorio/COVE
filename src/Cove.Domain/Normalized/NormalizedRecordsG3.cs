@@ -75,7 +75,9 @@ public static class FactKinds
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
-        [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy"],
+        [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy",
+            // What auditors ask for beside it: DORA (criticalFunction) and the federal inventory (the rest).
+            "criticalFunction", "fismaId", "fips199", "hvaId", "softwareType", "softwareVendor", "hosting", "cloudProvider", "dataTypes"],
         [SoftwareInstall] = ["category", "publisher", "provider", "edition", "architecture", "installDate", "lastInventoryAt", "inventoryClass", "deviceId", "siteCode"],
         [BuildDependency] = ["artifactDigest", "dependencyName", "dependencyVersion", "dependencyDigest", "dependencyType", "buildId"],
         [StorageProtection] = ["dataSet", "medium", "encryptionAlgorithm", "keyReference", "wrappingMethod", "hsmReference", "hsmModel", "backupProtected", "backupLocationClass", "keyRotationDays"],

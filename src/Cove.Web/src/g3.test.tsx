@@ -771,3 +771,29 @@ describe('applications', () => {
     expect(screen.queryByRole('button', { name: /^(Connect|Add a connection to) / })).not.toBeInTheDocument();
   });
 });
+
+describe('the obligation library', () => {
+  it('adds a published obligation as a draft with its source and shows the coming date', async () => {
+    const { user } = renderApp('/plan/obligations', { user: 'steward.west' });
+    await open(user, 'Add from the library');
+    const panel = await screen.findByRole('dialog', { name: 'Add from the library' });
+    expect(within(panel).getByText(/not legal advice/)).toBeVisible();
+    const entry = (await within(panel).findByText('Support TLS 1.3')).closest('li') as HTMLElement;
+    expect(entry).toHaveTextContent('2030-01-02, U.S. Office of Management and Budget');
+    expect(entry).toHaveTextContent('Read on 2026-12-27.');
+    expect(within(entry).getByRole('link', { name: 'OMB Memorandum M-26-15', hidden: true })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/www\.whitehouse\.gov\//));
+    await user.click(within(entry).getByRole('button', { name: 'Add Support TLS 1.3' }));
+    await waitFor(() => expect(within(entry).getByRole('status')).toHaveTextContent('Added'));
+    // The draft is in the list behind the panel, before the obligation that already counts.
+    const headings = screen.getAllByRole('heading', { level: 2, hidden: true }).map((heading) => heading.textContent);
+    const added = headings.findIndex((text) => text?.includes('us-m-26-15-tls13: Support TLS 1.3 (2030-01-02)'));
+    expect(added).toBeGreaterThanOrEqual(0);
+    expect(added).toBeLessThan(headings.findIndex((text) => text?.includes('fictional-kx')));
+  });
+
+  it('is not offered to people who cannot write obligations', async () => {
+    renderApp('/plan/obligations');
+    await table('Pending scope of fictional-kx');
+    expect(screen.queryByRole('button', { name: 'Add from the library' })).not.toBeInTheDocument();
+  });
+});

@@ -1,0 +1,100 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+namespace Cove.IntegrationTests;
+
+/// <summary>The obligation library and the registers for auditors, against real PostgreSQL, queue and worker.</summary>
+[Collection("cove")]
+[Trait("Category", "Integration")]
+public sealed class AuditRegisterTests(CoveFixture fx)
+{
+    private static async Task<JsonElement> SendAsync(CoveClient c, HttpMethod method, string site, string path, object? body, HttpStatusCode expect)
+    {
+        var response = await c.SendAsync(method, site, path, body is null ? null : JsonContent.Create(body));
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expect, $"{method} {path} -> {(int)response.StatusCode} {text}");
+        return JsonDocument.Parse(text).RootElement;
+    }
+
+    private static async Task<string> ReportAsync(CoveClient c, string site, string kind, string format = "json")
+    {
+        var id = (await SendAsync(c, HttpMethod.Post, site, "/api/v1/reports", new { kind, format, from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z", asOf = "2099-01-01T00:00:00Z" }, HttpStatusCode.Accepted)).GetProperty("id").GetString();
+        for (var i = 0; i < 240; i++)
+        {
+            var job = await c.GetAsync(site, "/api/v1/reports/" + id);
+            if (job.GetProperty("status").GetString() is "succeeded" or "failed")
+            {
+                Assert.True(job.GetProperty("status").GetString() == "succeeded", job.GetRawText());
+                return Encoding.UTF8.GetString(await (await c.SendAsync(HttpMethod.Get, site, $"/api/v1/reports/{id}/download")).Content.ReadAsByteArrayAsync());
+            }
+            await Task.Delay(250);
+        }
+        throw new TimeoutException("Report " + id + " did not finish.");
+    }
+
+    private static Dictionary<string, JsonElement> Sections(string json) => JsonDocument.Parse(json).RootElement.GetProperty("sections").EnumerateArray().ToDictionary(s => s.GetProperty("key").GetString()!);
+    private static List<JsonElement> Rows(Dictionary<string, JsonElement> sections, string key) => [.. sections[key].GetProperty("rows").EnumerateArray()];
+    private static string? Text(JsonElement row, string column) => row.GetProperty(column).GetString();
+
+    [Fact]
+    public async Task A_library_entry_becomes_a_draft_of_one_site_once_and_only_by_people_who_write_obligations()
+    {
+        const string key = "eu-dora-certificate-register", adopt = "/api/v1/obligations/library/" + key + "/adopt";
+        var (ana, jordan, eli) = (await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:steward.west"), await fx.SignInAsync("demo:eli.east"));
+        var library = await ana.GetAsync("west", "/api/v1/obligations/library");
+        Assert.True(library.GetProperty("items").GetArrayLength() > 15);
+        // Reading the library adopts nothing.
+        Assert.DoesNotContain((await ana.GetAsync("west", "/api/v1/obligations")).GetProperty("items").EnumerateArray(), o => o.GetProperty("key").GetString() == key);
+        await SendAsync(ana, HttpMethod.Post, "west", adopt, null, HttpStatusCode.Forbidden);
+        await SendAsync(jordan, HttpMethod.Post, "west", "/api/v1/obligations/library/no-such-entry/adopt", null, HttpStatusCode.NotFound);
+
+        var draft = await SendAsync(jordan, HttpMethod.Post, "west", adopt, null, HttpStatusCode.Created);
+        Assert.Equal(("draft", "European Commission", "2025-01-17", false), (Text(draft, "status"), Text(draft, "authority"), Text(draft, "effectiveFrom"), draft.GetProperty("fictional").GetBoolean()));
+        Assert.Contains("https://eur-lex.europa.eu/", Text(draft, "description"), StringComparison.Ordinal);
+        Assert.Contains("read 2026-12-27", Text(draft, "description"), StringComparison.Ordinal);
+        Assert.Equal("already_exists", Text(await SendAsync(jordan, HttpMethod.Post, "west", adopt, null, HttpStatusCode.Conflict), "code"));
+        Assert.Equal(0, (await eli.GetAsync("east", "/api/v1/obligations")).GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task The_registers_hold_the_evidence_of_their_site_and_no_other()
+    {
+        var (ana, eli) = (await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:eli.east"));
+        var names = (await ana.GetAsync("west", "/api/v1/services?" + CoveFixture.Window)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("name").GetString()!).ToList();
+        var payroll = "";
+        foreach (var kind in new[] { "federalInventory", "protocolRegister", "certificateRegister", "federalPlan" })
+        {
+            var west = await ReportAsync(ana, "west", kind);
+            var sections = Sections(west);
+            switch (kind)
+            {
+                case "federalInventory":
+                    var rows = Rows(sections, "inventory");
+                    Assert.NotEmpty(rows);
+                    Assert.All(rows, r => Assert.False(string.IsNullOrEmpty(Text(r, "algorithm"))));
+                    // One row for each system, algorithm, service and key length.
+                    Assert.Equal(rows.Count, rows.Select(r => (Text(r, "systemRef"), Text(r, "algorithm"), Text(r, "service"), r.GetProperty("keyBits").GetRawText())).Distinct().Count());
+                    payroll = Text(Rows(sections, "systems").Single(r => Text(r, "system") == "Payroll"), "systemRef")!;
+                    Assert.Contains(rows, r => Text(r, "systemRef") == payroll);
+                    Assert.DoesNotContain(rows, r => names.Any(n => r.GetRawText().Contains(n, StringComparison.Ordinal)));
+                    break;
+                case "protocolRegister":
+                    Assert.Contains(Rows(sections, "inUse"), r => Text(r, "system") == "Payroll" && Text(r, "version") == "TLS 1.3");
+                    break;
+                case "certificateRegister":
+                    Assert.Contains(Rows(sections, "certificates"), r => Text(r, "device") is not null && Text(r, "system") is not null);
+                    break;
+                default:
+                    Assert.Equal(9, Rows(sections, "contents").Select(r => r.GetProperty("part").GetInt32()).Distinct().Count());
+                    break;
+            }
+            // The same data gives the same sections; the request number and the time differ.
+            Assert.Equal(JsonDocument.Parse(west).RootElement.GetProperty("sections").GetRawText(), JsonDocument.Parse(await ReportAsync(ana, "west", kind)).RootElement.GetProperty("sections").GetRawText());
+            var east = await ReportAsync(eli, "east", kind);
+            Assert.DoesNotContain("Payroll", east, StringComparison.Ordinal);
+            Assert.DoesNotContain("payroll", east, StringComparison.Ordinal);
+        }
+    }
+}

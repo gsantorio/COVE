@@ -43,6 +43,10 @@ public static class ReportKinds
     public const string BaselineComparison = "baselineComparison";
     public const string Inventory = "inventory";
     public const string MigrationPlan = "migrationPlan";
+    public const string FederalPlan = "federalPlan";
+    public const string FederalInventory = "federalInventory";
+    public const string ProtocolRegister = "protocolRegister";
+    public const string CertificateRegister = "certificateRegister";
 }
 
 /// <summary>Who may request and download a kind. Aggregate kinds never carry per-record detail, whoever asks for them.</summary>
@@ -73,6 +77,10 @@ public static class ReportCatalog
         new(ReportKinds.ConnectorHealth, "Connector health", "Each data source: its status, how fresh it is, what still waits and how its last delivery ended.", Tabular, ReportAudience.Detail),
         new(ReportKinds.Inventory, "Inventory export", "Versioned JSON inventory with relationship and evidence IDs (cove.inventory-export/1).", [ReportFormats.Json], ReportAudience.Detail),
         new(ReportKinds.MigrationPlan, "Migration plan", "Dated plan: obligations and pending scope, governance, coverage, risk ordering, shared upgrades, separate TLS, key exchange and signature milestones, staffing and cost, pilots, training and what is unresolved.", Every, ReportAudience.Detail),
+        new(ReportKinds.FederalPlan, "Federal migration plan", "The migration plan in the nine parts OMB M-26-15 requires. Each missing part is named, with where to record it.", Every, ReportAudience.Detail),
+        new(ReportKinds.FederalInventory, "Federal cryptographic inventory", "One row for each system and quantum-vulnerable algorithm, with the items OMB M-23-02 lists. Missing items are counted at the top.", Tabular, ReportAudience.Detail),
+        new(ReportKinds.ProtocolRegister, "Protocol and cipher suite register", "Protocols and cipher suites in use, with purpose and place, for PCI DSS requirement 12.3.3.", Tabular, ReportAudience.Detail),
+        new(ReportKinds.CertificateRegister, "Certificate and device register", "Certificates and the devices that present them, critical or important functions first, for the EU rules under DORA.", Tabular, ReportAudience.Detail),
     ];
 
     public static ReportKindInfo? Find(string? kind) => All.FirstOrDefault(k => k.Kind == kind);

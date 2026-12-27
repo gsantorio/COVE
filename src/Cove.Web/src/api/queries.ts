@@ -570,6 +570,13 @@ export const obligationsQuery = (site: string) =>
     queryFn: ({ signal }) => unwrap(api.GET('/obligations', { params: { header: siteHeader(site) }, signal })),
   });
 
+export const obligationLibraryQuery = (site: string) =>
+  queryOptions({
+    queryKey: ['site', site, 'obligation-library'],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/obligations/library', { params: { header: siteHeader(site) }, signal })),
+  });
+
 export const responsibilitiesQuery = (site: string, query: Query<'listResponsibilities'>) =>
   queryOptions({
     queryKey: ['site', site, 'responsibilities', query],

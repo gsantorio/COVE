@@ -30,7 +30,7 @@ public sealed record BudgetLineCreate(string Key, string Period, string Category
 /// The migration plan: obligations and their confirmed scope, effective-dated responsibility, dated ordering overrides,
 /// milestones with prerequisites, shared upgrades and budget lines. Every change is attributed and logged; nothing is overwritten silently.
 /// </summary>
-public sealed class PlanningService(CoveDbContext db, ISiteContext site, TimeProvider clock)
+public sealed partial class PlanningService(CoveDbContext db, ISiteContext site, TimeProvider clock)
 {
     public static readonly string[] Tracks = ["tls", "keyEstablishment", "signature", "serviceClosure", "other"];
     private static readonly string[] Statuses = ["planned", "inProgress", "done", "cancelled"];

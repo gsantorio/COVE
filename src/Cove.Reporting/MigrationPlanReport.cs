@@ -61,7 +61,7 @@ public static class MigrationPlanReport
                 .Select(s => new object?[] { s.ObligationKey, s.SubjectKind, s.SubjectName, s.Status, s.ProposedBy, s.DecidedBy, s.DecidedAt })),
     ];
 
-    private static IEnumerable<ReportSection> Governance(PlanDocument p) =>
+    internal static IEnumerable<ReportSection> Governance(PlanDocument p) =>
     [
         T("governance", "Governance", "The service owner in force and the contact to escalate to. An empty cell means nobody is recorded.",
             [new("service", "Service", 2), new("owner", "Service owner", 2), new("escalationContact", "Escalation contact", 2), new("segments", "Path steps", 0.8), new("unassignedSegments", "Path steps nobody is responsible for", 3)],
@@ -69,7 +69,7 @@ public static class MigrationPlanReport
                 .Select(s => new object?[] { s.Name, s.Owner, s.EscalationContact, s.Segments.Count, s.Segments.Where(g => g.Customer is null || g.Provider is null).Select(g => g.Name).ToList() })),
     ];
 
-    private static IEnumerable<ReportSection> Risk(MigrationPlanData d)
+    internal static IEnumerable<ReportSection> Risk(MigrationPlanData d)
     {
         var active = d.Findings.OrderBy(f => f.Priority.Rank).ToList();
         yield return T("exposure", "Risk ordering: data that must outlast the change", (d.ThreatDate is null ? "Long-lived exposure first" : "Data exposed after the threat date first, the longest exposure on top") + ", then subjects whose inputs are missing, then the rest. The margin is the number of days the data needs protection after the earliest possible replacement. "
@@ -88,7 +88,7 @@ public static class MigrationPlanReport
         _ => "cannot say",
     };
 
-    private static IEnumerable<ReportSection> Dependencies(MigrationPlanData d) =>
+    internal static IEnumerable<ReportSection> Dependencies(MigrationPlanData d) =>
     [
         T("upgrades", "Shared upgrades", "One upgrade serves every service listed. A common window exists only when all stated windows overlap.",
             [new("key", "Upgrade", 1.4), new("title", "Title", 2), new("product", "Product", 1.3), new("targetRelease", "Target release", 1), new("status", "Status", 0.9), new("services", "Services", 1.6), new("commonWindowStart", "Common window from", 1.4), new("commonWindowEnd", "Common window to", 1.4), new("withoutWindow", "No window stated", 1.4), new("dateConflicts", "Date conflicts", 3, Below: true)],
@@ -114,7 +114,7 @@ public static class MigrationPlanReport
         _ => m.Status,
     };
 
-    private static IEnumerable<ReportSection> Milestones(ScheduleDto s)
+    internal static IEnumerable<ReportSection> Milestones(ScheduleDto s)
     {
         foreach (var (track, key, title) in TrackTitles)
         {
@@ -131,7 +131,7 @@ public static class MigrationPlanReport
         }
     }
 
-    private static IEnumerable<ReportSection> Costs(BudgetDto b)
+    internal static IEnumerable<ReportSection> Costs(BudgetDto b)
     {
         ReportColumn[] amounts = [new("currency", "Currency", 0.8), new("hours", "Labor hours", 1), new("labour", "Labor", 1.2), new("purchases", "Purchases", 1.2), new("total", "Total", 1.2)];
         yield return T("costTotals", "Staffing and cost in total", "A shared upgrade is counted once, however many services use it. Currencies are never added together. Withdrawn lines are left out.", amounts,
@@ -146,7 +146,7 @@ public static class MigrationPlanReport
             b.Lines.Where(l => !l.Withdrawn).Select(l => new object?[] { l.Key, l.Period, l.Category, l.Description, l.Hours, l.Amount, l.Currency, l.UpgradeKey ?? l.MilestoneKey ?? l.ServiceName, l.Basis }));
     }
 
-    private static IEnumerable<ReportSection> Pilots(IReadOnlyList<FactDto> pilots)
+    internal static IEnumerable<ReportSection> Pilots(IReadOnlyList<FactDto> pilots)
     {
         static string? A(FactDto f, string name) => f.Attributes.GetValueOrDefault(name);
         int Outcome(string o) => pilots.Count(p => A(p, "outcome") == o);

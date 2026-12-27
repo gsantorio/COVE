@@ -2254,6 +2254,29 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /obligations/library:
+    get:
+      tags: [plan]
+      operationId: getObligationLibrary
+      description: "Requires `plan.read` (executiveViewer, analyst, serviceOwner, dataSteward, reviewer, auditor). Published obligations shipped with this release, by date. They bind nobody until a site adopts and approves them. Not legal advice."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ObligationLibrary' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /obligations/library/{key}/adopt:
+    post:
+      tags: [plan]
+      operationId: adoptObligation
+      description: "Requires `policy.write` (dataSteward, platformAdministrator). Copies one library entry into the site as a draft that people can change. 404 when the library has no such entry; 409 `already_exists` when the site already has an obligation with this key."
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Site' }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/Obligation' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /obligations/{id}/decisions:
     post:
       tags: [plan]
@@ -5053,6 +5076,33 @@ components:
         pending: { type: integer }
         confirmed: { type: integer }
         notApplicable: { type: integer }
+    ObligationLibrary:
+      type: object
+      required: [version, preparedOn, items]
+      properties:
+        version: { type: integer }
+        preparedOn: { type: string, format: date }
+        items: { type: array, items: { $ref: '#/components/schemas/LibraryObligation' } }
+    LibraryObligation:
+      type: object
+      required: [key, title, issuer, force, appliesTo, date, when, summary, proof, sources, readOn]
+      properties:
+        key: { type: string, description: "The key the obligation gets in a site that adopts it." }
+        title: { type: string }
+        issuer: { type: string }
+        force: { type: string, enum: [requirement, recommendation] }
+        appliesTo: { type: string }
+        date: { type: [string, 'null'], format: date, description: "Null when the source names no day." }
+        when: { type: [string, 'null'], description: "What the source says instead of a day." }
+        summary: { type: string }
+        proof:
+          type: array
+          description: "Pages and reports that show how far the site is."
+          items: { type: object, required: [text, path], properties: { text: { type: string }, path: { type: string } } }
+        sources:
+          type: array
+          items: { type: object, required: [title, url], properties: { title: { type: string }, url: { type: string } } }
+        readOn: { type: string, format: date, description: "The day the sources were read." }
     ObligationDraft:
       type: object
       required: [key, title]

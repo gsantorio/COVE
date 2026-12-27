@@ -242,7 +242,8 @@ public sealed class ReportTests(CoveFixture fx)
         {
             var exec = await fx.SignInAsync(subject);
             var (executive, _) = await RunAsync(exec, "west", Request("executiveReadiness", "pdf"));
-            Assert.Equal(403, (int)(await PostAsync(exec, "west", Request("evidenceRegister", "csv"))).StatusCode);
+            foreach (var kind in new[] { "evidenceRegister", "federalPlan", "federalInventory", "protocolRegister", "certificateRegister" })
+                Assert.Equal(403, (int)(await PostAsync(exec, "west", Request(kind, "csv"))).StatusCode);
 
             var ana = await fx.SignInAsync("demo:ana.west");
             var (detail, _) = await RunAsync(ana, "west", Request("suppliers", "csv"));

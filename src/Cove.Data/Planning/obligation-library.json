@@ -1,0 +1,585 @@
+{
+  "schema": "cove.obligation-library/1",
+  "version": 1,
+  "preparedOn": "2026-12-27",
+  "items": [
+    {
+      "key": "us-m-26-15-plan",
+      "title": "Submit a PQC migration plan",
+      "issuer": "U.S. Office of Management and Budget",
+      "force": "requirement",
+      "appliesTo": "U.S. federal agencies, except national security systems",
+      "date": "2026-10-22",
+      "when": null,
+      "summary": "The plan went to OMB and ONCD within 120 days of June 24, 2026. It has nine required parts and matures over time.",
+      "proof": [
+        {
+          "text": "Federal migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "OMB Memorandum M-26-15",
+          "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "us-m-23-02-inventory",
+      "title": "Submit the yearly inventory of quantum-vulnerable cryptography",
+      "issuer": "U.S. Office of Management and Budget",
+      "force": "requirement",
+      "appliesTo": "U.S. federal agencies, except national security systems",
+      "date": "2027-05-04",
+      "when": null,
+      "summary": "Due by May 4 each year until 2035, unless later guidance replaces it. High impact systems and high value assets come first.",
+      "proof": [
+        {
+          "text": "Federal cryptographic inventory (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "OMB Memorandum M-23-02",
+          "url": "https://www.whitehouse.gov/wp-content/uploads/2022/11/M-23-02-M-Memo-on-Migrating-to-Post-Quantum-Cryptography.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "us-m-26-15-tls13",
+      "title": "Support TLS 1.3",
+      "issuer": "U.S. Office of Management and Budget",
+      "force": "requirement",
+      "appliesTo": "U.S. federal agencies, except national security systems",
+      "date": "2030-01-02",
+      "when": null,
+      "summary": "Support TLS 1.3 or its successor as soon as practicable, and no later than January 2, 2030.",
+      "proof": [
+        {
+          "text": "Federal migration plan (report)",
+          "path": "/reports"
+        },
+        {
+          "text": "Protocol and cipher suite register (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "OMB Memorandum M-26-15",
+          "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "us-eo-14412-key-exchange",
+      "title": "Quantum-safe key establishment on high value and high impact systems",
+      "issuer": "President of the United States",
+      "force": "requirement",
+      "appliesTo": "U.S. federal agencies, except national security systems",
+      "date": "2030-12-31",
+      "when": null,
+      "summary": "The order has OMB require agencies to use PQC for key establishment on every high value asset and high impact system by this date.",
+      "proof": [
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        },
+        {
+          "text": "Federal cryptographic inventory (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Executive Order 14412, 91 FR 38483",
+          "url": "https://www.govinfo.gov/content/pkg/FR-2026-06-25/html/2026-12909.htm"
+        },
+        {
+          "title": "OMB Memorandum M-26-15",
+          "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "us-eo-14412-signatures",
+      "title": "Quantum-safe digital signatures on high value and high impact systems",
+      "issuer": "President of the United States",
+      "force": "requirement",
+      "appliesTo": "U.S. federal agencies, except national security systems",
+      "date": "2031-12-31",
+      "when": null,
+      "summary": "The order has OMB require agencies to use PQC for digital signatures on every high value asset and high impact system by this date.",
+      "proof": [
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        },
+        {
+          "text": "Federal cryptographic inventory (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Executive Order 14412, 91 FR 38483",
+          "url": "https://www.govinfo.gov/content/pkg/FR-2026-06-25/html/2026-12909.htm"
+        },
+        {
+          "title": "OMB Memorandum M-26-15",
+          "url": "https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "nist-ir-8547-2030",
+      "title": "RSA, elliptic curves and Diffie-Hellman deprecated after 2030",
+      "issuer": "U.S. National Institute of Standards and Technology",
+      "force": "recommendation",
+      "appliesTo": "Users of NIST cryptographic standards",
+      "date": "2030-12-31",
+      "when": null,
+      "summary": "NIST deprecates quantum-vulnerable signatures and key establishment after 2030. Earlier federal deadlines stay in force.",
+      "proof": [
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        },
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "NIST IR 8547",
+          "url": "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "nist-ir-8547-2035",
+      "title": "RSA, elliptic curves and Diffie-Hellman disallowed after 2035",
+      "issuer": "U.S. National Institute of Standards and Technology",
+      "force": "recommendation",
+      "appliesTo": "Users of NIST cryptographic standards",
+      "date": "2035-12-31",
+      "when": null,
+      "summary": "NIST disallows quantum-vulnerable signatures and key establishment under its standards after 2035.",
+      "proof": [
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        },
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "NIST IR 8547",
+          "url": "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "uk-ncsc-2028",
+      "title": "Finish discovery and write a first migration plan",
+      "issuer": "UK National Cyber Security Centre",
+      "force": "recommendation",
+      "appliesTo": "Organizations in the UK",
+      "date": null,
+      "when": "By 2028",
+      "summary": "Set migration goals, complete discovery and build an initial plan. The guidance names the year only.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "NCSC, Timelines for migration to post-quantum cryptography",
+          "url": "https://www.ncsc.gov.uk/guidance/pqc-migration-timelines"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "uk-ncsc-2031",
+      "title": "Finish the highest-priority migration",
+      "issuer": "UK National Cyber Security Centre",
+      "force": "recommendation",
+      "appliesTo": "Organizations in the UK",
+      "date": "2031-01-01",
+      "when": null,
+      "summary": "Complete the highest-priority actions, and refine the plan into a full route to 2035.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "NCSC, Timelines for migration to post-quantum cryptography",
+          "url": "https://www.ncsc.gov.uk/guidance/pqc-migration-timelines"
+        },
+        {
+          "title": "NCSC statement of December 2, 2026",
+          "url": "https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "uk-ncsc-2035",
+      "title": "Finish the migration of all systems",
+      "issuer": "UK National Cyber Security Centre",
+      "force": "recommendation",
+      "appliesTo": "Organizations in the UK",
+      "date": null,
+      "when": "By 2035",
+      "summary": "Complete migration for all systems, services and products. The guidance names the year only.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "NCSC, Timelines for migration to post-quantum cryptography",
+          "url": "https://www.ncsc.gov.uk/guidance/pqc-migration-timelines"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "eu-roadmap-2026",
+      "title": "Start planning and pilots",
+      "issuer": "EU NIS Cooperation Group",
+      "force": "recommendation",
+      "appliesTo": "EU Member States",
+      "date": "2026-12-31",
+      "when": null,
+      "summary": "First steps done, and planning and pilots started for high-risk and medium-risk uses.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Coordinated Implementation Roadmap, part 1, version 1.1",
+          "url": "https://ec.europa.eu/newsroom/dae/redirection/document/117507"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "eu-roadmap-2030",
+      "title": "Finish the migration of high-risk uses",
+      "issuer": "EU NIS Cooperation Group",
+      "force": "recommendation",
+      "appliesTo": "EU Member States",
+      "date": "2030-12-31",
+      "when": null,
+      "summary": "High-risk uses are quantum-safe, and software and firmware updates are quantum-safe by default.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Coordinated Implementation Roadmap, part 1, version 1.1",
+          "url": "https://ec.europa.eu/newsroom/dae/redirection/document/117507"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "eu-roadmap-2035",
+      "title": "Finish the migration of medium-risk uses",
+      "issuer": "EU NIS Cooperation Group",
+      "force": "recommendation",
+      "appliesTo": "EU Member States",
+      "date": "2035-12-31",
+      "when": null,
+      "summary": "Medium-risk uses are quantum-safe, and low-risk uses as far as feasible.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Coordinated Implementation Roadmap, part 1, version 1.1",
+          "url": "https://ec.europa.eu/newsroom/dae/redirection/document/117507"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "de-bsi-key-agreement",
+      "title": "No classical key agreement on its own after 2031",
+      "issuer": "German Federal Office for Information Security (BSI)",
+      "force": "recommendation",
+      "appliesTo": "Users of the BSI technical guidelines",
+      "date": "2031-12-31",
+      "when": null,
+      "summary": "Combine it with a quantum-safe method by the end of 2031, or by the end of 2030 where protection needs are very high.",
+      "proof": [
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "BSI TR-02102-1, version 2026-01",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-1.pdf?__blob=publicationFile&v=15"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "de-bsi-signatures",
+      "title": "No classical signatures on their own after 2035",
+      "issuer": "German Federal Office for Information Security (BSI)",
+      "force": "recommendation",
+      "appliesTo": "Users of the BSI technical guidelines",
+      "date": "2035-12-31",
+      "when": null,
+      "summary": "The guideline recommends classical signatures alone only until the end of 2035.",
+      "proof": [
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "BSI TR-02102-1, version 2026-01",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-1.pdf?__blob=publicationFile&v=15"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "ca-itsm-40-001-2031",
+      "title": "Finish the migration of high-priority systems",
+      "issuer": "Canadian Centre for Cyber Security",
+      "force": "recommendation",
+      "appliesTo": "Government of Canada departments, non-classified systems",
+      "date": "2031-12-31",
+      "when": null,
+      "summary": "Departments also report progress every year since April 2026.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "ITSM.40.001",
+          "url": "https://www.cyber.gc.ca/sites/default/files/itsm.40.001-e.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "ca-itsm-40-001-2035",
+      "title": "Finish the migration of the remaining systems",
+      "issuer": "Canadian Centre for Cyber Security",
+      "force": "recommendation",
+      "appliesTo": "Government of Canada departments, non-classified systems",
+      "date": "2035-12-31",
+      "when": null,
+      "summary": "Quantum-vulnerable algorithms are disabled, isolated or tunneled on every remaining system.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "ITSM.40.001",
+          "url": "https://www.cyber.gc.ca/sites/default/files/itsm.40.001-e.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "ch-finma-roadmap",
+      "title": "Draw up a PQC roadmap",
+      "issuer": "Swiss Financial Market Supervisory Authority (FINMA)",
+      "force": "recommendation",
+      "appliesTo": "Financial institutions supervised by FINMA",
+      "date": null,
+      "when": "By mid-2027",
+      "summary": "Base it on a strategy adopted by the board of directors, with target dates for full migration and for critical business processes.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "FINMA Guidance 05/2026, section 3.1",
+          "url": "https://www.finma.ch/en/~/media/finma/dokumente/dokumentencenter/myfinma/4dokumentation/finma-aufsichtsmitteilungen/20260709-finma-aufsichtsmitteilung-05-2026.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "eu-dora-certificate-register",
+      "title": "Keep a register of certificates and the devices that store them",
+      "issuer": "European Commission",
+      "force": "requirement",
+      "appliesTo": "Financial entities under DORA",
+      "date": "2025-01-17",
+      "when": null,
+      "summary": "The register covers at least the assets that support critical or important functions, and stays up to date. DORA applies since this date.",
+      "proof": [
+        {
+          "text": "Certificate and device register (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Delegated Regulation (EU) 2024/1774, Article 7",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=OJ:L_202401774"
+        },
+        {
+          "title": "Regulation (EU) 2022/2554, Article 64",
+          "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32022R2554"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "pci-dss-12-3-3",
+      "title": "Keep an inventory of cipher suites and protocols in use",
+      "issuer": "PCI Security Standards Council",
+      "force": "requirement",
+      "appliesTo": "Entities that validate to PCI DSS",
+      "date": null,
+      "when": "In force",
+      "summary": "Requirement 12.3.3 also asks for active monitoring of their viability and a documented plan to respond to changes.",
+      "proof": [
+        {
+          "text": "Protocol and cipher suite register (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "PCI SSC statement on acceptable cryptography",
+          "url": "https://blog.pcisecuritystandards.org/pci-ssc-issues-statement-on-acceptable-cryptography"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "cabf-100-days",
+      "title": "Public TLS certificates last 100 days at most",
+      "issuer": "CA/Browser Forum",
+      "force": "requirement",
+      "appliesTo": "Public certificate authorities, and everyone who uses their certificates",
+      "date": "2027-03-15",
+      "when": null,
+      "summary": "Applies to certificates issued on or after this date. The limit before it is 200 days.",
+      "proof": [
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Baseline Requirements for TLS server certificates, section 6.3.2",
+          "url": "https://cabforum.org/working-groups/server/baseline-requirements/requirements/"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "cabf-47-days",
+      "title": "Public TLS certificates last 47 days at most",
+      "issuer": "CA/Browser Forum",
+      "force": "requirement",
+      "appliesTo": "Public certificate authorities, and everyone who uses their certificates",
+      "date": "2029-03-15",
+      "when": null,
+      "summary": "Applies to certificates issued on or after this date.",
+      "proof": [
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Baseline Requirements for TLS server certificates, section 6.3.2",
+          "url": "https://cabforum.org/working-groups/server/baseline-requirements/requirements/"
+        }
+      ],
+      "readOn": "2026-12-27"
+    }
+  ]
+}

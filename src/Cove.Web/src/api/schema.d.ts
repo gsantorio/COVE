@@ -2928,6 +2928,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/obligations/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `plan.read` (executiveViewer, analyst, serviceOwner, dataSteward, reviewer, auditor). Published obligations shipped with this release, by date. They bind nobody until a site adopts and approves them. Not legal advice. */
+        get: operations["getObligationLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/obligations/library/{key}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires `policy.write` (dataSteward, platformAdministrator). Copies one library entry into the site as a draft that people can change. 404 when the library has no such entry; 409 `already_exists` when the site already has an obligation with this key. */
+        post: operations["adoptObligation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/obligations/{id}/decisions": {
         parameters: {
             query?: never;
@@ -6648,6 +6682,43 @@ export interface components {
             pending: number;
             confirmed: number;
             notApplicable: number;
+        };
+        ObligationLibrary: {
+            version: number;
+            /** Format: date */
+            preparedOn: string;
+            items: components["schemas"]["LibraryObligation"][];
+        };
+        LibraryObligation: {
+            /** @description The key the obligation gets in a site that adopts it. */
+            key: string;
+            title: string;
+            issuer: string;
+            /** @enum {string} */
+            force: "requirement" | "recommendation";
+            appliesTo: string;
+            /**
+             * Format: date
+             * @description Null when the source names no day.
+             */
+            date: string | null;
+            /** @description What the source says instead of a day. */
+            when: string | null;
+            summary: string;
+            /** @description Pages and reports that show how far the site is. */
+            proof: {
+                text: string;
+                path: string;
+            }[];
+            sources: {
+                title: string;
+                url: string;
+            }[];
+            /**
+             * Format: date
+             * @description The day the sources were read.
+             */
+            readOn: string;
         };
         ObligationDraft: {
             key: string;
@@ -13312,6 +13383,58 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    getObligationLibrary: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligationLibrary"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    adoptObligation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Obligation"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     decideObligation: {
