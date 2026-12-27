@@ -7,7 +7,7 @@ namespace Cove.Api.Assistant;
 /// </summary>
 public static class ProductGuide
 {
-    public const int MaxLength = 6_000;
+    public const int MaxLength = 8_000;
 
     public static string Text { get; } = Read();
 

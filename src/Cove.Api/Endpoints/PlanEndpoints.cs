@@ -63,6 +63,12 @@ public static class PlanEndpoints
 
         // ---------- Obligations ----------
         api.MapGet("/obligations", async (PlanningQueries q, CancellationToken ct) => Results.Ok(await q.ObligationsAsync(ct))).Require(Permissions.ReadPlan);
+        api.MapGet("/obligations/library", () => Results.Ok(ObligationLibrary.Current)).Require(Permissions.ReadPlan);
+        api.MapPost("/obligations/library/{key}/adopt", async (string key, PlanningService plan, PlanningQueries q, CancellationToken ct) =>
+        {
+            var o = await plan.AdoptObligationAsync(key, ct);
+            return Results.Json((await q.ObligationsAsync(ct)).Items.First(x => x.Id == o.Id), statusCode: 201);
+        }).Require(Permissions.WritePolicy);
         api.MapPost("/obligations", async (ObligationDraft body, PlanningService plan, PlanningQueries q, CancellationToken ct) =>
         {
             var o = await plan.SaveObligationDraftAsync(body, ct);

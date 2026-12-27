@@ -326,6 +326,19 @@ public class FactFileAdapterTests
     }
 
     [Fact]
+    public async Task A_designation_file_from_before_the_new_columns_is_still_read()
+    {
+        const string former = "kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,highValue,mission,environment,impact,sensitivityEndDate,approvedBy";
+        const string row = "designation,des-9,system,Payroll,,,,,GOV-EX-9,declared,true,Pay staff on time,,,,";
+        var now = string.Join(',', FactTemplates.Columns(FactKinds.Designation));
+        Assert.StartsWith(former + ",", now, StringComparison.Ordinal);
+        var added = now.Count(c => c == ',') - former.Count(c => c == ',');
+        Assert.Equal((await FactFixtures.ReadCsv(former + "\r\n" + row + "\r\n")).Records().Select(FactFixtures.Content), (await FactFixtures.ReadCsv(now + "\r\n" + row + new string(',', added) + "\r\n")).Records().Select(FactFixtures.Content));
+        // Any other shortened header is refused, as before.
+        Assert.Equal(ErrorCodes.MalformedDocument, await Adapters.DocumentError(() => FactFixtures.ReadCsv(former + ",criticalFunction\r\n" + row + ",\r\n")));
+    }
+
+    [Fact]
     public async Task Limits_resume_and_manifest_checks()
     {
         var adapter = new FactFileAdapter();

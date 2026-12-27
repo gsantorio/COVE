@@ -1,5 +1,6 @@
 // Dev and test only. Gate G3: owner statements come straight from the owner-template fixture, so the mock cannot drift from
 // fixtures/facts/expected.json. The plan itself is fictional. Each mock keeps its own copy.
+import library from '../../Cove.Data/Planning/obligation-library.json' with { type: 'json' };
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
@@ -919,6 +920,38 @@ export function createG3() {
     }
 
     function obligations(): Response {
+      if (id === 'library') {
+        if (!write) {
+          const items = [...library.items].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.key.localeCompare(b.key));
+          return json({ ...library, items } as S['ObligationLibrary']);
+        }
+        const entry = library.items.find(({ key }) => key === child);
+        if (!entry) return missing();
+        if (state.obligations.some(({ key }) => key === child))
+          return conflict('already_exists', 'This site already has an obligation with this key.');
+        const adopted = obligation(1, {
+          id: uuid(next()),
+          key: entry.key,
+          title: entry.title,
+          description: [
+            `${entry.when ? `${entry.when}. ` : ''}${entry.summary}`,
+            `Applies to: ${entry.appliesTo}.`,
+            `Shown by: ${entry.proof.map(({ text }) => text).join('; ')}.`,
+            `Source, read ${entry.readOn}: ${entry.sources.map(({ url }) => url).join(' ')}`,
+          ].join('\n'),
+          status: 'draft',
+          authority: entry.issuer,
+          contractBasis: entry.sources.map(({ title }) => title).join('; '),
+          effectiveFrom: entry.date,
+          fictional: false,
+          createdBy: user.subject,
+          createdAt: now,
+          ...{ approvedBy: null, approvedAt: null, approvalReference: null },
+          rowVersion: String(next()),
+        });
+        state.obligations.unshift(adopted);
+        return json(adopted, 201);
+      }
       if (!write) {
         const count = (status: string) => state.scope.filter((row) => row.status === status).length;
         return json({

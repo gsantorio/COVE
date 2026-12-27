@@ -18,6 +18,13 @@ public static class FactTemplates
     /// <summary>The exact CSV header of one kind.</summary>
     public static IReadOnlyList<string> Columns(string kind) => [.. FixedColumns, .. FactKinds.Attributes[kind]];
 
+    /// <summary>How many attributes a template had before columns were added at its end. A file with that shorter header is still read.</summary>
+    private static readonly Dictionary<string, int> FormerAttributes = new(StringComparer.Ordinal) { [FactKinds.Designation] = 6 };
+
+    /// <summary>The kind whose template has this header, today or before columns were added. Null for any other header.</summary>
+    public static string? KindOf(IReadOnlyList<string> header) => FactKinds.Attributes.Keys.FirstOrDefault(kind => Columns(kind).SequenceEqual(header, StringComparer.Ordinal)
+        || FormerAttributes.TryGetValue(kind, out var former) && Columns(kind).Take(FixedColumns.Count + former).SequenceEqual(header, StringComparer.Ordinal));
+
     public static readonly IReadOnlyDictionary<string, FactRule> Rules = new Dictionary<string, FactRule>(StringComparer.Ordinal)
     {
         [FactKinds.Designation] = new([FactSubjects.System, FactSubjects.Service], [], [],
@@ -56,6 +63,9 @@ public static class FactTemplates
         ["outcome"] = ["passed", "failed", "inconclusive"],
         ["pathKind"] = ["configuration", "code", "equipment", "supplier"],
         ["purpose"] = ["identity", "software", "firmware", "update"],
+        ["fips199"] = ["low", "moderate", "high"],
+        ["softwareType"] = ["cots", "gots", "other"],
+        ["hosting"] = ["agency", "commercialCloud", "governmentCloud", "hybrid"],
     };
 
     public static readonly IReadOnlySet<string> Dates = new HashSet<string>(StringComparer.Ordinal)
@@ -66,7 +76,7 @@ public static class FactTemplates
 
     public static readonly IReadOnlySet<string> Booleans = new HashSet<string>(StringComparer.Ordinal)
     {
-        "highValue", "backupProtected", "anchorUpdatable", "needsOutage", "needsSupplier", "needsEquipment", "fallbackObserved", "rolledBack",
+        "highValue", "criticalFunction", "backupProtected", "anchorUpdatable", "needsOutage", "needsSupplier", "needsEquipment", "fallbackObserved", "rolledBack",
     };
 
     public static readonly IReadOnlySet<string> WholeNumbers = new HashSet<string>(StringComparer.Ordinal)

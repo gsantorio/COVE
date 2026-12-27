@@ -4,6 +4,7 @@ import { useSiteMutation } from '../api/mutations';
 import { obligationsQuery, siteHeader } from '../api/queries';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { ConfirmButton, Form, MutationRefusal, Refusal, SelectField, TextArea, TextField, UrlFilters } from '../components/forms';
+import { ObligationLibrary } from '../components/obligationLibrary';
 import { FormPanel } from '../components/openForm';
 import { KEY_HINT, PlanHeader } from '../components/plan';
 import { StatusBadge } from '../components/status';
@@ -27,7 +28,7 @@ export function Obligations() {
       <PlanHeader>What this site must meet, who approved it, and which systems and services it covers.</PlanHeader>
       <QueryView query={query} subject="obligations" showOrbit>
         {(data) => {
-          const groups = [...Map.groupBy(data.items, (row) => row.key)];
+          const groups = [...Map.groupBy(data.items, (row) => row.key)].sort(([, a], [, b]) => coming(a).localeCompare(coming(b)));
           const shown = groups.filter(([key]) => !wanted || key === wanted);
           return (
             <div className="space-y-10">
@@ -52,9 +53,14 @@ export function Obligations() {
                 </>
               )}
               {can(me, 'policy.write') && (
-                <FormPanel title="Draft an obligation">
-                  <Draft />
-                </FormPanel>
+                <div className="flex flex-wrap gap-2">
+                  <FormPanel title="Draft an obligation">
+                    <Draft />
+                  </FormPanel>
+                  <FormPanel title="Add from the library">
+                    <ObligationLibrary used={data.items.map(({ key }) => key)} />
+                  </FormPanel>
+                </div>
               )}
             </div>
           );
@@ -62,6 +68,14 @@ export function Obligations() {
       </QueryView>
     </>
   );
+}
+
+const NO_DATE = '9999';
+/** The day an obligation starts to count, for the order on the page: the next one first. What already counts, or has no day, comes last. */
+function coming(versions: Obligation[]): string {
+  const live = versions.filter(({ status }) => status !== 'retired');
+  const from = live[0]?.effectiveFrom;
+  return from && from > new Date().toISOString().slice(0, 10) ? from : NO_DATE;
 }
 
 const PENDING: Column<Scope>[] = [
@@ -82,10 +96,12 @@ function Group({ name, versions, scope }: { name: string; versions: Obligation[]
   const pending = scope.filter((row) => row.status === 'pending');
   const decided = scope.filter((row) => row.status !== 'pending');
   const heading = `obligation-${name}`;
+  const from = coming(versions);
   return (
     <section aria-labelledby={heading} className="section">
       <h2 id={heading}>
         {name}: {latest?.title}
+        {from !== NO_DATE && <span className="font-normal text-muted"> ({formatDate(from)})</span>}
       </h2>
       {versions.map((version) => (
         <Version key={version.id} obligation={version} />
@@ -130,7 +146,19 @@ function Version({ obligation }: { obligation: Obligation }) {
         <StatusBadge value={obligation.status} />
         {obligation.fictional && <Badge>Fictional obligation</Badge>}
       </div>
-      {obligation.description && <p>{obligation.description}</p>}
+      {obligation.description && (
+        <p className="break-words whitespace-pre-line">
+          {obligation.description.split(/(https:\/\/\S+)/).map((part, index) =>
+            index % 2 ? (
+              <a key={index} className="link" href={part} target="_blank" rel="noreferrer">
+                {part}
+              </a>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+      )}
       <dl className="grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-4">
         <Definition term="Authority">{obligation.authority ?? 'Not stated'}</Definition>
         <Definition term="Basis">{obligation.contractBasis ?? 'Not stated'}</Definition>

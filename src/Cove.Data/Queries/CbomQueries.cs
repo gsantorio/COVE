@@ -111,6 +111,17 @@ public sealed class CbomQueries(CoveDbContext db)
         return new(found.Summary, [.. found.Assets.Take(MaxAssets)], found.Summary.Assets > MaxAssets, await VersionsAsync(kind, id, ct), found.LeftOut, found.Window);
     }
 
+    /// <summary>What was seen in use or on offer for every system, without the parts of bills and code, which say nothing about use.</summary>
+    public async Task<ILookup<Guid, CbomAsset>> InUseAsync(QueryWindow w, CancellationToken ct) =>
+        await ObservedAsync(await MapAsync(await PlacesAsync(db.Services, null, ct), true, true, ct), null, w, ct);
+
+    /// <summary>Which systems an address stands for, by its record and by its name and port. A name is in lower case.</summary>
+    public async Task<(ILookup<Guid, Guid> ByEndpoint, ILookup<(string Host, int Port), Guid> ByAddress)> AddressesAsync(CancellationToken ct)
+    {
+        var map = await MapAsync(await PlacesAsync(db.Services, null, ct), true, true, ct);
+        return (map.ByEndpoint, map.ByAddress);
+    }
+
     public static CbomComparisonDto Compare(CbomLoaded left, CbomLoaded right)
     {
         var (added, gone, same) = Cbom.Compare(left.Assets, right.Assets);

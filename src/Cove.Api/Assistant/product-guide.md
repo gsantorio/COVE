@@ -9,8 +9,8 @@ Traffic: the encryption that computers really used, connection by connection. Fo
 MORE → WORK
 Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. To draft a ticket, open a finding and choose "Draft a ticket" under its next action. COVE AI writes it, a person corrects and copies it, and nothing is sent.
 Rules: policies say what connections and certificates must meet and by when. "Evaluate" checks the evidence against them; an analyst, data steward or reviewer runs it. Both are for readers of details. "Snapshots" keeps dated figures.
-Plan: goals, milestones by date, shared upgrades, budget and obligations. For readers of details and the executive viewer. An analyst, service owner or data steward adds a goal with "Add a goal".
-Reports: request and download reports, such as Executive readiness, Owner action list, Certificate usage and expiry, and Migration plan. This needs the right to create reports, given on top of a role. Executive readiness and Baseline comparison are open to every role with that right; the others are for readers of details.
+Plan: goals, milestones by date, shared upgrades, budget and obligations. For readers of details and the executive viewer. An analyst, service owner or data steward adds a goal with "Add a goal". Under "Obligations", a data steward copies published deadlines with "Add from the library".
+Reports: request and download reports, such as Executive readiness, Owner action list, Certificate usage and expiry, Migration plan, the U.S. federal plan and inventory, and registers for PCI DSS and DORA. This needs the right to create reports, given on top of a role. Executive readiness and Baseline comparison are open to every role with that right; the others are for readers of details.
 
 MORE → RECORDS
 Inventory: all systems, services and server addresses. Readers of details also see certificates, machines, exclusions, merged machines, applications, cryptographic uses, designations, lifecycle (when support ends), training, and exposure (whether data stays secret past the threat date).

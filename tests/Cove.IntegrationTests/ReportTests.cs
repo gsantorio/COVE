@@ -199,7 +199,7 @@ public sealed class ReportTests(CoveFixture fx)
         var all = await fx.SignInAsync("demo:all");
         CoveClient By(string kind) => kind == "connectorHealth" ? all : ana;
         var kinds = await ana.GetAsync("west", "/api/v1/reports/kinds");
-        Assert.Equal(11, kinds.GetProperty("total").GetInt32());
+        Assert.Equal(15, kinds.GetProperty("total").GetInt32());
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(ana, "west", Request("connectorHealth", "csv"))).StatusCode);
         async Task<string> Snapshot(string name) => (await (await ana.SendAsync(HttpMethod.Post, "west", "/api/v1/snapshots", JsonContent.Create(new { name, from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z" })))
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
@@ -242,7 +242,8 @@ public sealed class ReportTests(CoveFixture fx)
         {
             var exec = await fx.SignInAsync(subject);
             var (executive, _) = await RunAsync(exec, "west", Request("executiveReadiness", "pdf"));
-            Assert.Equal(403, (int)(await PostAsync(exec, "west", Request("evidenceRegister", "csv"))).StatusCode);
+            foreach (var kind in new[] { "evidenceRegister", "federalPlan", "federalInventory", "protocolRegister", "certificateRegister" })
+                Assert.Equal(403, (int)(await PostAsync(exec, "west", Request(kind, "csv"))).StatusCode);
 
             var ana = await fx.SignInAsync("demo:ana.west");
             var (detail, _) = await RunAsync(ana, "west", Request("suppliers", "csv"));

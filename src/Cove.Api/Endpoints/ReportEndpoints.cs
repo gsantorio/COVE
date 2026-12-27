@@ -35,7 +35,7 @@ public static class ReportEndpoints
             ReportKinds.OwnerActions or ReportKinds.Exceptions => access.Has(Permissions.ReadFindings),
             // Its table of late sources holds what the freshness figures already give every reader of totals.
             ReportKinds.DataQuality => access.Has(Permissions.ReadImports),
-            ReportKinds.MigrationPlan => access.Has(Permissions.ReadPlan) && access.Has(Permissions.ReadFindings),
+            ReportKinds.MigrationPlan or ReportKinds.FederalPlan => access.Has(Permissions.ReadPlan) && access.Has(Permissions.ReadFindings),
             _ => true,
         }),
     };

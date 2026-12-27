@@ -64,6 +64,7 @@ public static class CoveDataExtensions
         services.AddScoped<InventoryQueries>();
         services.AddScoped<AuthorityQueries>();
         services.AddScoped<CbomQueries>();
+        services.AddScoped<RegisterQueries>();
         services.AddScoped<Policy.PolicyEvaluator>();
         services.AddScoped<Policy.WorkflowService>();
         services.AddScoped<Policy.SnapshotService>();

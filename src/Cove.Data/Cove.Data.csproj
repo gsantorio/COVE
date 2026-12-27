@@ -23,6 +23,7 @@
   <!-- Starting points for a policy, prepared from published guidance. Data, one file per publication. -->
   <ItemGroup>
     <EmbeddedResource Include="Policy/Templates/*.json" LogicalName="Cove.PolicyTemplates.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Planning/obligation-library.json" LogicalName="Cove.obligation-library.json" />
   </ItemGroup>
 
   <PropertyGroup>

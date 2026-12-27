@@ -194,6 +194,34 @@
         null
       ]
     },
+    "hosting": {
+      "enum": [
+        "agency",
+        "commercialCloud",
+        "governmentCloud",
+        "hybrid",
+        "",
+        null
+      ]
+    },
+    "softwareType": {
+      "enum": [
+        "cots",
+        "gots",
+        "other",
+        "",
+        null
+      ]
+    },
+    "fips199": {
+      "enum": [
+        "low",
+        "moderate",
+        "high",
+        "",
+        null
+      ]
+    },
     "designation": {
       "type": "object",
       "additionalProperties": false,
@@ -300,6 +328,33 @@
               "$ref": "#/$defs/date"
             },
             "approvedBy": {
+              "$ref": "#/$defs/text"
+            },
+            "criticalFunction": {
+              "$ref": "#/$defs/trueOrFalse"
+            },
+            "fismaId": {
+              "$ref": "#/$defs/text"
+            },
+            "fips199": {
+              "$ref": "#/$defs/fips199"
+            },
+            "hvaId": {
+              "$ref": "#/$defs/text"
+            },
+            "softwareType": {
+              "$ref": "#/$defs/softwareType"
+            },
+            "softwareVendor": {
+              "$ref": "#/$defs/text"
+            },
+            "hosting": {
+              "$ref": "#/$defs/hosting"
+            },
+            "cloudProvider": {
+              "$ref": "#/$defs/text"
+            },
+            "dataTypes": {
               "$ref": "#/$defs/text"
             }
           },
