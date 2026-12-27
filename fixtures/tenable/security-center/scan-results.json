@@ -1,0 +1,61 @@
+{
+  "type": "regular",
+  "response": {
+    "usable": [
+      {
+        "id": "101",
+        "name": "west-weekly-tls",
+        "description": "",
+        "status": "Completed",
+        "repository": {
+          "id": "7",
+          "name": "West"
+        },
+        "startTime": "1796094000",
+        "finishTime": "1796095800"
+      },
+      {
+        "id": "94",
+        "name": "west-weekly-tls",
+        "description": "",
+        "status": "Completed",
+        "repository": {
+          "id": "7",
+          "name": "West"
+        },
+        "startTime": "1795489200",
+        "finishTime": "1795491000"
+      },
+      {
+        "id": "102",
+        "name": "other-repository",
+        "description": "",
+        "status": "Completed",
+        "repository": {
+          "id": "8",
+          "name": "West"
+        },
+        "startTime": "1796094000",
+        "finishTime": "1796095800"
+      }
+    ],
+    "manageable": [
+      {
+        "id": "101",
+        "name": "west-weekly-tls",
+        "description": "",
+        "status": "Completed",
+        "repository": {
+          "id": "7",
+          "name": "West"
+        },
+        "startTime": "1796094000",
+        "finishTime": "1796095800"
+      }
+    ]
+  },
+  "error_code": 0,
+  "error_msg": "",
+  "warnings": [],
+  "timestamp": 1796180400
+}

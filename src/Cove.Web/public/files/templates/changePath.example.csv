@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,pathKind,leadDays,needsOutage,needsSupplier,needsEquipment,notes
+changePath,,product,Payroll Client,Payroll Client,5.0.0,,,,declared,configuration,14,false,false,false,Enable the hybrid group in the client profile

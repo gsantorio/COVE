@@ -1,0 +1,342 @@
+using System.Text.Json;
+using Cove.Domain.Classification;
+using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
+using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cove.Data.Queries;
+
+public sealed record AssetDto(Guid Id, string Name, string? AssetClass, string? OperatingSystem, string? ClientGroup, Guid? SystemId, string? SystemName, IReadOnlyList<string> Hostnames,
+    IReadOnlyList<string> Addresses, IReadOnlyList<string> Endpoints, IReadOnlyList<string> Software, string Source, DateTimeOffset UpdatedAt, DateTimeOffset? RetiredAt, Guid? MergedInto, bool Discovered = false)
+{
+    /// <summary>The connections that hold a record of this asset, by name. The record itself is counted once.</summary>
+    public IReadOnlyList<string> SeenBy { get; init; } = [];
+}
+public sealed record ApplicationDto(Guid Id, string Name, string? SystemClass, string? Environment, string? Lifecycle, string? Criticality, bool? HighValue, DateOnly? DataSensitivityEndDate,
+    OwnerDto? Owner, int Services, int Assets, bool Excluded, DateTimeOffset? RetiredAt)
+{
+    /// <summary>The connections that hold a record of this system, by name. The system itself is counted once.</summary>
+    public IReadOnlyList<string> SeenBy { get; init; } = [];
+}
+public sealed record CertificateUseDto(string Role, int? ChainPosition, Guid? ObservationId, string? Hostname, int? Port, string EvidenceState, string Method, DateTimeOffset? ObservedAt);
+public sealed record CertificateDto(Guid Id, string Sha256, string? SubjectCommonName, IReadOnlyList<string> SubjectAlternativeNames, string? IssuerCommonName, string? SerialNumber,
+    DateTimeOffset? NotBefore, DateTimeOffset? NotAfter, int? DaysToExpiry, string? SubjectKeyAlgorithm, int? SubjectKeyBits, string SubjectKeyClassification, string? SignatureAlgorithm,
+    string SignatureClassification, string Origin, string EvidenceState, int ObservedUses, string Binding, IReadOnlyList<CertificateUseDto> Uses, Guid? EvidenceId, string Source,
+    string SubjectKeyStanding = AlgorithmStanding.Unknown, string? SubjectKeyWeaknessReason = null, string SignatureStanding = AlgorithmStanding.Unknown, string? SignatureWeaknessReason = null,
+    bool Replaced = false);
+public sealed record BomSummaryDto(Guid Id, string? SerialNumber, int? DocumentVersion, string SpecVersion, string? RootName, string? RootVersion, string? SupplierName, string? ArtifactDigest,
+    int ComponentCount, int DependencyCount, int CryptoAssets, IReadOnlyList<string> UnresolvedReferences, bool HadSignature, string MatchMethod, string? DeployedOn, string EvidenceState,
+    DateTimeOffset? CreatedAt, DateTimeOffset KnownAt, string Source, Guid? EvidenceId);
+public sealed record BomComponentDto(Guid Id, string BomRef, string? ParentBomRef, string ComponentType, string Name, string? Version, string? Purl, string? CryptoAssetType, string? Primitive,
+    string? ParameterSetIdentifier, string? Function, string? Classification, bool ObservedInUse, Guid? EvidenceId,
+    string? Standing, string? Weakness, string? WeaknessReason);
+public sealed record BomDependencyDto(string Ref, IReadOnlyList<string> DependsOn, IReadOnlyList<string> Provides);
+public sealed record BomDetailDto(BomSummaryDto Summary, IReadOnlyList<BomComponentDto> Components, IReadOnlyList<BomDependencyDto> Dependencies, string Note);
+public sealed record SupplierStatementDto(Guid Id, string Supplier, string Product, string? Release, string StatementKind, string? TargetRelease, DateOnly? CommittedDate, string? Capability,
+    string? Reference, DateOnly? FollowUpDate, string EvidenceState, DateTimeOffset? StatedAt, int DeployedOn, string Source, Guid? EvidenceId, string Note);
+public sealed record CryptoUseDto(string Function, string Algorithm, string? RawId, string Classification, string? Family, IReadOnlyList<string> Components, string EvidenceState, string Method,
+    string SubjectKind, string Subject, Guid? ServiceId, Guid? SegmentId, string? Provider, string? Parameters, string? Peer, int Count, DateTimeOffset? FirstSeen, DateTimeOffset? LastSeen,
+    string? UnknownReason, string RegistryVersion, string Standing = AlgorithmStanding.Unknown, string? Weakness = null, string? WeaknessReason = null);
+public sealed record ConnectorHealthDto(Guid Id, string Code, string Name, string AdapterKind, string Status, string Verification, bool Paused, int? ScheduleMinutes, DateTimeOffset? NextRunAt,
+    DateTimeOffset? LastSuccessfulRunAt, DateTimeOffset? LastAttemptAt, string? LastOutcome, string? LastFailure, bool LastRunEmpty, int? FreshnessLimitMinutes, int? LagMinutes, bool Stale,
+    int Backlog, ImportCountsDto? LastRunCounts, string? StoppedReason, bool HasCheckpoint, string? LastRunId);
+
+public sealed record ScannedServerDto(string? Address, string? Hostname, IReadOnlyList<int> Ports, int Results, DateTimeOffset? LastTestedAt, IReadOnlyList<string> Sources);
+/// <param name="Total">All such servers. At most 200 are listed.</param>
+public sealed record ScannedOutsideDto(int Total, IReadOnlyList<ScannedServerDto> Items);
+
+/// <summary>Inventory and source-fact lists. Each fact keeps its own evidence state; nothing here promotes one into another.</summary>
+public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
+{
+    private static IReadOnlyList<string> List(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<string>>(json, Canonical.Json) ?? [];
+
+    /// <summary>The most rows the lists of systems, certificates and supplier statements hold.</summary>
+    public const int MaxRows = 2000;
+
+    public async Task<List<AssetDto>> AssetsAsync(string? search, Guid? systemId, bool includeRetired, int limit, CancellationToken ct)
+    {
+        // A record of a second connection for the same thing is part of the one that counts, not a retired asset of its own.
+        var q = db.Assets.AsNoTracking().Where(a => a.SupersededById == null || a.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix));
+        if (!includeRetired) q = q.Where(a => a.RetiredAt == null);
+        if (systemId is { } sid) q = q.Where(a => a.SystemId == sid);
+        if (search is { Length: > 0 })
+            q = q.Where(a => Search.Has(a.Name, search) || db.AssetAliases.Any(x => (x.AssetId == a.Id || db.Assets.Any(t => t.Id == x.AssetId && t.SupersededById == a.Id)) && Search.Has(x.Value, search)) || (a.ClientGroup != null && Search.Has(a.ClientGroup, search)));
+        var assets = await q.OrderBy(a => a.Name).ThenBy(a => a.Id).Take(limit).ToListAsync(ct);
+        var ids = assets.Select(a => a.Id).ToList();
+        var twins = await db.Assets.AsNoTracking().Where(t => t.SupersededById != null && ids.Contains(t.SupersededById.Value)).Select(t => new { t.Id, Into = t.SupersededById!.Value, t.SourceInstanceId }).ToListAsync(ct);
+        var holders = twins.ToLookup(t => t.Into, t => t.SourceInstanceId);
+        var into = twins.ToDictionary(t => t.Id, t => t.Into);
+        var records = ids.Concat(into.Keys).ToList();
+        var aliases = (await db.AssetAliases.AsNoTracking().Where(a => records.Contains(a.AssetId) && a.ValidTo == null).ToListAsync(ct)).Select(a => new { AssetId = into.GetValueOrDefault(a.AssetId, a.AssetId), a.AliasKind, a.Value }).Distinct().ToList();
+        // A port that only the second connection lists is on this asset too.
+        var endpoints = (await db.Endpoints.AsNoTracking().Where(e => records.Contains(e.AssetId) && e.RetiredAt == null).ToListAsync(ct)).Select(e => new { AssetId = into.GetValueOrDefault(e.AssetId, e.AssetId), e.Hostname, e.Port, e.Transport }).ToList();
+        var software = await db.Deployments.AsNoTracking().Where(d => d.AssetId != null && ids.Contains(d.AssetId.Value) && d.RetiredAt == null).ToListAsync(ct);
+        var systems = await db.Systems.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var merges = await db.AssetMerges.AsNoTracking().Where(m => m.Status == "active" && ids.Contains(m.MergedAssetId)).ToDictionaryAsync(m => m.MergedAssetId, m => m.SurvivingAssetId, ct);
+        return [.. assets.Select(a => new AssetDto(a.Id, a.Name, a.AssetClass, a.OperatingSystem, a.ClientGroup, a.SystemId, a.SystemId is { } s ? systems.GetValueOrDefault(s) : null,
+            [.. aliases.Where(x => x.AssetId == a.Id && x.AliasKind == "hostname").Select(x => x.Value).Order(StringComparer.Ordinal)],
+            [.. aliases.Where(x => x.AssetId == a.Id && x.AliasKind == "address").Select(x => x.Value).Order(StringComparer.Ordinal)],
+            [.. endpoints.Where(e => e.AssetId == a.Id).Select(e => $"{e.Hostname}:{e.Port}/{e.Transport}").Order(StringComparer.Ordinal)],
+            [.. software.Where(d => d.AssetId == a.Id).Select(d => d.Product + " " + (d.Release ?? "unknown release") + " (installed)").Order(StringComparer.Ordinal)],
+            sources.GetValueOrDefault(a.SourceInstanceId, ""), a.UpdatedAt, a.RetiredAt, merges.TryGetValue(a.Id, out var kept) ? kept : null, a.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal))
+        { SeenBy = SeenBy(sources, a.SourceInstanceId, holders[a.Id]) })];
+    }
+
+    private static List<string> SeenBy(Dictionary<Guid, string> sources, Guid owner, IEnumerable<Guid> others) =>
+        [.. others.Prepend(owner).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)];
+
+    public async Task<List<ApplicationDto>> ApplicationsAsync(string? search, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var systems = await db.Systems.AsNoTracking().Where(s => s.SupersededById == null && (search == null || Search.Has(s.Name, search))).OrderBy(s => s.Name).Take(MaxRows).ToListAsync(ct);
+        var ids = systems.Select(s => s.Id).ToList();
+        var services = await db.Services.AsNoTracking().Where(s => s.SystemId != null && s.RetiredAt == null).GroupBy(s => s.SystemId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var assets = await db.Assets.AsNoTracking().Where(s => s.SystemId != null && s.RetiredAt == null).GroupBy(s => s.SystemId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var excluded = (await db.ScopeExclusions.AsNoTracking().Where(e => e.Status == "approved" && e.ExpiresAt > now).Select(e => e.SystemId).ToListAsync(ct)).ToHashSet();
+        var owners = (await db.OwnerAssignments.AsNoTracking().Where(o => o.SubjectKind == "system" && ids.Contains(o.SubjectId) && o.Responsibility == "service" && o.EffectiveTo == null).ToListAsync(ct))
+            .GroupBy(o => o.SubjectId).ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.EffectiveFrom).Select(o => new OwnerDto(o.OwnerName ?? o.OwnerReference ?? "Unnamed owner", o.OwnerReference, o.SupportGroup, null)).First());
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var holders = (await db.Systems.AsNoTracking().Where(t => t.SupersededById != null && ids.Contains(t.SupersededById.Value)).Select(t => new { Into = t.SupersededById!.Value, t.SourceInstanceId }).ToListAsync(ct)).ToLookup(t => t.Into, t => t.SourceInstanceId);
+        return [.. systems.Select(s => new ApplicationDto(s.Id, s.Name, s.SystemClass, s.Environment, s.Lifecycle, s.Criticality, s.HighValue, s.DataSensitivityEndDate, owners.GetValueOrDefault(s.Id),
+            services.GetValueOrDefault(s.Id), assets.GetValueOrDefault(s.Id), excluded.Contains(s.Id), s.RetiredAt) { SeenBy = SeenBy(sources, s.SourceInstanceId, holders[s.Id]) })];
+    }
+
+    /// <summary>
+    /// A server sends its own certificate and the authorities above it in one answer, and a scan may ask the same place
+    /// twice in a row. Sightings this close together are one look at the place, so none of them replaces another.
+    /// shortcut: a scan that takes longer than this between two certificates of one place would call the first replaced.
+    /// </summary>
+    private static readonly TimeSpan SameScan = TimeSpan.FromMinutes(10);
+
+    /// <param name="among">Only these certificates, applied before the list is cut.</param>
+    public async Task<List<CertificateDto>> CertificatesAsync(string? search, int? expiringWithinDays, Guid? only, CancellationToken ct, IReadOnlyCollection<Guid>? among = null)
+    {
+        var now = clock.GetUtcNow();
+        var q = db.Certificates.AsNoTracking().Where(c => only == null || c.Id == only);
+        if (among is not null) q = q.Where(c => among.Contains(c.Id));
+        if (search is { Length: > 0 }) q = q.Where(c => c.Sha256.StartsWith(search) || (c.SubjectCommonName != null && Search.Has(c.SubjectCommonName, search)) || (c.IssuerCommonName != null && Search.Has(c.IssuerCommonName, search)));
+        if (expiringWithinDays is { } days) { var limit = now.AddDays(days); q = q.Where(c => c.NotAfter != null && c.NotAfter <= limit); }
+        var certificates = await q.OrderBy(c => c.NotAfter == null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
+        var shas = certificates.Select(c => c.Sha256).ToList();
+        var uses = await db.CertificateUses.AsNoTracking().Where(u => shas.Contains(u.Sha256)).OrderBy(u => u.ObservedAt).ToListAsync(ct);
+        // A flow that reported this fingerprint is also an observed use, even when the source sent no separate use record.
+        // One row per place it was seen, however many connections there were, so a busy source cannot grow the answer.
+        var flowUses = (await db.FlowRevisions.AsNoTracking().Where(r => r.CertificateSha256 != null && shas.Contains(r.CertificateSha256) && db.Flows.Any(f => f.Id == r.FlowId))
+                .GroupBy(r => new { r.CertificateSha256, r.Sni, r.DestinationPort })
+                .Select(g => new { g.Key.CertificateSha256, g.Key.Sni, g.Key.DestinationPort, ObservedAt = g.Min(r => r.ObservedAt) }).ToListAsync(ct))
+            .ToLookup(f => f.CertificateSha256);
+        var usesOf = uses.ToLookup(u => u.Sha256);
+        // A place is a host and port. What a source saw there last is what is in use there now.
+        var hosts = uses.Where(u => u.Hostname != null && u.Port != null).Select(u => u.Hostname!).Distinct().ToList();
+        var sightings = hosts.Count == 0 ? [] : (await db.CertificateUses.AsNoTracking().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
+                .GroupBy(u => new { u.Hostname, u.Port, u.Sha256 }).Select(g => new { g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
+            .Select(x => (Place: (x.Hostname!, x.Port!.Value), x.Sha256, At: x.At!.Value)).ToList();
+        var newestAt = sightings.GroupBy(x => x.Place).ToDictionary(g => g.Key, g => g.Max(x => x.At));
+        var lastAt = sightings.ToDictionary(x => (x.Sha256, x.Place), x => x.At);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return [.. certificates.Select(c =>
+        {
+            var mine = usesOf[c.Sha256].Select(u => new CertificateUseDto(u.Role, u.ChainPosition, u.FlowId, u.Hostname, u.Port, u.EvidenceState, u.Method, u.ObservedAt)).ToList();
+            foreach (var f in flowUses[c.Sha256].Where(f => !mine.Any(m => m.Hostname == f.Sni && m.Port == f.DestinationPort)).ToList())
+                mine.Add(new CertificateUseDto("serverLeaf", null, null, f.Sni, f.DestinationPort, EvidenceState.Observed, ObservationMethod.Packet, f.ObservedAt));
+            // Replaced: every place it was seen has since been seen without it. One never seen at a place is not replaced.
+            var places = mine.Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!, u.Port!.Value)).Distinct().ToList();
+            var replaced = places.Count > 0 && places.All(p => lastAt.TryGetValue((c.Sha256, p), out var at) && newestAt[p] - at > SameScan);
+            var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
+            var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);
+            return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
+                c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
+                mine.Count == 0 ? "Not seen in use. An issued certificate does not show where, or whether, a server uses it." : $"Seen in use {(mine.Count == 1 ? "once" : $"{mine.Count} times")}.", mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
+                key.Standing, key.WeaknessReason, signature.Standing, signature.WeaknessReason, replaced);
+        })];
+    }
+
+    public async Task<List<BomSummaryDto>> BomsAsync(Guid? only, CancellationToken ct)
+    {
+        var documents = await db.BomDocuments.AsNoTracking().Where(d => d.RetiredAt == null && (only == null || d.Id == only)).OrderBy(d => d.RootName).ThenBy(d => d.RootVersion).ThenBy(d => d.Id).Take(1000).ToListAsync(ct);
+        var ids = documents.Select(d => d.Id).ToList();
+        var crypto = await db.BomComponents.AsNoTracking().Where(c => ids.Contains(c.DocumentId) && c.CryptoAssetType != null).GroupBy(c => c.DocumentId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var deploymentIds = documents.Where(d => d.DeploymentId != null).Select(d => d.DeploymentId!.Value).ToList();
+        var deployed = await (from p in db.Deployments.AsNoTracking() where deploymentIds.Contains(p.Id) join a in db.Assets.AsNoTracking() on p.AssetId equals a.Id select new { p.Id, Text = p.Product + " " + p.Release + " on " + a.Name }).ToDictionaryAsync(x => x.Id, x => x.Text, ct);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return [.. documents.Select(d => new BomSummaryDto(d.Id, d.SerialNumber, d.DocumentVersion, d.SpecVersion, d.RootName, d.RootVersion, d.SupplierName, d.ArtifactDigest, d.ComponentCount, d.DependencyCount,
+            crypto.GetValueOrDefault(d.Id), List(d.UnresolvedReferencesJson), d.HadSignature, d.MatchMethod, d.DeploymentId is { } p ? deployed.GetValueOrDefault(p) : null, EvidenceState.Declared,
+            d.CreatedAtSource, d.FirstKnownAt, sources.GetValueOrDefault(d.SourceInstanceId, ""), d.CurrentRevisionId))];
+    }
+
+    /// <summary>
+    /// Rebuilds the stored bill from the current revision of each of its rows and writes a derived CycloneDX document.
+    /// The derived document has its own identity and names its source; nothing is invented and retired rows are left out.
+    /// </summary>
+    public async Task<Cove.Connectors.CycloneDx.BomExport?> ExportBomAsync(Guid id, string specVersion, DateTimeOffset createdAt, CancellationToken ct)
+    {
+        var document = await db.BomDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && d.RetiredAt == null, ct);
+        if (document?.CurrentRevisionId is null) return null;
+        var revisionIds = new List<Guid> { document.CurrentRevisionId.Value };
+        revisionIds.AddRange(await db.BomComponents.AsNoTracking().Where(c => c.DocumentId == id && c.RetiredAt == null && c.CurrentRevisionId != null).Select(c => c.CurrentRevisionId!.Value).ToListAsync(ct));
+        revisionIds.AddRange(await db.BomDependencies.AsNoTracking().Where(d => d.DocumentId == id && d.RetiredAt == null && d.CurrentRevisionId != null).Select(d => d.CurrentRevisionId!.Value).ToListAsync(ct));
+        var extracts = await db.SourceRecordRevisions.AsNoTracking().Where(r => revisionIds.Contains(r.Id)).OrderBy(r => r.RecordKind).ThenBy(r => r.NativeKey).Select(r => r.ExtractJson).ToListAsync(ct);
+        var model = Cove.Connectors.CycloneDx.BomModel.From(extracts.Select(Canonical.Deserialize));
+        return Cove.Connectors.CycloneDx.CycloneDxExporter.Export(model, new Cove.Connectors.CycloneDx.ExportOptions(specVersion, $"{document.SiteId:N}/{document.Id:N}", createdAt));
+    }
+
+    public async Task<BomDetailDto?> BomAsync(Guid id, CancellationToken ct)
+    {
+        var summary = (await BomsAsync(id, ct)).FirstOrDefault();
+        if (summary is null) return null;
+        var components = await db.BomComponents.AsNoTracking().Where(c => c.DocumentId == id && c.RetiredAt == null).OrderBy(c => c.BomRef).ToListAsync(ct);
+        var dependencies = await db.BomDependencies.AsNoTracking().Where(d => d.DocumentId == id && d.RetiredAt == null).OrderBy(d => d.Ref).ToListAsync(ct);
+        // "Observed in use" is true only when a flow in this site actually selected an algorithm with the same registered identity.
+        var observedGroups = (await db.Flows.AsNoTracking().Where(f => f.SelectedGroup != null).Select(f => f.SelectedGroup!).Distinct().ToListAsync(ct))
+            .Select(g => AlgorithmRegistry.ClassifyGroup(g).NumericId).Where(n => n != null).ToHashSet();
+        return new BomDetailDto(summary, [.. components.Select(c =>
+        {
+            FunctionClass? fc = c.CryptoAssetType == "algorithm" ? Declared(c.Name, c.Primitive, c.ParameterSetIdentifier) : null;
+            var observed = fc is { Function: CryptoFunction.KeyEstablishment } && AlgorithmRegistry.ClassifyGroup(fc.Algorithm.RawName).NumericId is { } n && observedGroups.Contains(n);
+            return new BomComponentDto(c.Id, c.BomRef, c.ParentBomRef, c.ComponentType, c.Name, c.Version, c.Purl, c.CryptoAssetType, c.Primitive, c.ParameterSetIdentifier, fc?.Function, c.Classification, observed, c.CurrentRevisionId, fc?.Algorithm.Standing, fc?.Algorithm.Weakness, fc?.Algorithm.WeaknessReason);
+        })], [.. dependencies.Select(d => new BomDependencyDto(d.Ref, List(d.DependsOnJson), List(d.ProvidesJson)))],
+            "A component listed here is a declared dependency of the artifact. It does not show that the code ran or that an algorithm was negotiated.");
+    }
+
+    public async Task<List<SupplierStatementDto>> SuppliersAsync(string? search, CancellationToken ct)
+    {
+        var rows = await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null && (search == null || Search.Has(s.Supplier, search) || Search.Has(s.Product, search)))
+            .OrderBy(s => s.Supplier).ThenBy(s => s.Product).ThenBy(s => s.Release).Take(MaxRows).ToListAsync(ct);
+        var installed = await db.Deployments.AsNoTracking().Where(d => d.RetiredAt == null && d.AssetId != null).GroupBy(d => new { d.Product, d.Release }).Select(g => new { g.Key.Product, g.Key.Release, N = g.Count() }).ToListAsync(ct);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return [.. rows.Select(s => new SupplierStatementDto(s.Id, s.Supplier, s.Product, s.Release, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Capability, s.Reference, s.FollowUpDate, s.EvidenceState, s.ObservedAt,
+            installed.Where(i => string.Equals(i.Product, s.Product, StringComparison.OrdinalIgnoreCase) && (s.Release == null || i.Release == s.Release)).Sum(i => i.N), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.CurrentRevisionId,
+            "A supplier statement is a claim about a release. It changes no observed or tested result."))];
+    }
+
+    /// <summary>What one connection shows. An older suite also names the key exchange and the server's kind of key. They count only where nothing more exact was reported.</summary>
+    internal static IEnumerable<FunctionClass> UsesOf(string? group, string? groupId, string? suite, string? signature)
+    {
+        if (group is not null || groupId is not null) yield return new(CryptoFunction.KeyEstablishment, AlgorithmRegistry.ClassifyGroup(group, groupId));
+        if (signature is not null) yield return new(CryptoFunction.HandshakeAuthentication, AlgorithmRegistry.ClassifySignature(signature));
+        if (suite is null) yield break;
+        foreach (var part in AlgorithmRegistry.ClassifyCipherSuite(suite))
+            if (part.Function == CryptoFunction.KeyEstablishment ? group is null && groupId is null : part.Function != CryptoFunction.HandshakeAuthentication || signature is null)
+                yield return part;
+    }
+
+    /// <summary>A name in a scanner's inventory, read by what the scanner says it is for.</summary>
+    internal static AlgorithmClass Listed(InventoryItem item) => item.Function switch
+    {
+        CryptoFunction.KeyEstablishment => AlgorithmRegistry.ClassifyKeyExchange(item.Name, item.RawId),
+        CryptoFunction.HandshakeAuthentication => AlgorithmRegistry.ClassifySignature(item.Name),
+        // A scanner can name the whole cipher suite. What protects the data is its cipher.
+        CryptoFunction.DataProtection when AlgorithmRegistry.ClassifyCipherSuite(item.Name)[0].Algorithm is { Classification: not CryptoClass.Unknown } cipher => cipher,
+        _ => AlgorithmRegistry.ClassifyDeclared(item.Name).Algorithm,
+    };
+
+    /// <summary>The name of a declared algorithm, with its parameter set when the name does not say it.</summary>
+    internal static string DeclaredName(string name, string? parameterSet) => parameterSet is { Length: > 0 } p && !name.Contains(p, StringComparison.OrdinalIgnoreCase) ? name + "-" + p : name;
+    internal static FunctionClass Declared(string name, string? primitive, string? parameterSet) => AlgorithmRegistry.ClassifyDeclared(DeclaredName(name, parameterSet), primitive);
+
+    /// <summary>
+    /// Distinct cryptographic uses by function. Key establishment, authentication, data protection and hashing are separate
+    /// rows; a hybrid group is one use with both components. Unknown identifiers are listed with the reason (review queue).
+    /// </summary>
+    public async Task<List<CryptoUseDto>> CryptoUsesAsync(QueryWindow w, string? function, string? classification, Guid? serviceId, CancellationToken ct)
+    {
+        var q = from f in db.Flows.AsNoTracking()
+                where f.FirstIngestedAt <= w.AsOf && (serviceId == null || f.ServiceId == serviceId)
+                from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= w.AsOf).OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
+                select new { f.ServiceId, f.SegmentId, r.ObservedAt, r.SelectedGroup, r.SelectedGroupId, r.CipherSuiteName, r.HandshakeSignature, r.Sni, r.DestinationPort, r.ProcessName, r.EvidenceState, r.Method };
+        if (w.From is { } from) q = q.Where(x => x.ObservedAt >= from);
+        if (w.To is { } to) q = q.Where(x => x.ObservedAt < to);
+        var flows = await q.ToListAsync(ct);
+        var segments = await db.ServiceSegments.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var uses = new List<(string Function, AlgorithmClass Alg, string State, string Method, string SubjectKind, string Subject, Guid? ServiceId, Guid? SegmentId, string? Provider, string? Peer, DateTimeOffset? At)>();
+        foreach (var x in flows)
+        {
+            var subject = x.SegmentId is { } sid && segments.TryGetValue(sid, out var name) ? (x.ServiceId is { } v && services.TryGetValue(v, out var sn) ? sn + " / " : "") + name : "Unmatched observation";
+            var peer = x.Sni is null ? null : x.Sni + ":" + x.DestinationPort;
+            void Add(string fn, AlgorithmClass alg) => uses.Add((fn, alg, x.EvidenceState, x.Method, x.SegmentId is null ? "observation" : "segment", subject, x.ServiceId, x.SegmentId, x.ProcessName, peer, x.ObservedAt));
+            foreach (var use in UsesOf(x.SelectedGroup, x.SelectedGroupId, x.CipherSuiteName, x.HandshakeSignature)) Add(use.Function, use.Algorithm);
+        }
+        // Declared algorithms from bills of materials: listed as declared, per document, never merged with observed use.
+        var declared = await (from c in db.BomComponents.AsNoTracking()
+                              where c.CryptoAssetType == "algorithm" && c.RetiredAt == null && c.FirstKnownAt <= w.AsOf
+                              join d in db.BomDocuments.AsNoTracking() on c.DocumentId equals d.Id
+                              select new { c.Name, c.Primitive, c.ParameterSetIdentifier, d.RootName, d.RootVersion, d.SupplierName, c.FirstKnownAt }).ToListAsync(ct);
+        if (serviceId is null)
+            foreach (var c in declared)
+            {
+                var fc = Declared(c.Name, c.Primitive, c.ParameterSetIdentifier);
+                uses.Add((fc.Function, fc.Algorithm, EvidenceState.Declared, ObservationMethod.Manifest, "bom", $"{c.RootName} {c.RootVersion}", null, null, c.SupplierName, null, null));
+            }
+        // Scanner cipher inventories: what an endpoint offered when it was tested. Offered is capability, never observed use.
+        if (serviceId is null)
+        {
+            var end = w.To ?? w.AsOf;
+            var inventories = await db.ScanResults.AsNoTracking()
+                .Where(s => s.RecordKind == RecordKinds.CipherInventory && s.RetiredAt == null && s.ItemsJson != null && s.FirstKnownAt <= w.AsOf && (s.ObservedAt == null || s.ObservedAt < end))
+                .Select(s => new { s.ItemsJson, s.TargetHostname, s.TargetAddress, s.Port, s.EvidenceState, s.ObservedAt, s.PluginId }).ToListAsync(ct);
+            foreach (var inventory in inventories)
+            {
+                var target = (inventory.TargetHostname ?? inventory.TargetAddress ?? "unknown target") + ":" + inventory.Port;
+                foreach (var item in JsonSerializer.Deserialize<List<InventoryItem>>(inventory.ItemsJson!, Canonical.Json) ?? [])
+                {
+                    var alg = Listed(item);
+                    uses.Add((item.Function, alg, inventory.EvidenceState, ObservationMethod.Scanner, "endpoint", target, null, null, "plugin " + inventory.PluginId, target, inventory.ObservedAt));
+                }
+            }
+        }
+        var rows = uses.GroupBy(u => (u.Function, Name: u.Alg.RawName, u.Alg.NumericId, u.State, u.Method, u.SubjectKind, u.Subject, u.ServiceId, u.SegmentId, u.Provider, u.Peer)).Select(g =>
+        {
+            var alg = g.First().Alg;
+            return new CryptoUseDto(g.Key.Function, g.Key.Name, alg.NumericId, alg.Classification, alg.Family == "unknown" ? null : alg.Family, alg.Components, g.Key.State, g.Key.Method, g.Key.SubjectKind, g.Key.Subject,
+                g.Key.ServiceId, g.Key.SegmentId, g.Key.Provider, alg.ParameterSet, g.Key.Peer, g.Count(), g.Min(u => u.At), g.Max(u => u.At), alg.UnknownReason, AlgorithmRegistry.Version, alg.Standing, alg.Weakness, alg.WeaknessReason);
+        });
+        if (function is { Length: > 0 }) rows = rows.Where(r => r.Function == function);
+        if (classification is { Length: > 0 }) rows = rows.Where(r => r.Classification == classification);
+        return [.. rows.OrderBy(r => r.Function, StringComparer.Ordinal).ThenBy(r => r.Subject, StringComparer.Ordinal).ThenBy(r => r.Algorithm, StringComparer.Ordinal).ThenBy(r => r.Provider, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Servers a scanner tested that match nothing in inventory, one row per address, newest first. Their results are kept
+    /// and count for no system until inventory, a network scan or traffic adds the server.
+    /// </summary>
+    public async Task<ScannedOutsideDto> ScannedOutsideInventoryAsync(Guid? sourceId, Guid? importRunId, CancellationToken ct)
+    {
+        var rows = await (from s in db.ScanResults.AsNoTracking()
+                          where s.MatchStatus == MatchStatus.Unresolved && s.RetiredAt == null && (s.TargetAddress != null || s.TargetHostname != null) && (sourceId == null || s.SourceInstanceId == sourceId)
+                              && (importRunId == null || db.SourceRecordRevisions.Any(r => r.Id == s.CurrentRevisionId && r.ImportRunId == importRunId))
+                          group s by new { s.TargetAddress, s.TargetHostname, s.Port, s.SourceInstanceId } into g
+                          select new { g.Key.TargetAddress, g.Key.TargetHostname, g.Key.Port, g.Key.SourceInstanceId, Last = g.Max(s => s.ObservedAt), N = g.Count() }).ToListAsync(ct);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var servers = rows.GroupBy(r => (r.TargetAddress ?? r.TargetHostname)!, StringComparer.OrdinalIgnoreCase).Select(g => new ScannedServerDto(g.Select(r => r.TargetAddress).FirstOrDefault(a => a != null), g.Select(r => r.TargetHostname).FirstOrDefault(h => h != null),
+                [.. g.Select(r => r.Port).OfType<int>().Where(p => p > 0).Distinct().Order()], g.Sum(r => r.N), g.Max(r => r.Last), [.. g.Select(r => sources.GetValueOrDefault(r.SourceInstanceId)).OfType<string>().Distinct().Order(StringComparer.OrdinalIgnoreCase)]))
+            .OrderByDescending(s => s.LastTestedAt).ThenBy(s => s.Address ?? s.Hostname, StringComparer.Ordinal).ToList();
+        return new ScannedOutsideDto(servers.Count, [.. servers.Take(200)]);
+    }
+
+    /// <summary>Per-source freshness, lag, backlog and last outcome. A failed or skipped feed never looks like a successful empty one.</summary>
+    public async Task<List<ConnectorHealthDto>> ConnectorHealthAsync(Guid? only, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var sources = await db.SourceInstances.AsNoTracking().Where(s => s.RemovedAt == null && (only == null || s.Id == only)).OrderBy(s => s.Code).ToListAsync(ct);
+        var ids = sources.Select(s => s.Id).ToList();
+        var runs = await db.ImportRuns.AsNoTracking().Where(r => ids.Contains(r.SourceInstanceId) && r.Mode == "commit").GroupBy(r => r.SourceInstanceId)
+            .Select(g => new { g.Key, Last = g.OrderByDescending(r => r.Number).First(), LastGood = g.Where(r => r.Status == ImportStatus.Succeeded || r.Status == ImportStatus.Partial).Max(r => r.FinishedAt), Backlog = g.Count(r => r.Status == ImportStatus.Queued || r.Status == ImportStatus.Running) })
+            .ToListAsync(ct);
+        return [.. sources.Select(s =>
+        {
+            var run = runs.FirstOrDefault(r => r.Key == s.Id);
+            var lag = run?.LastGood is { } good ? (int?)Math.Floor((now - good).TotalMinutes) : null;
+            var stale = s.FreshnessLimitMinutes is { } limit && (lag is null || lag > limit);
+            var status = s.StoppedReason is not null ? "stopped" : s.Paused ? "paused" : run is null ? "neverRun" : run.Last.Status == ImportStatus.Failed ? "failing"
+                // Every record of the last delivery was turned away: the source answered, and gave COVE nothing it can use.
+                // Rows it already has are delivered, not turned away: a file sent again with the same known gaps is no trouble.
+                : run.Last is { Accepted: 0, Duplicate: 0, Rejected: > 0 } ? "rejecting" : stale ? "stale" : "ok";
+            return new ConnectorHealthDto(s.Id, s.Code, s.Name, s.AdapterKind, status, s.Verification, s.Paused, s.ScheduleMinutes, s.NextRunAt, run?.LastGood, run?.Last.CreatedAt, run?.Last.Status,
+                run?.Last.Status == ImportStatus.Failed ? run.Last.FailureCode : null, run?.Last is { Status: ImportStatus.Succeeded, Total: 0 }, s.FreshnessLimitMinutes, lag, stale, run?.Backlog ?? 0,
+                run is null ? null : new ImportCountsDto(run.Last.Total, run.Last.Accepted, run.Last.Rejected, run.Last.Duplicate, run.Last.Unresolved), s.StoppedReason, s.CheckpointJson is not null, run?.Last.PublicId);
+        })];
+    }
+}

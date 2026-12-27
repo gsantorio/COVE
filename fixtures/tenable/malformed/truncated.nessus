@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<NessusClientData_v2>
+  <Policy>
+    <policyName>synthetic</policyName>
+    <Preferences>
+      <ServerPreferences>
+        <preference><name>synthetic credential</name><value>PLANTED-PROHIBITED-VALUE</value></preference>
+      </ServerPreferences>
+    </Preferences>
+  </Policy>
+  <Report name="west-weekly-tls">
+    <ReportHost name="payroll.example.test">
+      <HostProperties>
+        <tag name="host-ip">198.51.100.20</tag>
+        <tag name="host-fqdn">payroll.example.test</tag>
+        <tag name="HOST_START_TIMESTAMP">1796094000</tag>
+        <tag name="HOST_START">Tue Dec  1 03:00:00 2026</tag>
+        <tag name="HOST_END_TIMESTAMP">1796094360</tag>
+        <tag name="HOST_END">Tue Dec  1 03:06:00 2026</tag>
+        <tag name="operating-system">PLANTED-PROHIBITED-VALUE</tag>
+      </HostProperties>
+      <ReportItem port="0" svc_name="www" protocol="tcp" severity="0" pluginID="19506" pluginName="Nessus Scan Information" pluginFamily="General">
+        <description>Synthetic description. PLANTED-PROHIBITED-VALUE</description>
+        <plugin_modification_date>2025/12/08</plugin_modification_date>
+        <script_version>1.1</script_version>
+        <plugin_output>PLANTED-PROHIBITED-VALUE</plugin_output>
+      </ReportItem>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="277653" pluginName="Remote Services Using Post-Quantum Ciphers" pluginFamily="General">
+        <description>Synthetic description. PLANTED-PROHIBITED-VALUE</description>
+        <plugin_modification_date>2025/12/08</plugin_modification_date>
+        <script_version>1.1</script_version>
+        <plugin_output>COVE-SYNTHETIC-LAYOUT synthetic-1
+Offered groups:
+  - X25519MLKEM768
+  - X25519
+  - secp256r1</plugin_output>
+      </ReportItem>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="277652" pluginName="Target Cipher Inventory" pluginFamily="General">
+        <description>Synthetic description. PLANTED-PROHIBITED-VALUE</description>
+        <plugin_modification_date>2025/12/08</plugin_modification_date>
+        <script_version>1.1</script_version>
+        <plugin_output>PLANTED-PROHIBITED-VALUE</plugin_output>
+        <attachment name="cipher-inventory.synthetic.json" type="application/json"/>
+      </ReportItem>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="56984" pluginName="SSL / TLS Versions Supported" pluginFamily="General">
+        <description>Synthetic description. PLANTED-PROHIBITED-VALUE</description>
+        <plugin_modification_date>2025/12/08</plugin_modification_date>
+        <script_version>1.1</script_version>
+      </ReportItem>
+    </ReportHost>
+    <ReportHost name="timekeeping.example.test">
+      <HostProperties>
+        <tag name="host-ip">198.51.100.31</tag>
+        <tag name="host-fqdn">timekeeping.example.test</tag>
+        <tag name="HOST_START_TIMESTAMP">

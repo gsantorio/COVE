@@ -1,0 +1,81 @@
+# Isolated target for tools/restore-test.sh. Do not start it by hand.
+# It has its own project, volumes, secrets and one internal network: no published port, no default route and no running
+# worker, so nothing here can reach a source system, start queued work or deliver a notice.
+name: cove-restore
+
+x-app: &app
+  image: ${COVE_RESTORE_IMAGE:?set by tools/restore-test.sh}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [isolated]
+  secrets: [cove_db_password, demo_token_key]
+  volumes: [evidence:/var/lib/cove/evidence, keys:/var/lib/cove/keys]
+  environment:
+    Cove__Environment: Demo
+    Cove__Database__ConnectionString: "Host=db;Port=5432;Database=cove;Username=cove_service"
+    Cove__Database__PasswordFile: /run/secrets/cove_db_password
+    Cove__EvidenceStore__Kind: Directory
+    Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence
+    Cove__Identity__SessionKeyRingPath: /var/lib/cove/keys
+    Cove__Demo__SignInEnabled: "true"
+    Cove__Demo__SampleDataEnabled: "true"
+    Cove__Demo__MachineTokenKeyFile: /run/secrets/demo_token_key
+
+services:
+  db:
+    image: &postgres postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    user: "999:999"
+    environment: { POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password }
+    secrets: [postgres_password]
+    volumes: [db:/var/lib/postgresql]
+    networks: [isolated]
+    read_only: true
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999,mode=0775"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+      start_period: 5s
+
+  # Makes the roles and an empty database, as an installation does. Rights and row security in a backup name these roles.
+  dbsetup:
+    image: *postgres
+    profiles: [tools]
+    user: "999:999"
+    entrypoint: ["/bin/bash", "/run/cove/dbsetup.sh"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [isolated]
+    secrets: [postgres_password, cove_db_password, cove_migrator_password]
+    volumes: ["../package/dbsetup.sh:/run/cove/dbsetup.sh:ro"]
+
+  api:
+    <<: *app
+
+  # Generates one report that is already queued and exits. Never started by `up`.
+  run-report:
+    <<: *app
+    profiles: [tools]
+    entrypoint: ["dotnet", "/app/worker/Cove.Worker.dll", "run-report"]
+
+networks:
+  isolated: { internal: true }
+
+volumes:
+  db: {}
+  evidence: {}
+  keys: {}
+
+secrets:
+  postgres_password: { file: "${COVE_RESTORE_SECRETS:?set by tools/restore-test.sh}/postgres_password" }
+  cove_migrator_password: { file: "${COVE_RESTORE_SECRETS}/cove_migrator_password" }
+  cove_db_password: { file: "${COVE_RESTORE_SECRETS}/cove_db_password" }
+  demo_token_key: { file: "${COVE_RESTORE_SECRETS}/demo_token_key" }

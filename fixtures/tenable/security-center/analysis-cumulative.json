@@ -1,0 +1,131 @@
+{
+  "type": "regular",
+  "response": {
+    "totalRecords": "4",
+    "returnedRecords": 4,
+    "startOffset": "0",
+    "endOffset": "1000",
+    "matchingDataElementCount": "-1",
+    "results": [
+      {
+        "pluginID": "277653",
+        "severity": {
+          "id": "0",
+          "name": "Info",
+          "description": "Informative"
+        },
+        "hasBeenMitigated": "0",
+        "ip": "198.51.100.20",
+        "port": "443",
+        "protocol": "TCP",
+        "pluginName": "Remote Services Using Post-Quantum Ciphers",
+        "firstSeen": "1796094000",
+        "lastSeen": "1796094120",
+        "synopsis": "PLANTED-PROHIBITED-VALUE",
+        "pluginModDate": "1765152000",
+        "pluginText": "<plugin_output>COVE-SYNTHETIC-LAYOUT synthetic-1\nOffered groups:\n  - X25519MLKEM768\n  - X25519\n  - secp256r1</plugin_output>",
+        "dnsName": "payroll.example.test",
+        "macAddress": "PLANTED-PROHIBITED-VALUE",
+        "hostUUID": "00000000-0000-4000-8000-000000000020",
+        "attachment": "",
+        "repository": {
+          "id": "7",
+          "name": "West",
+          "description": "",
+          "dataFormat": "IPv4"
+        }
+      },
+      {
+        "pluginID": "277652",
+        "severity": {
+          "id": "0",
+          "name": "Info",
+          "description": "Informative"
+        },
+        "hasBeenMitigated": "0",
+        "ip": "198.51.100.20",
+        "port": "443",
+        "protocol": "TCP",
+        "pluginName": "Target Cipher Inventory",
+        "firstSeen": "1796094000",
+        "lastSeen": "1796094120",
+        "synopsis": "PLANTED-PROHIBITED-VALUE",
+        "pluginModDate": "1765152000",
+        "pluginText": "<plugin_output>PLANTED-PROHIBITED-VALUE</plugin_output>",
+        "dnsName": "payroll.example.test",
+        "macAddress": "PLANTED-PROHIBITED-VALUE",
+        "hostUUID": "00000000-0000-4000-8000-000000000020",
+        "attachment": {
+          "id": "501",
+          "name": "cipher-inventory.synthetic.json"
+        },
+        "repository": {
+          "id": "7",
+          "name": "West",
+          "description": "",
+          "dataFormat": "IPv4"
+        }
+      },
+      {
+        "pluginID": "277653",
+        "severity": {
+          "id": "0",
+          "name": "Info",
+          "description": "Informative"
+        },
+        "hasBeenMitigated": "0",
+        "ip": "198.51.100.31",
+        "port": "443",
+        "protocol": "TCP",
+        "pluginName": "Remote Services Using Post-Quantum Ciphers",
+        "firstSeen": "1796094000",
+        "lastSeen": "1796094120",
+        "synopsis": "PLANTED-PROHIBITED-VALUE",
+        "pluginModDate": "1765152000",
+        "pluginText": "<plugin_output>COVE-SYNTHETIC-LAYOUT synthetic-1\nOffered groups:\n  - X25519MLKEM768\n  - X25519\n  - secp256r1</plugin_output>",
+        "dnsName": "timekeeping.example.test",
+        "macAddress": "PLANTED-PROHIBITED-VALUE",
+        "hostUUID": "00000000-0000-4000-8000-000000000031",
+        "attachment": "",
+        "repository": {
+          "id": "7",
+          "name": "West",
+          "description": "",
+          "dataFormat": "IPv4"
+        }
+      },
+      {
+        "pluginID": "277650",
+        "severity": {
+          "id": "0",
+          "name": "Info",
+          "description": "Informative"
+        },
+        "hasBeenMitigated": "0",
+        "ip": "198.51.100.41",
+        "port": "443",
+        "protocol": "TCP",
+        "pluginName": "Remote Services Not Using Post-Quantum Ciphers",
+        "firstSeen": "1796094000",
+        "lastSeen": "1796094120",
+        "synopsis": "PLANTED-PROHIBITED-VALUE",
+        "pluginModDate": "1765152000",
+        "pluginText": "<plugin_output>COVE-SYNTHETIC-LAYOUT synthetic-1\nOffered groups:\n  - X25519\n  - secp256r1</plugin_output>",
+        "dnsName": "hr-portal.example.test",
+        "macAddress": "PLANTED-PROHIBITED-VALUE",
+        "hostUUID": "00000000-0000-4000-8000-000000000041",
+        "attachment": "",
+        "repository": {
+          "id": "7",
+          "name": "West",
+          "description": "",
+          "dataFormat": "IPv4"
+        }
+      }
+    ]
+  },
+  "error_code": 0,
+  "error_msg": "",
+  "warnings": [],
+  "timestamp": 1796180400
+}

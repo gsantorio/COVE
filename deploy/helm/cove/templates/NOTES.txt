@@ -1,0 +1,40 @@
+COVE {{ .Chart.AppVersion }} ({{ .Values.environment }}) is installed as {{ include "cove.fullname" . }} in {{ .Release.Namespace }}.
+
+Check the rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- if .Values.ingress.enabled }}
+Console: https://{{ .Values.ingress.host }}/
+{{- else if .Values.route.enabled }}
+Console: kubectl -n {{ .Release.Namespace }} get route {{ include "cove.fullname" . }}
+{{- else }}
+No Ingress or Route is enabled. Service: {{ include "cove.fullname" . }}:{{ .Values.api.service.port }}
+{{- end }}
+{{- if not .Values.demo.signInEnabled }}
+
+First installation: open the console and create the administrator. The page asks for a setup code:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "cove.fullname" . }}-api -- dotnet /app/api/Cove.Api.dll setup-code
+{{- end }}
+{{- if ne .Values.environment "Production" }}
+
+This is a {{ .Values.environment }} instance.
+{{- end }}
+{{- if not .Values.migration.enabled }}
+
+WARNING: the migration job is off. API pods stay not ready until the schema is migrated another way.
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+
+WARNING: NetworkPolicies are off. Any pod that can reach the API can set X-Forwarded-* headers.
+{{- end }}
+{{- if has .Values.database.sslMode (list "Prefer" "Disable") }}
+
+WARNING: the database connection may not be encrypted.
+{{- end }}
+{{- if and (eq .Values.evidenceStore.kind "s3") (hasPrefix "http://" .Values.evidenceStore.s3.endpoint) }}
+
+WARNING: the object store endpoint is not encrypted.
+{{- end }}
+{{- if and (eq .Values.evidenceStore.kind "directory") (not .Values.evidenceStore.directory.readWriteMany) }}
+
+WARNING: the evidence claim is not marked ReadWriteMany. The api, import and report pods must all run on one node.
+{{- end }}

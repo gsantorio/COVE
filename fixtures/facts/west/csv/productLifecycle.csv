@@ -1,0 +1,3 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,edition,maintainer,releaseDate,endOfSupportDate,endOfLifeDate,supportCommitment
+productLifecycle,,product,Payroll Client,Payroll Client,4.2.0,,,,declared,Enterprise,Example Payroll Software,2025-02-10,2027-06-30,2028-06-30,Security fixes until end of support
+productLifecycle,,product,Example Gateway Appliance,Example Gateway Appliance,11.3,,,,declared,Standard,Example Gateway Vendor,2021-09-01,,,

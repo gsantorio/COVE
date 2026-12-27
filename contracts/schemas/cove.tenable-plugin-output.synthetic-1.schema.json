@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.tenable-plugin-output:synthetic-1",
+  "title": "SYNTHETIC COVE example of plugin output text (not Tenable's format)",
+  "description": "COVE-owned text layout for plugins 277650 and 277653 in tests and demonstrations. It does not describe real Tenable output, whose layout COVE has not verified. The first line is a marker that real output does not contain. At most 64 groups, line feeds between lines, surrounding white space ignored.",
+  "type": "string",
+  "pattern": "^COVE-SYNTHETIC-LAYOUT synthetic-1\\nOffered groups:(\\n  - [A-Za-z][A-Za-z0-9_.+-]{0,63}){1,64}$"
+}

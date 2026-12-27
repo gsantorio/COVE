@@ -1,0 +1,40 @@
+{
+  "schema": "cove.facts/1",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "facts": [
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "keyReference": "-----BEGIN PLANTED EXAMPLE"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "hsmReference": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "keyReference": "label payroll-ledger-kek"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,highValue,mission,environment,impact,sensitivityEndDate,approvedBy
+designation,des-001,system,Payroll,,,,,GOV-EX-014,declared,true,Pay staff on time,production,high,2041-12-31,demo:owner.west

@@ -1,0 +1,45 @@
+How to read this: "More → Records → CBOMs" is a path in the menu. A page without a role behind it is open to everyone but the help desk, which sees only Home, Systems, Certificates, About and Profile. "Readers of details" are the analyst, service owner, data steward, reviewer and auditor.
+
+MAIN PAGES
+Home: how many servers accept quantum-safe key exchange, what changed, and what to do next. "All figures" there shows the rest.
+Systems: the servers that people and programs connect to, each with its test result.
+Certificates: every known certificate, soonest to end first. Its "Alerts" warn before one ends; a data steward sets them. For readers of details and the help desk.
+Traffic: the encryption that computers really used, connection by connection. For readers of details.
+
+MORE → WORK
+Findings and work: what breaks a rule, the work items to fix it, and exceptions, which accept a risk for a limited time. For readers of details. To draft a ticket, open a finding and choose "Draft a ticket" under its next action. COVE AI writes the text; a person corrects and copies it, and COVE sends it nowhere.
+Rules: policies say what connections and certificates must meet and by when. "Evaluate" checks the evidence against them; an analyst, data steward or reviewer runs it. Both are for readers of details. "Snapshots" keeps dated figures.
+Plan: goals, milestones by date, shared upgrades, budget and obligations. For readers of details and the executive viewer. An analyst, service owner or data steward adds a goal with "Add a goal".
+Reports: request and download reports, such as Executive readiness, Owner action list, Certificate usage and expiry, and Migration plan. This needs the extra right to create reports, given on top of a role. Executive readiness and Baseline comparison are open to every role with that right; the others are for readers of details.
+
+MORE → RECORDS
+Inventory: all systems, services and server addresses. Readers of details also see certificates, machines, exclusions, merged machines, applications, cryptographic uses, designations, lifecycle (when support ends), training, and exposure (whether data stays secret past the threat date).
+Dependencies: what one service relies on, one service at a time. For readers of details.
+Suppliers: bills of materials and supplier statements, for readers of details. An integration operator uploads files there.
+Code: reviews of source code, one row for each project with its newest review. For readers of details and the platform administrator; an integration operator sees only the ways to send code in. There are three ways to review code:
+1. "Upload source code": a zip.
+2. "Review a repository": COVE fetches it from GitHub or GitLab. A platform administrator first connects one under More → Admin → Connections, "GitHub and GitLab".
+3. "Pipeline keys": an integration operator or platform administrator makes a key, and a build pipeline sends each version with it.
+An analyst, service owner or integration operator does the first two. A review shows each use of cryptography with the problem and how to fix it, keys written in the code, what is weak today, libraries that do cryptography, and what changed since the review before. "Review again" reads the same code with today's rules. Findings download as CSV with the right to create reports.
+CBOMs: lists of the cryptography in a product, in code or in a system. They come from suppliers, from code reviews, or from COVE itself, which makes one for each system it has evidence for. To compare two, tick "Compare" beside both and choose "Compare these two", or open one and use "Compare with". A list can be downloaded with the extra right to create reports. Readers of details see all; the platform administrator sees those from code.
+Unplaced traffic: traffic COVE cannot match to a system. A data steward or reviewer says where it belongs. For readers of details.
+
+MORE → ADMIN
+Connections: what brings information into COVE, such as network scans by a diver (a small script run on a host), Zeek, Tenable, certificate sources and file deliveries. "Set up COVE AI" is here too: the provider, the key, and whether it gets counts only or names as well. For the integration operator and platform administrator; only the platform administrator adds connections and sets up COVE AI.
+Accounts: add people, give them roles in each site, reset passwords and two-step sign-in. For the root administrator and instance administrators only, as are the next two.
+Sign-in: providers for single sign-on, the roles their groups give, sign-in with a password, and two-step for everyone with a password.
+Server certificate: COVE's own certificate, which browsers check, and the certificate authorities this server trusts. It is not the page Certificates.
+Compare sites: all sites side by side. Shown to people with more than one site.
+People and roles: what each role may do in this site. The platform administrator and auditor also see who has which role.
+Audit trail: who did what. For the platform administrator and auditor.
+
+OUTSIDE THOSE LISTS
+COVE AI: this chat. Open it at the foot of the menu, or with the button at the bottom right of every page (Ctrl+J or Cmd+J), which Profile can hide. The help desk does not have it.
+About: at the foot of the menu. The version, and the glossary, which explains the words COVE uses.
+Profile: open it from your name at the top of the page. Your own name, password, two-step sign-in and preferences. Who signs in through a provider keeps name and password there.
+
+LIMITS TO TELL PEOPLE ABOUT
+COVE only watches and tests. It changes nothing on the systems it watches; people make the fixes.
+Evidence comes only from what is connected. "Not covered yet" on Connections lists what no connection reads.
+A code review reads patterns in the text of the code. It can miss uses, and it skips test folders and tests. No finding is no proof that code is safe.
+"Could not judge", "not tested" and "not known" mean unknown, never safe.

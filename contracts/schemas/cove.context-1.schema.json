@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.context:1",
+  "title": "COVE context evidence file, version 1",
+  "description": "COVE-owned file for supplier statements and public certificate metadata. Unlisted fields are refused. 'schema', 'sourceId' and 'generatedAt' must precede both lists so that the file can be streamed. Never put a certificate body, a key or any other secret in this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "sourceId",
+    "generatedAt"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "supplierStatements"
+      ]
+    },
+    {
+      "required": [
+        "certificates"
+      ]
+    }
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.context/1"
+    },
+    "sourceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Registered source code. It never selects the site."
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$",
+      "description": "UTC time at which the file was prepared. It becomes the observation time of every row."
+    },
+    "supplierStatements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/supplierStatement"
+      }
+    },
+    "certificates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/certificate"
+      }
+    }
+  },
+  "$defs": {
+    "supplierStatement": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A supplier's claim. It never changes observed use.",
+      "required": [
+        "statementId",
+        "supplier",
+        "product",
+        "statementKind"
+      ],
+      "properties": {
+        "statementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Stable identifier of the statement within the source."
+        },
+        "supplier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Release the statement is about."
+        },
+        "statementKind": {
+          "enum": [
+            "plannedUpgrade",
+            "supported",
+            "notSupported",
+            "noResponse",
+            "other"
+          ]
+        },
+        "targetRelease": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Release that brings the change, for a planned upgrade."
+        },
+        "committedDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "capability": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Supplier or case reference."
+        },
+        "followUpDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Public metadata of one certificate. It does not say where the certificate is deployed.",
+      "required": [
+        "sha256",
+        "origin"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "Fingerprint of the DER certificate."
+        },
+        "origin": {
+          "enum": [
+            "issued",
+            "declared"
+          ],
+          "description": "issued: taken from the issuing authority's records. declared: stated by someone else."
+        },
+        "subjectCommonName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "subjectAlternativeNames": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "issuerCommonName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "issuerSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "serialNumber": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "notBefore": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "notAfter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "subjectKeyAlgorithm": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "subjectKeyBits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "subjectKeyParameters": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "signatureAlgorithm": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "template": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.adcs-export:1",
+  "title": "COVE AD CS issued-certificate export, version 1",
+  "description": "Documented COVE layout, not a verified vendor format. Public metadata only: never put a certificate body, a request, a key or any other secret in this file. 'schema' and 'exportedAt' must precede both lists. A CSV file holds one of the lists and carries the other fields in its manifest options.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "exportedAt"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "certificates"
+      ]
+    },
+    {
+      "required": [
+        "bindings"
+      ]
+    }
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.adcs-export/1"
+    },
+    "exportedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$",
+      "description": "When the export was made, in UTC."
+    },
+    "certificates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/certificate"
+      }
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/binding"
+      }
+    }
+  },
+  "$defs": {
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One issued certificate. It does not say where the certificate is deployed.",
+      "required": [
+        "caName",
+        "serialNumber",
+        "sha256"
+      ],
+      "properties": {
+        "caName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Name of the issuing authority."
+        },
+        "requestId": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "minimum": 1,
+          "pattern": "^\\d*$",
+          "description": "RequestID of the CA database."
+        },
+        "serialNumber": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{1,64}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "SHA-256 fingerprint of the DER certificate. The certificate hash column of a CA database is not SHA-256."
+        },
+        "subjectCommonName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000,
+          "description": "Full distinguished name."
+        },
+        "subjectAlternativeNames": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "issuerCommonName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        },
+        "issuer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000,
+          "description": "Full distinguished name."
+        },
+        "issuerSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "subjectKeyAlgorithm": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        },
+        "subjectKeyBits": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "minimum": 1,
+          "pattern": "^\\d*$",
+          "maximum": 1000000
+        },
+        "subjectKeyParameters": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400,
+          "description": "For example a curve name. Never key material."
+        },
+        "signatureAlgorithm": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        },
+        "notBefore": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "notAfter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "template": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400,
+          "description": "Template name or OID, as the authority stores it."
+        },
+        "status": {
+          "enum": [
+            "issued",
+            "revoked",
+            null
+          ]
+        },
+        "revokedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$",
+          "description": "Only with status 'revoked'."
+        },
+        "revocationReason": {
+          "enum": [
+            "unspecified",
+            "keyCompromise",
+            "cACompromise",
+            "affiliationChanged",
+            "superseded",
+            "cessationOfOperation",
+            "certificateHold",
+            "removeFromCRL",
+            "privilegeWithdrawn",
+            "aACompromise",
+            null
+          ],
+          "description": "Only with status 'revoked'."
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A deployment that the exporting team states. Leave it out when it is not known.",
+      "required": [
+        "sha256",
+        "hostname",
+        "role"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "hostname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "minimum": 1,
+          "pattern": "^\\d*$",
+          "maximum": 65535
+        },
+        "role": {
+          "enum": [
+            "serverLeaf",
+            "clientLeaf",
+            "intermediate",
+            "root"
+          ]
+        }
+      }
+    }
+  }
+}

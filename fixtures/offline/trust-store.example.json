@@ -1,0 +1,23 @@
+{
+  "schema": "cove.offline-trust-store/1",
+  "keys": [
+    {
+      "keyId": "example-west-2026",
+      "algorithm": "ecdsa-p384-sha384",
+      "publicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEkhp6WtXoFIle6n0TfAnPn93sDSA+kmmpUv8lZ1VoTbb3dNY6Y/po6xKLsfKnYE63/nzhHsay9QbKRAelxB/CMN3DUYn+qMn1yeC5lbZgXY2pLMl1qhptuI1acjpyyeNg",
+      "originSites": [
+        "west"
+      ],
+      "destinations": [
+        {
+          "instance": "hq",
+          "site": "west"
+        }
+      ],
+      "notBefore": "2026-12-23T02:55:38Z",
+      "notAfter": "2027-12-23T02:55:38Z",
+      "revoked": false,
+      "comment": "Example only. The private key was discarded, so nothing can be signed for this entry."
+    }
+  ]
+}

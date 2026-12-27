@@ -1,0 +1,13 @@
+{
+  "schema": "cove.facts/1",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "facts": [
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectU

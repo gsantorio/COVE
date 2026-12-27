@@ -1,0 +1,115 @@
+/* COVE / portable CSS custom properties. Set data-theme and data-solid on <html>. */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --cove-brand-navy: #102338;
+  --cove-brand-deep: #091725;
+  --cove-brand-paper: #F7EFDC;
+  --cove-brand-vermilion: #F45B2D;
+  --cove-brand-signal: #FF713F;
+  --cove-brand-brass: #D8B46A;
+  --cove-brand-steel: #91AEC3;
+  --cove-brand-verdigris: #9AC4AC;
+  --cove-radius-panel: 16px;
+  --cove-radius-control: 9px;
+  --cove-radius-sheet: 19px;
+  --cove-radius-badge: 5px;
+  --cove-gap: 20px;
+  --cove-stroke: 1px;
+  --cove-blur: 20px;
+  --cove-inset: 24px;
+  --cove-unit: 4px;
+  --cove-duration: 160ms;
+  --cove-focus-width: 3px;
+  --cove-focus-offset: 3px;
+  --cove-sans: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --cove-mono: "DM Mono", ui-monospace, Consolas, monospace;
+  --cove-font-page: 34px;
+  --cove-font-section: 19px;
+  --cove-font-body: 15px;
+  --cove-font-meta: 13px;
+  --cove-font-label: 11px;
+  --cove-canvas: #091725;
+  --cove-text: #F7EFDC;
+  --cove-secondary: #D3D6D1;
+  --cove-quiet: #B3C0CC;
+  --cove-accent: #FF875B;
+  --cove-accent-ink: #091725;
+  --cove-selection: #9AC4AC;
+  --cove-classic: #D8B46A;
+  --cove-unknown: #91AEC3;
+  --cove-caution: #EAC375;
+  --cove-danger: #FFA295;
+  --cove-focus: #FFD886;
+  --cove-panel: rgba(18, 39, 59, .78);
+  --cove-panel-solid: #102338;
+  --cove-rail: rgba(12, 29, 45, .80);
+  --cove-rail-solid: #0D1F31;
+  --cove-reading: rgba(12, 29, 45, .94);
+  --cove-reading-solid: #0D1F31;
+  --cove-sheet: #13293C;
+  --cove-control: rgba(14, 35, 52, .90);
+  --cove-control-solid: #142F44;
+  --cove-line: rgba(234,228,211,.15);
+  --cove-rim: rgba(238,232,212,.25);
+  --cove-glint: rgba(252,245,222,.10);
+  --cove-hover: rgba(209,222,227,.08);
+  --cove-selected: rgba(255, 118, 64, .11);
+  --cove-track: #506176;
+  --cove-scrim: rgba(5, 16, 25, .59);
+  --cove-shadow: 0 12px 27px rgba(7,14,20,.13);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --cove-canvas: #EAE5D9;
+  --cove-text: #102338;
+  --cove-secondary: #36485A;
+  --cove-quiet: #42546A;
+  --cove-accent: #A53513;
+  --cove-accent-ink: #FFFCF6;
+  --cove-selection: #27654E;
+  --cove-classic: #835D15;
+  --cove-unknown: #516C84;
+  --cove-caution: #7F5405;
+  --cove-danger: #9F3022;
+  --cove-focus: #A53513;
+  --cove-panel: rgba(255, 251, 239, .84);
+  --cove-panel-solid: #FFFBF0;
+  --cove-rail: rgba(246, 243, 231, .87);
+  --cove-rail-solid: #F5F0E4;
+  --cove-reading: rgba(254, 251, 242, .96);
+  --cove-reading-solid: #FFFDF4;
+  --cove-sheet: #F8F5EB;
+  --cove-control: rgba(255, 251, 244, .88);
+  --cove-control-solid: #FFFBF5;
+  --cove-line: rgba(17,35,55,.16);
+  --cove-rim: rgba(32,52,63,.23);
+  --cove-glint: #FFFFFF;
+  --cove-hover: rgba(15,35,55,.06);
+  --cove-selected: rgba(205,77,25,.094);
+  --cove-track: #D5D4C9;
+  --cove-scrim: rgba(8, 31, 48, .37);
+  --cove-shadow: 0 12px 25px rgba(24,42,48,.07);
+}
+[data-solid="true"] {
+  --cove-panel: var(--cove-panel-solid);
+  --cove-reading: var(--cove-reading-solid);
+  --cove-control: var(--cove-control-solid);
+  --cove-rail: var(--cove-rail-solid);
+  --cove-blur: 0px;
+  --cove-shadow: none;
+  --cove-glint: transparent;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root, [data-theme] {
+  --cove-panel: var(--cove-panel-solid);
+  --cove-reading: var(--cove-reading-solid);
+  --cove-control: var(--cove-control-solid);
+  --cove-rail: var(--cove-rail-solid);
+  --cove-blur: 0px;
+  --cove-shadow: none;
+  --cove-glint: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root, [data-theme] { --cove-duration: 0ms; }
+}

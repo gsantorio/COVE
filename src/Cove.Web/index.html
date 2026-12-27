@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="same-origin" />
+    <!-- Browsers keep a tab icon for weeks, some under its address without the number. So the icon has an address of
+         its own and a number: when the artwork changes, change both. favicon.ico, favicon.svg and apple-touch-icon.png
+         hold the same artwork for browsers that ask for those names unprompted. -->
+    <link rel="icon" type="image/svg+xml" href="/cove-icon.svg?v=3" />
+    <link rel="alternate icon" href="/cove-icon.ico?v=3" sizes="16x16 32x32 48x48 64x64" />
+    <link rel="apple-touch-icon" href="/cove-touch-icon.png?v=3" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="color-scheme" content="dark light" />
+    <title>COVE</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

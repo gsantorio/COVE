@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,artifactDigest,dependencyName,dependencyVersion,dependencyDigest,dependencyType,buildId
+buildDependency,,product,Payroll Client,Payroll Client,4.2.0,,,,declared,sha256:a37cd00fda4f5fe78e11f5c06074821297f46e2f635d3f5fdb333f7dfbf163b3,example-tls,2.8.1,sha256:540875346f70c0fad0bebeff8990de3f51fc88921d0760ea7b9438830d00d34f,library,pc-4.2.0-1187

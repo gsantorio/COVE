@@ -1,0 +1,97 @@
+{
+  "scanId": "west-weekly-tls@2026-12-01T03:00:00Z",
+  "untestedHost": "benefits-west.example.test",
+  "attachmentOptions": {
+    "scanId": "west-weekly-tls@2026-12-01T03:00:00Z",
+    "targetHostname": "payroll.example.test",
+    "targetAddress": "198.51.100.20",
+    "port": 443
+  },
+  "files": {
+    "payroll/west-weekly-tls.nessus": {
+      "accepted": 5,
+      "rejected": [],
+      "skippedPlugins": 2
+    },
+    "payroll/west-weekly-tls.missing-attachment.nessus": {
+      "accepted": 2,
+      "rejected": []
+    },
+    "payroll/payroll-443.cipher-inventory.json": {
+      "accepted": 1,
+      "rejected": [],
+      "items": 10
+    },
+    "malformed/truncated.nessus": {
+      "documentError": "interrupted_transfer"
+    },
+    "malformed/dtd-entity.nessus": {
+      "documentError": "malformed_document"
+    },
+    "malformed/wrong-root.nessus": {
+      "documentError": "unsupported_schema"
+    },
+    "malformed/unsupported-version.nessus": {
+      "documentError": "unsupported_schema"
+    },
+    "malformed/oversize-string.nessus": {
+      "accepted": 1,
+      "rejected": [
+        {
+          "code": "limit_exceeded",
+          "field": "pluginName"
+        }
+      ]
+    },
+    "malformed/bad-port.nessus": {
+      "accepted": 1,
+      "rejected": [
+        {
+          "code": "invalid_value",
+          "field": "port"
+        }
+      ]
+    },
+    "malformed/missing-field.nessus": {
+      "accepted": 1,
+      "rejected": [
+        {
+          "code": "missing_field",
+          "field": "port"
+        }
+      ]
+    },
+    "malformed/duplicate-item.nessus": {
+      "accepted": 2,
+      "rejected": [],
+      "distinctRevisions": 1
+    },
+    "malformed/encoding.nessus": {
+      "documentError": "malformed_document"
+    },
+    "malformed/late-correction.nessus": {
+      "accepted": 1,
+      "rejected": []
+    },
+    "malformed/interrupted-transfer.nessus": {
+      "documentError": "interrupted_transfer",
+      "expectedRecords": 5
+    },
+    "malformed/attachment-truncated.json": {
+      "documentError": "interrupted_transfer"
+    },
+    "malformed/attachment-unknown-layout.json": {
+      "accepted": 1,
+      "rejected": [],
+      "items": 0
+    },
+    "malformed/attachment-wrong-target.json": {
+      "documentError": "invalid_value"
+    },
+    "malformed/attachment-unusable-entries.json": {
+      "accepted": 1,
+      "rejected": [],
+      "items": 1
+    }
+  }
+}

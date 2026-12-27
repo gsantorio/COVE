@@ -1,0 +1,102 @@
+namespace Cove.Domain.Normalized;
+
+/// <summary>
+/// One statement about one subject, supplied by an inventory export or an owner template.
+/// The kind fixes which attributes are allowed (<see cref="FactKinds.Attributes"/>). A fact is evidence in its stated
+/// state only: an installed product is not runtime use, a supplier claim is not a test, and nothing here holds a secret.
+/// </summary>
+public sealed record EvidenceFactRecord : NormalizedRecord
+{
+    /// <summary>One of <see cref="FactKinds"/>.</summary>
+    public required string FactKind { get; init; }
+    /// <summary>One of <see cref="FactSubjects"/>.</summary>
+    public required string SubjectType { get; init; }
+    /// <summary>The subject as the source names it: a system, service or segment name, a host name, a certificate fingerprint, a person's account ID, a role name.</summary>
+    public required string SubjectKey { get; init; }
+    /// <summary>Product the fact is about, when it is about one.</summary>
+    public string? Product { get; init; }
+    /// <summary>Exact release, edition or build of <see cref="Product"/>. Never a range.</summary>
+    public string? Release { get; init; }
+    /// <summary>Allowlisted attributes for this kind, keyed by camelCase name. Values are text exactly as supplied, after trimming. Absent means not stated.</summary>
+    public IReadOnlyDictionary<string, string> Attributes { get; init; } = new SortedDictionary<string, string>(StringComparer.Ordinal);
+    public DateOnly? ValidFrom { get; init; }
+    public DateOnly? ValidTo { get; init; }
+    /// <summary>Where the statement comes from: a ticket, document or contract reference. Never a URL with credentials.</summary>
+    public string? Reference { get; init; }
+    public required string EvidenceState { get; init; }
+}
+
+public static class FactSubjects
+{
+    public const string System = "system";
+    public const string Service = "service";
+    public const string ServiceSegment = "serviceSegment";
+    public const string Asset = "asset";
+    public const string Product = "product";
+    public const string Certificate = "certificate";
+    public const string Person = "person";
+    public const string Role = "role";
+    public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role];
+}
+
+/// <summary>Kinds of fact and the attributes each one may carry. An attribute that is not listed is refused, not stored.</summary>
+public static class FactKinds
+{
+    /// <summary>FR-03. Subject: system or service.</summary>
+    public const string Designation = "designation";
+    /// <summary>FR-09. An installed OS, product or cryptographic provider on a device. Subject: asset.</summary>
+    public const string SoftwareInstall = "softwareInstall";
+    /// <summary>FR-10. A build, library or container dependency of a deployed release, by digest. Subject: product.</summary>
+    public const string BuildDependency = "buildDependency";
+    /// <summary>FR-11. Storage or backup protection. Key references only, never key material. Subject: system, service or asset.</summary>
+    public const string StorageProtection = "storageProtection";
+    /// <summary>FR-12. Who signs, who verifies and which trust anchor. Subject: system, service or product.</summary>
+    public const string SigningTrust = "signingTrust";
+    /// <summary>FR-22 input. How long the data must stay protected. Subject: system or service.</summary>
+    public const string DataLifetime = "dataLifetime";
+    /// <summary>FR-24. A way to make the change for a release. Subject: product.</summary>
+    public const string ChangePath = "changePath";
+    /// <summary>FR-25. Edition, lifecycle dates, maintainer and support commitment. Subject: product.</summary>
+    public const string ProductLifecycle = "productLifecycle";
+    /// <summary>FR-26. A supplier's answer per release and function. Subject: product.</summary>
+    public const string SupplierResponse = "supplierResponse";
+    /// <summary>FR-28. Who is responsible for a segment. Subject: serviceSegment.</summary>
+    public const string SegmentResponsibility = "segmentResponsibility";
+    /// <summary>FR-29. A module validation. Subject: product.</summary>
+    public const string ModuleValidation = "moduleValidation";
+    /// <summary>FR-35. A pilot result for one client build and one server build. Subject: service or product.</summary>
+    public const string PilotResult = "pilotResult";
+    /// <summary>FR-06. A course a role must take. Subject: role.</summary>
+    public const string TrainingRequirement = "trainingRequirement";
+    /// <summary>FR-06. A course a person attended. Subject: person.</summary>
+    public const string TrainingAttendance = "trainingAttendance";
+    /// <summary>FR-06. A person holding a role. Subject: person.</summary>
+    public const string RoleAssignment = "roleAssignment";
+
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+    {
+        [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy"],
+        [SoftwareInstall] = ["category", "publisher", "provider", "edition", "architecture", "installDate", "lastInventoryAt", "inventoryClass", "deviceId", "siteCode"],
+        [BuildDependency] = ["artifactDigest", "dependencyName", "dependencyVersion", "dependencyDigest", "dependencyType", "buildId"],
+        [StorageProtection] = ["dataSet", "medium", "encryptionAlgorithm", "keyReference", "wrappingMethod", "hsmReference", "hsmModel", "backupProtected", "backupLocationClass", "keyRotationDays"],
+        [SigningTrust] = ["purpose", "signer", "verifier", "trustAnchor", "signatureAlgorithm", "trustAnchorAlgorithm", "updatePath", "anchorUpdatable"],
+        [DataLifetime] = ["dataSet", "protectUntil", "protectYears", "exposedPath", "replacementLeadDays"],
+        [ChangePath] = ["pathKind", "leadDays", "needsOutage", "needsSupplier", "needsEquipment", "notes"],
+        [ProductLifecycle] = ["edition", "maintainer", "releaseDate", "endOfSupportDate", "endOfLifeDate", "supportCommitment"],
+        [SupplierResponse] = ["supplier", "function", "response", "explanation", "contact", "nextReviewDate", "targetRelease", "committedDate"],
+        [SegmentResponsibility] = ["party", "responsibility", "organization", "contact", "agreementReference"],
+        [ModuleValidation] = ["validationReference", "standard", "moduleName", "moduleVersion", "operatingEnvironment", "mode", "status", "assuranceReviewDate", "assuranceReviewer"],
+        [PilotResult] = ["clientBuild", "serverBuild", "algorithm", "outcome", "latencyMsP50", "latencyMsP95", "baselineLatencyMsP50", "clientHelloBytes", "serverFlightBytes", "fallbackObserved", "rollbackCriteria", "rolledBack", "testedAt"],
+        [TrainingRequirement] = ["course", "dueWithinDays"],
+        [TrainingAttendance] = ["course", "completedOn", "provider"],
+        [RoleAssignment] = ["role", "team"],
+    };
+
+    public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);
+
+    /// <summary>Attribute names that look like they hold a secret. A template or export carrying one is refused whole.</summary>
+    public static bool LooksSecret(string name) =>
+        name.Contains("password", StringComparison.OrdinalIgnoreCase) || name.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("privateKey", StringComparison.OrdinalIgnoreCase) || name.Contains("keyMaterial", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("token", StringComparison.OrdinalIgnoreCase) || name.Contains("pin", StringComparison.OrdinalIgnoreCase) && name.Length <= 4;
+}

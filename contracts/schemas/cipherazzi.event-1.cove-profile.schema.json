@@ -1,0 +1,799 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cipherazzi.event:1:cove-profile",
+  "title": "COVE validation profile for cipherazzi.event/1",
+  "description": "What COVE checks and reads in one Cipherazzi Publisher event. Written by COVE from the documented v1.4 format; it is not the upstream schema. Fields that are not listed are ignored and never stored.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "database_id",
+    "revision",
+    "type",
+    "timestamp_us",
+    "computer",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cipherazzi.event/1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9A-Fa-f]{64}$"
+    },
+    "database_id": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 38,
+      "description": "A GUID, usually 32 hexadecimal digits."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Capture journal revision. Comparable only within one database_id."
+    },
+    "type": {
+      "enum": [
+        "connection",
+        "endpoint",
+        "health",
+        "policy"
+      ]
+    },
+    "timestamp_us": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 253402300799999999
+    },
+    "computer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "payload": {
+      "type": "object"
+    },
+    "truncated": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "connection"
+        },
+        "payload": {
+          "$ref": "#/$defs/connection"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "endpoint"
+        },
+        "payload": {
+          "$ref": "#/$defs/endpoint"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "health"
+        },
+        "payload": {
+          "$ref": "#/$defs/health"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "policy"
+        },
+        "payload": {
+          "$ref": "#/$defs/policy"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "connection": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "flow_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "flow_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 253402300799999999
+        },
+        "last_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 253402300799999999
+        },
+        "source_address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "source_port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "destination_address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "destination_port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "tls_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024,
+          "description": "Protocol name. It may name a protocol other than TLS."
+        },
+        "cipher_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "cipher_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "sni": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "selected_alpn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "group_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "key_exchange": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "encryption": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "key_bits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "authentication": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "certificate_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64,
+          "pattern": "^([0-9A-Fa-f]{64})?$"
+        },
+        "alert": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "source_pid": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "source_process": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "source_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "destination_pid": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "destination_process": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "destination_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "metadata_unavailable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "transport": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024
+            },
+            "dtls_version": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "selected_group_id": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            },
+            "group_id": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            },
+            "handshake_signature": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024
+            },
+            "signature_scheme": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            },
+            "handshake_confirmation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024,
+              "description": "Recognized: Endpoint confirmed completion; Endpoint confirmed failure; Conflicting endpoint outcomes. Any other text confirms nothing."
+            },
+            "peer_verified": {
+              "enum": [
+                -1,
+                0,
+                1,
+                true,
+                false,
+                null
+              ],
+              "description": "1 verified, 0 not verified, -1 not reported."
+            },
+            "endpoint_confirmations": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "success": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "protocol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1024,
+                    "description": "Raw marks application encryption, which is not a handshake."
+                  },
+                  "local_role": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1024
+                  },
+                  "peer_verified": {
+                    "enum": [
+                      -1,
+                      0,
+                      1,
+                      true,
+                      false,
+                      null
+                    ],
+                    "description": "1 verified, 0 not verified, -1 not reported."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "result": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "peer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "cipher": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "metadata_unavailable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "success": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "peer_verified": {
+              "enum": [
+                -1,
+                0,
+                1,
+                true,
+                false,
+                null
+              ],
+              "description": "1 verified, 0 not verified, -1 not reported."
+            },
+            "group_id": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            },
+            "selected_group_id": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            },
+            "signature_scheme": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -1,
+              "maximum": 65535,
+              "description": "-1 or null means not reported."
+            }
+          }
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "status"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "process_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "started_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 253402300799999999
+        },
+        "stopped_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 253402300799999999
+        },
+        "packets": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "capture_lost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "queue_lost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "storage_lost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "process_events_lost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "telemetry_lost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "truncated": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "malformed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unsupported": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "flow_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reassembly_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "active_flows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "buffered_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "policy",
+        "status"
+      ],
+      "properties": {
+        "run_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "flow_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "endpoint_event_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024
+        },
+        "policy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "status": {
+          "enum": [
+            "Pass",
+            "Violation",
+            "Insufficient evidence"
+          ]
+        },
+        "issue_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "issues": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "status",
+              "message"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "Pass",
+                  "Violation",
+                  "Insufficient evidence"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,dataSet,protectUntil,protectYears,exposedPath,replacementLeadDays
+dataLifetime,,system,Payroll,,,,,,declared,Payroll ledger,2041-12-31,,,
+designation,,system,Payroll,,,,,,declared,Payroll ledger,2041-12-31,,,
+,,system,Payroll,,,,,,declared,Payroll ledger,2041-12-31,,,

@@ -1,0 +1,49 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cove.Data.Accounts;
+
+/// <summary>
+/// Makes guessing slow. Every attempt is counted before it is checked, in one statement, so that many at the same moment cannot slip through.
+/// After five failures the next attempt has to wait 30 seconds, and the wait doubles up to 15 minutes. It never becomes longer, so
+/// nobody is locked out for good. A username that does not exist waits in the same way, so the wait gives nothing away.
+/// </summary>
+public sealed class SignInWaits(CoveDbContext db, TimeProvider clock)
+{
+    public const int FreeFailures = 5, FirstWaitSeconds = 30, LongestWaitSeconds = 15 * 60;
+
+    public static string ForUsername(string username) => "u:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(username.Trim().ToLowerInvariant())));
+    /// <summary>A browser that signed in to this account before has a count of its own, so a stranger's guesses do not keep the person out.</summary>
+    public static string ForBrowser(Guid browser) => "d:" + browser.ToString("N");
+    /// <param name="browser">One that this account signed in from before has a count of its own here too: someone who found out the password does not keep the person out.</param>
+    public static string ForSecondStep(Guid account, Guid? browser) => browser is { } known ? "3:" + known.ToString("N") : "2:" + account.ToString("N");
+    /// <summary>A first code while two-step is being set up inside a session.</summary>
+    public static string ForTwoStepSetup(Guid account) => "t:" + account.ToString("N");
+    /// <summary>The present password, asked again inside a session.</summary>
+    public static string ForPresentPassword(Guid account) => "p:" + account.ToString("N");
+
+    /// <summary>Counts an attempt. Null: go on and check it. Otherwise how long to wait; nothing may be checked then.</summary>
+    public async Task<TimeSpan?> BeginAsync(string key, Guid? account, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var dayAgo = now.AddDays(-1);
+        await db.SignInWaits.Where(w => w.LastAt < dayAgo).ExecuteDeleteAsync(ct);
+        var counted = await db.Database.SqlQuery<int>($"""
+            INSERT INTO "SignInWaits" AS w ("Key", "AccountId", "Failures", "LastAt") VALUES ({key}, {account}, 1, {now})
+            ON CONFLICT ("Key") DO UPDATE SET "Failures" = w."Failures" + 1, "AccountId" = excluded."AccountId", "LastAt" = excluded."LastAt",
+                "WaitUntil" = CASE WHEN w."Failures" + 1 >= {FreeFailures}
+                    THEN excluded."LastAt" + make_interval(secs => least({FirstWaitSeconds} * power(2, least(w."Failures" + 1 - {FreeFailures}, 10)), {LongestWaitSeconds})::double precision) END
+            WHERE w."WaitUntil" IS NULL OR w."WaitUntil" <= excluded."LastAt"
+            RETURNING w."Failures" AS "Value"
+            """).ToListAsync(ct);
+        if (counted.Count > 0) return null;
+        var until = await db.SignInWaits.AsNoTracking().Where(w => w.Key == key).Select(w => w.WaitUntil).FirstOrDefaultAsync(ct);
+        return until is { } time && time > now ? time - now : TimeSpan.FromSeconds(1);
+    }
+
+    /// <summary>The attempt was right: the count starts again.</summary>
+    public Task SucceededAsync(string key, CancellationToken ct) => db.SignInWaits.Where(w => w.Key == key).ExecuteDeleteAsync(ct);
+
+    public Task<int> ClearAsync(Guid account, CancellationToken ct) => db.SignInWaits.Where(w => w.AccountId == account).ExecuteDeleteAsync(ct);
+}

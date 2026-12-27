@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,role,team
+roleAssignment,,person,demo:owner.west,,,2026-01-01,,,declared,Cryptography owner,Payroll Platform

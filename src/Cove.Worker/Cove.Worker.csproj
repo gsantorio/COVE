@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-Cove.Worker-ebf8d8a8-ef0e-419c-a042-70e3c53ca54e</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cove.Domain\Cove.Domain.csproj" />
+    <ProjectReference Include="..\Cove.Data\Cove.Data.csproj" />
+    <ProjectReference Include="..\Cove.Reporting\Cove.Reporting.csproj" />
+    <ProjectReference Include="..\Cove.Connectors\Cove.Connectors.csproj" />
+    <ProjectReference Include="..\Cove.Connectors.Relay\Cove.Connectors.Relay.csproj" />
+  </ItemGroup>
+</Project>

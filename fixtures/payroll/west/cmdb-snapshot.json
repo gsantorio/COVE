@@ -1,0 +1,838 @@
+{
+  "schema": "cove.cmdb-snapshot/1",
+  "instance": "cmdb.example.test",
+  "exportedAt": "2026-12-01T05:30:00Z",
+  "complete": true,
+  "site": "west",
+  "tables": {
+    "cmdb_ci_business_app": [
+      {
+        "sys_id": "04d6803f876a900dfcb916eea6463132",
+        "name": "Payroll",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Dana Whitfield",
+          "value": "60b10b8e72fc9d434d1dd50fae52d940"
+        },
+        "support_group": {
+          "display_value": "Payroll Platform",
+          "value": "e1944f6d209e83a69ab56709dbf16aa5"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "1 - most critical",
+        "u_high_value": "true",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "14"
+      },
+      {
+        "sys_id": "6c2213df4a0098e2231cb8617c86b1ba",
+        "name": "Timekeeping",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Morgan Reyes",
+          "value": "ce64265c46c7e2501d3990f13de8ae70"
+        },
+        "support_group": {
+          "display_value": "Workforce Systems",
+          "value": "5b9c8f3762f2134da4b8470f5bf434f8"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "1 - most critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "b4b26a26c23a87be41623323e6a8ffc0",
+        "name": "HR Portal",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Priya Nair",
+          "value": "d094dc100661de92f5dccc367144ab40"
+        },
+        "support_group": {
+          "display_value": "People Systems",
+          "value": "f983f8e13905bca65c098b7a30c098e4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "8da3a390cf47ead20374838a05b3185c",
+        "name": "Benefits West",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Priya Nair",
+          "value": "d094dc100661de92f5dccc367144ab40"
+        },
+        "support_group": {
+          "display_value": "People Systems",
+          "value": "f983f8e13905bca65c098b7a30c098e4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "68bd6cd52c5ee4c478bbc5e4a1f77e83",
+        "name": "Directory Services",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Lee Okafor",
+          "value": "6dfbc92087a4ee00b64bc4756b8789dd"
+        },
+        "support_group": {
+          "display_value": "Identity Platform",
+          "value": "5e29b45bd07ffb652f9e9b04b96f8f1c"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "e5d3c68718672a151ebf2441d86a93e9",
+        "name": "Intranet",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Lee Okafor",
+          "value": "6dfbc92087a4ee00b64bc4756b8789dd"
+        },
+        "support_group": {
+          "display_value": "Web Platform",
+          "value": "a173b7e28448b05b1b88fa578f8fabc7"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "3 - less critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "3c73f2c1205b567f9f3700cd33c8e9ce",
+        "name": "Document Archive",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Lee Okafor",
+          "value": "6dfbc92087a4ee00b64bc4756b8789dd"
+        },
+        "support_group": {
+          "display_value": "Records",
+          "value": "5af84d81536398b5ca98eca8be010da1"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "3 - less critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "6393eb73bede89bfd6dc34c211cc23a4",
+        "name": "Service Desk",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Lee Okafor",
+          "value": "6dfbc92087a4ee00b64bc4756b8789dd"
+        },
+        "support_group": {
+          "display_value": "Support Tools",
+          "value": "0c01942895644d655488f7e1839b797b"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "3 - less critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "e8743c3b7be543eb4dab5e6cc7c6e005",
+        "name": "Legacy Reporting",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Morgan Reyes",
+          "value": "ce64265c46c7e2501d3990f13de8ae70"
+        },
+        "support_group": {
+          "display_value": "Workforce Systems",
+          "value": "5b9c8f3762f2134da4b8470f5bf434f8"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "4 - not critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "c1809b856b296b612f3092422f1ea69f",
+        "name": "Training Lab",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Morgan Reyes",
+          "value": "ce64265c46c7e2501d3990f13de8ae70"
+        },
+        "support_group": {
+          "display_value": "Workforce Systems",
+          "value": "5b9c8f3762f2134da4b8470f5bf434f8"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "4 - not critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "2"
+      }
+    ],
+    "cmdb_ci_service": [
+      {
+        "sys_id": "90cd5c95a51c114f0799a121070775ad",
+        "name": "Payroll",
+        "sys_class_name": "cmdb_ci_service",
+        "u_business_app": "04d6803f876a900dfcb916eea6463132",
+        "owned_by": {
+          "display_value": "Dana Whitfield",
+          "value": "60b10b8e72fc9d434d1dd50fae52d940"
+        },
+        "support_group": {
+          "display_value": "Payroll Platform",
+          "value": "e1944f6d209e83a69ab56709dbf16aa5"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "1 - most critical",
+        "sys_updated_on": "2026-11-13 09:00:00",
+        "sys_mod_count": "9"
+      },
+      {
+        "sys_id": "95eacdf1d334898ba1c360673f1aca97",
+        "name": "Timekeeping",
+        "sys_class_name": "cmdb_ci_service",
+        "u_business_app": "6c2213df4a0098e2231cb8617c86b1ba",
+        "owned_by": {
+          "display_value": "Morgan Reyes",
+          "value": "ce64265c46c7e2501d3990f13de8ae70"
+        },
+        "support_group": {
+          "display_value": "Workforce Systems",
+          "value": "5b9c8f3762f2134da4b8470f5bf434f8"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "1 - most critical",
+        "sys_updated_on": "2026-11-13 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "cd8b6f03d51f54db0cc740a718c6b2fb",
+        "name": "HR Portal",
+        "sys_class_name": "cmdb_ci_service",
+        "u_business_app": "b4b26a26c23a87be41623323e6a8ffc0",
+        "owned_by": {
+          "display_value": "Priya Nair",
+          "value": "d094dc100661de92f5dccc367144ab40"
+        },
+        "support_group": {
+          "display_value": "People Systems",
+          "value": "f983f8e13905bca65c098b7a30c098e4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "sys_updated_on": "2026-11-13 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "261e4d9a3a6be9c6ecdfde2ceaf63579",
+        "name": "Benefits West",
+        "sys_class_name": "cmdb_ci_service",
+        "u_business_app": "8da3a390cf47ead20374838a05b3185c",
+        "owned_by": {
+          "display_value": "Priya Nair",
+          "value": "d094dc100661de92f5dccc367144ab40"
+        },
+        "support_group": {
+          "display_value": "People Systems",
+          "value": "f983f8e13905bca65c098b7a30c098e4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "sys_updated_on": "2026-11-13 09:00:00",
+        "sys_mod_count": "2"
+      }
+    ],
+    "cmdb_ci": [
+      {
+        "sys_id": "d09f10c39d43bc2bbf32bfba0b163885",
+        "name": "gw-payroll-01",
+        "sys_class_name": "u_cmdb_ci_gateway",
+        "fqdn": "gw-payroll-01.west.example.test",
+        "ip_address": "198.51.100.20",
+        "location": "West campus",
+        "u_business_app": "04d6803f876a900dfcb916eea6463132",
+        "u_endpoints": [
+          {
+            "hostname": "payroll.example.test",
+            "port": 443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "bc65433781e4bf182f29ee0ca122efaf",
+        "name": "app-payroll-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-payroll-01.west.example.test",
+        "ip_address": "198.51.100.21",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "04d6803f876a900dfcb916eea6463132",
+        "u_endpoints": [
+          {
+            "hostname": "app-payroll-01.west.example.test",
+            "port": 8443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "59c91b3959e6c38f08beb307a30b3cb7",
+        "name": "app-time-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-time-01.west.example.test",
+        "ip_address": "198.51.100.31",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "6c2213df4a0098e2231cb8617c86b1ba",
+        "u_endpoints": [
+          {
+            "hostname": "timekeeping.example.test",
+            "port": 443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "fde4a0ea2abb86f0f2c7f3fefa53b666",
+        "name": "app-hr-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-hr-01.west.example.test",
+        "ip_address": "198.51.100.41",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "b4b26a26c23a87be41623323e6a8ffc0",
+        "u_endpoints": [
+          {
+            "hostname": "hr-portal.example.test",
+            "port": 443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "be0d773f5bb8583b520748c01d5ace81",
+        "name": "app-benefits-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-benefits-01.west.example.test",
+        "ip_address": "198.51.100.51",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "8da3a390cf47ead20374838a05b3185c",
+        "u_endpoints": [
+          {
+            "hostname": "benefits-west.example.test",
+            "port": 443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "dc73d9fef9d7c5caeb3cf86c743e9224",
+        "name": "dir-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "dir-01.west.example.test",
+        "ip_address": "198.51.100.61",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "68bd6cd52c5ee4c478bbc5e4a1f77e83",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "e50167f3bae22da669c292daac45477f",
+        "name": "web-intranet-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "web-intranet-01.west.example.test",
+        "ip_address": "198.51.100.62",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "e5d3c68718672a151ebf2441d86a93e9",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "c2d87dc1a2396e52c001e6a275ada32c",
+        "name": "app-archive-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-archive-01.west.example.test",
+        "ip_address": "198.51.100.63",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "3c73f2c1205b567f9f3700cd33c8e9ce",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "008b26dfeea0eb8a92f58b3d25eb1913",
+        "name": "app-desk-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-desk-01.west.example.test",
+        "ip_address": "198.51.100.64",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "6393eb73bede89bfd6dc34c211cc23a4",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "d83c33667097367fcb7d245f935ebe5f",
+        "name": "app-legacy-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "app-legacy-01.west.example.test",
+        "ip_address": "198.51.100.71",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "e8743c3b7be543eb4dab5e6cc7c6e005",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "79cbf59e84f55e9d661fbcc2f1aa45b3",
+        "name": "lab-train-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "fqdn": "lab-train-01.west.example.test",
+        "ip_address": "198.51.100.81",
+        "os": "Linux",
+        "location": "West campus",
+        "u_business_app": "c1809b856b296b612f3092422f1ea69f",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "bbf84ab559af216c0f4f139935e13482",
+        "name": "ws-011",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-011.west.example.test",
+        "ip_address": "192.0.2.11",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "9c5f59938cae9144aeb3ee8464213a61",
+        "name": "ws-012",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-012.west.example.test",
+        "ip_address": "192.0.2.12",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "75c88a33d9d089071a4a9cee42d36b90",
+        "name": "ws-013",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-013.west.example.test",
+        "ip_address": "192.0.2.13",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "16a48c8e79459c492862225d8483087f",
+        "name": "ws-014",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-014.west.example.test",
+        "ip_address": "192.0.2.14",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "c0b29aa4988521d50f72617cf3d43c8e",
+        "name": "ws-015",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-015.west.example.test",
+        "ip_address": "192.0.2.15",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "ba11456f6634721e92f2043fd06e88d2",
+        "name": "ws-016",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-016.west.example.test",
+        "ip_address": "192.0.2.16",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "d7e8eea2ef357a747d555b88a6830a73",
+        "name": "ws-017",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-017.west.example.test",
+        "ip_address": "192.0.2.17",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "6e764520db3c859891bc2cbf326757fa",
+        "name": "ws-018",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-018.west.example.test",
+        "ip_address": "192.0.2.18",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "514399149f28ccdfa3faa9d09179079a",
+        "name": "ws-019",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-019.west.example.test",
+        "ip_address": "192.0.2.19",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "f2d374f8fa5c84d00098eae8cd9894d1",
+        "name": "ws-020",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-020.west.example.test",
+        "ip_address": "192.0.2.20",
+        "os": "Windows 11 Enterprise",
+        "location": "West campus",
+        "u_client_group": "payroll-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      }
+    ],
+    "cmdb_sam_sw_install": [
+      {
+        "sys_id": "bd226483a20483f1238d0d4a4545bc65",
+        "installed_on": "bbf84ab559af216c0f4f139935e13482",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "83bcb93163a0144e17abf15984df931d",
+        "installed_on": "9c5f59938cae9144aeb3ee8464213a61",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "8d20d54c3e23954d3b32b8920abf5157",
+        "installed_on": "75c88a33d9d089071a4a9cee42d36b90",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "a7f073087d76e6ee946a0180f021734d",
+        "installed_on": "16a48c8e79459c492862225d8483087f",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "b5d1611e8a538939d4d12c0cf67cd187",
+        "installed_on": "c0b29aa4988521d50f72617cf3d43c8e",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "990f97793cf05545102a0d969ff56f4b",
+        "installed_on": "ba11456f6634721e92f2043fd06e88d2",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "08537a8aef329e2363e471aeeba31f04",
+        "installed_on": "d7e8eea2ef357a747d555b88a6830a73",
+        "display_name": "OpenJDK",
+        "version": "17.0.9",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "51891e0bc649de8f6756353c82a5eef3",
+        "installed_on": "6e764520db3c859891bc2cbf326757fa",
+        "display_name": "OpenJDK",
+        "version": "17.0.9",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "1170bd5bca5e551d3b62c81b95e54b7c",
+        "installed_on": "514399149f28ccdfa3faa9d09179079a",
+        "display_name": "OpenJDK",
+        "version": "17.0.9",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "96c7a17b8a3fc4615cef78f6c3cc71ab",
+        "installed_on": "f2d374f8fa5c84d00098eae8cd9894d1",
+        "display_name": "OpenJDK",
+        "version": "21.0.5",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "06fe3dec9a54c6e25135e955b80aa5f6",
+        "installed_on": "bc65433781e4bf182f29ee0ca122efaf",
+        "display_name": "Payroll Export",
+        "version": "4.2.0",
+        "publisher": "Example Payroll Software",
+        "u_artifact_sha256": "a37cd00fda4f5fe78e11f5c06074821297f46e2f635d3f5fdb333f7dfbf163b3",
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "1"
+      }
+    ],
+    "cmdb_rel_ci": [
+      {
+        "sys_id": "3ec031fe61157da119a078dc4900f5d4",
+        "parent": "90cd5c95a51c114f0799a121070775ad",
+        "child": "d09f10c39d43bc2bbf32bfba0b163885",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      },
+      {
+        "sys_id": "74783e0e54393427768ae8eda2e49620",
+        "parent": "d09f10c39d43bc2bbf32bfba0b163885",
+        "child": "bc65433781e4bf182f29ee0ca122efaf",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      },
+      {
+        "sys_id": "3a690814d401d251c7e10e9dccd40866",
+        "parent": "95eacdf1d334898ba1c360673f1aca97",
+        "child": "59c91b3959e6c38f08beb307a30b3cb7",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      },
+      {
+        "sys_id": "81f5b97629f3cfc7013c4cfb28d07c09",
+        "parent": "cd8b6f03d51f54db0cc740a718c6b2fb",
+        "child": "fde4a0ea2abb86f0f2c7f3fefa53b666",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      },
+      {
+        "sys_id": "1dd250dea8a02a8b840287eb83a2207e",
+        "parent": "261e4d9a3a6be9c6ecdfde2ceaf63579",
+        "child": "be0d773f5bb8583b520748c01d5ace81",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      }
+    ],
+    "service_segments": [
+      {
+        "service": "90cd5c95a51c114f0799a121070775ad",
+        "sequence": 1,
+        "name": "Clients → gateway",
+        "initiator_client_group": "payroll-clients",
+        "target_ci": "d09f10c39d43bc2bbf32bfba0b163885",
+        "target_hostname": "payroll.example.test",
+        "target_port": 443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Client runtime and configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      },
+      {
+        "service": "90cd5c95a51c114f0799a121070775ad",
+        "sequence": 2,
+        "name": "Gateway → backend",
+        "initiator_ci": "d09f10c39d43bc2bbf32bfba0b163885",
+        "target_ci": "bc65433781e4bf182f29ee0ca122efaf",
+        "target_hostname": "app-payroll-01.west.example.test",
+        "target_port": 8443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Gateway upstream configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      },
+      {
+        "service": "95eacdf1d334898ba1c360673f1aca97",
+        "sequence": 1,
+        "name": "Clients → timekeeping",
+        "initiator_client_group": "payroll-clients",
+        "target_ci": "59c91b3959e6c38f08beb307a30b3cb7",
+        "target_hostname": "timekeeping.example.test",
+        "target_port": 443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Client runtime and configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      },
+      {
+        "service": "cd8b6f03d51f54db0cc740a718c6b2fb",
+        "sequence": 1,
+        "name": "Staff → HR portal",
+        "initiator_client_group": "west-staff",
+        "target_ci": "fde4a0ea2abb86f0f2c7f3fefa53b666",
+        "target_hostname": "hr-portal.example.test",
+        "target_port": 443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Client runtime and configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      },
+      {
+        "service": "261e4d9a3a6be9c6ecdfde2ceaf63579",
+        "sequence": 1,
+        "name": "Staff → benefits",
+        "initiator_client_group": "west-staff",
+        "target_ci": "be0d773f5bb8583b520748c01d5ace81",
+        "target_hostname": "benefits-west.example.test",
+        "target_port": 443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Client runtime and configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      }
+    ]
+  }
+}

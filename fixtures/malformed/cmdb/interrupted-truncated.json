@@ -1,0 +1,21 @@
+{
+ "schema": "cove.cmdb-snapshot/1",
+ "instance": "cmdb.example.test",
+ "exportedAt": "2026-12-01T05:30:00Z",
+ "complete": true,
+ "site": "west",
+ "tables": {
+  "cmdb_ci": [
+   {
+    "sys_id": "9c348a63f61d6d25c80213f712702eb9",
+    "name": "gw-example-01",
+    "sys_class_name": "u_cmdb_ci_gateway",
+    "fqdn": "gw-example-01.west.example.test",
+    "ip_address": "198.51.100.50",
+    "location": "West campus",
+    "sys_updated_on": "2026-11-21 09:00:00",
+    "sys_mod_count": "4"
+   },
+   {
+    "sys_id": "b5aadd94f89c5d56ebf66ff28f0b89f4",
+    "name

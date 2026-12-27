@@ -1,0 +1,50 @@
+{
+  "schema": "cove.adcs-export/1",
+  "exportedAt": "2026-12-01T04:00:00Z",
+  "certificates": [
+    {
+      "caName": "West Lab Issuing CA (synthetic)",
+      "requestId": 1041,
+      "serialNumber": "5cc542e52ac56479452fa75a517c3bc0",
+      "sha256": "5195caacac5cf77653d4e9dff32cd7e897babe58dd9bfce84f5b92b8717e7232",
+      "subjectCommonName": "payroll.example.test",
+      "subject": "CN=payroll.example.test, O=West Lab (synthetic)",
+      "subjectAlternativeNames": [
+        "payroll.example.test"
+      ],
+      "issuerCommonName": "West Lab Issuing CA (synthetic)",
+      "issuer": "CN=West Lab Issuing CA (synthetic), DC=west, DC=example, DC=test",
+      "issuerSha256": "09fe34e876a7c3962d0b797fcdae01816e66ca7e4eb6733a2cd1f4dfca0d98d5",
+      "subjectKeyAlgorithm": "RSA",
+      "subjectKeyBits": 2048,
+      "signatureAlgorithm": "sha256RSA",
+      "notBefore": "2026-06-01T08:00:00Z",
+      "notAfter": "2027-06-01T08:00:00Z",
+      "template": "West Lab Web Server",
+      "status": "issued"
+    },
+    {
+      "caName": "West Lab Issuing CA (synthetic)",
+      "requestId": 1042,
+      "serialNumber": "5cb97c7b6bfe2fc0cdd0027bb050f5f3",
+      "sha256": "cfba8a54e989c95393347ff968899ea302e4a7aa10f2cfd684615a55c34d6d47",
+      "subjectCommonName": "gw-payroll-01.west.example.test",
+      "subject": "CN=gw-payroll-01.west.example.test, O=West Lab (synthetic)",
+      "subjectAlternativeNames": [
+        "gw-payroll-01.west.example.test"
+      ],
+      "issuerCommonName": "West Lab Issuing CA (synthetic)",
+      "issuer": "CN=West Lab Issuing CA (synthetic), DC=west, DC=example, DC=test",
+      "issuerSha256": "09fe34e876a7c3962d0b797fcdae01816e66ca7e4eb6733a2cd1f4dfca0d98d5",
+      "subjectKeyAlgorithm": "ECC",
+      "subjectKeyBits": 256,
+      "subjectKeyParameters": "ECDSA_P256",
+      "signatureAlgorithm": "sha256RSA",
+      "notBefore": "2026-06-01T08:00:00Z",
+      "notAfter": "2027-06-01T08:00:00Z",
+      "template": "West Lab Web Server",
+      "status": "issued",
+      "privateKey": "PLANTED-PLANTED-01"
+    }
+  ]
+}

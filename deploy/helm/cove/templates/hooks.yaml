@@ -1,0 +1,104 @@
+{{- /* Release jobs. They run before the other objects of the release exist, so they carry their settings inline,
+       use the namespace's default service account without a token, and bring their own NetworkPolicy. */ -}}
+{{- define "cove.job" -}}
+{{- $v := .root.Values -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "cove.fullname" .root }}-{{ .name }}
+  namespace: {{ .root.Release.Namespace }}
+  labels:
+    {{- include "cove.labels" .root | nindent 4 }}
+    app.kubernetes.io/component: {{ .name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: {{ .weight | quote }}
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  parallelism: 1
+  completions: 1
+  backoffLimit: {{ int64 $v.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ int64 $v.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "cove.labels" .root | nindent 8 }}
+        app.kubernetes.io/component: {{ .name }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- include "cove.pullSecrets" .root | nindent 6 }}
+      securityContext:
+        {{- include "cove.podSecurityContext" .root | nindent 8 }}
+      containers:
+        - name: {{ .name }}
+          image: {{ include "cove.image" .root | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          args: [{{ .name }}]
+          env:
+            {{- range $k, $val := include "cove.config" .root | fromYaml }}
+            - { name: {{ $k }}, value: {{ $val | quote }} }
+            {{- end }}
+            {{- if .migrator }}
+            - name: Cove__Database__MigratorConnectionString
+              value: {{ include "cove.connectionString" (dict "root" .root "user" $v.migration.user) | quote }}
+            - { name: Cove__Database__MigratorPasswordFile, value: /run/secrets/cove/migrator-password }
+            - { name: Cove__Database__ProvisionApplicationLogin, value: {{ $v.migration.provisionApplicationLogin | quote }} }
+            {{- end }}
+          resources:
+            {{- toYaml $v.migration.resources | nindent 12 }}
+          securityContext:
+            {{- include "cove.containerSecurityContext" .root | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: credentials, mountPath: /run/secrets/cove, readOnly: true }
+            {{- include "cove.caMount" .root | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+        - name: credentials
+          projected:
+            defaultMode: 0444
+            sources:
+              {{- if .migrator }}
+              {{- include "cove.secretSource" (dict "name" $v.migration.existingSecret.name "key" $v.migration.existingSecret.key "path" "migrator-password") | nindent 14 }}
+              {{- end }}
+              {{- if or (not .migrator) $v.migration.provisionApplicationLogin }}
+              {{- include "cove.secretSource" (dict "name" $v.database.existingSecret.name "key" $v.database.existingSecret.key "path" "database-password") | nindent 14 }}
+              {{- end }}
+        {{- include "cove.caVolume" .root | nindent 8 }}
+{{- end -}}
+
+{{- if and .Values.networkPolicy.enabled (or .Values.migration.enabled .Values.demo.sampleDataEnabled) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cove.fullname" . }}-release-jobs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cove.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "cove.selectorLabels" . | nindent 6 }}
+    matchExpressions:
+      - { key: app.kubernetes.io/component, operator: In, values: [migrate, seed-demo] }
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- include "cove.dnsRule" . | nindent 4 }}
+    {{- include "cove.egressRule" (dict "dest" .Values.networkPolicy.egress.database "port" .Values.database.port) | nindent 4 }}
+{{- end }}
+{{- if .Values.migration.enabled }}
+---
+{{ include "cove.job" (dict "root" . "name" "migrate" "weight" 0 "migrator" true) }}
+{{- end }}
+{{- if .Values.demo.sampleDataEnabled }}
+---
+{{ include "cove.job" (dict "root" . "name" "seed-demo" "weight" 5 "migrator" false) }}
+{{- end }}

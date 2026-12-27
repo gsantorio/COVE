@@ -1,0 +1,319 @@
+{
+  "note": "Expected results for gate G1. All data is synthetic. Counts assume the import order below.",
+  "window": {
+    "from": "2026-12-01T00:00:00Z",
+    "to": "2026-12-02T00:00:00Z"
+  },
+  "importOrder": [
+    "west/cmdb-snapshot.json",
+    "west/cipherazzi-baseline-a.jsonl",
+    "west/observations-flow-042.json",
+    "west/cipherazzi-replay.jsonl",
+    "west/cipherazzi-ambiguous.jsonl",
+    "east/cmdb-snapshot.json",
+    "east/cipherazzi-east.jsonl"
+  ],
+  "files": {
+    "west/cmdb-snapshot.json": {
+      "rows": 56,
+      "accepted": 56,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 0,
+      "adapter": "cmdb.snapshot",
+      "byTable": {
+        "cmdb_ci_business_app": 10,
+        "cmdb_ci_service": 4,
+        "cmdb_ci": 21,
+        "cmdb_sam_sw_install": 11,
+        "cmdb_rel_ci": 5,
+        "service_segments": 5
+      }
+    },
+    "west/cipherazzi-baseline-a.jsonl": {
+      "rows": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 0,
+      "adapter": "cipherazzi.publisher-jsonl",
+      "byType": {
+        "connection": 9,
+        "endpoint": 7,
+        "health": 9,
+        "policy": 1
+      }
+    },
+    "west/observations-flow-042.json": {
+      "rows": 1,
+      "accepted": 1,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 0,
+      "adapter": "cove.observations"
+    },
+    "west/cipherazzi-replay.jsonl": {
+      "rows": 2,
+      "accepted": 1,
+      "rejected": 0,
+      "duplicate": 1,
+      "unresolved": 0,
+      "adapter": "cipherazzi.publisher-jsonl",
+      "secondImport": {
+        "rows": 2,
+        "accepted": 0,
+        "rejected": 0,
+        "duplicate": 2,
+        "unresolved": 0
+      }
+    },
+    "west/cipherazzi-ambiguous.jsonl": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 2,
+      "adapter": "cipherazzi.publisher-jsonl"
+    },
+    "east/cmdb-snapshot.json": {
+      "rows": 9,
+      "accepted": 9,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 0,
+      "adapter": "cmdb.snapshot",
+      "byTable": {
+        "cmdb_ci_business_app": 1,
+        "cmdb_ci_service": 1,
+        "cmdb_ci": 3,
+        "cmdb_sam_sw_install": 2,
+        "cmdb_rel_ci": 1,
+        "service_segments": 1
+      }
+    },
+    "east/cipherazzi-east.jsonl": {
+      "rows": 5,
+      "accepted": 5,
+      "rejected": 0,
+      "duplicate": 0,
+      "unresolved": 0,
+      "adapter": "cipherazzi.publisher-jsonl"
+    }
+  },
+  "west": {
+    "site": "west",
+    "payroll": {
+      "serviceSysId": "90cd5c95a51c114f0799a121070775ad",
+      "logicalFlows": 10,
+      "classification": {
+        "hybrid": 6,
+        "classical": 3,
+        "unknown": 1
+      },
+      "observedPqKeySelection": {
+        "numerator": 6,
+        "denominator": 10,
+        "rate": 0.6
+      },
+      "endpointConfirmed": {
+        "hybrid": 5,
+        "classical": 2,
+        "total": 7
+      },
+      "confirmedPqKeyEstablishment": {
+        "numerator": 5,
+        "denominator": 7
+      },
+      "notEndpointConfirmed": {
+        "total": 3,
+        "unconfirmed": 2,
+        "unknown": 1
+      },
+      "classicalByRelease": {
+        "OpenJDK|17.0.9": 3
+      },
+      "flows": [
+        {
+          "nativeKey": "87ea334b2ea954554acccb1db34ac9dc/1796104800000000-4011-33873917/1",
+          "computer": "ws-011",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "5e5e1e00df53750bec49c90be213c477/1796104800000000-4012-1878589837/1",
+          "computer": "ws-012",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "cc579edd8c9af5e384a5d95353da92ac/1796104800000000-4013-1315076724/1",
+          "computer": "ws-013",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "7e61a5a0fa6b4008462f69c54333a7e9/1796104800000000-4014-791712829/1",
+          "computer": "ws-014",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "cbe099d9724d122a98fda636ea7550b8/1796104800000000-4015-228221771/1",
+          "computer": "ws-015",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "65e1cdd8e6b48a55ca8aa3e6c8ea3899/1796104800000000-4016-2736453013/1",
+          "computer": "ws-016",
+          "selectedGroup": "X25519MLKEM768",
+          "completion": "unconfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "ff1683ba3c69fb6fd20c30278fafa6d3/1796104800000000-4018-1192370702/1",
+          "computer": "ws-018",
+          "selectedGroup": "X25519",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|17.0.9"
+        },
+        {
+          "nativeKey": "267a5e1ec1ed82a1615822f33d226956/1796104800000000-4019-2753370527/1",
+          "computer": "ws-019",
+          "selectedGroup": "X25519",
+          "completion": "endpointConfirmed",
+          "release": "OpenJDK|17.0.9"
+        },
+        {
+          "nativeKey": "575ce7b764354fe3212030253694364b/1796104800000000-4020-1702815764/1",
+          "computer": "ws-020",
+          "selectedGroup": null,
+          "completion": "unconfirmed",
+          "release": "OpenJDK|21.0.5"
+        },
+        {
+          "nativeKey": "west-lab/flow-042",
+          "computer": "ws-017",
+          "selectedGroup": "X25519",
+          "completion": "unknown",
+          "release": "OpenJDK|17.0.9"
+        }
+      ]
+    },
+    "logicalFlowsAllServices": 12,
+    "unresolved": 2,
+    "unresolvedNativeKeys": [
+      "7000233725f7fdb67ae4b36fff7af20a/1796104800000000-4099-141174612/1",
+      "87ea334b2ea954554acccb1db34ac9dc/1796104800000000-4011-33873917/2"
+    ]
+  },
+  "east": {
+    "site": "east",
+    "serviceSysId": "caaa2bf48ed6d46ca6e05f015c6645a9",
+    "logicalFlows": 2,
+    "classification": {
+      "hybrid": 0,
+      "classical": 2,
+      "unknown": 0
+    },
+    "observedPqKeySelection": {
+      "numerator": 0,
+      "denominator": 2,
+      "rate": 0.0
+    },
+    "endpointConfirmed": {
+      "hybrid": 0,
+      "classical": 1,
+      "total": 1
+    },
+    "flows": [
+      "019ad854a7eebfe05480c61ee1bf7ac0/1796104800000000-4101-2812202273/1",
+      "05c0330aab6ccb00b867bd3dbbb80003/1796104800000000-4102-2628956635/1"
+    ]
+  },
+  "g2": {
+    "note": "Gate G2. Window as above; scans and inventory imported before the metrics are read.",
+    "importOrder": [
+      "west/west-weekly-tls.nessus",
+      "west/west-legacy-tls.nessus"
+    ],
+    "exclusion": {
+      "system": "Training Lab",
+      "approvalReference": "FICTIONAL-EXC-014"
+    },
+    "coverage": {
+      "population": 10,
+      "excluded": 1,
+      "eligible": 9,
+      "full": 5,
+      "partial": 2,
+      "stale": 1,
+      "unseen": 1,
+      "rate": 0.556,
+      "bySystem": {
+        "Payroll": "partial",
+        "Timekeeping": "partial",
+        "HR Portal": "full",
+        "Directory Services": "full",
+        "Intranet": "full",
+        "Document Archive": "full",
+        "Service Desk": "full",
+        "Benefits West": "unseen",
+        "Legacy Reporting": "stale"
+      }
+    },
+    "capability": {
+      "offered": 2,
+      "negative": 1,
+      "conflicting": 0,
+      "untested": 1,
+      "eligible": 4,
+      "rate": 0.5,
+      "byEndpoint": {
+        "payroll.example.test": "offered",
+        "timekeeping.example.test": "offered",
+        "hr-portal.example.test": "negative",
+        "benefits-west.example.test": "untested"
+      }
+    },
+    "baselineA": {
+      "policy": "west/policy-fictional.json",
+      "rule": "kx-clients",
+      "result": "fail",
+      "findings": 1,
+      "affectedClients": [
+        "ws-018",
+        "ws-019"
+      ],
+      "authenticationRule": {
+        "rule": "auth-server",
+        "result": "insufficientEvidence"
+      }
+    },
+    "changeB": {
+      "changeRecordedAt": "2026-12-02T08:00:00Z",
+      "file": "west/cipherazzi-change-b.jsonl",
+      "freshConfirmedHybrid": 3,
+      "result": "pass",
+      "status": "verifiedClosed"
+    },
+    "regressionC": {
+      "lateFile": "west/cipherazzi-late-before-change.jsonl",
+      "lateReopens": false,
+      "file": "west/cipherazzi-regression-c.jsonl",
+      "reopens": true,
+      "reopenCount": 1,
+      "repeatImportCreatesDuplicate": false
+    }
+  },
+  "replay": {
+    "retransmittedNativeKey": "87ea334b2ea954554acccb1db34ac9dc/1796104800000000-4011-33873917/1",
+    "updatedNativeKey": "5e5e1e00df53750bec49c90be213c477/1796104800000000-4012-1878589837/1",
+    "updatedRevision": 57
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.4",
+  "serialNumber": "urn:uuid:5f1c0e52-6a34-4c1b-9d27-0c0be0a10002",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-15T09:30:00Z",
+    "component": {
+      "type": "application",
+      "bom-ref": "app",
+      "name": "Example App",
+      "version": "1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "da56ae8260fa78de73dfa2cb8ec3d2a9bdb8a91585f899dce6b3c18a28018922"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "a",
+      "name": "a",
+      "version": "1.0.0"
+    }
+  ]
+}

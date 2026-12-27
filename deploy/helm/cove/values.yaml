@@ -1,0 +1,204 @@
+# COVE chart values. Every key is checked against values.schema.json; unknown keys are refused.
+# Empty strings marked "required" must be set, so the chart does not render with this file alone.
+# Never put a password, key or token here. Credentials are references to Secrets that already exist.
+
+# Production, Pilot, Development or Demo. Production and Pilot refuse demo sign-in, sample data and login provisioning.
+environment: Production
+
+highAvailability:
+  # Turns on render-time checks: two or more API replicas, shared evidence store, disruption budgets.
+  # It checks configuration only. It does not make external services redundant.
+  enabled: false
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: ""              # for example registry.example.test
+  repository: cove/app
+  tag: ""                   # a tag or a digest is required
+  digest: ""                # sha256:...; wins over the tag
+  pullPolicy: IfNotPresent
+  pullSecrets: []           # names of existing pull Secrets
+
+serviceAccount:
+  create: true
+  name: ""                  # existing account when create is false
+  annotations: {}
+
+database:
+  host: ""                  # required; one name that always reaches the server that accepts writes
+  port: 5432
+  name: cove
+  user: ""                  # required; runtime login, a member of the cove_app role only
+  existingSecret: { name: "", key: password }   # name required
+  # VerifyFull (encrypted, certificate and name checked), VerifyCA, Require (encrypted, not checked), Prefer or Disable.
+  # Production and Pilot accept VerifyFull and VerifyCA only.
+  sslMode: VerifyFull
+  maximumPoolSize: 20       # connections for each pod; all pods together must stay below the server's max_connections
+  additionalParameters: {}  # Npgsql names, for example { Timeout: "30" }; credentials are refused
+
+migration:
+  enabled: true             # one pre-install/pre-upgrade Job
+  user: ""                  # required when enabled; owner of the database, different from database.user
+  existingSecret: { name: "", key: password }
+  provisionApplicationLogin: false   # Development and Demo only
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# People have accounts in COVE itself, and sign-in providers are added in the console. The first four values add one more
+# provider from here, as in chart 0.2.0. Leave them empty if you do not need that.
+identity:
+  authority: ""             # https issuer
+  clientId: ""
+  audience: ""
+  existingSecret: { name: "", key: client-secret }   # leave name empty for a public client with PKCE
+  keyRing: database         # database or path; database needs no shared volume
+  keyRingClaim: ""          # existing PersistentVolumeClaim, only for keyRing: path
+
+evidenceStore:
+  kind: s3                  # s3 or directory
+  s3:
+    endpoint: ""            # https://objects.example.test; https is required in Production and Pilot
+    bucket: ""              # must exist already; COVE never creates it
+    region: us-east-1       # signing region; path-style addressing is always used
+    existingSecret: { name: "", accessKeyKey: access-key, secretKeyKey: secret-key }
+  directory:
+    existingClaim: ""       # existing PersistentVolumeClaim, shared by api, import and report pods
+    readWriteMany: false    # set true only if the claim really is ReadWriteMany; needed for more than one node
+
+demo:
+  signInEnabled: false
+  sampleDataEnabled: false  # also runs the seed-demo Job
+  machineTokenSecret: { name: "", key: token-key }
+  fixedClockUtc: ""
+
+connectors:
+  existingSecret: ""        # one key per connector secret reference; mounted in api and import pods
+
+notifications:              # alerts sent out by the pool with the role scheduler; off while webhookUrl is empty
+  webhookUrl: ""            # https address that accepts a JSON POST
+  existingSecret: { name: "", key: token }   # optional; sent as "Authorization: Bearer"
+  pollMinutes: 15
+
+offline:
+  instance: ""              # this instance's name; empty keeps offline package intake off
+  trustStoreConfigMap: ""   # existing ConfigMap with trusted public keys
+  maxAgeDays: 30
+
+trust:
+  # Existing ConfigMap with a PEM bundle for a private certificate authority. Added to the image's own roots.
+  caBundleConfigMap: { name: "", key: ca.crt }
+
+limits:
+  maxUploadBytes: 67108864
+  maxRecordsPerBatch: 100000
+  maxStringLength: 4096
+  maxJsonDepth: 32
+
+workerSettings:
+  outboxPollMilliseconds: 500
+  maxDeliveryAttempts: 5
+  schedulerPollSeconds: 15
+
+logLevel: Information
+
+# Resource figures below are starting points. They have not been measured under load.
+api:
+  replicas: 1
+  resources:
+    requests: { cpu: 250m, memory: 384Mi }
+    limits: { cpu: "2", memory: 1Gi }
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+  service: { type: ClusterIP, port: 80 }
+  # Accept X-Forwarded-Proto and X-Forwarded-For from whoever can reach the pod. Needed behind a TLS-terminating
+  # proxy for correct sign-in redirects. The NetworkPolicy is what limits the senders to that proxy.
+  trustForwardedHeaders: true
+  tmpSizeLimit: 2Gi         # uploads and offline packages are verified in /tmp
+  terminationGracePeriodSeconds: 45
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+
+# One Deployment per entry. Entries can be added, for example a second import pool. Every role must be in some entry.
+workers:
+  import:
+    enabled: true
+    replicas: 1
+    roles: [import]
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { cpu: "2", memory: 1536Mi }
+  report:
+    enabled: true
+    replicas: 1
+    roles: [report]
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { cpu: "2", memory: 1536Mi }
+  scheduler:
+    enabled: true
+    replicas: 1
+    roles: [scheduler]
+    resources:
+      requests: { cpu: 50m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 384Mi }
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+topologySpread:
+  # ScheduleAnyway, DoNotSchedule or Disabled
+  hostname: ScheduleAnyway
+  zone: ScheduleAnyway
+
+podSecurity:
+  # Leave null on OpenShift, which assigns the user and group. Elsewhere the image's user (1654) is used;
+  # set fsGroup if a mounted volume is not writable by it.
+  runAsUser: null
+  runAsGroup: null
+  fsGroup: null
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecret: ""             # existing TLS Secret; required when enabled
+  annotations: {}
+
+route:                      # OpenShift, edge termination
+  enabled: false
+  host: ""                  # empty lets the cluster choose
+  tlsSecret: ""             # existing TLS Secret; empty uses the router's own certificate
+  annotations: {}
+
+# Unauthenticated /metrics, /health/live and /health/ready on a second port of every API and worker pod.
+# Set enabled to false only for an image from before gate G4, which has no such port.
+monitoring:
+  enabled: true
+  port: 9090
+
+networkPolicy:
+  enabled: true
+  monitoring:
+    # Peers allowed to scrape the monitoring port (for example the Prometheus pods). Empty means nobody.
+    from: []
+  ingress:
+    # Peers allowed to reach the API, in NetworkPolicy "from" syntax. Empty means nobody.
+    from: []
+  egress:
+    # "to" uses NetworkPolicy peer syntax (ipBlock or selectors). An empty list opens nothing.
+    # Ports apply to the destination pod or host, after Service translation. Empty ports use the configured port.
+    database: { to: [], ports: [] }
+    objectStore: { to: [], ports: [] }
+    identity: { to: [], ports: [] }       # sign-in providers, the ones added in the console included; 443 unless set
+    connectors: { to: [], ports: [] }     # sources pulled over the network, and code hosts; api and import pods only
+    notifications: { to: [], ports: [] }  # the webhook address; pods with the role scheduler only
+    dns:
+      to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+      ports: [53]                         # OpenShift: namespace openshift-dns, port 5353

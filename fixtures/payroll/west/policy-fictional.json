@@ -1,0 +1,52 @@
+{
+  "note": "Fictional policy for the synthetic demo. It is not guidance and names no real requirement. The rules set no freshnessHours because the fixture's dates are fixed and the demo runs on a later date; verification still only counts evidence observed after the recorded change.",
+  "profileKey": "fictional-pq-transition",
+  "name": "Fictional PQ transition profile",
+  "description": "Synthetic rules used to exercise assessment, findings and verification.",
+  "ownerName": "Jordan Blake",
+  "reference": "FICTIONAL-POL-001",
+  "fictional": true,
+  "rules": {
+    "schema": "cove.policy-rules/1",
+    "rules": [
+      {
+        "key": "kx-clients",
+        "title": "Payroll clients must use quantum-safe key exchange",
+        "family": "pq-key-establishment",
+        "purpose": "keyEstablishment",
+        "scope": {
+          "services": [
+            "Payroll"
+          ],
+          "clientGroups": [
+            "payroll-clients"
+          ]
+        },
+        "acceptedAlgorithms": [
+          "X25519MLKEM768"
+        ],
+        "requiredCompletion": "endpointConfirmed",
+        "minimumSamples": 3,
+        "deadline": "2027-03-31",
+        "changeLeadDays": 30
+      },
+      {
+        "key": "auth-server",
+        "title": "Payroll server must prove who it is with a quantum-safe signature",
+        "family": "pq-authentication",
+        "purpose": "handshakeAuthentication",
+        "scope": {
+          "services": [
+            "Payroll"
+          ]
+        },
+        "acceptedAlgorithms": [
+          "ML-DSA-65"
+        ],
+        "requiredCompletion": "endpointConfirmed",
+        "minimumSamples": 3,
+        "deadline": "2028-12-31"
+      }
+    ]
+  }
+}

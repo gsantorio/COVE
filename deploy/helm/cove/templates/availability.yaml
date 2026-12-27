@@ -1,0 +1,53 @@
+{{- /* Disruption budgets and optional CPU autoscaling for the api and every worker pool. */ -}}
+{{- $targets := dict "api" .Values.api -}}
+{{- range $name, $p := .Values.workers }}
+{{- if ne $p.enabled false }}{{ $_ := set $targets (printf "worker-%s" $name) $p }}{{ end }}
+{{- end }}
+{{- range $component, $p := $targets }}
+{{- if $.Values.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "cove.fullname" $ }}-{{ $component }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "cove.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  maxUnavailable: {{ $.Values.podDisruptionBudget.maxUnavailable }}
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "cove.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- if dig "autoscaling" "enabled" false $p }}
+{{- $min := int64 (default 1 $p.autoscaling.minReplicas) }}
+{{- $max := int64 (default 4 $p.autoscaling.maxReplicas) }}
+{{- if gt $min $max }}{{ fail (printf "%s: autoscaling.minReplicas is greater than maxReplicas." $component) }}{{ end }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "cove.fullname" $ }}-{{ $component }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "cove.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "cove.fullname" $ }}-{{ $component }}
+  minReplicas: {{ $min }}
+  maxReplicas: {{ $max }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ int64 (default 70 $p.autoscaling.targetCPUUtilizationPercentage) }}
+{{- end }}
+{{- end }}

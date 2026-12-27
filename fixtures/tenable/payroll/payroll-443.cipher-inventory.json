@@ -1,0 +1,67 @@
+{
+  "layout": "cove.tenable-cipher-inventory/synthetic-1",
+  "notice": "Synthetic COVE example. This is not Tenable's attachment format.",
+  "pluginId": "277652",
+  "pluginVersion": "1.1",
+  "observedAt": "2026-12-01T03:00:00Z",
+  "target": {
+    "hostname": "payroll.example.test",
+    "address": "198.51.100.20",
+    "port": 443,
+    "transport": "tcp"
+  },
+  "entries": [
+    {
+      "function": "protocolVersion",
+      "name": "TLSv1.3",
+      "rawId": "0x0304"
+    },
+    {
+      "function": "protocolVersion",
+      "name": "TLSv1.2",
+      "rawId": "0x0303"
+    },
+    {
+      "function": "keyEstablishment",
+      "name": "X25519MLKEM768",
+      "rawId": "0x11EC",
+      "protocolVersion": "TLSv1.3"
+    },
+    {
+      "function": "keyEstablishment",
+      "name": "X25519",
+      "rawId": "0x001D",
+      "protocolVersion": "TLSv1.3"
+    },
+    {
+      "function": "keyEstablishment",
+      "name": "secp256r1",
+      "rawId": "0x0017",
+      "protocolVersion": "TLSv1.2"
+    },
+    {
+      "function": "dataProtection",
+      "name": "TLS_AES_256_GCM_SHA384",
+      "rawId": "0x1302",
+      "protocolVersion": "TLSv1.3"
+    },
+    {
+      "function": "handshakeAuthentication",
+      "name": "rsa_pss_rsae_sha256",
+      "rawId": "0x0804",
+      "protocolVersion": "TLSv1.3"
+    },
+    {
+      "function": "certificateSubjectKey",
+      "name": "RSA-2048"
+    },
+    {
+      "function": "issuerSignature",
+      "name": "sha256WithRSAEncryption"
+    },
+    {
+      "function": "hash",
+      "name": "SHA-384"
+    }
+  ]
+}

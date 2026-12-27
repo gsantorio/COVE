@@ -1,0 +1,114 @@
+{
+  "schema": "cove.facts/1",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "facts": [
+    {
+      "kind": "wish",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "person",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": " ",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "31/12/2041"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31",
+        "protectYears": "-5"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "backupProtected": "yes"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "keyRotationDays": 365
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "c1",
+        "serverBuild": "s1",
+        "outcome": "great",
+        "testedAt": "2026-11-18"
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "c1",
+        "outcome": "passed",
+        "testedAt": "2026-11-18"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      },
+      "validFrom": "2026-02-30"
+    }
+  ]
+}

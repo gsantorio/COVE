@@ -1,0 +1,57 @@
+# Two or more replicas on separate nodes, external replicated services. Names and addresses are placeholders.
+# This configures the COVE pods. Availability also depends on PostgreSQL, storage and identity,
+# which this chart does not deploy. See docs/operations/kubernetes.md.
+environment: Production
+highAvailability:
+  enabled: true
+image:
+  registry: registry.example.test
+  repository: cove/app
+  tag: "0.6.0"
+database:
+  host: postgres-rw.example.test     # the name your failover moves to the server that accepts writes
+  user: cove_service
+  existingSecret: { name: cove-database }
+migration:
+  user: cove_migrator
+  existingSecret: { name: cove-database-migrator }
+identity:
+  authority: https://login.example.test/realms/cove
+  clientId: cove-console
+  audience: cove-api
+  existingSecret: { name: cove-identity }
+  keyRing: database
+evidenceStore:
+  kind: s3
+  s3:
+    endpoint: https://objects.example.test
+    bucket: cove-evidence
+    existingSecret: { name: cove-object-store }
+api:
+  replicas: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 6
+workers:
+  import: { replicas: 3 }
+  report: { replicas: 2 }
+  scheduler: { replicas: 2 }         # due work is claimed in the database, so two are safe
+topologySpread:
+  hostname: DoNotSchedule            # a replica stays pending rather than share a node; needs three nodes
+  zone: ScheduleAnyway
+ingress:
+  enabled: true
+  className: nginx
+  host: cove.example.test
+  tlsSecret: cove-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 600m
+networkPolicy:
+  ingress:
+    from:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  egress:
+    database: { to: [{ ipBlock: { cidr: 192.0.2.0/28 } }] }
+    objectStore: { to: [{ ipBlock: { cidr: 192.0.2.32/28 } }] }
+    identity: { to: [{ ipBlock: { cidr: 192.0.2.48/28 } }] }

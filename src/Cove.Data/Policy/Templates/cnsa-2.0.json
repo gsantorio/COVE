@@ -1,0 +1,169 @@
+{
+  "schema": "cove.policy-template/1",
+  "key": "cnsa-2.0",
+  "version": 1,
+  "name": "CNSA 2.0, algorithms for US national security systems",
+  "summary": "Finds anything other than the one set of algorithms the NSA allows for US national security systems: ML-KEM-1024, ML-DSA-87 and AES-256, over TLS 1.3. It is much stricter than NIST’s general guidance.",
+  "preparedOn": "2026-12-24",
+  "sources": [
+    {
+      "publisher": "NSA authors, published through the IETF",
+      "title": "CNSA Suite 2.0 Profile for TLS 1.3 (draft-becker-cnsa2-tls-profile-07)",
+      "status": "Internet-Draft, not an IETF standard",
+      "published": "2026-12-06",
+      "url": "https://www.ietf.org/archive/id/draft-becker-cnsa2-tls-profile-07.txt",
+      "readOn": "2026-12-24",
+      "read": true
+    },
+    {
+      "publisher": "NSA authors, published through the IETF",
+      "title": "CNSA Suite 2.0 Profile for Certificates and Certificate Revocation Lists (draft-jenkins-cnsa2-pkix-profile-08)",
+      "status": "Internet-Draft, not an IETF standard",
+      "published": "2026-12-02",
+      "url": "https://www.ietf.org/archive/id/draft-jenkins-cnsa2-pkix-profile-08.txt",
+      "readOn": "2026-12-24",
+      "read": true
+    },
+    {
+      "publisher": "NSA authors, published through the IETF",
+      "title": "CNSA Suite 2.0 Profile for SSH (draft-becker-cnsa2-ssh-profile-08)",
+      "status": "Internet-Draft, not an IETF standard",
+      "published": "2026-12-03",
+      "url": "https://www.ietf.org/archive/id/draft-becker-cnsa2-ssh-profile-08.txt",
+      "readOn": "2026-12-24",
+      "read": true
+    },
+    {
+      "publisher": "NSA",
+      "title": "The Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ",
+      "status": "Not read: the NSA’s website refused the request. The three documents above cite the edition of December 2024.",
+      "published": null,
+      "url": "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF",
+      "readOn": null,
+      "read": false
+    },
+    {
+      "publisher": "NSA",
+      "title": "Announcing the Commercial National Security Algorithm Suite 2.0 (advisory)",
+      "status": "Not read: the NSA’s website refused the request.",
+      "published": null,
+      "url": "https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF",
+      "readOn": null,
+      "read": false
+    }
+  ],
+  "statements": [
+    {
+      "text": "The suite is ML-KEM-1024, ML-DSA-87, AES-256, SHA-384, SHA-512, LMS and XMSS.",
+      "where": "TLS profile, section 3",
+      "verified": true
+    },
+    {
+      "text": "Key exchange uses ML-KEM-1024 and nothing else, so a combination with a classical algorithm does not count.",
+      "where": "TLS profile, section 7.2; SSH profile",
+      "verified": true
+    },
+    {
+      "text": "Signatures in the handshake and in certificates are made with ML-DSA-87.",
+      "where": "TLS profile, section 8; certificate profile, section 4",
+      "verified": true
+    },
+    {
+      "text": "A certificate holds an ML-DSA-87 key or an ML-KEM-1024 key.",
+      "where": "Certificate profile, section 4",
+      "verified": true
+    },
+    {
+      "text": "TLS connections use version 1.3. A connection with TLS 1.2 or older cannot comply.",
+      "where": "TLS profile, sections 5 and 6",
+      "verified": true
+    },
+    {
+      "text": "Connections are encrypted with AES-256 in GCM mode.",
+      "where": "TLS profile, section 7.1; SSH profile",
+      "verified": true
+    },
+    {
+      "text": "LMS and XMSS are for signing firmware and software.",
+      "where": "NSA FAQ, not read",
+      "verified": false
+    },
+    {
+      "text": "New purchases for national security systems have to comply by January 1, 2027.",
+      "where": "NSA FAQ, not read",
+      "verified": false
+    },
+    {
+      "text": "Equipment that cannot support the suite is phased out by December 31, 2030, and the suite is mandatory by December 31, 2031.",
+      "where": "NSA FAQ, not read",
+      "verified": false
+    }
+  ],
+  "notCovered": [
+    "No rule has a deadline, because the NSA’s dates were not checked in an NSA document. Read the NSA’s FAQ and enter the dates that apply to you before you activate.",
+    "An NSA advisory of December 2026 on moving to post-quantum cryptography is not reflected here.",
+    "SHA-384, and LMS and XMSS for firmware and software signing, are part of the suite. No rule checks them.",
+    "The suite is written for US national security systems. The NSA authors say it will not fit every use."
+  ],
+  "rules": {
+    "schema": "cove.policy-rules/1",
+    "rules": [
+      {
+        "key": "key-exchange",
+        "title": "Key exchange uses ML-KEM-1024",
+        "family": "cnsa-2.0",
+        "purpose": "keyEstablishment",
+        "acceptedAlgorithms": [
+          "MLKEM1024",
+          "mlkem1024-sha384"
+        ]
+      },
+      {
+        "key": "handshake-signature",
+        "title": "Servers prove who they are with ML-DSA-87",
+        "family": "cnsa-2.0",
+        "purpose": "handshakeAuthentication",
+        "acceptedAlgorithms": [
+          "ML-DSA-87"
+        ]
+      },
+      {
+        "key": "certificate-key",
+        "title": "Certificates hold an ML-DSA-87 or ML-KEM-1024 key",
+        "family": "cnsa-2.0",
+        "purpose": "certificateSubjectKey",
+        "acceptedAlgorithms": [
+          "ML-DSA-87",
+          "ML-KEM-1024"
+        ]
+      },
+      {
+        "key": "certificate-signature",
+        "title": "Certificates are signed with ML-DSA-87",
+        "family": "cnsa-2.0",
+        "purpose": "issuerSignature",
+        "acceptedAlgorithms": [
+          "ML-DSA-87"
+        ]
+      },
+      {
+        "key": "tls-version",
+        "title": "Connections use TLS 1.3",
+        "family": "cnsa-2.0",
+        "purpose": "protocolVersion",
+        "acceptedAlgorithms": [],
+        "minimumVersion": "TLS 1.3"
+      },
+      {
+        "key": "cipher-strength",
+        "title": "Connections are encrypted with AES-256 in GCM mode",
+        "family": "cnsa-2.0",
+        "purpose": "dataProtection",
+        "acceptedAlgorithms": [
+          "AES-256-GCM"
+        ],
+        "minimumStrengthBits": 256
+      }
+    ]
+  }
+}

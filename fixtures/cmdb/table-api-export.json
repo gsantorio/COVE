@@ -1,0 +1,79 @@
+{
+  "schema": "cove.cmdb-snapshot/1",
+  "instance": "cmdb.example.test",
+  "exportedAt": "2026-12-01T05:30:00Z",
+  "complete": false,
+  "tables": {
+    "cmdb_ci_business_app": [
+      {
+        "sys_id": "00000000000000000000000000000001",
+        "name": "Payroll",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "value": "00000000000000000000000000000009",
+          "display_value": "Dana Example"
+        },
+        "install_status": "Installed",
+        "business_criticality": "1 - most critical",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "4"
+      }
+    ],
+    "cmdb_ci_service": [
+      {
+        "sys_id": "00000000000000000000000000000002",
+        "name": "Payroll web",
+        "sys_class_name": "cmdb_ci_service",
+        "busines_criticality": "1 - most critical",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "0"
+      }
+    ],
+    "cmdb_ci": [
+      {
+        "sys_id": "00000000000000000000000000000003",
+        "name": "srv-01",
+        "sys_class_name": "cmdb_ci_linux_server",
+        "ip_address": "192.0.2.4",
+        "fqdn": "srv-01.example.test",
+        "location": {
+          "value": "00000000000000000000000000000007",
+          "display_value": "West campus"
+        },
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "1"
+      }
+    ],
+    "cmdb_sam_sw_install": [
+      {
+        "sys_id": "00000000000000000000000000000004",
+        "installed_on": {
+          "value": "00000000000000000000000000000003",
+          "display_value": "srv-01"
+        },
+        "display_name": "OpenSSL",
+        "version": "3.5.0",
+        "publisher": "Example",
+        "sys_updated_on": "2026-11-11 09:00:00"
+      }
+    ],
+    "cmdb_rel_ci": [
+      {
+        "sys_id": "00000000000000000000000000000005",
+        "parent": {
+          "value": "00000000000000000000000000000002",
+          "display_value": "Payroll web"
+        },
+        "child": {
+          "value": "00000000000000000000000000000003",
+          "display_value": "srv-01"
+        },
+        "type": {
+          "value": "00000000000000000000000000000006",
+          "display_value": "Depends on::Used by"
+        },
+        "sys_updated_on": "2026-11-11 09:00:00"
+      }
+    ]
+  }
+}

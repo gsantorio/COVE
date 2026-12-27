@@ -1,0 +1,158 @@
+{
+  "cipherazzi/malformed-json.jsonl": {
+    "accepted": 2,
+    "rejected": [
+      {
+        "code": "malformed_row"
+      }
+    ]
+  },
+  "cipherazzi/missing-field.jsonl": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "missing_field",
+        "field": "run_id"
+      }
+    ]
+  },
+  "cipherazzi/incompatible-version-row.jsonl": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "unsupported_schema",
+        "field": "schema"
+      }
+    ]
+  },
+  "cipherazzi/incompatible-version-all.jsonl": {
+    "documentError": "unsupported_schema"
+  },
+  "cipherazzi/invalid-utf8.jsonl": {
+    "documentError": "malformed_document"
+  },
+  "cipherazzi/oversized-line.jsonl": {
+    "accepted": 2,
+    "rejected": [
+      {
+        "code": "limit_exceeded"
+      }
+    ]
+  },
+  "cipherazzi/duplicate-row.jsonl": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 1
+  },
+  "cipherazzi/late-correction.jsonl": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 2,
+    "note": "The second row is a later revision with an earlier observation time. It amends the same flow."
+  },
+  "cipherazzi/interrupted-missing-rows.jsonl": {
+    "documentError": "interrupted_transfer",
+    "expectedRecords": 3
+  },
+  "cipherazzi/interrupted-truncated-line.jsonl": {
+    "documentError": "interrupted_transfer"
+  },
+  "cipherazzi/prohibited-fields.jsonl": {
+    "accepted": 1,
+    "rejected": [],
+    "note": "Unlisted fields are ignored and must not appear in any output."
+  },
+  "cmdb/malformed-json.json": {
+    "documentError": "malformed_document"
+  },
+  "cmdb/missing-field.json": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "missing_field",
+        "field": "sys_id"
+      }
+    ]
+  },
+  "cmdb/incompatible-version.json": {
+    "documentError": "unsupported_schema"
+  },
+  "cmdb/duplicate-row.json": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 1
+  },
+  "cmdb/late-correction.json": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 2
+  },
+  "cmdb/interrupted-truncated.json": {
+    "documentError": "interrupted_transfer"
+  },
+  "cmdb/prohibited-fields.json": {
+    "accepted": 1,
+    "rejected": [],
+    "note": "Unlisted fields are ignored and must not appear in any output."
+  },
+  "cmdb/cmdb_ci.csv": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "missing_field",
+        "field": "name"
+      },
+      {
+        "code": "malformed_row"
+      }
+    ],
+    "format": "csv",
+    "options": {
+      "table": "cmdb_ci",
+      "mapping": "cove.cmdb-csv/1",
+      "site": "west"
+    }
+  },
+  "observations/malformed-json.json": {
+    "documentError": "malformed_document"
+  },
+  "observations/missing-field.json": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "missing_field",
+        "field": "recordId"
+      }
+    ]
+  },
+  "observations/incompatible-version.json": {
+    "documentError": "unsupported_schema"
+  },
+  "observations/duplicate-row.json": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 1
+  },
+  "observations/late-correction.json": {
+    "accepted": 2,
+    "rejected": [],
+    "distinctRevisions": 2
+  },
+  "observations/interrupted-truncated.json": {
+    "documentError": "interrupted_transfer"
+  },
+  "observations/unsupported-function.json": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "invalid_value",
+        "field": "function"
+      }
+    ]
+  },
+  "observations/prohibited-fields.json": {
+    "accepted": 1,
+    "rejected": [],
+    "note": "Unlisted fields are ignored and must not appear in any output."
+  }
+}

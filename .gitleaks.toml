@@ -1,0 +1,11 @@
+title = "COVE secret scanning"
+[extend]
+useDefault = true
+[allowlist]
+description = "Build output, test result files, dependency caches and builders' working copies of this repository only. Fixtures are scanned."
+# Test result files are ignored by Git and repeat the made-up key material some tests feed in on purpose.
+paths = ['''(^|/)(bin|obj|node_modules|dist|\.local)/''', '''(^|/)artifacts/test-results/''', '''(^|/)\.claude/worktrees/''', '''packages\.lock\.json$''', '''package-lock\.json$''']
+# The brief's documented example idempotency key (COVE-Build.md §8) is an identifier, not a credential.
+# Names of key exchange methods are public algorithm names. Beside a word such as "key-exchange" in a test they look
+# like a key to the generic rule. Only these exact names are let through.
+regexes = ['''payroll-west-20261201-01''', '''^(X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|MLKEM768|MLKEM1024|sntrup761x25519-sha512)$''']

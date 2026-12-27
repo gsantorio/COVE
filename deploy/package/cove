@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Day-to-day commands for this COVE installation. Run './cove' to list them.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+DIR="$PWD"
+[ -f .env ] || { echo "cove: this folder holds no installation (no .env). Run install.sh from the package." >&2; exit 1; }
+PATH="$DIR/bin:$PATH"
+setting() { sed -n "s/^$1=//p" .env | head -1 | sed "s/^'\(.*\)'$/\1/"; }
+MODE="$(setting COVE_MODE)"
+die() { echo "cove: $*" >&2; exit 1; }
+health() { local port; port="$(setting COVE_HEALTH_PORT)"; printf '127.0.0.1:%s' "${port:-$(setting COVE_HTTP_PORT)}"; }
+app() { docker compose exec -T api dotnet /app/api/Cove.Api.dll "$@"; }
+ready() ( exec 3<>"/dev/tcp/${1%%:*}/${1##*:}" || exit 1; printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; IFS= read -r -t 5 line <&3 || exit 1; [[ "$line" == *" 200"* ]] )
+
+answer() ( # host:port of the health port, path -> the JSON that COVE answers there
+  exec 3<>"/dev/tcp/${1%%:*}/${1##*:}" || exit 1
+  printf 'GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n' "$2" >&3
+  timeout 90 cat <&3 | tr -d '\r' | sed '1,/^$/d'
+)
+sign_in() { answer "$1" /health/sign-in | jq -r '.providers[] | [.code, .reason // "ok"] | @tsv'; }   # one line for each provider that is switched on: its short name, and "ok" or a reason code
+certificate() { # host:port of the health port -> one line about the certificate COVE answers with, and what to do when it ends soon
+  answer "$1" /health/certificate | jq -r '
+    (if .daysLeft == 1 then "1 day" else "\(.daysLeft) days" end) as $days
+    | (if .selfSigned then "self-signed, " else "" end + if .source == "console" then "chosen in the console" else "from the installer\u0027s file" end) as $which
+    | (if .source == "console" then "Replace it in the console: Admin -> Server certificate." else "Replace it in the console (Admin -> Server certificate), or with install.sh --reconfigure from the package." end) as $how
+    | if .status == "none" then empty
+      elif .status == "ok" then "Certificate: \($days) left (\($which))."
+      elif .status == "expiring" then "Certificate: only \($days) left (\($which)). \($how)"
+      elif .status == "expired" then "Certificate: it has ENDED (\($which)). \($how)"
+      elif .status == "notYetValid" then "Certificate: it is not valid yet (\($which)). Check the clock of this machine. \($how)"
+      else "Certificate: \(.status) (\($which)). \($how)" end'
+}
+provider_says() { # reason code -> what to do, in plain words
+  case "$1" in
+    certificate) echo "COVE does not trust its certificate. Put your certificate authority's file (PEM) into $DIR/trusted-ca, then: ./cove restart" ;;
+    unreachable) echo "COVE cannot reach it from inside Docker. Check the name (it must resolve through DNS; a line in /etc/hosts is not enough), the port and the network" ;;
+    settings) echo "there are no usable sign-in settings at its address. Check the whole issuer address, its path included" ;;
+    *) echo "COVE could not check it. Look for 'Sign-in at' in: ./cove logs api" ;;
+  esac
+}
+own_database() { # what : stops when the database is the site's own, or a tool is missing
+  local t
+  [ "$(setting COVE_DATABASE)" != external ] || die "COVE uses your own PostgreSQL here, so $1 is done with your own tools: docs/operations/backup-restore.md, 'With your own PostgreSQL'."
+  for t in jq openssl tar sha256sum; do command -v "$t" >/dev/null || die "$t is needed for $1 and was not found."; done
+}
+
+own_accounts() { [ "$MODE" != sample ] || die "this installation holds the sample data and uses its built-in accounts."; }
+
+usage() {
+  cat <<USAGE
+COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE)
+
+  ./cove status              what is running, and whether COVE answers
+  ./cove start | stop | restart
+  ./cove logs [SERVICE]      api, worker, migrate, db, dbsetup (add -f to follow)
+  ./cove setup-code          a code for COVE's first page, while no administrator exists yet
+  ./cove reset-root          a new temporary password for the root administrator
+  ./cove tls-reset           answer with the installer's certificate again, not the one chosen in the console
+  ./cove grant ...           give or take a role at a sign-in provider (docs/operations/sign-in.md)
+  ./cove requeue ...         run set-aside imports or reports again (docs/runbooks/growing-queues.md)
+  ./cove sample-data         load the made-up sample again (sample mode only)
+  ./cove backup --out DIR --key KEY.pem    database and files with one cutoff (docs/operations/backup-restore.md)
+  ./cove restore --in DIR --public-key KEY.pub    put a backup in place of what is here now
+  ./cove support             collect versions, states and recent logs into one file to send with a question
+  ./cove uninstall [--delete-data]
+  ./cove compose ...         any other docker compose command for this installation
+
+To update COVE or change its settings, run install.sh from a package (add --reconfigure to change settings).
+USAGE
+}
+
+case "${1:-}" in
+  ""|help|-h|--help) usage ;;
+  status)
+    docker compose ps -a
+    echo
+    if ready "$(health)" 2>/dev/null; then echo "COVE answers (version $(setting COVE_VERSION))."; else echo "COVE does NOT answer on $(health). Try './cove logs api'."; exit 1; fi
+    certificate "$(health)" 2>/dev/null || echo "Certificate: COVE did not say which one it uses."
+    answers="$(sign_in "$(health)" 2>/dev/null)" || answers="-	unknown"
+    failed=0
+    while IFS=$'\t' read -r code answer; do
+      [ -n "$code" ] || continue
+      who="provider '$code'"; [ "$code" != settings ] || who="the provider from the settings file"
+      if [ "$answer" = ok ]; then echo "Sign-in through $who works: it answers."
+      else echo "Sign-in through $who does NOT work: $(provider_says "$answer")."; failed=1; fi
+    done <<<"$answers"
+    exit "$failed" ;;
+  start) docker compose up -d --remove-orphans ;;
+  stop) docker compose stop ;;
+  restart) docker compose restart api worker ;;
+  logs) shift; docker compose logs --tail 200 "$@" ;;
+  compose) shift; docker compose "$@" ;;
+  grant)
+    own_accounts; shift; app grant "$@" ;;
+  setup-code | reset-root | tls-reset)
+    own_accounts; app "$@" ;;
+  requeue)
+    shift; app requeue "$@" ;;
+  sample-data)
+    [ "$MODE" = sample ] || die "sample data is loaded only into an installation made for it, never next to real records."
+    COVE_URL="http://$(health)" tools/sample-data.sh ;;
+  backup)
+    own_database "a backup"; shift; tools/backup.sh "$@" ;;
+  restore)
+    own_database "a restore"; shift; tools/restore.sh "$@" ;;
+  answers) ready "$(health)" 2>/dev/null ;;   # for scripts: exit 0 when COVE answers
+  support)
+    out="${2:-$DIR/cove-support-$(date -u +%Y%m%dT%H%M%SZ).tar.gz}"; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+    {
+      echo "COVE $(setting COVE_VERSION), mode $MODE, collected $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      uname -srm; docker version --format 'Docker {{.Server.Version}}' 2>&1; docker compose version 2>&1
+      awk '/^MemTotal|^MemAvailable|^SwapFree/' /proc/meminfo; df -Pk "$DIR" | tail -1
+    } > "$work/machine.txt"
+    # Settings without anything secret: passwords and keys are files in ./secrets and are never read here.
+    grep -Ev '^(COVE_OIDC_CLIENT_SECRET)=' .env > "$work/settings.txt" || true
+    docker compose ps -a > "$work/containers.txt" 2>&1 || true
+    for s in api worker migrate seed dbsetup db; do docker compose logs --no-color --tail 300 "$s" > "$work/log-$s.txt" 2>/dev/null || true; done
+    [ ! -f install.log ] || cp install.log "$work/install.log"
+    tar -czf "$out" -C "$work" .
+    echo "Wrote $out"
+    echo "It holds settings, container states and recent logs. COVE keeps passwords and keys out of its logs, but the"
+    echo "logs can name your machines and sites. Read the files before you send them to anyone." ;;
+  uninstall)
+    if [ "${2:-}" = --delete-data ]; then
+      printf 'This deletes every record, report and setting of this installation. Type delete to go on: '
+      IFS= read -r reply; [ "$reply" = delete ] || die "nothing was changed."
+      docker compose down -v --remove-orphans
+      cd /; rm -rf "$DIR"
+      echo "COVE and its data are gone. The images are still on this machine; 'docker image ls' lists them."
+    else
+      docker compose down --remove-orphans
+      echo "COVE is stopped and its containers are removed. Its data (Docker volumes) and $DIR are kept:"
+      echo "run install.sh again to bring it back, or './cove uninstall --delete-data' to delete everything."
+    fi ;;
+  *) echo "cove: unknown command '$1'." >&2; usage >&2; exit 64 ;;
+esac

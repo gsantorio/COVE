@@ -1,0 +1,25 @@
+{
+  "layout": "cove.tenable-cipher-inventory/synthetic-1",
+  "notice": "Synthetic COVE example. This is not Tenable's attachment format.",
+  "pluginId": "277652",
+  "pluginVersion": "1.1",
+  "observedAt": "2026-12-01T03:00:00Z",
+  "target": {
+    "hostname": "payroll.example.test",
+    "address": "198.51.100.20",
+    "port": 443,
+    "transport": "tcp"
+  },
+  "entries": [
+    {
+      "function": "protocolVersion",
+      "name": "TLSv1.3",
+      "rawId": "0x0304"
+    },
+    {
+      "function": "protocolVersion",
+      "name": "TLSv1.2",
+      "rawId": "0x0303"
+    },
+    {
+      "function": "ke

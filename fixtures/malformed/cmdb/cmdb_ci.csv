@@ -1,0 +1,4 @@
+sys_id,name,sys_class_name,fqdn,ip_address,u_endpoints,sys_updated_on,sys_mod_count,comments
+abda5f6351252dbdbbe69fa76d1dee03,"Gateway, ""primary""",u_cmdb_ci_gateway,gw-example-01.west.example.test,198.51.100.50,a.example.test:443/TCP/TLS;b.example.test:8443/TCP,2026-11-20 08:00:00,3,PLANTED-PROHIBITED-VALUE-8
+d714c6a3a19281e1e8265aac5124efb7,,cmdb_ci_linux_server,,,,2026-11-20 08:00:00,1,
+876dcb4d5a22c9f8aef973be05fec62e,short row

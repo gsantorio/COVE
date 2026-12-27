@@ -1,0 +1,5 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,purpose,signer,verifier,trustAnchor,signatureAlgorithm,trustAnchorAlgorithm,updatePath,anchorUpdatable
+signingTrust,,system,Payroll,,,,,,declared,identity,Example Test Issuing CA,gw-payroll-01,Example Test Root CA,sha256WithRSAEncryption,RSA-4096,Group policy,true
+signingTrust,,product,Payroll Client,Payroll Client,4.2.0,,,,declared,software,Example Payroll Software release signing,Workstation installer,Example Code Signing Root,ECDSA-P256-SHA256,ECDSA-P384,Software distribution,true
+signingTrust,,product,Example Gateway Appliance,Example Gateway Appliance,11.3,,,,declared,firmware,Example Gateway Vendor,Boot loader,Key fused in hardware,RSA-2048-SHA256,RSA-2048,Hardware replacement,false
+signingTrust,,product,Payroll Client,Payroll Client,4.2.0,,,,declared,update,Example Payroll Software update service,Payroll Client updater,Pinned update key in the client,Ed25519,,New client release,false

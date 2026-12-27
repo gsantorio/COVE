@@ -1,0 +1,10 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	x509
+#open	2026-12-24-07-10-00
+#fields	ts	fingerprint	certificate.version	certificate.serial	certificate.subject	certificate.issuer	certificate.not_valid_before	certificate.not_valid_after	certificate.key_alg	certificate.sig_alg	certificate.key_type	certificate.key_length	certificate.exponent	certificate.curve	san.dns	san.uri	san.email	san.ip	basic_constraints.ca	basic_constraints.path_len	host_cert	client_cert
+#types	time	string	count	string	string	string	time	time	string	string	string	count	string	string	vector[string]	vector[string]	vector[string]	vector[addr]	bool	count	bool	bool
+1798096200.328541	040f6a572089f30e9348a5aacb3b7df13d87d385822bc3d9b2c87bdfc27b100d	3	0772C9BC3571E36948025531BCE1D9ABBC560600	CN=zeek-test.example	CN=zeek-test.example	1798096185.000000	1800688185.000000	rsaEncryption	sha256WithRSAEncryption	rsa	2048	65537	-	zeek-test.example	-	-	-	T	-	T	F
+#close	2026-12-24-07-10-04

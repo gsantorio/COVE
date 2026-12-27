@@ -1,0 +1,118 @@
+# COVE single-host stack. Start with `make demo` (after `make setup`); do not run `docker compose up` by hand
+# unless you pass `--env-file .local/demo.env`. Only the browser entry point is published, on loopback.
+name: cove
+
+x-app-env: &app-env
+  Cove__Environment: ${COVE_ENVIRONMENT:-Demo}
+  # Keys that connections and COVE AI name by reference: one file per key, the file name is the reference.
+  Cove__Secrets__DirectoryPath: /run/cove/connection-keys
+  Cove__Database__ConnectionString: "Host=db;Port=5432;Database=cove;Username=cove_service"
+  Cove__Database__PasswordFile: /run/secrets/cove_db_password
+  Cove__EvidenceStore__Kind: Directory
+  Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence
+  Cove__Identity__SessionKeyRingPath: /var/lib/cove/keys
+  # The accounts to enter with a click belong to the sample data. Without it, COVE starts with the first-launch page.
+  Cove__Demo__SignInEnabled: "${COVE_SAMPLE_DATA:-true}"
+  Cove__Demo__SampleDataEnabled: "${COVE_SAMPLE_DATA:-true}"
+  Cove__Demo__MachineTokenKeyFile: /run/secrets/demo_token_key
+  # Alerts to one address of yours. Off until COVE_WEBHOOK_URL is set; see docs/operations/monitoring.md.
+  Cove__Notifications__WebhookUrl: "${COVE_WEBHOOK_URL:-}"
+  Cove__Notifications__WebhookTokenFile: "${COVE_WEBHOOK_TOKEN_FILE:+/run/secrets/webhook_token}"
+  Cove__Notifications__PollMinutes: "${COVE_WEBHOOK_POLL_MINUTES:-15}"
+
+x-app: &app
+  image: cove/app:dev
+  build: { context: ., dockerfile: deploy/images/Dockerfile }
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [backend]
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    user: postgres
+    read_only: true
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999,mode=2775"]
+    shm_size: 256m
+    environment:
+      POSTGRES_DB: cove
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [cove-db:/var/lib/postgresql]
+    networks: [backend]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Over TCP on purpose: while the image creates the database it answers on its local socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "cove"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    # Time to finish its work and close cleanly.
+    stop_grace_period: 1m
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    environment:
+      <<: *app-env
+      Cove__Database__MigratorConnectionString: "Host=db;Port=5432;Database=cove;Username=postgres"
+      Cove__Database__MigratorPasswordFile: /run/secrets/postgres_password
+      Cove__Database__ProvisionApplicationLogin: "true"
+    secrets: [postgres_password, cove_db_password, demo_token_key]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys]
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  seed:
+    <<: *app
+    command: ["${COVE_SEED:-seed-demo}"]
+    environment: *app-env
+    secrets: [cove_db_password, demo_token_key]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    restart: "no"
+
+  api:
+    <<: *app
+    environment: *app-env
+    secrets: [cove_db_password, demo_token_key]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys, "${COVE_CONNECTION_KEYS:-./.local/connection-keys}:/run/cove/connection-keys:ro"]
+    networks: [backend, edge]
+    ports: ["127.0.0.1:${COVE_HTTP_PORT:-8080}:8080"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    entrypoint: ["dotnet", "/app/worker/Cove.Worker.dll"]
+    environment: *app-env
+    secrets: [cove_db_password, demo_token_key, webhook_token]
+    # Scheduled pulls and alerts start here, so the worker needs a way out. It publishes no port, and no other
+    # container is on that network.
+    networks: [backend, worker-out]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys, "${COVE_CONNECTION_KEYS:-./.local/connection-keys}:/run/cove/connection-keys:ro"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+networks:
+  backend: { internal: true }
+  edge: {}
+  worker-out: {}
+
+volumes:
+  cove-db: {}
+  cove-evidence: {}
+  cove-keys: {}
+
+secrets:
+  postgres_password: { file: .local/secrets/postgres_password }
+  cove_db_password: { file: .local/secrets/cove_db_password }
+  demo_token_key: { file: .local/secrets/demo_token_key }
+  # Optional. An empty file stands in until COVE_WEBHOOK_TOKEN_FILE names a real one.
+  webhook_token: { file: "${COVE_WEBHOOK_TOKEN_FILE:-/dev/null}" }

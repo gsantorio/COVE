@@ -1,0 +1,3 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,clientBuild,serverBuild,algorithm,outcome,latencyMsP50,latencyMsP95,baselineLatencyMsP50,clientHelloBytes,serverFlightBytes,fallbackObserved,rollbackCriteria,rolledBack,testedAt
+pilotResult,,service,Payroll,,,,,PILOT-EX-01,tested,Payroll Client 5.0.0-rc1,Payroll Server 9.5-b12,X25519MLKEM768,passed,24,61,22,1720,5230,false,Error rate above 1 percent for 15 minutes,false,2026-11-18
+pilotResult,,service,Payroll,,,,,PILOT-EX-02,tested,Payroll Client 5.0.0-rc1,Payroll Server 9.4,X25519MLKEM768,failed,23,88,22,1720,4110,true,Any selection of a classical group,true,2026-11-19

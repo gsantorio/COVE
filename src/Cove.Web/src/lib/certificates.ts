@@ -1,0 +1,161 @@
+import type { Schemas } from '../api/client';
+import { formatCount } from './format';
+
+type Certificate = Schemas['Certificate'];
+
+/** Days a certificate was issued for, when both ends of its life are known. */
+const issuedFor = (certificate: Certificate) =>
+  certificate.notBefore && certificate.notAfter
+    ? (Date.parse(certificate.notAfter) - Date.parse(certificate.notBefore)) / 86_400_000
+    : undefined;
+
+/** A source saw it presented after its end date: whatever renews it has stopped. */
+const seenAfterEnd = (certificate: Certificate) =>
+  certificate.notAfter != null &&
+  certificate.uses.some(
+    (use) => use.observedAt != null && Date.parse(use.observedAt) > Date.parse(certificate.notAfter ?? ''),
+  );
+
+/**
+ * Days it was issued for, when that is ten or fewer and it has not been seen in use past its end. Software renews
+ * such a certificate, not a person, so "expires today" is its normal state and nothing to act on.
+ */
+export function renewsItself(certificate: Certificate | undefined): number | undefined {
+  const days = certificate && issuedFor(certificate);
+  return certificate && days !== undefined && days <= 10 && !seenAfterEnd(certificate)
+    ? Math.max(1, Math.round(days))
+    : undefined;
+}
+
+/** Certificates still on a server or still to be deployed. One that a newer certificate replaced is history. */
+export const inUse = (certificates: readonly Certificate[]) =>
+  certificates.filter((certificate) => !certificate.replaced);
+
+/**
+ * Time left, in the order a person worries about it, then the ones nobody has to renew. Time that is fine is gray,
+ * never teal: teal means quantum-safe, and a certificate with years left is usually not. The urgent stretch ends where
+ * EXPIRY_WARNING_DAYS does (lib/systems.ts), so a chart and "To fix" never disagree about one certificate.
+ */
+export const TIME_LEFT = [
+  { id: 'expired', name: 'Expired', urgent: true, has: (days: number) => days < 0 },
+  { id: 'month', name: '30 days or less', urgent: true, has: (days: number) => days >= 0 && days <= 30 },
+  { id: 'quarter', name: '31 to 90 days', urgent: false, has: (days: number) => days > 30 && days <= 90 },
+  { id: 'year', name: '91 days to 1 year', urgent: false, has: (days: number) => days > 90 && days < 365 },
+  { id: 'later', name: 'Over 1 year', urgent: false, has: (days: number) => days >= 365 },
+  { id: 'renews', name: 'Renew themselves', urgent: false, has: () => false },
+] as const;
+
+export type TimeLeft = (typeof TIME_LEFT)[number]['id'];
+
+export const timeLeftOf = (certificate: Certificate): TimeLeft | undefined =>
+  certificate.daysToExpiry == null
+    ? undefined
+    : renewsItself(certificate) !== undefined
+      ? 'renews'
+      : TIME_LEFT.find((bucket) => bucket.has(certificate.daysToExpiry ?? 0))?.id;
+
+/** Counts the certificates in use. Replaced ones belong to no stretch of time. */
+export const countByTimeLeft = (certificates: readonly Certificate[]) =>
+  TIME_LEFT.map((bucket) => ({
+    ...bucket,
+    count: inUse(certificates).filter((certificate) => timeLeftOf(certificate) === bucket.id).length,
+  }));
+
+/** What to call a certificate: its subject, else a name it was issued for, else where it was seen. */
+export const nameOf = (
+  subject: string | null | undefined,
+  alternatives: readonly string[],
+  addresses: readonly string[],
+) => subject ?? alternatives[0] ?? (addresses[0] ? `Certificate on ${addresses[0]}` : 'Unnamed certificate');
+
+/** Where a source saw the certificate presented, as host:port. */
+export const addressesOf = (certificate: Certificate) => [
+  ...new Set(
+    certificate.uses.flatMap((use) => (use.hostname && use.port != null ? [`${use.hostname}:${use.port}`] : [])),
+  ),
+];
+
+/** A list that reached its limit lost the certificates that end last, so a figure from it says what it counts. */
+export const cutText = (listed: number) =>
+  `Only the ${formatCount(listed)} that end soonest are counted. More certificates are on record.`;
+
+/** Quantum-safe needs both: its own key, and the signature its issuer put on it. Counts the certificates in use. */
+export function certificateTally(held: readonly Certificate[]) {
+  const certificates = inUse(held);
+  const states = certificates.map(quantumState);
+  const count = (state: ReturnType<typeof quantumState>) => states.filter((candidate) => candidate === state).length;
+  return { total: certificates.length, safe: count('safe'), unknown: count('unknown') };
+}
+
+export function quantumState(certificate: Certificate): 'safe' | 'classical' | 'unknown' {
+  const parts = [certificate.subjectKeyClassification, certificate.signatureClassification];
+  if (parts.includes('classical')) return 'classical';
+  return parts.every((part) => part === 'postQuantum' || part === 'hybrid') ? 'safe' : 'unknown';
+}
+
+/** What a key is called by the tools that report it, in words. Names that are not here are shown as they came. */
+const KEY_NAMES: [RegExp, string][] = [
+  [/^(id-)?(ec-?public-?key|ecc?|ecdsa)$/i, 'Elliptic curve'],
+  [/^(id-)?rsa(-?encryption)?$/i, 'RSA'],
+];
+
+const isSafe = (part: Certificate['subjectKeyClassification']) => part === 'postQuantum' || part === 'hybrid';
+
+/** "Elliptic curve, 256-bit" for `id-ecPublicKey 256`. A quantum-safe key keeps its standard name, which says its size. */
+export function keyName({
+  subjectKeyAlgorithm: name,
+  subjectKeyBits: bits,
+  subjectKeyClassification: kind,
+}: Pick<Certificate, 'subjectKeyAlgorithm' | 'subjectKeyBits' | 'subjectKeyClassification'>): string {
+  if (!name) return 'Unknown';
+  if (isSafe(kind)) return name;
+  const plain = KEY_NAMES.find(([reported]) => reported.test(name))?.[1] ?? name;
+  return bits ? `${plain}, ${bits}-bit` : plain;
+}
+
+/** Which part is to blame, in words, when the certificate's own key and its issuer's signature differ. */
+export function partsApart({
+  subjectKeyClassification: key,
+  signatureClassification: signature,
+}: Certificate): string | undefined {
+  const says = (part: typeof key) => (isSafe(part) ? 'safe' : part === 'classical' ? 'unsafe' : 'unknown');
+  const [own, issued] = [says(key), says(signature)];
+  if (own === issued) return undefined;
+  if (own === 'safe')
+    return `Key is quantum-safe; the issuer’s signature is ${issued === 'unsafe' ? 'not' : 'not known'}`;
+  if (issued === 'safe')
+    return `The issuer’s signature is quantum-safe; the key is ${own === 'unsafe' ? 'not' : 'not known'}`;
+  return own === 'unsafe'
+    ? 'Key is not quantum-safe; the issuer’s signature is not known'
+    : 'The issuer’s signature is not quantum-safe; the key is not known';
+}
+
+/** The certificates a year axis shows: in use, with an end date, and not of the kind that software renews. */
+export function endings(held: readonly Certificate[]) {
+  const certificates = inUse(held);
+  const own = certificates.filter((certificate) => renewsItself(certificate) === undefined);
+  return {
+    drawn: own
+      .flatMap((certificate) => (certificate.notAfter ? [{ certificate, end: certificate.notAfter }] : []))
+      .sort((a, b) => Date.parse(a.end) - Date.parse(b.end)),
+    renewing: certificates.length - own.length,
+    undated: own.filter((certificate) => !certificate.notAfter).length,
+  };
+}
+
+/** Still valid once the site's threat date has come. */
+export const endsAfter = (end: string, threat: string) => Date.parse(end) > Date.parse(threat);
+
+type Firing = Schemas['CertificateAlert']['firing'][number] & { alerts: string[] };
+
+/** Each firing certificate once, soonest to expire first, with the alerts that name it. */
+export function firingOnce(alerts: readonly Schemas['CertificateAlert'][]): Firing[] {
+  const byId = new Map<string, Firing>();
+  for (const alert of alerts)
+    for (const hit of alert.firing) {
+      const known = byId.get(hit.certificateId);
+      if (known) known.alerts.push(alert.name);
+      else byId.set(hit.certificateId, { ...hit, alerts: [alert.name] });
+    }
+  return [...byId.values()].sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+}

@@ -1,0 +1,48 @@
+{{- /* Render-time guardrails. The schema checks single values; these check combinations. No object is produced. */ -}}
+{{- $v := .Values -}}
+{{- if has $v.environment (list "Production" "Pilot") -}}
+  {{- if $v.demo.signInEnabled }}{{ fail (printf "demo.signInEnabled must be false when environment is %s." $v.environment) }}{{ end -}}
+  {{- if $v.demo.sampleDataEnabled }}{{ fail (printf "demo.sampleDataEnabled must be false when environment is %s." $v.environment) }}{{ end -}}
+  {{- if or $v.demo.machineTokenSecret.name $v.demo.fixedClockUtc }}{{ fail (printf "demo.machineTokenSecret and demo.fixedClockUtc must be empty when environment is %s." $v.environment) }}{{ end -}}
+  {{- if $v.migration.provisionApplicationLogin }}{{ fail (printf "migration.provisionApplicationLogin must be false when environment is %s. Create the runtime login beforehand." $v.environment) }}{{ end -}}
+  {{- if not (has $v.database.sslMode (list "VerifyFull" "VerifyCA")) }}{{ fail (printf "database.sslMode must be VerifyFull or VerifyCA when environment is %s. Use trust.caBundleConfigMap for a private certificate authority." $v.environment) }}{{ end -}}
+  {{- if and $v.notifications.webhookUrl (not (hasPrefix "https://" $v.notifications.webhookUrl)) }}{{ fail (printf "notifications.webhookUrl must use https when environment is %s." $v.environment) }}{{ end -}}
+  {{- if and (eq $v.evidenceStore.kind "s3") (not (hasPrefix "https://" $v.evidenceStore.s3.endpoint)) }}{{ fail (printf "evidenceStore.s3.endpoint must use https when environment is %s." $v.environment) }}{{ end -}}
+{{- end -}}
+{{- if and $v.identity.authority (or (not $v.identity.clientId) (not $v.identity.audience)) }}{{ fail "identity.clientId and identity.audience are required with identity.authority." }}{{ end -}}
+{{- if and (eq $v.identity.keyRing "path") (not $v.identity.keyRingClaim) }}{{ fail "identity.keyRingClaim is required when identity.keyRing is path." }}{{ end -}}
+{{- if and (eq $v.identity.keyRing "database") $v.identity.keyRingClaim }}{{ fail "identity.keyRingClaim is only used when identity.keyRing is path." }}{{ end -}}
+{{- if eq $v.evidenceStore.kind "s3" -}}
+  {{- with $v.evidenceStore.s3 }}{{ if or (not .endpoint) (not .bucket) (not .existingSecret.name) }}{{ fail "evidenceStore.s3.endpoint, bucket and existingSecret.name are required when evidenceStore.kind is s3." }}{{ end }}{{ end -}}
+{{- else if not $v.evidenceStore.directory.existingClaim }}{{ fail "evidenceStore.directory.existingClaim is required when evidenceStore.kind is directory. Per-pod storage is not supported." }}
+{{- end -}}
+{{- if $v.migration.enabled -}}
+  {{- if or (not $v.migration.user) (not $v.migration.existingSecret.name) }}{{ fail "migration.user and migration.existingSecret.name are required when migration.enabled is true." }}{{ end -}}
+  {{- if eq (lower $v.migration.user) (lower $v.database.user) }}{{ fail "migration.user must differ from database.user: the application must not hold the schema identity." }}{{ end -}}
+  {{- if and (eq $v.migration.existingSecret.name $v.database.existingSecret.name) (eq $v.migration.existingSecret.key $v.database.existingSecret.key) }}{{ fail "migration.existingSecret must not be the same Secret key as database.existingSecret." }}{{ end -}}
+{{- end -}}
+{{- if and $v.offline.instance (not $v.offline.trustStoreConfigMap) }}{{ fail "offline.trustStoreConfigMap is required with offline.instance." }}{{ end -}}
+{{- if and $v.ingress.enabled (or (not $v.ingress.host) (not $v.ingress.tlsSecret)) }}{{ fail "ingress.host and ingress.tlsSecret are required when ingress.enabled is true." }}{{ end -}}
+{{- $covered := list -}}
+{{- range $name, $p := $v.workers -}}
+  {{- if ne $p.enabled false }}{{ $covered = concat $covered $p.roles }}{{ end -}}
+{{- end -}}
+{{- range $role := list "import" "report" "scheduler" -}}
+  {{- if not (has $role $covered) }}{{ fail (printf "No enabled worker pool has the role %q. Its work would never run." $role) }}{{ end -}}
+{{- end -}}
+{{- if $v.highAvailability.enabled -}}
+  {{- if lt (int $v.api.replicas) 2 }}{{ fail "highAvailability needs api.replicas of 2 or more." }}{{ end -}}
+  {{- if and $v.api.autoscaling.enabled (lt (int $v.api.autoscaling.minReplicas) 2) }}{{ fail "highAvailability needs api.autoscaling.minReplicas of 2 or more." }}{{ end -}}
+  {{- if and (eq $v.evidenceStore.kind "directory") (not $v.evidenceStore.directory.readWriteMany) }}{{ fail "highAvailability needs evidenceStore.kind s3, or a directory claim that is ReadWriteMany (evidenceStore.directory.readWriteMany)." }}{{ end -}}
+  {{- if not $v.podDisruptionBudget.enabled }}{{ fail "highAvailability needs podDisruptionBudget.enabled." }}{{ end -}}
+  {{- if eq $v.topologySpread.hostname "Disabled" }}{{ fail "highAvailability needs topologySpread.hostname." }}{{ end -}}
+{{- end -}}
+{{- if $v.networkPolicy.enabled -}}
+  {{- $e := $v.networkPolicy.egress -}}
+  {{- if not $e.database.to }}{{ fail "networkPolicy.egress.database.to is required while networkPolicy.enabled is true." }}{{ end -}}
+  {{- if and (eq $v.evidenceStore.kind "s3") (not $e.objectStore.to) }}{{ fail "networkPolicy.egress.objectStore.to is required for the s3 evidence store." }}{{ end -}}
+  {{- if and $v.notifications.webhookUrl (not $e.notifications.to) }}{{ fail "networkPolicy.egress.notifications.to is required with notifications.webhookUrl. Without it no alert can leave." }}{{ end -}}
+  {{- if and $v.identity.authority (not $e.identity.to) }}{{ fail "networkPolicy.egress.identity.to is required with identity.authority." }}{{ end -}}
+  {{- if and $e.connectors.to (not $e.connectors.ports) }}{{ fail "networkPolicy.egress.connectors.ports is required with networkPolicy.egress.connectors.to." }}{{ end -}}
+  {{- if and (or $v.ingress.enabled $v.route.enabled) (not $v.networkPolicy.ingress.from) }}{{ fail "networkPolicy.ingress.from must name the ingress controller when ingress or route is enabled." }}{{ end -}}
+{{- end -}}

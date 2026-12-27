@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,validationReference,standard,moduleName,moduleVersion,operatingEnvironment,mode,status,assuranceReviewDate,assuranceReviewer
+moduleValidation,,product,Example Crypto Module,Example Crypto Module,3.1.4 build 2207,,,,declared,FICTIONAL-CERT-0001,FIPS 140-3,Example Crypto Module,3.1.4,Example Linux 9 on x86-64 with AES-NI,approved,active,2026-09-15,demo:assurance.west

@@ -1,0 +1,957 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.inventory-export:1",
+  "title": "COVE inventory export, version 1",
+  "description": "Site inventory with relationship and evidence IDs. Absent facts are null, never omitted from the listed fields. Evidence IDs resolve through GET /api/v1/evidence/{id}, where access is checked again. Objects without additionalProperties:false may gain fields within version 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "metadata",
+    "systems",
+    "services",
+    "segments",
+    "assets",
+    "endpoints",
+    "software",
+    "certificates",
+    "cryptoUses",
+    "boms",
+    "supplierStatements",
+    "relationships"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.inventory-export/1"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/system"
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/service"
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/endpoint"
+      }
+    },
+    "software": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/software"
+      }
+    },
+    "certificates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/certificate"
+      }
+    },
+    "cryptoUses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cryptoUse"
+      }
+    },
+    "boms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bom"
+      }
+    },
+    "supplierStatements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/supplierStatement"
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      }
+    }
+  },
+  "$defs": {
+    "rate": {
+      "type": "object",
+      "required": [
+        "numerator",
+        "denominator",
+        "rate"
+      ],
+      "properties": {
+        "numerator": {
+          "type": "integer"
+        },
+        "denominator": {
+          "type": "integer"
+        },
+        "rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "A rate with no denominator is null."
+    },
+    "keySelection": {
+      "type": "object",
+      "required": [
+        "hybrid",
+        "postQuantum",
+        "classical",
+        "unknown",
+        "total",
+        "pqRate"
+      ],
+      "properties": {
+        "hybrid": {
+          "type": "integer"
+        },
+        "postQuantum": {
+          "type": "integer"
+        },
+        "classical": {
+          "type": "integer"
+        },
+        "unknown": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "pqRate": {
+          "$ref": "#/$defs/rate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "schema",
+        "reportId",
+        "kind",
+        "title",
+        "format",
+        "site",
+        "window",
+        "dataCutoff",
+        "latestObservationAt",
+        "latestIngestAt",
+        "snapshotId",
+        "baselineSnapshotId",
+        "audience",
+        "filters",
+        "sources",
+        "policies",
+        "registryVersion",
+        "exclusions",
+        "stateBasis",
+        "requestedBy",
+        "requestedAt",
+        "generatedAt",
+        "generator",
+        "notice",
+        "truncated"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cove.report-metadata/1"
+        },
+        "reportId": {
+          "type": "string",
+          "pattern": "^rpt-[0-9]{6,}$"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "site": {
+          "type": "object",
+          "required": [
+            "code",
+            "name"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "window": {
+          "type": "object",
+          "required": [
+            "from",
+            "to",
+            "asOf",
+            "timezone"
+          ],
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "asOf": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "timezone": {
+              "const": "UTC"
+            }
+          },
+          "additionalProperties": false
+        },
+        "dataCutoff": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "latestObservationAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "latestIngestAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "snapshotId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baselineSnapshotId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "audience": {
+          "enum": [
+            "aggregate",
+            "detail"
+          ]
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "adapterKind",
+              "adapterVersion",
+              "status",
+              "verification",
+              "lastGoodRunAt"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "adapterKind": {
+                "type": "string"
+              },
+              "adapterVersion": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "verification": {
+                "type": "string"
+              },
+              "lastGoodRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "policies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "profile",
+              "name",
+              "version",
+              "versionId",
+              "fictional"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "versionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fictional": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "registryVersion": {
+          "type": "string"
+        },
+        "exclusions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "system",
+              "approvalReference",
+              "effectiveFrom",
+              "expiresAt"
+            ],
+            "properties": {
+              "system": {
+                "type": "string"
+              },
+              "approvalReference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "effectiveFrom": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "stateBasis": {
+          "type": "string"
+        },
+        "requestedBy": {
+          "type": "string"
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "type": "string"
+        },
+        "notice": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "system": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "keySelection",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "keySelection": {
+          "$ref": "#/$defs/keySelection"
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "segment": {
+      "type": "object",
+      "required": [
+        "id",
+        "serviceId",
+        "sequence",
+        "name",
+        "initiatorAssetId",
+        "initiatorClientGroup",
+        "targetAssetId",
+        "targetEndpointId",
+        "targetHostname",
+        "targetPort",
+        "targetTransport",
+        "targetProtocol",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "serviceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "initiatorAssetId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "initiatorClientGroup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetAssetId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "targetEndpointId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "targetHostname": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetPort": {
+          "type": "integer"
+        },
+        "targetTransport": {
+          "type": "string"
+        },
+        "targetProtocol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "asset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "systemId",
+        "source",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "systemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "source": {
+          "type": "string"
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "required": [
+        "id",
+        "assetId",
+        "hostname",
+        "port",
+        "transport",
+        "protocol"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "assetId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "hostname": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "type": "integer"
+        },
+        "transport": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "software": {
+      "type": "object",
+      "required": [
+        "id",
+        "assetId",
+        "product",
+        "release",
+        "provider",
+        "evidenceState",
+        "observedAt",
+        "artifactDigest",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "assetId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "product": {
+          "type": "string"
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ]
+        },
+        "observedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "artifactDigest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false
+    },
+    "certificate": {
+      "type": "object",
+      "required": [
+        "id",
+        "sha256",
+        "notAfter",
+        "evidenceState",
+        "observedUses",
+        "uses",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "notAfter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ]
+        },
+        "observedUses": {
+          "type": "integer"
+        },
+        "uses": {
+          "type": "array"
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "cryptoUse": {
+      "type": "object",
+      "required": [
+        "function",
+        "algorithm",
+        "classification",
+        "evidenceState",
+        "method",
+        "subjectKind",
+        "subject",
+        "count",
+        "registryVersion"
+      ],
+      "properties": {
+        "function": {
+          "type": "string"
+        },
+        "algorithm": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ]
+        },
+        "method": {
+          "type": "string"
+        },
+        "subjectKind": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "registryVersion": {
+          "type": "string"
+        }
+      }
+    },
+    "bom": {
+      "type": "object",
+      "required": [
+        "id",
+        "specVersion",
+        "evidenceState",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "specVersion": {
+          "type": "string"
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ]
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "supplierStatement": {
+      "type": "object",
+      "required": [
+        "id",
+        "supplier",
+        "product",
+        "statementKind",
+        "evidenceState",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "statementKind": {
+          "type": "string"
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ]
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "fromKind",
+        "fromId",
+        "toKind",
+        "toId",
+        "evidenceId"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "fromKind": {
+          "type": "string"
+        },
+        "fromId": {
+          "type": "string"
+        },
+        "toKind": {
+          "type": "string"
+        },
+        "toId": {
+          "type": "string"
+        },
+        "evidenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": false,
+      "description": "fromId and toId are IDs in this file, except kind observation (GET /api/v1/observations/{id}) and kind sourceRecord (the source's own record key). A null evidenceId means the link was derived, not stated by one record."
+    }
+  }
+}

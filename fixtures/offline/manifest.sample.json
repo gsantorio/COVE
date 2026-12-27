@@ -1,0 +1,37 @@
+{
+  "schema": "cove.offline-package/1",
+  "packageId": "bb9167c2-36d5-4e3a-9be8-38b14704020c",
+  "site": "west",
+  "origin": {
+    "sourceCode": "cmdb-west",
+    "label": "Isolated west plant (synthetic)"
+  },
+  "destination": {
+    "instance": "hq",
+    "site": "west"
+  },
+  "createdAt": "2026-12-23T02:55:38.207474Z",
+  "signing": {
+    "keyId": "example-west-2026",
+    "algorithm": "ecdsa-p384-sha384"
+  },
+  "files": [
+    {
+      "path": "files/cmdb-snapshot.json",
+      "adapterKind": "cmdb.snapshot",
+      "schemaVersion": "cove.cmdb-snapshot/1",
+      "recordCount": 55,
+      "length": 28486,
+      "sha256": "a49c4fd91aca70baf3c886d41526ad6b41c3d8238779fb7405467d9454050571"
+    },
+    {
+      "path": "files/events/baseline-a.jsonl",
+      "adapterKind": "cipherazzi.publisher-jsonl",
+      "schemaVersion": "cipherazzi.event/1",
+      "sourceCode": "cipherazzi-west",
+      "recordCount": 26,
+      "length": 26891,
+      "sha256": "2ffeb07dd48494af29f61382bed45d5cf2981b47c1bc6e7db170a345359c6d55"
+    }
+  ]
+}

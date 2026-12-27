@@ -1,0 +1,11 @@
+{
+  "schema": "cove.sccm-inventory/1",
+  "exportedAt": "2026-12-01T04:30:00Z",
+  "collectedClasses": [
+    "v_GS_OPERATING_SYSTEM",
+    "v_GS_INSTALLED_SOFTWARE"
+  ],
+  "unavailableClasses": [
+    "v_GS_COVE_CRYPTO_PROVIDER"
+  ]
+}

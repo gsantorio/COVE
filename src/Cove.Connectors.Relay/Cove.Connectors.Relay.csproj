@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cove.Connectors\Cove.Connectors.csproj" />
+    <ProjectReference Include="..\Cove.Domain\Cove.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same version that src/Cove.Data resolves through EF Core. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.8" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cove.RelayTests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,259 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useLocation, useParams } from 'react-router';
+import type { Schemas } from '../api/client';
+import { serviceQuery } from '../api/queries';
+import { Address } from '../components/address';
+import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
+import { countSummary } from '../components/crypto';
+import { FreshnessBanner } from '../components/freshness';
+import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
+import { ScopeCaption } from '../components/scopeCaption';
+import { RemoveDiscovered } from '../components/discovered';
+import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
+import { can } from '../lib/access';
+import { NONE, releaseLabel } from '../lib/format';
+import { useScope, useScopedLink, useUrlState } from '../lib/scope';
+import { CodeOfSystem } from './code/OfSystem';
+import { ResponsibilitySection } from './Responsibility';
+
+export function ServiceDetail() {
+  const { id = '' } = useParams();
+  const scope = useScope();
+  const scoped = useScopedLink();
+  const [params] = useUrlState();
+  const { state } = useLocation() as { state: { listSearch?: string } | null };
+  const release = params.get('clientRelease') || undefined;
+  const query = useQuery(serviceQuery(scope, id, release));
+
+  // Return to the list as it was filtered, under the scope selected now.
+  const list = new URLSearchParams(state?.listSearch);
+  const back = scoped('/services', { search: list.get('search') ?? undefined, owner: list.get('owner') ?? undefined });
+
+  return (
+    <>
+      <p className="mb-2">
+        <Link className="link" to={back}>
+          Back to services
+        </Link>
+      </p>
+      {query.isPending ? (
+        <Skeleton label="service" rows={10} showOrbit />
+      ) : query.isError ? (
+        <>
+          <PageTitle title="Service" />
+          <ErrorNotice error={query.error} subject="this service" onRetry={() => void query.refetch()} />
+        </>
+      ) : (
+        <div className="space-y-10" aria-busy={query.isPlaceholderData}>
+          <Detail data={query.data} release={release} />
+          {can(scope.me, 'detail.read') && <ResponsibilitySection key={`${scope.site} ${id}`} serviceId={id} />}
+          <ObservationExplorer serviceId={id} segments={query.data.segments} />
+          <ScopeCaption
+            title="Where these connections come from"
+            window={query.data.window}
+            source="connections seen on each step of the path"
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: string | undefined }) {
+  const { me } = useScope();
+  const scoped = useScopedLink();
+  const { owner } = data;
+  const segments = [...data.segments].sort((a, b) => a.sequence - b.sequence);
+  return (
+    <>
+      <div>
+        <PageTitle title={data.name} />
+        {data.discovered && (
+          <div className="mb-4 space-y-3">
+            <Notice title="Added from traffic">
+              Computers connected to it, so its addresses are grouped under one name. Each address below is a place they
+              connected to, not a step on a path. “Any client” means whichever computers reach it.
+            </Notice>
+            {data.discoveredAssetId && (
+              <RemoveDiscovered assetId={data.discoveredAssetId} whole what={`${data.name} and its addresses`} />
+            )}
+          </div>
+        )}
+        <dl className="mb-4 grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-3 @4xl:grid-cols-6">
+          <Definition term="Owner">{owner?.name ?? 'No owner on record'}</Definition>
+          <Definition term="Support group">{owner?.supportGroup ?? NONE}</Definition>
+          <Definition term="Business impact">{data.businessImpact ?? NONE}</Definition>
+          <Definition term="Environment">{data.environment ?? NONE}</Definition>
+          <Definition term="Lifecycle">{data.lifecycle ?? NONE}</Definition>
+          <Definition term="System">{data.system?.name ?? NONE}</Definition>
+        </dl>
+        {can(me, 'detail.read') && (
+          <p className="mb-4">
+            <Link className="link" to={scoped('/dependencies', { service: data.id })}>
+              Map of what {data.name} depends on
+            </Link>
+          </p>
+        )}
+        {can(me, 'detail.read') && (
+          <p className="mb-4">
+            <Link className="link" to={scoped(`/cboms/system/${data.id}`)}>
+              Cryptography list (CBOM)
+            </Link>
+          </p>
+        )}
+        {data.system && can(me, 'code.read') && <CodeOfSystem systemId={data.system.id} />}
+        <FreshnessBanner freshness={data.freshness} asOf={data.window.asOf} />
+      </div>
+
+      <ReleaseFilter releases={data.clientReleases} selected={release} />
+
+      <section aria-labelledby="path" className="section">
+        <h2 id="path">The path a connection takes</h2>
+        {segments.length === 0 ? (
+          <p className="text-muted">No path step is on record for this service, so its path is not known.</p>
+        ) : (
+          <ol className="space-y-3">
+            {segments.map((segment) => (
+              <li key={segment.id}>
+                <Segment segment={segment} release={release} numbered={!data.discovered} />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section aria-labelledby="gaps" className="section">
+        <h2 id="gaps">What is not known yet</h2>
+        {data.evidenceGaps.length === 0 ? (
+          <p className="text-muted">None recorded for this window.</p>
+        ) : (
+          <ul className="list-disc space-y-0.5 pl-5">
+            {data.evidenceGaps.map((gap, index) => (
+              <li key={index}>{gap.message}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
+function ReleaseFilter({ releases, selected }: { releases: Schemas['ClientRelease'][]; selected: string | undefined }) {
+  const [, patch] = useUrlState();
+  // A linked release with no connections in this window still has to be visible, and removable.
+  const missing = selected && !releases.some((release) => release.key === selected);
+  const options = [
+    { key: undefined, text: 'All releases', detail: undefined },
+    ...releases.map((release) => ({
+      key: release.key,
+      text: releaseLabel(release.key),
+      detail: countSummary({ ...release, total: release.flows }),
+    })),
+    ...(missing ? [{ key: selected, text: releaseLabel(selected), detail: 'None seen' }] : []),
+  ];
+  return (
+    <section aria-labelledby="releases" className="section">
+      <h2 id="releases">Client release</h2>
+      <div role="group" aria-labelledby="releases" className="flex flex-wrap gap-2">
+        {options.map(({ key, text, detail }) => (
+          <button
+            key={key ?? ''}
+            type="button"
+            aria-pressed={key === selected}
+            onClick={() => patch({ clientRelease: key })}
+            className="btn flex-col items-start gap-0 text-left"
+          >
+            <span>{text}</span>
+            {detail && <span className="text-xs font-normal text-muted">{detail}</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Segment({
+  segment,
+  release,
+  numbered,
+}: {
+  segment: Schemas['Segment'];
+  release: string | undefined;
+  numbered: boolean;
+}) {
+  const scoped = useScopedLink();
+  const { pathname } = useLocation();
+  const { target, authentication } = segment;
+  const observed = segment.status === 'observed';
+  const rows = (filter: RowFilter) =>
+    scoped(pathname, { segment: segment.id, clientRelease: release, ...filter }) + TABLE_HASH;
+  const headingId = `segment-${segment.id}`;
+
+  return (
+    <article
+      aria-labelledby={headingId}
+      className={`panel ${observed ? '' : 'border-dashed border-line-strong bg-mist'}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-2">
+        <h3 id={headingId}>
+          {numbered && `${segment.sequence}. `}
+          {segment.name}
+        </h3>
+        {observed ? (
+          <Badge tone="good">Traffic seen</Badge>
+        ) : (
+          <span className="font-medium text-warn">
+            No traffic seen in this time window{release && ` for ${releaseLabel(release)}`}
+          </span>
+        )}
+      </div>
+      <div className="grid gap-x-8 gap-y-4 px-4 py-3 @4xl:grid-cols-[minmax(0,4fr)_minmax(0,9fr)]">
+        <div>
+          <Endpoint
+            title={segment.initiator.kind === 'clientGroup' ? 'Client group' : 'Machine'}
+            name={segment.initiator.label}
+          />
+          <div className="flex items-center gap-2 py-1 pl-4 text-xs text-muted">
+            <span
+              aria-hidden="true"
+              className={`h-9 border-l-2 ${observed ? 'border-teal' : 'border-dashed border-line-strong'}`}
+            />
+            {[target.protocol, target.transport].filter(Boolean).join(' over ')}, connects to
+          </div>
+          <Endpoint
+            title={target.assetClass ?? 'Target'}
+            name={target.assetName}
+            address={target.hostname ? `${target.hostname}:${target.port}` : `Port ${target.port}, host name unknown`}
+          />
+        </div>
+        <div className="space-y-4">
+          <div className="grid gap-x-8 gap-y-4 @5xl:grid-cols-2">
+            <KeySelectionFigure counts={segment.keyEstablishment} to={rows} />
+            <ConfirmedFigure counts={segment.confirmed} to={rows} />
+          </div>
+          <p>
+            <span className="font-semibold">Authentication: </span>
+            {authentication.status === 'unknown' && 'Not known. '}
+            {authentication.reason}
+          </p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Endpoint({ title, name, address }: { title: string; name: string; address?: string }) {
+  return (
+    <div className="rounded-panel border border-line-strong bg-white px-3 py-1.5">
+      <p className="text-xs text-muted">{title}</p>
+      <p className="font-semibold">
+        <Address text={name} />
+      </p>
+      {address && (
+        <p className="font-mono">
+          <Address text={address} />
+        </p>
+      )}
+    </div>
+  );
+}

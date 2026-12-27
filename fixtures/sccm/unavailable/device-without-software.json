@@ -1,0 +1,52 @@
+{
+  "schema": "cove.sccm-inventory/1",
+  "exportedAt": "2026-12-01T04:30:00Z",
+  "collectedClasses": [
+    "v_GS_OPERATING_SYSTEM",
+    "v_GS_INSTALLED_SOFTWARE"
+  ],
+  "unavailableClasses": [
+    "v_GS_COVE_CRYPTO_PROVIDER"
+  ],
+  "items": [
+    {
+      "inventoryClass": "v_GS_OPERATING_SYSTEM",
+      "resourceId": 16777211,
+      "deviceName": "ws-011",
+      "siteCode": "WL1",
+      "groupId": 1,
+      "productName": "Windows 11",
+      "release": "10.0.26100",
+      "publisher": "Microsoft Corporation",
+      "edition": "Enterprise",
+      "architecture": "64-bit",
+      "lastInventoryAt": "2026-11-30T21:11:07.120Z"
+    },
+    {
+      "inventoryClass": "v_GS_INSTALLED_SOFTWARE",
+      "resourceId": 16777211,
+      "deviceName": "ws-011",
+      "siteCode": "WL1",
+      "groupId": 1,
+      "productName": "OpenJDK",
+      "release": "21.0.5",
+      "publisher": "Example OpenJDK Build",
+      "architecture": "x64",
+      "installDate": "2026-11-02",
+      "lastInventoryAt": "2026-11-30T21:11:07.120Z"
+    },
+    {
+      "inventoryClass": "v_GS_OPERATING_SYSTEM",
+      "resourceId": 16777212,
+      "deviceName": "ws-012",
+      "siteCode": "WL1",
+      "groupId": 1,
+      "productName": "Windows 11",
+      "release": "10.0.26100",
+      "publisher": "Microsoft Corporation",
+      "edition": "Enterprise",
+      "architecture": "64-bit",
+      "lastInventoryAt": "2026-11-30T21:12:07.120Z"
+    }
+  ]
+}

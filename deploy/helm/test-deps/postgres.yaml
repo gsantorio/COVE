@@ -1,0 +1,74 @@
+# TEST ONLY, NEVER PRODUCTION. One PostgreSQL 18, without TLS and without backups, for a disposable namespace.
+#
+# The caller must create:
+#   Secret test-postgres, key password   a generated password for the server's administrator 'postgres'
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-postgres
+  labels: { cove.example.test/purpose: test-only }
+spec:
+  clusterIP: None
+  selector: { app: test-postgres }
+  ports: [{ name: postgres, port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: test-postgres
+  labels: { cove.example.test/purpose: test-only }
+spec:
+  serviceName: test-postgres
+  replicas: 1
+  selector: { matchLabels: { app: test-postgres } }
+  template:
+    metadata:
+      labels: { app: test-postgres, cove.example.test/purpose: test-only }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          # Tested digest: sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          image: postgres:18
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: POSTGRES_DB, value: cove }
+            - { name: POSTGRES_PASSWORD_FILE, value: /run/secrets/postgres/password }
+          ports: [{ name: postgres, containerPort: 5432 }]
+          readinessProbe:
+            # Over TCP: while the image creates a new database, its server answers on the local socket only.
+            exec: { command: [pg_isready, -q, -h, 127.0.0.1, -U, postgres] }
+            periodSeconds: 3
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            # PostgreSQL 18 keeps its files in 18/docker below this folder.
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+            - { name: password, mountPath: /run/secrets/postgres, readOnly: true }
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: password
+          secret: { secretName: test-postgres }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }

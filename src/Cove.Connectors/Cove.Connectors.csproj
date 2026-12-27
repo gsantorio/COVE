@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cove.Domain\Cove.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <InternalsVisibleTo Include="Cove.Connectors.Relay" />
+    <!-- 8.0.5 is the last release under the MIT licence. 9.x requires acceptance of a maintenance-fee EULA. -->
+    <PackageReference Include="JsonSchema.Net" Version="[8.0.5]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="CodeScan/code-rules.json" LogicalName="code-rules.json" />
+    <EmbeddedResource Include="CodeScan/code-libraries.json" LogicalName="code-libraries.json" />
+  </ItemGroup>
+
+  <!-- Pinned CycloneDX schemas are embedded, so validation never needs the file system or the network. -->
+  <PropertyGroup>
+    <CycloneDxSchemaRoot>$(MSBuildThisFileDirectory)../../contracts/schemas/cyclonedx/</CycloneDxSchemaRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <CycloneDxSchema Include="1.6/bom-1.6.schema.json;1.6/jsf-0.82.schema.json;1.6/spdx.schema.json" />
+    <CycloneDxSchema Include="1.7/bom-1.7.schema.json;1.7/cryptography-defs.schema.json;1.7/jsf-0.82.schema.json;1.7/spdx.schema.json" />
+    <EmbeddedResource Include="@(CycloneDxSchema->'$(CycloneDxSchemaRoot)%(Identity)')" LogicalName="cyclonedx/$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CheckCycloneDxSchemas" BeforeTargets="PrepareResources;CoreCompile">
+    <Error Condition="!Exists('$(CycloneDxSchemaRoot)%(CycloneDxSchema.Identity)')" Text="CycloneDX schema %(CycloneDxSchema.Identity) is missing from contracts/schemas/cyclonedx. An image build must copy that folder into its build stage." />
+  </Target>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

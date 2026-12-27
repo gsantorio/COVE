@@ -1,0 +1,341 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:5f1c0e52-6a34-4c1b-9d27-0c0be0a10005",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-15T09:30:00Z",
+    "component": {
+      "type": "application",
+      "bom-ref": "app",
+      "name": "Example App",
+      "version": "1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "da56ae8260fa78de73dfa2cb8ec3d2a9bdb8a91585f899dce6b3c18a28018922"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "level-1",
+      "name": "level-1",
+      "version": "1.0.0",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "level-2",
+          "name": "level-2",
+          "version": "1.0.0",
+          "components": [
+            {
+              "type": "library",
+              "bom-ref": "level-3",
+              "name": "level-3",
+              "version": "1.0.0",
+              "components": [
+                {
+                  "type": "library",
+                  "bom-ref": "level-4",
+                  "name": "level-4",
+                  "version": "1.0.0",
+                  "components": [
+                    {
+                      "type": "library",
+                      "bom-ref": "level-5",
+                      "name": "level-5",
+                      "version": "1.0.0",
+                      "components": [
+                        {
+                          "type": "library",
+                          "bom-ref": "level-6",
+                          "name": "level-6",
+                          "version": "1.0.0",
+                          "components": [
+                            {
+                              "type": "library",
+                              "bom-ref": "level-7",
+                              "name": "level-7",
+                              "version": "1.0.0",
+                              "components": [
+                                {
+                                  "type": "library",
+                                  "bom-ref": "level-8",
+                                  "name": "level-8",
+                                  "version": "1.0.0",
+                                  "components": [
+                                    {
+                                      "type": "library",
+                                      "bom-ref": "level-9",
+                                      "name": "level-9",
+                                      "version": "1.0.0",
+                                      "components": [
+                                        {
+                                          "type": "library",
+                                          "bom-ref": "level-10",
+                                          "name": "level-10",
+                                          "version": "1.0.0",
+                                          "components": [
+                                            {
+                                              "type": "library",
+                                              "bom-ref": "level-11",
+                                              "name": "level-11",
+                                              "version": "1.0.0",
+                                              "components": [
+                                                {
+                                                  "type": "library",
+                                                  "bom-ref": "level-12",
+                                                  "name": "level-12",
+                                                  "version": "1.0.0",
+                                                  "components": [
+                                                    {
+                                                      "type": "library",
+                                                      "bom-ref": "level-13",
+                                                      "name": "level-13",
+                                                      "version": "1.0.0",
+                                                      "components": [
+                                                        {
+                                                          "type": "library",
+                                                          "bom-ref": "level-14",
+                                                          "name": "level-14",
+                                                          "version": "1.0.0",
+                                                          "components": [
+                                                            {
+                                                              "type": "library",
+                                                              "bom-ref": "level-15",
+                                                              "name": "level-15",
+                                                              "version": "1.0.0",
+                                                              "components": [
+                                                                {
+                                                                  "type": "library",
+                                                                  "bom-ref": "level-16",
+                                                                  "name": "level-16",
+                                                                  "version": "1.0.0",
+                                                                  "components": [
+                                                                    {
+                                                                      "type": "library",
+                                                                      "bom-ref": "level-17",
+                                                                      "name": "level-17",
+                                                                      "version": "1.0.0",
+                                                                      "components": [
+                                                                        {
+                                                                          "type": "library",
+                                                                          "bom-ref": "level-18",
+                                                                          "name": "level-18",
+                                                                          "version": "1.0.0",
+                                                                          "components": [
+                                                                            {
+                                                                              "type": "library",
+                                                                              "bom-ref": "level-19",
+                                                                              "name": "level-19",
+                                                                              "version": "1.0.0",
+                                                                              "components": [
+                                                                                {
+                                                                                  "type": "library",
+                                                                                  "bom-ref": "level-20",
+                                                                                  "name": "level-20",
+                                                                                  "version": "1.0.0",
+                                                                                  "components": [
+                                                                                    {
+                                                                                      "type": "library",
+                                                                                      "bom-ref": "level-21",
+                                                                                      "name": "level-21",
+                                                                                      "version": "1.0.0",
+                                                                                      "components": [
+                                                                                        {
+                                                                                          "type": "library",
+                                                                                          "bom-ref": "level-22",
+                                                                                          "name": "level-22",
+                                                                                          "version": "1.0.0",
+                                                                                          "components": [
+                                                                                            {
+                                                                                              "type": "library",
+                                                                                              "bom-ref": "level-23",
+                                                                                              "name": "level-23",
+                                                                                              "version": "1.0.0",
+                                                                                              "components": [
+                                                                                                {
+                                                                                                  "type": "library",
+                                                                                                  "bom-ref": "level-24",
+                                                                                                  "name": "level-24",
+                                                                                                  "version": "1.0.0",
+                                                                                                  "components": [
+                                                                                                    {
+                                                                                                      "type": "library",
+                                                                                                      "bom-ref": "level-25",
+                                                                                                      "name": "level-25",
+                                                                                                      "version": "1.0.0",
+                                                                                                      "components": [
+                                                                                                        {
+                                                                                                          "type": "library",
+                                                                                                          "bom-ref": "level-26",
+                                                                                                          "name": "level-26",
+                                                                                                          "version": "1.0.0",
+                                                                                                          "components": [
+                                                                                                            {
+                                                                                                              "type": "library",
+                                                                                                              "bom-ref": "level-27",
+                                                                                                              "name": "level-27",
+                                                                                                              "version": "1.0.0",
+                                                                                                              "components": [
+                                                                                                                {
+                                                                                                                  "type": "library",
+                                                                                                                  "bom-ref": "level-28",
+                                                                                                                  "name": "level-28",
+                                                                                                                  "version": "1.0.0",
+                                                                                                                  "components": [
+                                                                                                                    {
+                                                                                                                      "type": "library",
+                                                                                                                      "bom-ref": "level-29",
+                                                                                                                      "name": "level-29",
+                                                                                                                      "version": "1.0.0",
+                                                                                                                      "components": [
+                                                                                                                        {
+                                                                                                                          "type": "library",
+                                                                                                                          "bom-ref": "level-30",
+                                                                                                                          "name": "level-30",
+                                                                                                                          "version": "1.0.0",
+                                                                                                                          "components": [
+                                                                                                                            {
+                                                                                                                              "type": "library",
+                                                                                                                              "bom-ref": "level-31",
+                                                                                                                              "name": "level-31",
+                                                                                                                              "version": "1.0.0",
+                                                                                                                              "components": [
+                                                                                                                                {
+                                                                                                                                  "type": "library",
+                                                                                                                                  "bom-ref": "level-32",
+                                                                                                                                  "name": "level-32",
+                                                                                                                                  "version": "1.0.0",
+                                                                                                                                  "components": [
+                                                                                                                                    {
+                                                                                                                                      "type": "library",
+                                                                                                                                      "bom-ref": "level-33",
+                                                                                                                                      "name": "level-33",
+                                                                                                                                      "version": "1.0.0",
+                                                                                                                                      "components": [
+                                                                                                                                        {
+                                                                                                                                          "type": "library",
+                                                                                                                                          "bom-ref": "level-34",
+                                                                                                                                          "name": "level-34",
+                                                                                                                                          "version": "1.0.0",
+                                                                                                                                          "components": [
+                                                                                                                                            {
+                                                                                                                                              "type": "library",
+                                                                                                                                              "bom-ref": "level-35",
+                                                                                                                                              "name": "level-35",
+                                                                                                                                              "version": "1.0.0",
+                                                                                                                                              "components": [
+                                                                                                                                                {
+                                                                                                                                                  "type": "library",
+                                                                                                                                                  "bom-ref": "level-36",
+                                                                                                                                                  "name": "level-36",
+                                                                                                                                                  "version": "1.0.0",
+                                                                                                                                                  "components": [
+                                                                                                                                                    {
+                                                                                                                                                      "type": "library",
+                                                                                                                                                      "bom-ref": "level-37",
+                                                                                                                                                      "name": "level-37",
+                                                                                                                                                      "version": "1.0.0",
+                                                                                                                                                      "components": [
+                                                                                                                                                        {
+                                                                                                                                                          "type": "library",
+                                                                                                                                                          "bom-ref": "level-38",
+                                                                                                                                                          "name": "level-38",
+                                                                                                                                                          "version": "1.0.0",
+                                                                                                                                                          "components": [
+                                                                                                                                                            {
+                                                                                                                                                              "type": "library",
+                                                                                                                                                              "bom-ref": "level-39",
+                                                                                                                                                              "name": "level-39",
+                                                                                                                                                              "version": "1.0.0",
+                                                                                                                                                              "components": [
+                                                                                                                                                                {
+                                                                                                                                                                  "type": "library",
+                                                                                                                                                                  "bom-ref": "level-40",
+                                                                                                                                                                  "name": "level-40",
+                                                                                                                                                                  "version": "1.0.0"
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ]
+                                                                                                                                            }
+                                                                                                                                          ]
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ]
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ]
+                                                                                                            }
+                                                                                                          ]
+                                                                                                        }
+                                                                                                      ]
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ]
+                                                                                            }
+                                                                                          ]
+                                                                                        }
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

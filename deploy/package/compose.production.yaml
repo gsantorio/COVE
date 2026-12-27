@@ -1,0 +1,19 @@
+# COVE for other computers too: HTTPS, with your certificate or with one the installer made on this machine.
+services:
+  api:
+    environment:
+      # COVE runs as user 1654 and reads these two at start: both files must be readable by that user (tls_key too),
+      # or COVE stops at once. Keep others out with the mode of the ./secrets directory. The certificate file may
+      # hold the whole chain, yours first. The key must have no passphrase. New files need 'docker compose restart api'.
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /run/secrets/tls_certificate
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /run/secrets/tls_key
+    secrets: [tls_certificate, tls_key]
+    ports:
+      - "${COVE_LISTEN:-0.0.0.0}:${COVE_HTTPS_PORT:-443}:8443"
+      # Health checks only, on this host only. Sessions do not work over this port.
+      - "127.0.0.1:${COVE_HEALTH_PORT:-8080}:8080"
+
+secrets:
+  tls_certificate: { file: ./secrets/tls_certificate }
+  tls_key: { file: ./secrets/tls_key }

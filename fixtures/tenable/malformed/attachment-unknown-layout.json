@@ -1,0 +1,13 @@
+{
+  "unknown": [
+    {
+      "value": "PLANTED-PROHIBITED-VALUE"
+    }
+  ],
+  "entries": [
+    {
+      "function": "hash",
+      "name": "PLANTED-PROHIBITED-VALUE"
+    }
+  ]
+}

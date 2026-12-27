@@ -1,0 +1,20 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	ssl
+#open	2026-11-20-03-00-00
+#comment	Synthetic. Written by hand for COVE. No sensor produced it.
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	version	cipher	curve	server_name	resumed	last_alert	next_protocol	established	ssl_history	cert_chain_fps	client_cert_chain_fps	sni_matches_cert
+#types	time	string	addr	port	addr	port	string	string	string	string	bool	string	string	bool	string	vector[string]	vector[string]	bool
+1795143600.123456	CZk1aaaaaaaaaaaa01	198.51.100.21	50101	192.0.2.10	443	TLSv13	TLS_AES_256_GCM_SHA384	X25519MLKEM768	zeek-shop.example.test	F	-	h2	T	CsiI	-	-	-
+1795143660.123457	CZk1aaaaaaaaaaaa02	198.51.100.22	50102	192.0.2.10	443	TLSv13	TLS_AES_256_GCM_SHA384	unknown-4588	zeek-shop.example.test	F	-	h2	T	CsiI	-	-	-
+1795143720.123458	CZk1aaaaaaaaaaaa03	198.51.100.23	50103	192.0.2.10	443	TLSv13	TLS_AES_128_GCM_SHA256	x25519	zeek-shop.example.test	F	-	-	T	CsiI	-	-	-
+1795143780.123459	CZk1aaaaaaaaaaaa04	198.51.100.23	50104	192.0.2.10	443	TLSv12	TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384	-	zeek-shop.example.test	T	-	-	T	CsiI	-	-	-
+1795143840.123460	CZk1aaaaaaaaaaaa05	198.51.100.24	50105	192.0.2.11	8443	TLSv12	TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384	secp256r1	zeek-files.example.test	F	-	-	T	CsiI	a78d225858e4610f5c107e13bea89ec7f5215a9ddb428bd3dd4cb93a091f8eca	-	-
+1795143900.123461	CZk1aaaaaaaaaaaa06	198.51.100.25	50106	192.0.2.11	8443	-	-	-	zeek-files.example.test	F	-	-	F	C	-	-	-
+1795143960.123462	CZk1aaaaaaaaaaaa07	198.51.100.26	50107	2001:db8::11	443	TLSv12	TLS_RSA_WITH_AES_128_CBC_SHA	-	-	F	-	-	T	CsiI	-	-	-
+1795144020.123463	CZk1aaaaaaaaaaaa08	198.51.100.27	50108	192.0.2.12	443	DTLSv12	TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256	unknown-9999	zeek-voice.example.test	F	-	-	T	CsiI	-	-	-
+1795144080.123464	CZk1aaaaaaaaaaaa09	198.51.100.28	50109	192.0.2.13	443	TLSv12	TLS_DHE_RSA_WITH_AES_256_GCM_SHA384	-	zeek-old.example.test	F	-	-	T	CsiI	-	-	-
+1795144140.123465	CZk1aaaaaaaaaaaa10	198.51.100.28	50110	192.0.2.13	443	TLSv13	TLS_AES_256_GCM_SHA384	-	zeek-old.example.test	T	-	-	T	CsiI	-	-	-
+#close	2026-11-20-04-00-00

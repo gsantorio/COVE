@@ -1,0 +1,3 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,course,completedOn,provider
+trainingAttendance,,person,demo:owner.west,,,,,,declared,PQ-101,2026-04-22,Example Academy
+trainingAttendance,,person,demo:operator.west,,,,,,declared,PQ-101,2026-05-06,Example Academy

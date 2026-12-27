@@ -1,0 +1,82 @@
+# TEST ONLY, NEVER PRODUCTION. One SeaweedFS process as an S3-compatible store, plain HTTP on port 8333.
+# COVE refuses an http endpoint in Production and Pilot, so use it with environment Demo or Development.
+#
+# The caller must create:
+#   Secret test-seaweedfs, key s3.json:
+#     {"identities":[{"name":"cove","credentials":[{"accessKey":"<generated>","secretKey":"<generated>"}],
+#      "actions":["Admin","Read","Write","List"]}]}
+# and, once the pod is ready, the bucket. COVE never creates buckets:
+#   kubectl -n <namespace> exec test-seaweedfs-0 -- sh -c "echo 's3.bucket.create -name cove-evidence' | weed shell"
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-seaweedfs
+  labels: { cove.example.test/purpose: test-only }
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true   # the process resolves its own stable name while starting
+  selector: { app: test-seaweedfs }
+  ports: [{ name: s3, port: 8333 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: test-seaweedfs
+  labels: { cove.example.test/purpose: test-only }
+spec:
+  serviceName: test-seaweedfs
+  replicas: 1
+  selector: { matchLabels: { app: test-seaweedfs } }
+  template:
+    metadata:
+      labels: { app: test-seaweedfs, cove.example.test/purpose: test-only }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: seaweedfs
+          # Tested digest: sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+          image: chrislusf/seaweedfs:latest
+          imagePullPolicy: IfNotPresent
+          command: [weed]
+          args:
+            - server
+            - -dir=/data
+            - -ip=test-seaweedfs-0.test-seaweedfs
+            - -ip.bind=0.0.0.0
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/seaweedfs/s3.json
+            - -volume.max=5
+            - -master.volumeSizeLimitMB=64
+          ports: [{ name: s3, containerPort: 8333 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: s3 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            - { name: config, mountPath: /etc/seaweedfs, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          secret: { secretName: test-seaweedfs }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }

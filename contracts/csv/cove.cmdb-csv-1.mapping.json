@@ -1,0 +1,95 @@
+{
+  "mapping": "cove.cmdb-csv/1",
+  "description": "Column mapping for the CSV variant of cove.cmdb-snapshot/1. One table per UTF-8, RFC 4180 file with a header row. Other columns are ignored. field.value and field.display_value build a reference.",
+  "types": {
+    "text": "The cell as text. Empty means unknown.",
+    "list": "Items separated by semicolons.",
+    "endpoints": "host:port/transport/protocol items separated by semicolons. The protocol is optional."
+  },
+  "tables": {
+    "cmdb_ci_business_app": [
+      {"column": "sys_id", "field": "sys_id", "type": "text", "required": true},
+      {"column": "name", "field": "name", "type": "text", "required": true},
+      {"column": "sys_class_name", "field": "sys_class_name", "type": "text", "required": false},
+      {"column": "used_for", "field": "used_for", "type": "text", "required": false},
+      {"column": "install_status", "field": "install_status", "type": "text", "required": false},
+      {"column": "business_criticality", "field": "business_criticality", "type": "text", "required": false},
+      {"column": "u_high_value", "field": "u_high_value", "type": "text", "required": false},
+      {"column": "u_data_sensitivity_end_date", "field": "u_data_sensitivity_end_date", "type": "text", "required": false},
+      {"column": "owned_by", "field": "owned_by.value", "type": "text", "required": false},
+      {"column": "owned_by_name", "field": "owned_by.display_value", "type": "text", "required": false},
+      {"column": "support_group", "field": "support_group.value", "type": "text", "required": false},
+      {"column": "support_group_name", "field": "support_group.display_value", "type": "text", "required": false},
+      {"column": "location", "field": "location", "type": "text", "required": false},
+      {"column": "u_site", "field": "u_site", "type": "text", "required": false},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ],
+    "cmdb_ci_service": [
+      {"column": "sys_id", "field": "sys_id", "type": "text", "required": true},
+      {"column": "name", "field": "name", "type": "text", "required": true},
+      {"column": "u_business_app", "field": "u_business_app", "type": "text", "required": false},
+      {"column": "used_for", "field": "used_for", "type": "text", "required": false},
+      {"column": "install_status", "field": "install_status", "type": "text", "required": false},
+      {"column": "business_criticality", "field": "business_criticality", "type": "text", "required": false},
+      {"column": "owned_by", "field": "owned_by.value", "type": "text", "required": false},
+      {"column": "owned_by_name", "field": "owned_by.display_value", "type": "text", "required": false},
+      {"column": "support_group", "field": "support_group.value", "type": "text", "required": false},
+      {"column": "support_group_name", "field": "support_group.display_value", "type": "text", "required": false},
+      {"column": "location", "field": "location", "type": "text", "required": false},
+      {"column": "u_site", "field": "u_site", "type": "text", "required": false},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ],
+    "cmdb_ci": [
+      {"column": "sys_id", "field": "sys_id", "type": "text", "required": true},
+      {"column": "name", "field": "name", "type": "text", "required": true},
+      {"column": "sys_class_name", "field": "sys_class_name", "type": "text", "required": false},
+      {"column": "fqdn", "field": "fqdn", "type": "text", "required": false},
+      {"column": "ip_address", "field": "ip_address", "type": "text", "required": false},
+      {"column": "os", "field": "os", "type": "text", "required": false},
+      {"column": "u_client_group", "field": "u_client_group", "type": "text", "required": false},
+      {"column": "u_business_app", "field": "u_business_app", "type": "text", "required": false},
+      {"column": "u_endpoints", "field": "u_endpoints", "type": "endpoints", "required": false},
+      {"column": "location", "field": "location", "type": "text", "required": false},
+      {"column": "u_site", "field": "u_site", "type": "text", "required": false},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ],
+    "cmdb_sam_sw_install": [
+      {"column": "sys_id", "field": "sys_id", "type": "text", "required": true},
+      {"column": "installed_on", "field": "installed_on", "type": "text", "required": true},
+      {"column": "display_name", "field": "display_name", "type": "text", "required": true},
+      {"column": "version", "field": "version", "type": "text", "required": false},
+      {"column": "publisher", "field": "publisher", "type": "text", "required": false},
+      {"column": "u_process_names", "field": "u_process_names", "type": "list", "required": false},
+      {"column": "u_artifact_sha256", "field": "u_artifact_sha256", "type": "text", "required": false},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ],
+    "cmdb_rel_ci": [
+      {"column": "sys_id", "field": "sys_id", "type": "text", "required": true},
+      {"column": "parent", "field": "parent", "type": "text", "required": true},
+      {"column": "child", "field": "child", "type": "text", "required": true},
+      {"column": "type", "field": "type", "type": "text", "required": true},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ],
+    "service_segments": [
+      {"column": "service", "field": "service", "type": "text", "required": true},
+      {"column": "sequence", "field": "sequence", "type": "text", "required": true},
+      {"column": "name", "field": "name", "type": "text", "required": true},
+      {"column": "initiator_ci", "field": "initiator_ci", "type": "text", "required": false},
+      {"column": "initiator_client_group", "field": "initiator_client_group", "type": "text", "required": false},
+      {"column": "target_ci", "field": "target_ci", "type": "text", "required": true},
+      {"column": "target_hostname", "field": "target_hostname", "type": "text", "required": false},
+      {"column": "target_port", "field": "target_port", "type": "text", "required": true},
+      {"column": "target_transport", "field": "target_transport", "type": "text", "required": true},
+      {"column": "target_protocol", "field": "target_protocol", "type": "text", "required": false},
+      {"column": "customer_responsibility", "field": "customer_responsibility", "type": "text", "required": false},
+      {"column": "provider_responsibility", "field": "provider_responsibility", "type": "text", "required": false},
+      {"column": "sys_updated_on", "field": "sys_updated_on", "type": "text", "required": false},
+      {"column": "sys_mod_count", "field": "sys_mod_count", "type": "text", "required": false}
+    ]
+  }
+}

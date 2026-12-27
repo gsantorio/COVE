@@ -1,0 +1,101 @@
+using System.Linq.Expressions;
+using Cove.Data.Pipeline;
+using Cove.Data.Storage;
+using Cove.Domain.Configuration;
+using Cove.Domain.Entities;
+using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cove.Data.Retention;
+
+/// <summary>
+/// Deletes what is older than its configured retention in the site in scope. Every batch is one transaction that takes the hold lock,
+/// reads the active holds, deletes, and writes its own audit event, so a deletion without its record cannot be committed.
+/// </summary>
+public sealed class RetentionPurge(CoveDbContext db, ISiteContext site, IEvidenceStore store, ILegalHoldRegister holds, CoveOptions options, TimeProvider clock)
+{
+    public const string HoldLock = "cove-legal-hold";
+    /// <summary>These records are the evidence that something was deleted; they are never purged themselves.</summary>
+    public const string AuditAction = "retention.purged";
+    public const int BatchSize = 500;
+
+    /// <summary>Returns the number of records deleted.</summary>
+    public async Task<int> RunAsync(CancellationToken ct)
+    {
+        if (!holds.Available) throw new InvalidOperationException("Retention cannot run: no legal hold register is available.");
+        if (site.SiteId is null) throw new InvalidOperationException("No site in scope.");
+        var r = options.Retention;
+        var deleted = 0;
+        if (r.StagedUploadDays is { } staged) deleted += await RepeatAsync("stagedUploads", staged, StagedUploadsAsync, ct);
+        if (r.RejectedRowDays is { } rejected) deleted += await RepeatAsync("rejectedRows", rejected, RejectedRowsAsync, ct);
+        if (r.AuditEventDays is { } audit) deleted += await RepeatAsync("auditEvents", audit, (_, active, c) => AuditEventsAsync(audit, active, c), ct);
+        return deleted;
+    }
+
+    private sealed record Batch(int Deleted, IReadOnlyList<string> Files, bool Recorded = false);
+
+    private async Task<int> RepeatAsync(string dataClass, int days, Func<DateTimeOffset, IReadOnlyList<LegalHold>, CancellationToken, Task<Batch>> delete, CancellationToken ct)
+    {
+        var before = clock.GetUtcNow().AddDays(-days);
+        var total = 0;
+        while (true)
+        {
+            var batch = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await db.LockAsync(HoldLock, TimeSpan.FromSeconds(15), "The legal hold lock could not be taken.", ct);
+                var active = await holds.ActiveAsync(ct);
+                // A hold on the whole site ends the matter for every class.
+                var done = active.Any(h => h.SourceInstanceId is null) ? new Batch(0, []) : await delete(before, active, ct);
+                if (done is { Deleted: > 0, Recorded: false })
+                {
+                    db.AuditEvents.Add(Audit.Event(site, clock.GetUtcNow(), AuditAction, "retention", dataClass, null, new { dataClass, olderThan = before, retentionDays = days, deleted = done.Deleted, activeHolds = active.Count }));
+                    await db.SaveChangesAsync(ct);
+                }
+                await tx.CommitAsync(ct);
+                return done;
+            });
+            // The database no longer refers to these files. A crash here leaves an unreferenced file, never a reference without a file.
+            foreach (var file in batch.Files) await store.PurgeStagedAsync(site.SiteId!.Value, file, CancellationToken.None);
+            total += batch.Deleted;
+            if (batch.Deleted < BatchSize) return total;
+        }
+    }
+
+    /// <summary>Original bytes of previews nobody committed. The run and its row results stay; committing it then answers preview_expired.</summary>
+    private async Task<Batch> StagedUploadsAsync(DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct)
+    {
+        var held = HeldSources(active);
+        Expression<Func<ImportRun, bool>> due = r => r.Mode == "preview" && r.Status == ImportStatus.Previewed && r.StagedObjectRef != null && r.CreatedAt < before && !held.Contains(r.SourceInstanceId);
+        var rows = await db.ImportRuns.AsNoTracking().Where(due).OrderBy(r => r.CreatedAt).Take(BatchSize).Select(r => new { r.Id, r.StagedObjectRef }).ToListAsync(ct);
+        var files = new List<string>();
+        // The condition is checked again on the update: a commit that takes the bytes over in the meantime keeps them.
+        foreach (var row in rows)
+            if (await db.ImportRuns.Where(due).Where(r => r.Id == row.Id && r.StagedObjectRef == row.StagedObjectRef).ExecuteUpdateAsync(u => u.SetProperty(r => r.StagedObjectRef, (string?)null), ct) == 1)
+                files.Add(row.StagedObjectRef!);
+        return new Batch(files.Count, files);
+    }
+
+    /// <summary>Diagnostics of rejected rows. The run keeps its counts, so a total never changes because its detail expired.</summary>
+    private async Task<Batch> RejectedRowsAsync(DateTimeOffset before, IReadOnlyList<LegalHold> active, CancellationToken ct)
+    {
+        var held = HeldSources(active);
+        var runs = db.ImportRuns.Where(r => r.FinishedAt < before && !held.Contains(r.SourceInstanceId)).Select(r => r.Id);
+        var ids = await db.ImportRowOutcomes.AsNoTracking().Where(o => o.Outcome == RowOutcomeKind.Rejected && runs.Contains(o.ImportRunId)).OrderBy(o => o.Id).Take(BatchSize).Select(o => o.Id).ToListAsync(ct);
+        return new Batch(ids.Count == 0 ? 0 : await db.ImportRowOutcomes.Where(o => ids.Contains(o.Id)).ExecuteDeleteAsync(ct), []);
+    }
+
+    /// <summary>
+    /// An audit event cannot be tied to one source, so any hold in the site keeps them all. The application may not delete audit
+    /// events itself; the function takes the oldest that are due in the site in scope and writes the record of that deletion.
+    /// </summary>
+    private async Task<Batch> AuditEventsAsync(int days, IReadOnlyList<LegalHold> active, CancellationToken ct)
+    {
+        if (active.Count > 0) return new Batch(0, []);
+        var deleted = await db.Database.SqlQuery<int>($"""SELECT public."PurgeAuditEvents"({days}, {BatchSize}, {site.Actor}) AS "Value" """).ToListAsync(ct);
+        return new Batch(deleted.Single(), [], Recorded: true);
+    }
+
+    private static List<Guid> HeldSources(IReadOnlyList<LegalHold> active) => [.. active.Where(h => h.SourceInstanceId is not null).Select(h => h.SourceInstanceId!.Value)];
+}

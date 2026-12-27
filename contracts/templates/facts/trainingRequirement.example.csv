@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,course,dueWithinDays
+trainingRequirement,,role,Cryptography owner,,,,,,declared,PQ-101,90

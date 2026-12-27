@@ -1,0 +1,255 @@
+import type { Schemas } from '../api/client';
+import { renewsItself } from './certificates';
+import { formatCount, plural } from './format';
+
+type Endpoint = Schemas['EndpointCapability'];
+type Certificate = Schemas['Certificate'];
+
+export type SystemEndpoint = { endpoint: Endpoint; address: string; certificate: Certificate | undefined };
+/** What a test says about key exchange, for one address or a whole system. */
+export type State = 'safe' | 'unsafe' | 'untested';
+export type SystemRow = {
+  name: string;
+  state: State;
+  endpoints: SystemEndpoint[];
+  safe: number;
+  soonest: Certificate | undefined;
+  /** What the machine runs, when a source stated it. From a scan it is what its SSH server says. */
+  operatingSystem: string | undefined;
+};
+
+/** Certificates this close to expiry are worth saying out loud. */
+export const EXPIRY_WARNING_DAYS = 30;
+
+export const addressOf = (endpoint: Endpoint) => `${endpoint.hostname ?? endpoint.assetName}:${endpoint.port}`;
+
+/** One that renews itself is not worth saying: its last day is every day. */
+export const expiring = (certificate: Certificate | undefined) =>
+  certificate?.daysToExpiry != null &&
+  certificate.daysToExpiry <= EXPIRY_WARNING_DAYS &&
+  renewsItself(certificate) === undefined;
+
+export function expiryText(days: number): string {
+  if (days < 0) return `expired ${formatCount(-days)} ${days === -1 ? 'day' : 'days'} ago`;
+  if (days === 0) return 'expires today';
+  return `expires in ${formatCount(days)} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** The kind of badge a close end gets, on every page: act now with 30 days or less, or once past, needs attention before. */
+export const expiryTone = (days: number): 'bad' | 'warn' => (days <= EXPIRY_WARNING_DAYS ? 'bad' : 'warn');
+
+/** The same words with a capital, for where they stand alone and not inside a sentence. */
+export const standalone = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** When a certificate ends, in words. One that renews itself says so, because its end is not a deadline for anyone. */
+export function endText(certificate: Certificate): string {
+  const days = certificate.daysToExpiry ?? 0;
+  if (renewsItself(certificate) === undefined) return expiryText(days);
+  return days < 0 ? 'ended after the last scan, renews itself' : `${expiryText(days)}, renews itself`;
+}
+
+/** An endpoint whose only tests are too old to count: it was tested, so it is not "never tested". */
+export const staleSince = (endpoint: Endpoint) => (endpoint.status === 'untested' ? endpoint.lastTestedAt : undefined);
+
+/** SSH is a remote login service, not a web one: it has no web certificate, and its key exchange has its own names. */
+export const isSsh = (endpoint: Endpoint) => endpoint.protocol === 'SSH';
+
+/** A server whose only quantum-safe method is a withdrawn draft has to be changed, so it does not count as ready. */
+export const stateOf = (endpoint: Endpoint): State =>
+  endpoint.status === 'untested'
+    ? 'untested'
+    : endpoint.status === 'offered' && endpoint.standard !== 'obsolete'
+      ? 'safe'
+      : 'unsafe';
+
+/** What one test result means, in a few words. */
+export function keyExchangeText(endpoint: Endpoint): string {
+  if (staleSince(endpoint)) return 'Test out of date';
+  if (endpoint.status === 'untested') return 'Not tested';
+  if (endpoint.status === 'conflicting') return 'Scans disagree';
+  if (endpoint.status === 'negative') return 'Not quantum-safe';
+  if (endpoint.standard === 'obsolete') return 'Old draft only';
+  return 'Quantum-safe';
+}
+
+/**
+ * How the test found the methods, as a sentence for the opened row. A TLS server accepted a test connection; an SSH
+ * server only sent its list, because COVE hangs up before anything is agreed.
+ */
+export function methodText(endpoint: Endpoint): string | undefined {
+  const methods = endpoint.offeredGroups.join(', ');
+  if (!methods && stateOf(endpoint) !== 'safe') return undefined;
+  const named = methods || 'quantum-safe key exchange';
+  const kind = methods && endpoint.standard ? `: ${STANDARD[endpoint.standard]}` : '';
+  return isSsh(endpoint)
+    ? `Offers ${named}${kind}. The test only read the server’s list.`
+    : `Accepted a test connection with ${named}${kind}.`;
+}
+
+export const STANDARD: Record<NonNullable<Endpoint['standard']>, string> = {
+  nist: 'ML-KEM, a NIST standard',
+  other: 'not a NIST standard',
+  obsolete: 'a withdrawn draft, so it does not count',
+};
+
+/** With half of the tests out of date a figure would read as a result. */
+export const outdated = ({ total, stale }: { total: number; stale: number }) => stale > 0 && stale * 2 >= total;
+
+/** Whether tests give a figure at all: there is a current one, and not half of them are out of date. */
+export const isKnown = (counts: { total: number; untested: number; stale: number }) =>
+  counts.total > counts.untested && !outdated(counts);
+
+/** Why there is no figure: "2 of 4 tests are out of date", or "4 server addresses, none tested". */
+export const notKnownText = ({ total, stale }: { total: number; stale: number }) =>
+  outdated({ total, stale })
+    ? `${formatCount(stale)} of ${plural(total, 'test')} ${stale === 1 ? 'is' : 'are'} out of date`
+    : `${plural(total, 'server address', 'server addresses')}, none ${stale > 0 ? 'with a current test' : 'tested'}`;
+
+/** Every figure about servers, counted once, so Home, All figures and Compare sites cannot disagree. */
+export function tally(endpoints: readonly Endpoint[]) {
+  const is = (state: State) => endpoints.filter((endpoint) => stateOf(endpoint) === state);
+  const safe = is('safe');
+  const untested = is('untested');
+  const stale = untested.filter((endpoint) => staleSince(endpoint));
+  const known = (of: readonly Endpoint[]) =>
+    isKnown({
+      total: of.length,
+      untested: of.filter((endpoint) => stateOf(endpoint) === 'untested').length,
+      stale: of.filter((endpoint) => staleSince(endpoint)).length,
+    });
+  const kind = (ssh: boolean) => {
+    const own = safe.filter((endpoint) => isSsh(endpoint) === ssh);
+    const nist = own.filter((endpoint) => endpoint.standard === 'nist').length;
+    const other = own.filter((endpoint) => endpoint.standard === 'other').length;
+    return {
+      total: endpoints.filter((endpoint) => isSsh(endpoint) === ssh).length,
+      known: known(endpoints.filter((endpoint) => isSsh(endpoint) === ssh)),
+      safe: own.length,
+      nist,
+      other,
+      unnamed: own.length - nist - other,
+    };
+  };
+  return {
+    total: endpoints.length,
+    /** False when the shares below would read as a result and are none. */
+    known: known(endpoints),
+    safe: safe.length,
+    unsafe: is('unsafe').length,
+    untested: untested.length,
+    stale: stale.length,
+    never: untested.length - stale.length,
+    obsolete: endpoints.filter((endpoint) => endpoint.status === 'offered' && endpoint.standard === 'obsolete').length,
+    lastTest: stale
+      .map((endpoint) => endpoint.lastTestedAt ?? '')
+      .sort()
+      .at(-1),
+    rate: {
+      numerator: safe.length,
+      denominator: endpoints.length,
+      rate: endpoints.length === 0 ? null : safe.length / endpoints.length,
+    },
+    tls: kind(false),
+    ssh: kind(true),
+  };
+}
+
+const WORST_FIRST: Record<State, number> = { unsafe: 0, untested: 1, safe: 2 };
+
+/** The labels of notes that tell an owner why an address is in its state or what to do. The others are caveats. */
+const NOTE_LABELS: Record<string, string> = {
+  advice: 'What to do',
+  weak: 'Weak today',
+  'key exchange': 'Key exchange',
+  preference: 'Preference',
+  classical: 'Also accepts',
+};
+
+/**
+ * What the newest test said beyond its result, for the person who has to fix the server. A note that explains a
+ * negative ("speaks TLS 1.2 at most") is kept; the general caveats every result carries are left to the evidence.
+ */
+export function notesOf(endpoint: Endpoint): { label: string; text: string }[] {
+  const notes = endpoint.evidence[0]?.notes ?? [];
+  return notes.flatMap((note) => {
+    const at = note.indexOf(': ');
+    const [key, text] = at < 0 ? ['', note] : [note.slice(0, at), note.slice(at + 2)];
+    const sentence = text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
+    if (NOTE_LABELS[key]) return [{ label: NOTE_LABELS[key], text: sentence }];
+    return key === 'result' && /at most|could not offer|was not read/.test(text)
+      ? [{ label: 'Why', text: sentence }]
+      : [];
+  });
+}
+
+/** The places in a chain held by a certificate authority, not by the server itself. */
+export const AUTHORITY_ROLES: ReadonlySet<string> = new Set(['intermediate', 'root']);
+
+/** True when every place a certificate was seen is an authority's place in some server's chain. */
+export const isAuthority = (certificate: Certificate) =>
+  certificate.uses.length > 0 && certificate.uses.every((use) => AUTHORITY_ROLES.has(use.role));
+
+/** The certificate each address presented last, by "host:port" in small letters. */
+export function presentedAt(certificates: readonly Certificate[]): Map<string, Certificate> {
+  const presented = new Map<string, { certificate: Certificate; at: string }>();
+  for (const certificate of certificates) {
+    // What a newer certificate replaced is no longer what the endpoint presents.
+    if (certificate.replaced) continue;
+    for (const use of certificate.uses) {
+      // A server also sends the authorities above its own certificate. Only its own one is the endpoint's.
+      if (!use.hostname || use.port == null || AUTHORITY_ROLES.has(use.role)) continue;
+      const address = `${use.hostname.toLowerCase()}:${use.port}`;
+      const at = use.observedAt ?? '';
+      if (at >= (presented.get(address)?.at ?? '')) presented.set(address, { certificate, at });
+    }
+  }
+  return new Map([...presented].map(([address, { certificate }]) => [address, certificate]));
+}
+
+/**
+ * Systems as a person thinks of them: each with its endpoints, and the certificate each endpoint presented.
+ * A certificate belongs to an endpoint only where a source saw it presented there.
+ */
+export function systemRows(endpoints: readonly Endpoint[], certificates: readonly Certificate[]): SystemRow[] {
+  const presented = presentedAt(certificates);
+  const rows = new Map<string, SystemRow>();
+  for (const endpoint of endpoints) {
+    const name = endpoint.systemName ?? endpoint.assetName;
+    const row: SystemRow = rows.get(name) ?? {
+      name,
+      state: 'safe',
+      endpoints: [],
+      safe: 0,
+      soonest: undefined,
+      operatingSystem: undefined,
+    };
+    row.operatingSystem ??= endpoint.operatingSystem ?? undefined;
+    const address = addressOf(endpoint);
+    const certificate = presented.get(address.toLowerCase());
+    row.endpoints.push({ endpoint, address, certificate });
+    const state = stateOf(endpoint);
+    if (state === 'safe') row.safe += 1;
+    if (WORST_FIRST[state] < WORST_FIRST[row.state]) row.state = state;
+    if (
+      certificate?.daysToExpiry != null &&
+      (row.soonest?.daysToExpiry == null || certificate.daysToExpiry < row.soonest.daysToExpiry)
+    )
+      row.soonest = certificate;
+    rows.set(name, row);
+  }
+  // Worst first: known to be unsafe, then not tested, then by the share that is quantum-safe, then by name.
+  return [...rows.values()].sort(
+    (a, b) =>
+      WORST_FIRST[a.state] - WORST_FIRST[b.state] ||
+      a.safe / a.endpoints.length - b.safe / b.endpoints.length ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+/** The owner on record per system. The coverage figures carry it for every role that may open the console. */
+export const ownersOf = (coverage: Schemas['Coverage'] | undefined) =>
+  new Map((coverage?.systems ?? []).flatMap(({ name, owner }) => (owner ? [[name, owner.name] as const] : [])));
+
+/** True when any of the texts holds what the reader typed, whatever the capitals. */
+export const contains = (wanted: string, ...texts: readonly (string | null | undefined)[]) =>
+  texts.some((text) => text?.toLowerCase().includes(wanted.trim().toLowerCase()));

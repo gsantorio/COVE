@@ -1,0 +1,4 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,course,dueWithinDays
+trainingRequirement,,role,Cryptography owner,,,,,,declared,PQ-101,90
+trainingRequirement,,role,Cryptography owner,,,,,,declared,PQ-201,180
+trainingRequirement,,role,Service operator,,,,,,declared,PQ-101,90

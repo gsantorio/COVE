@@ -1,0 +1,50 @@
+# The made-up sample data with its built-in accounts. There are no passwords here, so COVE answers on this machine
+# only. Everything else uses compose.local.yaml or compose.production.yaml, where people have accounts.
+x-builtin-env: &builtin-env
+  Cove__Demo__SignInEnabled: "true"
+  Cove__Demo__SampleDataEnabled: "true"
+  Cove__Demo__MachineTokenKeyFile: /run/secrets/demo_token_key
+
+services:
+  migrate:
+    environment: *builtin-env
+    secrets: [demo_token_key]
+
+  seed:
+    image: ${COVE_APP_IMAGE:?Run install.sh first}
+    pull_policy: never
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    command: ["seed-demo"]   # the two made-up sites and their accounts
+    environment:
+      <<: *builtin-env
+      Cove__Environment: ${COVE_ENVIRONMENT:?Run install.sh first}
+      Cove__Secrets__DirectoryPath: /run/cove/connection-keys
+      Cove__Database__ConnectionString: "Host=db;Port=5432;Database=cove;Username=cove_service"
+      Cove__Database__PasswordFile: /run/secrets/cove_db_password
+      Cove__EvidenceStore__Kind: Directory
+      Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence
+      Cove__Identity__SessionKeyRingPath: /var/lib/cove/keys
+    secrets: [cove_db_password, demo_token_key]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    restart: "no"
+
+  api:
+    environment: *builtin-env
+    secrets: [demo_token_key]
+    ports: ["127.0.0.1:${COVE_HTTP_PORT:-8080}:8080"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  worker:
+    environment: *builtin-env
+    secrets: [demo_token_key]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+secrets:
+  demo_token_key: { file: ./secrets/demo_token_key }

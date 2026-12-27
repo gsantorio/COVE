@@ -1,0 +1,221 @@
+{
+  "note": "Expected results for the owner templates. All data is synthetic. The CSV files repeat facts.json: both forms give the same keys and digests, so import either one.",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "total": 38,
+  "byKind": {
+    "buildDependency": 2,
+    "changePath": 4,
+    "dataLifetime": 2,
+    "designation": 4,
+    "moduleValidation": 2,
+    "pilotResult": 2,
+    "productLifecycle": 2,
+    "roleAssignment": 2,
+    "segmentResponsibility": 2,
+    "signingTrust": 4,
+    "softwareInstall": 2,
+    "storageProtection": 3,
+    "supplierResponse": 2,
+    "trainingAttendance": 2,
+    "trainingRequirement": 3
+  },
+  "gaps": {
+    "missingCourses": [
+      {
+        "person": "demo:owner.west",
+        "role": "Cryptography owner",
+        "course": "PQ-201"
+      }
+    ],
+    "unassignedSegments": [
+      {
+        "service": "Payroll",
+        "segment": "Gateway → backend"
+      }
+    ],
+    "missingProtectUntil": [
+      {
+        "system": "HR Portal",
+        "dataSet": "Staff records"
+      }
+    ],
+    "unknownSupportCommitment": [
+      {
+        "product": "Example Gateway Appliance",
+        "release": "11.3"
+      }
+    ],
+    "noSupplierResponse": [
+      {
+        "product": "Example Gateway Appliance",
+        "release": "11.3",
+        "function": "firmwareVerification"
+      }
+    ],
+    "fallbackObserved": [
+      {
+        "clientBuild": "Payroll Client 5.0.0-rc1",
+        "serverBuild": "Payroll Server 9.4"
+      }
+    ]
+  },
+  "files": {
+    "west/facts.json": {
+      "rows": 38,
+      "accepted": 38,
+      "rejected": 0,
+      "adapter": "cove.facts"
+    },
+    "west/csv/buildDependency.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/changePath.csv": {
+      "rows": 4,
+      "accepted": 4,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/dataLifetime.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/designation.csv": {
+      "rows": 4,
+      "accepted": 4,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/moduleValidation.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/pilotResult.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/productLifecycle.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/roleAssignment.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/segmentResponsibility.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/signingTrust.csv": {
+      "rows": 4,
+      "accepted": 4,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/softwareInstall.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/storageProtection.csv": {
+      "rows": 3,
+      "accepted": 3,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/supplierResponse.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/trainingAttendance.csv": {
+      "rows": 2,
+      "accepted": 2,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/trainingRequirement.csv": {
+      "rows": 3,
+      "accepted": 3,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    }
+  }
+}

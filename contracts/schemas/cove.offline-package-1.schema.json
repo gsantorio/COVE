@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.offline-package:1",
+  "title": "COVE offline package manifest, version 1",
+  "description": "manifest.json inside a signed offline package. manifest.sig is a detached signature over the exact bytes of this document. Unknown and duplicate members are refused. The verifier also refuses names that differ only by case, reserved device names, a name that is the folder of another, and anything above its size limits; see docs/offline-packages.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "packageId", "site", "origin", "destination", "createdAt", "signing", "files"],
+  "properties": {
+    "schema": { "const": "cove.offline-package/1" },
+    "packageId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+      "description": "Accepted once per COVE instance."
+    },
+    "site": { "$ref": "#/$defs/code", "description": "Site the evidence was collected at. Compared with the sites the signing key is authorized for; never used to select a site in COVE." },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceCode", "label"],
+      "properties": {
+        "sourceCode": { "$ref": "#/$defs/code", "description": "Code of the source instance registered in COVE. Applies to every file without its own sourceCode." },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Free text for people, without control characters." }
+      }
+    },
+    "destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance", "site"],
+      "properties": {
+        "instance": { "$ref": "#/$defs/code", "description": "COVE instance the package is meant for." },
+        "site": { "$ref": "#/$defs/code", "description": "Site in that instance." }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$",
+      "description": "UTC."
+    },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keyId", "algorithm"],
+      "properties": {
+        "keyId": { "type": "string", "maxLength": 128, "pattern": "^[A-Za-z0-9._/-]+$" },
+        "algorithm": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9._/-]+$",
+          "description": "Open list. This release implements ecdsa-p384-sha384 with a DER signature."
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "adapterKind", "recordCount", "length", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^files(/[A-Za-z0-9_-]([A-Za-z0-9._ -]*[A-Za-z0-9_-])?)+$",
+            "description": "Name of the ZIP entry."
+          },
+          "adapterKind": { "type": "string", "maxLength": 100, "pattern": "^[A-Za-z0-9._/-]+$", "description": "COVE adapter that reads the file, for example cmdb.snapshot." },
+          "schemaVersion": { "type": "string", "maxLength": 100, "pattern": "^[A-Za-z0-9._/-]+$", "description": "Schema of the file, for example cove.cmdb-snapshot/1. Absent when not known." },
+          "sourceCode": { "$ref": "#/$defs/code", "description": "Source instance of this file when it differs from origin.sourceCode." },
+          "recordCount": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "Records counted by the sender. The verifier does not parse files; the import compares it." },
+          "length": { "type": "integer", "minimum": 0, "description": "Uncompressed bytes." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Of the uncompressed bytes." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "code": { "type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9_-]+$" }
+  }
+}

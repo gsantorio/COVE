@@ -1,0 +1,65 @@
+{
+  "schema": "cove.context/1",
+  "sourceId": "west-context",
+  "generatedAt": "2026-11-30T16:00:00Z",
+  "supplierStatements": [
+    {
+      "statementId": "payroll-client-4.2.0-upgrade",
+      "supplier": "Example Payroll Software",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "statementKind": "plannedUpgrade",
+      "targetRelease": "5.0.0",
+      "committedDate": "31/03/2027",
+      "capability": "Hybrid post-quantum key establishment",
+      "reference": "SUP-EX-0001"
+    },
+    {
+      "statementId": "payroll-client-4.2.0-upgrade",
+      "supplier": "Example Payroll Software",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "statementKind": "plannedUpgrade",
+      "targetRelease": "5.0.0",
+      "committedDate": "2027-03-31",
+      "capability": "Hybrid post-quantum key establishment",
+      "reference": "SUP-EX-0001"
+    }
+  ],
+  "certificates": [
+    {
+      "sha256": "52e4dfce54b83030b499ffd60f481d240acf46ca545c90569e69f1e7f4787f1b",
+      "origin": "issued",
+      "subjectCommonName": "payroll.example.test",
+      "subjectAlternativeNames": [
+        "payroll.example.test"
+      ],
+      "issuerCommonName": "Example Test Issuing CA",
+      "issuerSha256": "757f1b2a0bf83826650cc57c2243707316cf9ff69cec19e7f44727ac1459f857",
+      "serialNumber": "5e0a02",
+      "notBefore": "2026-06-01T00:00:00Z",
+      "notAfter": "2027-06-01",
+      "subjectKeyAlgorithm": "RSA",
+      "subjectKeyBits": 2048,
+      "signatureAlgorithm": "sha256WithRSAEncryption",
+      "template": "Example Web Server"
+    },
+    {
+      "sha256": "52e4dfce54b83030b499ffd60f481d240acf46ca545c90569e69f1e7f4787f1b",
+      "origin": "issued",
+      "subjectCommonName": "payroll.example.test",
+      "subjectAlternativeNames": [
+        "payroll.example.test"
+      ],
+      "issuerCommonName": "Example Test Issuing CA",
+      "issuerSha256": "757f1b2a0bf83826650cc57c2243707316cf9ff69cec19e7f44727ac1459f857",
+      "serialNumber": "5e0a02",
+      "notBefore": "2026-06-01T00:00:00Z",
+      "notAfter": "2026-05-01T00:00:00Z",
+      "subjectKeyAlgorithm": "RSA",
+      "subjectKeyBits": 2048,
+      "signatureAlgorithm": "sha256WithRSAEncryption",
+      "template": "Example Web Server"
+    }
+  ]
+}

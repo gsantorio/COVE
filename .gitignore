@@ -1,0 +1,47 @@
+# build output
+bin/
+obj/
+dist/
+node_modules/
+*.user
+.vs/
+.idea/
+.vscode/
+TestResults/
+coverage/
+playwright-report/
+test-results/
+artifacts/
+
+# local runtime state, secrets and evidence: never tracked
+.env
+.env.*
+!.env.example
+.local/
+secrets/
+*.pfx
+*.p12
+*.key
+*.pem
+!deploy/**/README.md
+*.bak
+*.mdf
+*.ldf
+evidence-store/
+reports-out/
+*.log
+
+# private planning inputs must stay outside Git
+PQC_Internal_Architecture.docx
+PQC_Checklist.xlsx
+*.pcap
+*.pcapng
+*.nessus
+!fixtures/**/*.nessus
+
+# OS
+.DS_Store
+Thumbs.db
+
+# agent worktrees
+.claude/

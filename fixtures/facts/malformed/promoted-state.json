@@ -1,0 +1,61 @@
+{
+  "schema": "cove.facts/1",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "facts": [
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "observed",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "tested",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31"
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "c1",
+        "serverBuild": "s1",
+        "outcome": "passed"
+      }
+    },
+    {
+      "kind": "supplierResponse",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "evidenceState": "declared",
+      "attributes": {
+        "supplier": "Example Payroll Software",
+        "response": "supported"
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "c1",
+        "serverBuild": "s1",
+        "outcome": "passed",
+        "testedAt": "2026-11-18"
+      }
+    }
+  ]
+}

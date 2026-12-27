@@ -1,0 +1,113 @@
+{{- range $name, $p := .Values.workers }}
+{{- if ne $p.enabled false }}
+{{- $component := printf "worker-%s" $name }}
+{{- $needs := include "cove.needs" (dict "component" $component "roles" $p.roles) | fromYaml }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cove.fullname" $ }}-{{ $component }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "cove.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  {{- if not (dig "autoscaling" "enabled" false $p) }}
+  replicas: {{ int64 $p.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      {{- include "cove.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "cove.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+      annotations:
+        checksum/config: {{ include "cove.config" $ | sha256sum }}
+        {{- with $p.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "cove.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- include "cove.pullSecrets" $ | nindent 6 }}
+      securityContext:
+        {{- include "cove.podSecurityContext" $ | nindent 8 }}
+      terminationGracePeriodSeconds: {{ int64 (default 45 $p.terminationGracePeriodSeconds) }}
+      containers:
+        - name: worker
+          image: {{ include "cove.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: [dotnet, /app/worker/Cove.Worker.dll]
+          envFrom:
+            - configMapRef: { name: {{ include "cove.fullname" $ }} }
+          env:
+            {{- range $i, $role := $p.roles }}
+            - { name: Cove__Worker__Roles__{{ $i }}, value: {{ $role }} }
+            {{- end }}
+          {{- if $.Values.monitoring.enabled }}
+          ports:
+            - { name: monitoring, containerPort: {{ $.Values.monitoring.port }}, protocol: TCP }
+          # Ready means the worker's own check passes (database, and the evidence store for roles that use it).
+          readinessProbe:
+            httpGet: { path: /health/ready, port: monitoring }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            {{- if $p.livenessProbe }}
+            {{- toYaml $p.livenessProbe | nindent 12 }}
+            {{- else }}
+            httpGet: { path: /health/live, port: monitoring }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+            {{- end }}
+          {{- else }}
+          # For an image without the monitoring port (before gate G4). Ready means this pod holds an established connection to the
+          # database, read from its own socket table. It does not prove that work is processed.
+          readinessProbe:
+            exec:
+              command:
+                - grep
+                - -qE
+                - '^ *[0-9]+: [0-9A-F]+:[0-9A-F]{4} [0-9A-F]+:{{ printf "%04X" (int $.Values.database.port) }} 01 '
+                - /proc/net/tcp
+                - /proc/net/tcp6
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- with $p.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+          securityContext:
+            {{- include "cove.containerSecurityContext" $ | nindent 12 }}
+          volumeMounts:
+            {{- include "cove.volumeMounts" (dict "root" $ "needs" $needs) | nindent 12 }}
+      volumes:
+        {{- include "cove.volumes" (dict "root" $ "needs" $needs "tmp" (default "1Gi" $p.tmpSizeLimit)) | nindent 8 }}
+      {{- with include "cove.topologySpread" (dict "root" $ "component" $component) }}
+      topologySpreadConstraints:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with $p.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $p.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

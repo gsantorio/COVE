@@ -1,0 +1,3 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,dataSet,protectUntil,protectYears,exposedPath,replacementLeadDays
+dataLifetime,,system,Payroll,,,,,,declared,Payroll ledger,2041-12-31,15,Clients → gateway,270
+dataLifetime,,system,HR Portal,,,,,,declared,Staff records,,,Staff → HR portal,120

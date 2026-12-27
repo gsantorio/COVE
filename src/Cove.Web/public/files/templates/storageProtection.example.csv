@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,dataSet,medium,encryptionAlgorithm,keyReference,wrappingMethod,hsmReference,hsmModel,backupProtected,backupLocationClass,keyRotationDays
+storageProtection,,system,Payroll,,,,,STD-EX-031,declared,Payroll ledger,database,AES-256-XTS,"label payroll-ledger-kek, version 7",RSA-OAEP-3072,hsm-west-01 slot 3,Example HSM 9000,true,off-site,365

@@ -1,0 +1,91 @@
+# COVE on one host, from the offline package. The installer writes the settings (.env) and the secrets next to this
+# file, and names the files to combine in COMPOSE_FILE: this one, plus compose.database.yaml (the package's own
+# PostgreSQL) or compose.external.yaml (yours), plus one for the way in: compose.builtin.yaml (sample data),
+# compose.local.yaml (this machine only) or compose.production.yaml (HTTPS, for everyone else). Change settings with
+# './install.sh --reconfigure', not by hand, unless INSTALL.md says so. No image is ever pulled: every image comes
+# from the package.
+name: cove
+
+x-app-env: &app-env
+  Cove__Environment: ${COVE_ENVIRONMENT:?Run install.sh first}
+  # Keys that connections and COVE AI name by reference: one file per key, the file name is the reference.
+  Cove__Secrets__DirectoryPath: /run/cove/connection-keys
+  Cove__Database__ConnectionString: "Host=${COVE_DB_HOST:-db};Port=${COVE_DB_PORT:-5432};Database=${COVE_DB_NAME:-cove};Username=${COVE_DB_USER:-cove_service};Maximum Pool Size=40${COVE_DB_PARAMETERS:-}"
+  Cove__Database__PasswordFile: /run/secrets/cove_db_password
+  Cove__EvidenceStore__Kind: Directory
+  Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence
+  Cove__Identity__SessionKeyRingPath: /var/lib/cove/keys
+  # One sign-in provider can come from here (OIDC_AUTHORITY in the answers file). Empty: none. Others are added in the console.
+  Cove__Identity__Authority: "${COVE_OIDC_AUTHORITY:-}"
+  Cove__Identity__ClientId: "${COVE_OIDC_CLIENT_ID:-}"
+  Cove__Identity__Audience: "${COVE_OIDC_AUDIENCE:-}"
+  Cove__Identity__ClientSecretFile: "${COVE_OIDC_CLIENT_SECRET:+/run/secrets/oidc_client_secret}"
+  # Certificate authorities of yours that COVE must trust, for example the one that signed a sign-in provider's or
+  # your PostgreSQL's certificate (PEM): every file in ./trusted-ca is read at start, next to the ones the image trusts.
+  SSL_CERT_DIR: /etc/ssl/certs:/run/cove/trusted-ca
+  # Alerts to one address of yours. Off until COVE_WEBHOOK_URL is set; see docs/operations/monitoring.md.
+  Cove__Notifications__WebhookUrl: "${COVE_WEBHOOK_URL:-}"
+  Cove__Notifications__WebhookTokenFile: "${COVE_WEBHOOK_TOKEN_FILE:+/run/secrets/webhook_token}"
+  Cove__Notifications__PollMinutes: "${COVE_WEBHOOK_POLL_MINUTES:-15}"
+
+x-app: &app
+  image: ${COVE_APP_IMAGE:?Run install.sh first}
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [backend]
+  restart: unless-stopped
+  # Changes when the installer put in a new certificate, authority file or secret; see 'stamp' in install.sh.
+  labels: { cove.files: "${COVE_FILES:-}" }
+
+services:
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    environment:
+      <<: *app-env
+      # The update of the tables runs as their owner. COVE itself never holds this login.
+      Cove__Database__MigratorConnectionString: "Host=${COVE_DB_HOST:-db};Port=${COVE_DB_PORT:-5432};Database=${COVE_DB_NAME:-cove};Username=${COVE_DB_MIGRATOR_USER:-cove_migrator}${COVE_DB_PARAMETERS:-}"
+      Cove__Database__MigratorPasswordFile: /run/secrets/cove_migrator_password
+    secrets: [cove_db_password, cove_migrator_password]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys, "./trusted-ca:/run/cove/trusted-ca:ro"]
+    restart: "no"
+
+  api:
+    <<: *app
+    environment: *app-env
+    secrets: [cove_db_password, oidc_client_secret]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys, "./connection-keys:/run/cove/connection-keys:ro", "./trusted-ca:/run/cove/trusted-ca:ro"]
+    networks: [backend, edge]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    entrypoint: ["dotnet", "/app/worker/Cove.Worker.dll"]
+    environment: *app-env
+    secrets: [cove_db_password, webhook_token]
+    # Scheduled pulls and alerts start here, so the worker needs a way out. It publishes no port.
+    networks: [backend, worker-out]
+    volumes: [cove-evidence:/var/lib/cove/evidence, cove-keys:/var/lib/cove/keys, "./connection-keys:/run/cove/connection-keys:ro", "./trusted-ca:/run/cove/trusted-ca:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+networks:
+  backend: { internal: true }
+  edge: {}
+  worker-out: {}
+
+volumes:
+  cove-evidence: {}
+  cove-keys: {}
+
+secrets:
+  cove_db_password: { file: ./secrets/cove_db_password }
+  cove_migrator_password: { file: ./secrets/cove_migrator_password }
+  # Optional. An empty file stands in for a provider without a secret, or for none.
+  oidc_client_secret: { file: "${COVE_OIDC_CLIENT_SECRET:-/dev/null}" }
+  # Optional. An empty file stands in until COVE_WEBHOOK_TOKEN_FILE names a real one.
+  webhook_token: { file: "${COVE_WEBHOOK_TOKEN_FILE:-/dev/null}" }

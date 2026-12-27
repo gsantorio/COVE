@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,purpose,signer,verifier,trustAnchor,signatureAlgorithm,trustAnchorAlgorithm,updatePath,anchorUpdatable
+signingTrust,,system,Payroll,,,,,,declared,identity,Example Test Issuing CA,gw-payroll-01,Example Test Root CA,sha256WithRSAEncryption,RSA-4096,Group policy,true

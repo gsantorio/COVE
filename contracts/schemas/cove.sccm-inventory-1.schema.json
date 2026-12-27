@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.sccm-inventory:1",
+  "title": "COVE Configuration Manager inventory export, version 1",
+  "description": "Documented COVE layout, not a verified vendor format. One row per inventory instance. The other fields must precede 'items'. A CSV file holds the rows and carries the other fields in its manifest options.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "exportedAt",
+    "items"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.sccm-inventory/1"
+    },
+    "exportedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$",
+      "description": "When the export was made, in UTC."
+    },
+    "collectedClasses": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/inventoryClass"
+      },
+      "description": "Inventory classes that the site collects and this file covers."
+    },
+    "unavailableClasses": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/inventoryClass"
+      },
+      "description": "Inventory classes that the site does not collect or the export could not read."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "$defs": {
+    "inventoryClass": {
+      "enum": [
+        "v_GS_OPERATING_SYSTEM",
+        "v_GS_INSTALLED_SOFTWARE",
+        "v_GS_COVE_CRYPTO_PROVIDER"
+      ],
+      "description": "v_GS_COVE_CRYPTO_PROVIDER is not a Configuration Manager default. A site must define that inventory extension itself."
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One inventory instance. With every product field empty, the row says that the device returned no data for the class.",
+      "required": [
+        "inventoryClass",
+        "resourceId",
+        "deviceName"
+      ],
+      "properties": {
+        "inventoryClass": {
+          "$ref": "#/$defs/inventoryClass"
+        },
+        "resourceId": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 1,
+          "pattern": "^\\d+$",
+          "description": "ResourceID."
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Host name of the device."
+        },
+        "siteCode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "groupId": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ],
+          "minimum": 0,
+          "pattern": "^\\d*$",
+          "description": "GroupID: the instance number of the class on the device. Required, unless every product field is empty."
+        },
+        "productName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100,
+          "description": "Exact release, never a range."
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "edition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "architecture": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "installDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64,
+          "description": "yyyy-MM-dd or yyyyMMdd. Any other text is withheld."
+        },
+        "lastInventoryAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$",
+          "description": "When the device last reported hardware inventory."
+        }
+      }
+    }
+  }
+}

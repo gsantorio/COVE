@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.tenable-cipher-inventory:synthetic-1",
+  "title": "SYNTHETIC COVE example of a cipher inventory attachment (not Tenable's format)",
+  "description": "COVE-owned layout for tests and demonstrations. It does not describe the real attachment of Tenable plugin 277652, whose layout COVE has not verified. Unlisted fields are ignored and never stored. 'layout' must be the first property.",
+  "type": "object",
+  "required": ["layout", "entries"],
+  "properties": {
+    "layout": { "const": "cove.tenable-cipher-inventory/synthetic-1" },
+    "pluginId": { "const": "277652" },
+    "pluginVersion": { "type": "string", "maxLength": 400 },
+    "observedAt": { "type": "string", "format": "date-time", "description": "Scan time with a zone." },
+    "target": { "$ref": "#/$defs/target" },
+    "entries": { "type": "array", "maxItems": 4096, "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "target": {
+      "type": "object",
+      "description": "Optional cross-check. A value that disagrees with the upload manifest refuses the document.",
+      "properties": {
+        "hostname": { "type": "string", "maxLength": 253 },
+        "address": { "type": "string", "maxLength": 45 },
+        "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "transport": { "enum": ["tcp", "udp", "icmp"] }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["function", "name"],
+      "properties": {
+        "function": {
+          "enum": ["keyEstablishment", "handshakeAuthentication", "certificateSubjectKey", "issuerSignature", "dataProtection", "hash", "protocolVersion"]
+        },
+        "name": { "$ref": "#/$defs/token" },
+        "rawId": { "$ref": "#/$defs/token" },
+        "protocolVersion": { "$ref": "#/$defs/token" }
+      }
+    },
+    "token": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.,+/:()-]{0,127}$" }
+  }
+}

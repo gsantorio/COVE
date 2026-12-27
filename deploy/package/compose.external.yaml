@@ -1,0 +1,5 @@
+# COVE with a PostgreSQL you already run (DATABASE=external). What your database administrator prepares is in
+# docs/operations/database.md. The database update needs a way out to reach it; COVE itself already has one.
+services:
+  migrate:
+    networks: [backend, worker-out]

@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.backup:3",
+  "title": "COVE backup manifest, version 3",
+  "description": "backup-manifest.json in a backup directory. backup-manifest.sig is a detached DER signature over the exact bytes of this document. The verification key comes from the operator, never from the backup. See docs/operations/backup-restore.md. Version 3 (COVE 0.3.0 and later) adds the key ring. COVE still restores version 2 (0.2.0); version 1 was SQL Server.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "backupId",
+    "cutoff",
+    "completedAt",
+    "writersPausedMilliseconds",
+    "tool",
+    "application",
+    "database",
+    "evidence",
+    "totals",
+    "sites",
+    "open",
+    "snapshots",
+    "security",
+    "files",
+    "signing"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.backup/3"
+    },
+    "backupId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "cutoff": {
+      "$ref": "#/$defs/utc",
+      "description": "Time of the database snapshot, opened while every writer was paused. The backup holds what was committed before it and nothing later."
+    },
+    "completedAt": {
+      "$ref": "#/$defs/utc",
+      "description": "When the last file was copied."
+    },
+    "writersPausedMilliseconds": {
+      "$ref": "#/$defs/count"
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "imageId",
+        "migration",
+        "mode"
+      ],
+      "properties": {
+        "imageId": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Image of the API container at the time of the backup."
+        },
+        "migration": {
+          "type": "string",
+          "description": "Newest applied schema migration. Restore with a release that has this migration."
+        },
+        "mode": {
+          "enum": [
+            "sample",
+            "install",
+            null
+          ],
+          "description": "How the installation runs. Null for a stack that was not made by install.sh."
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "name",
+        "serverVersion",
+        "format",
+        "sha256",
+        "encrypted"
+      ],
+      "properties": {
+        "engine": {
+          "const": "PostgreSQL"
+        },
+        "name": {
+          "type": "string"
+        },
+        "serverVersion": {
+          "type": "string",
+          "description": "Restore to this major version or a newer one."
+        },
+        "format": {
+          "const": "pg_dump custom"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "encrypted": {
+          "const": false
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objectCount",
+        "objectBytes",
+        "objectListSha256",
+        "referenceCount",
+        "unresolvedReferenceCount",
+        "unreferencedObjectCount"
+      ],
+      "properties": {
+        "objectCount": {
+          "$ref": "#/$defs/count"
+        },
+        "objectBytes": {
+          "$ref": "#/$defs/count"
+        },
+        "objectListSha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "Digest of evidence-objects.tsv: one line per file, 'sha256 TAB bytes TAB path LF', in byte order of the path."
+        },
+        "referenceCount": {
+          "$ref": "#/$defs/count",
+          "description": "Files the backed-up database refers to, listed in evidence-references.tsv."
+        },
+        "unresolvedReferenceCount": {
+          "$ref": "#/$defs/count",
+          "description": "References whose file was already missing or damaged in the store."
+        },
+        "unreferencedObjectCount": {
+          "$ref": "#/$defs/count",
+          "description": "Copied files the backed-up database does not refer to, for example files written after the cutoff. A restored system never reads them."
+        }
+      }
+    },
+    "totals": {
+      "$ref": "#/$defs/rowCounts",
+      "description": "Rows of every table, counted in the same snapshot as the dump."
+    },
+    "sites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "rowCounts"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "rowCounts": {
+            "$ref": "#/$defs/rowCounts"
+          }
+        }
+      }
+    },
+    "open": {
+      "type": "array",
+      "description": "Unfinished work per site at the cutoff.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "items"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "importsNotFinal",
+              "reportsNotFinal",
+              "noticesUndelivered",
+              "jobsWaiting"
+            ],
+            "properties": {
+              "importsNotFinal": {
+                "$ref": "#/$defs/count"
+              },
+              "reportsNotFinal": {
+                "$ref": "#/$defs/count"
+              },
+              "noticesUndelivered": {
+                "$ref": "#/$defs/count"
+              },
+              "jobsWaiting": {
+                "$ref": "#/$defs/count",
+                "description": "Work in the queue, which is a table of the database: it is in the backup and goes on after a restore."
+              }
+            }
+          }
+        }
+      }
+    },
+    "snapshots": {
+      "type": "array",
+      "description": "Dated snapshots with the digest stored when each was taken and the digest recomputed from its rows at the backup.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site",
+          "id",
+          "contentDigest",
+          "recomputedDigest"
+        ],
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string"
+          },
+          "recomputedDigest": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tablesWithRowSecurity",
+        "policies",
+        "grants",
+        "lines"
+      ],
+      "description": "What keeps sites apart and the audit trail append-only. A restore must bring back every line.",
+      "properties": {
+        "tablesWithRowSecurity": {
+          "$ref": "#/$defs/count"
+        },
+        "policies": {
+          "$ref": "#/$defs/count"
+        },
+        "grants": {
+          "$ref": "#/$defs/count"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "role",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "role": {
+            "enum": [
+              "database",
+              "evidenceStaged",
+              "evidenceReports",
+              "objectList",
+              "referenceList",
+              "keyRing"
+            ]
+          },
+          "bytes": {
+            "$ref": "#/$defs/count"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      },
+      "description": "The key ring is there when COVE keeps it in a directory. Kept in the database, it is in the dump."
+    },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "keyId"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ecdsa-p384-sha384"
+        },
+        "keyId": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of the public key's SubjectPublicKeyInfo. Informative: it does not select the key to trust."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "utc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rowCounts": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/count"
+      }
+    }
+  }
+}

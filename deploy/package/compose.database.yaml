@@ -1,0 +1,56 @@
+# COVE's own PostgreSQL, from the package. Left out when COVE uses a PostgreSQL you already run (DATABASE=external).
+services:
+  db:
+    image: ${COVE_DB_IMAGE:?Run install.sh first}
+    pull_policy: never
+    # The image's own 'postgres' user from the start, so the container needs no capability at all.
+    user: "999:999"
+    command: ["postgres", "-c", "shared_buffers=256MB"]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    # PostgreSQL 18 keeps its files in 18/docker below this folder. No port is published: only COVE reaches it.
+    volumes: [cove-db:/var/lib/postgresql]
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999,mode=0775"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${COVE_DB_MEMORY:-1g}
+    shm_size: 256m
+    healthcheck:
+      # Over TCP: while the image creates a new database, its server answers on the local socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+    # Time to write everything to disk before Docker ends it by force.
+    stop_grace_period: 1m
+    restart: unless-stopped
+
+  # The database administrator's part, done by the package because the database is the package's own.
+  dbsetup:
+    image: ${COVE_DB_IMAGE:?Run install.sh first}
+    pull_policy: never
+    user: "999:999"
+    entrypoint: ["/bin/bash", "/run/cove/dbsetup.sh"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    secrets: [postgres_password, cove_db_password, cove_migrator_password]
+    volumes: ["./dbsetup.sh:/run/cove/dbsetup.sh:ro"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  migrate:
+    depends_on:
+      dbsetup: { condition: service_completed_successfully }
+
+volumes:
+  cove-db: {}
+
+secrets:
+  postgres_password: { file: ./secrets/postgres_password }

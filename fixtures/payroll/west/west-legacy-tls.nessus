@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<NessusClientData_v2>
+  <Policy>
+    <policyName>synthetic</policyName>
+    <Preferences>
+      <ServerPreferences>
+        <preference><name>synthetic credential</name><value>PLANTED-PROHIBITED-VALUE</value></preference>
+      </ServerPreferences>
+    </Preferences>
+  </Policy>
+  <Report name="west-legacy-tls">
+    <ReportHost name="app-legacy-01.west.example.test">
+      <HostProperties>
+        <tag name="host-ip">198.51.100.71</tag>
+        <tag name="host-fqdn">app-legacy-01.west.example.test</tag>
+        <tag name="HOST_START_TIMESTAMP">1792033200</tag>
+        <tag name="HOST_START">Thu Oct 15 03:00:00 2026</tag>
+        <tag name="HOST_END_TIMESTAMP">1792033380</tag>
+        <tag name="HOST_END">Thu Oct 15 03:03:00 2026</tag>
+        <tag name="operating-system">PLANTED-PROHIBITED-VALUE</tag>
+      </HostProperties>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="277650" pluginName="Remote Services Not Using Post-Quantum Ciphers" pluginFamily="General">
+        <description>Synthetic description. PLANTED-PROHIBITED-VALUE</description>
+        <plugin_modification_date>2025/12/08</plugin_modification_date>
+        <script_version>1.1</script_version>
+        <plugin_output>COVE-SYNTHETIC-LAYOUT synthetic-1
+Offered groups:
+  - X25519
+  - secp256r1</plugin_output>
+      </ReportItem>
+    </ReportHost>
+  </Report>
+</NessusClientData_v2>

@@ -1,0 +1,47 @@
+# Isolated site: every image comes from a private registry, by digest, and every endpoint is internal.
+# The digest below is a placeholder. Use the one your registry reports after loading the offline bundle.
+environment: Production
+image:
+  registry: registry.site.example.test:5000
+  repository: cove/app
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+  pullSecrets: [site-registry]
+trust:
+  caBundleConfigMap: { name: site-ca-bundle }   # private certificate authority for all internal services
+database:
+  host: postgres.site.example.test
+  user: cove_service
+  existingSecret: { name: cove-database }
+migration:
+  user: cove_migrator
+  existingSecret: { name: cove-database-migrator }
+identity:
+  authority: https://login.site.example.test/realms/cove
+  clientId: cove-console
+  audience: cove-api
+  existingSecret: { name: cove-identity }
+evidenceStore:
+  kind: s3
+  s3:
+    endpoint: https://objects.site.example.test:9000
+    bucket: cove-evidence
+    existingSecret: { name: cove-object-store }
+offline:
+  instance: site-a
+  trustStoreConfigMap: cove-offline-trust       # public keys allowed to sign offline packages
+route:
+  enabled: true                                 # OpenShift; use ingress elsewhere
+  host: cove.site.example.test
+networkPolicy:
+  ingress:
+    from:
+      - namespaceSelector: { matchLabels: { network.openshift.io/policy-group: ingress } }
+  egress:
+    database: { to: [{ ipBlock: { cidr: 192.0.2.10/32 } }] }
+    objectStore: { to: [{ ipBlock: { cidr: 192.0.2.30/32 } }] }
+    identity: { to: [{ ipBlock: { cidr: 192.0.2.40/32 } }] }
+    dns:
+      to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openshift-dns } }
+      ports: [5353]

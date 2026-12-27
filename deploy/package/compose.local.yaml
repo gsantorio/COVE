@@ -1,0 +1,8 @@
+# COVE for this machine only: plain HTTP on 127.0.0.1, which never leaves the machine. People on other computers reach it
+# through SSH. To let others open it directly, run './install.sh --reconfigure': COVE then answers on HTTPS.
+services:
+  api:
+    environment:
+      # Lets the session work without HTTPS. Only here, where nothing but this machine can connect.
+      Cove__Identity__PlainHttpOnThisMachine: "true"
+    ports: ["127.0.0.1:${COVE_HTTP_PORT:-8080}:8080"]

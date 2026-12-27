@@ -1,0 +1,152 @@
+{
+  "schema": "cove.cmdb-snapshot/1",
+  "instance": "cmdb.example.test",
+  "exportedAt": "2026-12-01T05:30:00Z",
+  "complete": true,
+  "site": "east",
+  "tables": {
+    "cmdb_ci_business_app": [
+      {
+        "sys_id": "f4c663c0c6a00d9b6cb7eea0dcd0255a",
+        "name": "Benefits Portal",
+        "sys_class_name": "cmdb_ci_business_app",
+        "owned_by": {
+          "display_value": "Robin Achterberg",
+          "value": "dae9c74561739bf45a2431acd4260ad4"
+        },
+        "support_group": {
+          "display_value": "Benefits Operations",
+          "value": "a1676c7b44da742ae5ef2547c1aad2c4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "u_high_value": "false",
+        "sys_updated_on": "2026-11-11 09:00:00",
+        "sys_mod_count": "5"
+      }
+    ],
+    "cmdb_ci_service": [
+      {
+        "sys_id": "caaa2bf48ed6d46ca6e05f015c6645a9",
+        "name": "Benefits Portal",
+        "sys_class_name": "cmdb_ci_service",
+        "u_business_app": "f4c663c0c6a00d9b6cb7eea0dcd0255a",
+        "owned_by": {
+          "display_value": "Robin Achterberg",
+          "value": "dae9c74561739bf45a2431acd4260ad4"
+        },
+        "support_group": {
+          "display_value": "Benefits Operations",
+          "value": "a1676c7b44da742ae5ef2547c1aad2c4"
+        },
+        "used_for": "Production",
+        "install_status": "Installed",
+        "business_criticality": "2 - somewhat critical",
+        "sys_updated_on": "2026-11-13 09:00:00",
+        "sys_mod_count": "4"
+      }
+    ],
+    "cmdb_ci": [
+      {
+        "sys_id": "f5401fbcb9c8f6fb557d83dfbedaf78c",
+        "name": "gw-benefits-01",
+        "sys_class_name": "u_cmdb_ci_gateway",
+        "fqdn": "gw-benefits-01.east.example.test",
+        "ip_address": "203.0.113.20",
+        "location": "East campus",
+        "u_business_app": "f4c663c0c6a00d9b6cb7eea0dcd0255a",
+        "u_endpoints": [
+          {
+            "hostname": "payroll.example.test",
+            "port": 443,
+            "transport": "TCP",
+            "protocol": "TLS"
+          }
+        ],
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "4"
+      },
+      {
+        "sys_id": "3d040b7ffd5417b7d86f5ba20faea7c9",
+        "name": "ws-101",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-101.east.example.test",
+        "ip_address": "203.0.113.101",
+        "os": "Windows 11 Enterprise",
+        "location": "East campus",
+        "u_client_group": "benefits-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      },
+      {
+        "sys_id": "229c570360b6625457b04edfbf47a68e",
+        "name": "ws-102",
+        "sys_class_name": "cmdb_ci_computer",
+        "fqdn": "ws-102.east.example.test",
+        "ip_address": "203.0.113.102",
+        "os": "Windows 11 Enterprise",
+        "location": "East campus",
+        "u_client_group": "benefits-clients",
+        "sys_updated_on": "2026-11-21 09:00:00",
+        "sys_mod_count": "7"
+      }
+    ],
+    "cmdb_sam_sw_install": [
+      {
+        "sys_id": "5725f61644ade380d328442606430f32",
+        "installed_on": "3d040b7ffd5417b7d86f5ba20faea7c9",
+        "display_name": "OpenJDK",
+        "version": "17.0.9",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      },
+      {
+        "sys_id": "e577f1b914d505a6af4e43c8507994d0",
+        "installed_on": "229c570360b6625457b04edfbf47a68e",
+        "display_name": "OpenJDK",
+        "version": "17.0.9",
+        "publisher": "Example OpenJDK Build",
+        "u_process_names": [
+          "java.exe"
+        ],
+        "sys_updated_on": "2026-11-26 09:00:00",
+        "sys_mod_count": "2"
+      }
+    ],
+    "cmdb_rel_ci": [
+      {
+        "sys_id": "2e1cc8b257a3d334e4794aba565dda09",
+        "parent": "caaa2bf48ed6d46ca6e05f015c6645a9",
+        "child": "f5401fbcb9c8f6fb557d83dfbedaf78c",
+        "type": {
+          "display_value": "Depends on::Used by",
+          "value": "6fe7e6f690d8eb95e4d6b498e79ca302"
+        },
+        "sys_updated_on": "2026-11-16 09:00:00",
+        "sys_mod_count": "0"
+      }
+    ],
+    "service_segments": [
+      {
+        "service": "caaa2bf48ed6d46ca6e05f015c6645a9",
+        "sequence": 1,
+        "name": "Clients → gateway",
+        "initiator_client_group": "benefits-clients",
+        "target_ci": "f5401fbcb9c8f6fb557d83dfbedaf78c",
+        "target_hostname": "payroll.example.test",
+        "target_port": 443,
+        "target_transport": "TCP",
+        "target_protocol": "TLS",
+        "customer_responsibility": "Client runtime and configuration",
+        "provider_responsibility": "Server endpoint configuration",
+        "sys_updated_on": "2026-11-19 09:00:00",
+        "sys_mod_count": "1"
+      }
+    ]
+  }
+}

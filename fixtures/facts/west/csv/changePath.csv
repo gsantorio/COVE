@@ -1,0 +1,5 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,pathKind,leadDays,needsOutage,needsSupplier,needsEquipment,notes
+changePath,,product,Payroll Client,Payroll Client,5.0.0,,,,declared,configuration,14,false,false,false,Enable the hybrid group in the client profile
+changePath,,product,Payroll Client,Payroll Client,4.2.0,,,,declared,supplier,120,false,true,false,Needs release 5.0.0
+changePath,,product,Payroll Server,Payroll Server,9.4,,,,declared,code,60,true,false,false,
+changePath,,product,Example Gateway Appliance,Example Gateway Appliance,11.3,,,,declared,equipment,270,true,true,true,

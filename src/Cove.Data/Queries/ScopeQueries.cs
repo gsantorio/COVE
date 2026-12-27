@@ -1,0 +1,240 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Cove.Domain.Classification;
+using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
+using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
+
+namespace Cove.Data.Queries;
+
+public sealed record AreaStatusDto(string Area, string Status, DateTimeOffset? LatestEvidenceAt, int FreshnessHours, IReadOnlyList<string> Gaps);
+public sealed record SystemCoverageDto(Guid Id, string Name, string? SystemClass, string? Criticality, OwnerDto? Owner, string Status, bool Excluded, string? ExclusionReference,
+    IReadOnlyList<AreaStatusDto> Areas, IReadOnlyList<string> Gaps, bool Discovered = false);
+public sealed record CoverageDto(WindowDto Window, int Population, int Excluded, int Eligible, int Full, int Partial, int Stale, int Unseen, Rate FullCoverage,
+    IReadOnlyList<SystemCoverageDto> Systems, string Definition)
+{
+    /// <summary>The caller's role may not see areas and gaps, so they were emptied. Empty then means hidden, not nothing.</summary>
+    public bool DetailHidden { get; init; }
+}
+public sealed record ScanEvidenceDto(Guid Id, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, IReadOnlyList<string> OfferedGroups, string Source, string? State, Guid? EvidenceId)
+{
+    /// <summary>What the source said about this result: why, what is weak, and advice for the owner.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
+public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, int Port, string AssetName, string? ServiceName, string? SystemName, string Status,
+    IReadOnlyList<string> OfferedGroups, IReadOnlyList<ScanEvidenceDto> Evidence, string Reason, DateTimeOffset? LastTestedAt = null, bool Discovered = false,
+    string? Protocol = null, string? OperatingSystem = null, string? Standard = null)
+{
+    /// <summary>The connections that describe or tested this server address, by name. It is counted once whatever their number.</summary>
+    public IReadOnlyList<string> SeenBy { get; init; } = [];
+    /// <summary>Every system that uses this address. `SystemName` is only the first of them. For goals, which are counted on the server.</summary>
+    [JsonIgnore] public IReadOnlyList<Guid> SystemIds { get; init; } = [];
+}
+public sealed record CapabilityDto(WindowDto Window, int Offered, int Negative, int Conflicting, int Untested, int Total, Rate OfferedRate, IReadOnlyList<EndpointCapabilityDto> Endpoints, string Definition)
+{
+    /// <summary>The caller's role may not see scanner results, so they were emptied.</summary>
+    public bool DetailHidden { get; init; }
+}
+
+/// <summary>Server addresses by result. `Nist` is part of `Offered`, and `Stale` (tested, but too long ago to count) is part of `Untested`.</summary>
+public sealed record CapabilityCountsDto(int Offered, int Nist, int Negative, int Conflicting, int Untested, int Stale)
+{
+    public int Total => Offered + Negative + Conflicting + Untested;
+
+    /// <summary>The only place the headline is counted: GET /capability and the daily record both use it.</summary>
+    public static CapabilityCountsDto Of(IReadOnlyCollection<EndpointCapabilityDto> rows)
+    {
+        int Count(string status) => rows.Count(r => r.Status == status);
+        return new(Count("offered"), rows.Count(r => r is { Status: "offered", Standard: "nist" }), Count("negative"), Count("conflicting"), Count("untested"), rows.Count(r => r is { Status: "untested", LastTestedAt: not null }));
+    }
+
+    /// <summary>Whether tests give a figure at all: there is a current one, and not half of them are out of date.</summary>
+    public static bool IsKnown(int total, int untested, int stale) => total > untested && !(stale > 0 && stale * 2 >= total);
+
+    public static CapabilityCountsDto operator +(CapabilityCountsDto a, CapabilityCountsDto b) =>
+        new(a.Offered + b.Offered, a.Nist + b.Nist, a.Negative + b.Negative, a.Conflicting + b.Conflicting, a.Untested + b.Untested, a.Stale + b.Stale);
+}
+
+/// <summary>
+/// Scope metrics (COVE-Build.md §9). Coverage and capability are separate from observed adoption and from policy
+/// results. Every system in the dated population appears, whether or not any collector reaches it.
+/// </summary>
+public sealed class ScopeQueries(CoveDbContext db)
+{
+    public const int DefaultScannerFreshnessHours = 14 * 24;
+    private static IReadOnlyList<string> List(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<string>>(json, Canonical.Json) ?? [];
+    private static DateTimeOffset End(QueryWindow w) => w.To ?? w.AsOf;
+
+    internal async Task<Dictionary<Guid, ScopeExclusion>> ExclusionsAsync(QueryWindow w, CancellationToken ct)
+    {
+        var at = End(w);
+        var rows = await db.ScopeExclusions.AsNoTracking().Where(e => (e.Status == "approved" || e.Status == "expired" || e.Status == "revoked") && e.DecidedAt <= w.AsOf).ToListAsync(ct);
+        // In force at the window end: approved before the cutoff, effective, and not past its expiry then.
+        return rows.Where(e => (e.EffectiveFrom ?? DateTimeOffset.MinValue) <= at && e.ExpiresAt > at).GroupBy(e => e.SystemId).ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.DecidedAt).First());
+    }
+
+    public async Task<CoverageDto> CoverageAsync(QueryWindow w, CancellationToken ct)
+    {
+        var end = End(w);
+        // Someone else's service that traffic revealed is listed in inventory, and is not part of this site's population.
+        var systems = await db.Systems.AsNoTracking().Where(s => (s.RetiredAt == null || (s.RetiredAt > end && s.SupersededById == null && !db.SourceInstances.Any(x => x.Id == s.SourceInstanceId && x.RemovedAt != null))) && s.SystemClass != Pipeline.TrafficDiscovery.OutsideClass).OrderBy(s => s.Name).ToListAsync(ct);
+        var exclusions = await ExclusionsAsync(w, ct);
+        var requirements = await db.CoverageRequirements.AsNoTracking().ToListAsync(ct);
+        var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.SystemId != null).ToListAsync(ct);
+        var segments = await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).ToListAsync(ct);
+        var assets = await db.Assets.AsNoTracking().Where(a => a.RetiredAt == null && a.SystemId != null).Select(a => new { a.Id, a.SystemId }).ToListAsync(ct);
+        var endpoints = await db.Endpoints.AsNoTracking().Where(e => e.RetiredAt == null).ToListAsync(ct);
+        var scans = await db.ScanResults.AsNoTracking().Where(s => s.AssetId != null && s.ObservedAt < end && s.FirstKnownAt <= w.AsOf && s.RetiredAt == null)
+            .Select(s => new { s.AssetId, s.EndpointId, s.ObservedAt }).ToListAsync(ct);
+        var flows = await (from f in db.Flows
+                           where f.SegmentId != null && f.FirstIngestedAt <= w.AsOf && f.ObservedAt < end
+                           group f by f.SegmentId into g
+                           select new { SegmentId = g.Key, Latest = g.Max(x => x.ObservedAt) }).ToListAsync(ct);
+        var owners = await OwnersAsync(systems.Select(s => s.Id).ToList(), w.AsOf, ct);
+
+        var rows = new List<SystemCoverageDto>();
+        foreach (var system in systems)
+        {
+            var required = requirements.Where(r => (r.SystemClass == null || r.SystemClass == system.SystemClass) && (r.Criticality == null || r.Criticality == system.Criticality))
+                .GroupBy(r => r.Area).Select(g => g.OrderBy(r => r.FreshnessHours).First()).OrderBy(r => r.Area, StringComparer.Ordinal).ToList();
+            var assetIds = assets.Where(a => a.SystemId == system.Id).Select(a => a.Id).ToHashSet();
+            var serviceIds = services.Where(s => s.SystemId == system.Id).Select(s => s.Id).ToHashSet();
+            var systemSegments = segments.Where(s => serviceIds.Contains(s.ServiceId!.Value)).OrderBy(s => s.Sequence).ToList();
+            var areas = new List<AreaStatusDto>();
+            foreach (var requirement in required)
+            {
+                var freshFrom = end.AddHours(-requirement.FreshnessHours);
+                var gaps = new List<string>();
+                DateTimeOffset? latest;
+                if (requirement.Area == "scanner")
+                {
+                    var mine = scans.Where(s => assetIds.Contains(s.AssetId!.Value)).ToList();
+                    latest = mine.Max(s => s.ObservedAt);
+                    // Every client-facing service endpoint of the system should have a current scan result.
+                    foreach (var segment in systemSegments.Where(s => s.InitiatorClientGroup != null && s.TargetEndpointId != null))
+                        if (!mine.Any(s => s.EndpointId == segment.TargetEndpointId && s.ObservedAt >= freshFrom))
+                            gaps.Add($"Server address {segment.TargetHostname}:{segment.TargetPort} has no current scan result.");
+                }
+                else
+                {
+                    var mine = flows.Where(f => systemSegments.Any(s => s.Id == f.SegmentId)).ToList();
+                    latest = mine.Max(f => f.Latest);
+                    foreach (var segment in systemSegments)
+                        if (!mine.Any(f => f.SegmentId == segment.Id && f.Latest >= freshFrom))
+                            gaps.Add($"No current traffic seen on path step '{segment.Name}'.");
+                    if (systemSegments.Count == 0) gaps.Add("No path step is on record for this system, so it is not known which traffic belongs to it.");
+                }
+                var status = latest is null ? "none" : latest >= freshFrom ? (gaps.Count == 0 ? "current" : "currentWithGap") : "stale";
+                areas.Add(new AreaStatusDto(requirement.Area, status, latest, requirement.FreshnessHours, gaps));
+            }
+            // Full: every required area current with no gap. Partial: at least one current area and an outstanding gap.
+            // Stale: historical evidence, nothing current. Unseen: no accepted evidence in any required area.
+            var anyCurrent = areas.Any(a => a.Status is "current" or "currentWithGap");
+            var coverage = areas.Count == 0 ? "unseen"
+                : areas.All(a => a.Status == "current") ? "full"
+                : anyCurrent ? "partial"
+                : areas.Any(a => a.Status == "stale") ? "stale" : "unseen";
+            var systemGaps = areas.Count == 0 ? ["No collection requirement applies to this system; it cannot be counted as covered."] : areas.SelectMany(a => a.Gaps).ToList();
+            foreach (var a in areas.Where(a => a.Status == "none")) systemGaps.Add(a.Area == "scanner" ? "No scan result yet." : "No traffic seen yet.");
+            foreach (var a in areas.Where(a => a.Status == "stale")) systemGaps.Add($"The newest {(a.Area == "scanner" ? "scan" : "traffic seen")} is older than {Span(a.FreshnessHours)}.");
+            exclusions.TryGetValue(system.Id, out var exclusion);
+            rows.Add(new SystemCoverageDto(system.Id, system.Name, system.SystemClass, system.Criticality, owners.GetValueOrDefault(system.Id), coverage, exclusion is not null, exclusion?.ApprovalReference, areas, systemGaps, system.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal)));
+        }
+        var eligible = rows.Where(r => !r.Excluded).ToList();
+        int Count(string s) => eligible.Count(r => r.Status == s);
+        return new CoverageDto(new WindowDto(w.From, w.To, w.AsOf), rows.Count, rows.Count - eligible.Count, eligible.Count, Count("full"), Count("partial"), Count("stale"), Count("unseen"),
+            Rate.Of(Count("full"), eligible.Count), rows,
+            "A system counts as covered when every kind of evidence it needs is current. Systems left out by an approved exclusion are not counted.");
+    }
+
+    public async Task<CapabilityDto> CapabilityAsync(QueryWindow w, CancellationToken ct)
+    {
+        var end = End(w);
+        var exclusions = await ExclusionsAsync(w, ct);
+        var freshness = await db.CoverageRequirements.AsNoTracking().Where(r => r.Area == "scanner").Select(r => (int?)r.FreshnessHours).MinAsync(ct) ?? DefaultScannerFreshnessHours;
+        var freshFrom = end.AddHours(-freshness);
+        // Eligible: endpoints that a client population connects to (the target of a segment initiated by a client group),
+        // for systems that are not excluded. Untested endpoints stay in the denominator.
+        var targets = await (from g in db.ServiceSegments.AsNoTracking()
+                             where g.RetiredAt == null && g.InitiatorClientGroup != null && g.TargetEndpointId != null && g.ServiceId != null
+                             join s in db.Services.AsNoTracking() on g.ServiceId equals s.Id
+                             join e in db.Endpoints.AsNoTracking() on g.TargetEndpointId equals e.Id
+                             join a in db.Assets.AsNoTracking() on e.AssetId equals a.Id
+                             join y in db.Systems.AsNoTracking() on s.SystemId equals y.Id into jy
+                             from y in jy.DefaultIfEmpty()
+                                 // An outside service is not this site's to scan or change, so it is not counted here.
+                             where y == null || y.SystemClass != Pipeline.TrafficDiscovery.OutsideClass
+                             select new { Endpoint = e, AssetSource = a.SourceInstanceId, AssetName = a.Name, AssetKey = a.NativeKey, AssetSystem = a.OperatingSystem, ServiceName = s.Name, SystemId = (Guid?)y.Id, SystemName = y.Name }).ToListAsync(ct);
+        var eligible = targets.Where(t => t.SystemId is null || !exclusions.ContainsKey(t.SystemId.Value)).GroupBy(t => t.Endpoint.Id).Select(g => g.First()).OrderBy(t => t.Endpoint.Hostname, StringComparer.Ordinal).ToList();
+        // One server address is one row, also when two records of it are kept apart: a name in front of two machines, or
+        // two connections whose records nobody has said are one. An endpoint with no name is only itself.
+        var sameAddress = eligible.ToLookup(t => t.Endpoint.Hostname is { Length: > 0 } host ? $"{host}|{t.Endpoint.Port}|{t.Endpoint.Transport}" : t.Endpoint.Id.ToString());
+        eligible = [.. sameAddress.Select(g => g.OrderBy(t => t.Endpoint.FirstKnownAt).ThenBy(t => t.Endpoint.Id).First())];
+        var alike = sameAddress.SelectMany(g => g.Select(t => (t.Endpoint.Id, All: g.Select(x => x.Endpoint.Id).ToHashSet()))).ToDictionary(x => x.Id, x => x.All);
+        var ids = alike.Keys.ToList();
+        var users = targets.Where(t => t.SystemId is { } id && !exclusions.ContainsKey(id)).ToLookup(t => t.Endpoint.Id, t => t.SystemId!.Value);
+        // Who describes each address: the owner of the row that counts, and of the rows of other connections it stands for.
+        var describing = (await (from e in db.Endpoints.AsNoTracking()
+                                 where e.SupersededById != null && ids.Contains(e.SupersededById.Value)
+                                 join a in db.Assets.AsNoTracking() on e.AssetId equals a.Id
+                                 select new { Id = e.SupersededById!.Value, a.SourceInstanceId }).ToListAsync(ct)).Concat(targets.Select(t => new { t.Endpoint.Id, SourceInstanceId = t.AssetSource })).ToLookup(x => x.Id, x => x.SourceInstanceId);
+        var scans = await db.ScanResults.AsNoTracking().Where(s => s.EndpointId != null && ids.Contains(s.EndpointId.Value) && s.RecordKind == RecordKinds.ScanResult
+                && (s.ResultKind == ScanResultKinds.PqcOffered || s.ResultKind == ScanResultKinds.PqcNotOffered) && s.ObservedAt < end && s.FirstKnownAt <= w.AsOf && s.RetiredAt == null).ToListAsync(ct);
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+
+        var rows = new List<EndpointCapabilityDto>();
+        foreach (var t in eligible)
+        {
+            var mine = scans.Where(s => alike[t.Endpoint.Id].Contains(s.EndpointId!.Value)).ToList();
+            var current = mine.Where(s => s.ObservedAt >= freshFrom && s.State != "mitigated").ToList();
+            // The newest result of each scan is what that scan says; scans that disagree are shown as a conflict, with both.
+            var latestPerScan = current.GroupBy(s => (s.SourceInstanceId, s.ScanId)).Select(g => g.OrderByDescending(s => s.ObservedAt).First()).ToList();
+            var newest = latestPerScan.Count == 0 ? null : latestPerScan.Max(s => s.ObservedAt);
+            var deciding = latestPerScan.Where(s => s.ObservedAt == newest).ToList();
+            var kinds = deciding.Select(s => s.ResultKind).Distinct().ToList();
+            var (status, reason) = kinds.Count switch
+            {
+                0 => ("untested", mine.Count > 0 ? $"The newest scan is older than {Span(freshness)}." : "No scan has tested this server address yet."),
+                1 when kinds[0] == ScanResultKinds.PqcOffered => ("offered", "The scan found that this server address accepts quantum-safe key exchange. Traffic shows whether anyone uses it."),
+                1 => ("negative", "The scan found no quantum-safe key exchange on offer, on the path and at the time it tested."),
+                _ => ("conflicting", "The newest scans disagree. Each is listed with its data source and its date."),
+            };
+            var evidence = current.OrderByDescending(s => s.ObservedAt).Select(s => new ScanEvidenceDto(s.Id, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, List(s.OfferedGroupsJson), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.State, s.CurrentRevisionId) { Notes = List(s.NotesJson) }).ToList();
+            var offered = status == "offered" ? deciding.SelectMany(s => List(s.OfferedGroupsJson)).Where(g => AlgorithmRegistry.IsPqSelection(AlgorithmRegistry.ClassifyGroup(g).Classification)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList() : [];
+            // A withdrawn draft (the Kyber hybrids of 2023) is post-quantum in name only: current clients no longer
+            // offer it, so a server that accepts nothing newer is not counted as quantum-safe. The names stay listed.
+            if (status == "offered" && StandardOf(offered) == "obsolete")
+                (status, reason) = ("negative", $"The only post-quantum offer is a withdrawn draft ({string.Join(", ", offered)}). Current clients no longer use it, so this address does not count as quantum-safe until it offers ML-KEM.");
+            rows.Add(new EndpointCapabilityDto(t.Endpoint.Id, t.Endpoint.Hostname, t.Endpoint.Port, t.AssetName, t.ServiceName, t.SystemName, status, offered, evidence, reason,
+                // The newest test of any age, so an endpoint whose test has aged out reads as stale, not as never tested.
+                mine.Max(s => s.ObservedAt), t.AssetKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal), t.Endpoint.Protocol, t.AssetSystem, StandardOf(offered))
+            {
+                SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.SourceInstanceId)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
+                SystemIds = [.. alike[t.Endpoint.Id].SelectMany(id => users[id]).Distinct()],
+            });
+        }
+        var counts = CapabilityCountsDto.Of(rows);
+        return new CapabilityDto(new WindowDto(w.From, w.To, w.AsOf), counts.Offered, counts.Negative, counts.Conflicting, counts.Untested, counts.Total, Rate.Of(counts.Offered, counts.Total), rows,
+            "Server addresses that a current scan found to accept quantum-safe key exchange, over all server addresses in scope that people and programs connect to, untested ones included. Outside services found in traffic are not counted.");
+    }
+
+    /// <summary>Whole days read better than 192 hours.</summary>
+    private static string Span(int hours) => hours % 24 == 0 ? Policy.Said.Of(hours / 24, "day") : Policy.Said.Of(hours, "hour");
+
+    /// <summary>How good the best offered method is: `nist` when it uses ML-KEM, `other` for a hybrid that is not a NIST standard, `obsolete` for a withdrawn draft.</summary>
+    public static string? StandardOf(IEnumerable<string> groups)
+    {
+        var offers = groups.Select(g => AlgorithmRegistry.ClassifyGroup(g)).Where(c => AlgorithmRegistry.IsPqSelection(c.Classification)).ToList();
+        return offers.Count == 0 ? null
+            : offers.Any(c => c.Components.Any(name => name.StartsWith("ML-KEM", StringComparison.Ordinal))) ? "nist"
+            : offers.Any(c => !c.Standardization.StartsWith("obsolete", StringComparison.Ordinal)) ? "other"
+            : "obsolete";
+    }
+
+    private async Task<Dictionary<Guid, OwnerDto>> OwnersAsync(IReadOnlyCollection<Guid> ids, DateTimeOffset at, CancellationToken ct)
+    {
+        var rows = await db.OwnerAssignments.AsNoTracking().Where(o => o.SubjectKind == "system" && ids.Contains(o.SubjectId) && o.Responsibility == "service" && o.KnownAt <= at && (o.EffectiveTo == null || o.EffectiveTo > at)).ToListAsync(ct);
+        return rows.GroupBy(o => o.SubjectId).ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.EffectiveFrom).Select(o => new OwnerDto(o.OwnerName ?? o.OwnerReference ?? "Unnamed owner", o.OwnerReference, o.SupportGroup, o.EffectiveFrom == DateTimeOffset.MinValue ? null : o.EffectiveFrom)).First());
+    }
+}

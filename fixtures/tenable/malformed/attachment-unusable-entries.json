@@ -1,0 +1,32 @@
+{
+  "layout": "cove.tenable-cipher-inventory/synthetic-1",
+  "notice": "Synthetic COVE example. This is not Tenable's attachment format.",
+  "pluginId": "277652",
+  "pluginVersion": "1.1",
+  "observedAt": "2026-12-01T03:00:00Z",
+  "target": {
+    "hostname": "payroll.example.test",
+    "address": "198.51.100.20",
+    "port": 443,
+    "transport": "tcp"
+  },
+  "entries": [
+    {
+      "function": "keyEstablishment",
+      "name": "X25519MLKEM768",
+      "unlisted": "PLANTED-PROHIBITED-VALUE"
+    },
+    {
+      "function": "PLANTED-PROHIBITED-VALUE",
+      "name": "X25519"
+    },
+    {
+      "function": "hash"
+    },
+    {
+      "function": "hash",
+      "name": "SHA-384\nPLANTED-PROHIBITED-VALUE"
+    }
+  ],
+  "unlisted": "PLANTED-PROHIBITED-VALUE"
+}

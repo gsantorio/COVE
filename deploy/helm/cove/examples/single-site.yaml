@@ -1,0 +1,34 @@
+# One site, one replica of each component. Names and addresses are placeholders.
+environment: Production
+image:
+  registry: registry.example.test
+  repository: cove/app
+  tag: "0.6.0"
+database:
+  host: postgres.example.test
+  user: cove_service
+  existingSecret: { name: cove-database }
+migration:
+  user: cove_migrator
+  existingSecret: { name: cove-database-migrator }
+evidenceStore:
+  kind: directory
+  directory:
+    existingClaim: cove-evidence
+    readWriteMany: false    # all pods on one node; use a ReadWriteMany claim or s3 otherwise
+podSecurity:
+  fsGroup: 1654             # makes the claim writable for the image's user; remove on OpenShift
+ingress:
+  enabled: true
+  className: nginx
+  host: cove.example.test
+  tlsSecret: cove-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 600m
+networkPolicy:
+  ingress:
+    from:
+      - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  egress:
+    database: { to: [{ ipBlock: { cidr: 192.0.2.10/32 } }] }
+    identity: { to: [{ ipBlock: { cidr: 192.0.2.40/32 } }] }   # for sign-in providers added in the console; leave out if none

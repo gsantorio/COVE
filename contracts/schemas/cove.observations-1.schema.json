@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.observations:1",
+  "title": "COVE observation batch, version 1",
+  "description": "COVE-owned batch for custom sources (COVE-Build.md section 8). Unlisted fields are ignored and never stored. 'schema', 'sourceId' and 'batchId' must precede 'records' so that the batch can be streamed.",
+  "type": "object",
+  "required": [
+    "schema",
+    "sourceId",
+    "batchId",
+    "records"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.observations/1"
+    },
+    "sourceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Registered source code. It never selects the site."
+    },
+    "batchId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Sender's batch label. It is not part of record identity."
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "recordId",
+        "revision",
+        "observedAt",
+        "evidenceState",
+        "method",
+        "client",
+        "server",
+        "function"
+      ],
+      "properties": {
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Orders amendments of the same recordId."
+        },
+        "observedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})$",
+          "description": "ISO 8601 with a zone and at most 100 ns precision."
+        },
+        "evidenceState": {
+          "enum": [
+            "claimed",
+            "declared",
+            "installed",
+            "configured",
+            "offered",
+            "observed",
+            "tested"
+          ],
+          "description": "Restricted further by the states approved for the source."
+        },
+        "method": {
+          "enum": [
+            "packet",
+            "endpointReport",
+            "scanner",
+            "inventory",
+            "manifest",
+            "statement",
+            "controlledTest"
+          ]
+        },
+        "client": {
+          "type": "object",
+          "required": [
+            "assetRef"
+          ],
+          "properties": {
+            "assetRef": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "process": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 4096
+            }
+          }
+        },
+        "server": {
+          "type": "object",
+          "required": [
+            "name",
+            "port"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        },
+        "transport": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "function": {
+          "const": "keyEstablishment",
+          "description": "G2 adds the other functions."
+        },
+        "selectedGroup": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096,
+          "description": "Null or absent means unknown."
+        },
+        "handshakeCompletion": {
+          "enum": [
+            "endpointConfirmed",
+            "unconfirmed",
+            "failed",
+            "unknown",
+            null
+          ],
+          "default": "unknown"
+        },
+        "peerVerification": {
+          "enum": [
+            "verified",
+            "notVerified",
+            "unknown",
+            null
+          ],
+          "default": "unknown"
+        }
+      }
+    }
+  }
+}

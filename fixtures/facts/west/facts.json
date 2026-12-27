@@ -1,0 +1,571 @@
+{
+  "schema": "cove.facts/1",
+  "sourceId": "west-facts",
+  "generatedAt": "2026-12-01T18:00:00Z",
+  "facts": [
+    {
+      "kind": "designation",
+      "id": "des-001",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "reference": "GOV-EX-014",
+      "evidenceState": "declared",
+      "attributes": {
+        "highValue": "true",
+        "mission": "Pay staff on time",
+        "environment": "production",
+        "impact": "high",
+        "sensitivityEndDate": "2041-12-31",
+        "approvedBy": "demo:owner.west"
+      }
+    },
+    {
+      "kind": "designation",
+      "id": "des-002",
+      "subjectType": "system",
+      "subjectKey": "Timekeeping",
+      "evidenceState": "declared",
+      "attributes": {
+        "highValue": "false",
+        "mission": "Pay staff on time",
+        "environment": "production",
+        "impact": "high",
+        "sensitivityEndDate": "2033-12-31",
+        "approvedBy": "demo:owner.time"
+      }
+    },
+    {
+      "kind": "designation",
+      "id": "des-003",
+      "subjectType": "system",
+      "subjectKey": "HR Portal",
+      "evidenceState": "declared",
+      "attributes": {
+        "highValue": "true",
+        "mission": "Staff records",
+        "environment": "production",
+        "impact": "moderate",
+        "approvedBy": "demo:owner.hr"
+      }
+    },
+    {
+      "kind": "designation",
+      "id": "des-004",
+      "subjectType": "system",
+      "subjectKey": "Training Lab",
+      "evidenceState": "declared",
+      "attributes": {
+        "highValue": "false",
+        "mission": "Training",
+        "environment": "test",
+        "impact": "low"
+      }
+    },
+    {
+      "kind": "softwareInstall",
+      "subjectType": "asset",
+      "subjectKey": "gw-payroll-01",
+      "product": "Example Crypto Module",
+      "release": "3.1.4",
+      "reference": "CHG-EX-0201",
+      "evidenceState": "declared",
+      "attributes": {
+        "category": "cryptographicProvider",
+        "publisher": "Example Crypto Works",
+        "provider": "Example Crypto Module",
+        "edition": "Server",
+        "architecture": "x64",
+        "installDate": "2026-05-04"
+      }
+    },
+    {
+      "kind": "softwareInstall",
+      "subjectType": "asset",
+      "subjectKey": "ws-011",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "category": "product",
+        "publisher": "Example Payroll Software",
+        "architecture": "x64",
+        "installDate": "2026-08-17"
+      }
+    },
+    {
+      "kind": "buildDependency",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "artifactDigest": "sha256:a37cd00fda4f5fe78e11f5c06074821297f46e2f635d3f5fdb333f7dfbf163b3",
+        "dependencyName": "example-tls",
+        "dependencyVersion": "2.8.1",
+        "dependencyDigest": "sha256:540875346f70c0fad0bebeff8990de3f51fc88921d0760ea7b9438830d00d34f",
+        "dependencyType": "library",
+        "buildId": "pc-4.2.0-1187"
+      }
+    },
+    {
+      "kind": "buildDependency",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "artifactDigest": "sha256:a37cd00fda4f5fe78e11f5c06074821297f46e2f635d3f5fdb333f7dfbf163b3",
+        "dependencyName": "example-runtime-base",
+        "dependencyVersion": "21.0.5",
+        "dependencyDigest": "sha256:fc1bf6c2ce2d993ff9c0b130fc08b1fb875c196afc633ce62477ded387674368",
+        "dependencyType": "container",
+        "buildId": "pc-4.2.0-1187"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "reference": "STD-EX-031",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "database",
+        "encryptionAlgorithm": "AES-256-XTS",
+        "keyReference": "label payroll-ledger-kek, version 7",
+        "wrappingMethod": "RSA-OAEP-3072",
+        "hsmReference": "hsm-west-01 slot 3",
+        "hsmModel": "Example HSM 9000",
+        "backupProtected": "true",
+        "backupLocationClass": "off-site",
+        "keyRotationDays": "365"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "medium": "backup",
+        "encryptionAlgorithm": "AES-256-GCM",
+        "keyReference": "label payroll-backup-kek, version 2",
+        "wrappingMethod": "AES-KW-256",
+        "backupLocationClass": "off-site"
+      }
+    },
+    {
+      "kind": "storageProtection",
+      "subjectType": "asset",
+      "subjectKey": "app-legacy-01",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Report archive",
+        "medium": "file share",
+        "backupProtected": "false"
+      }
+    },
+    {
+      "kind": "signingTrust",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "purpose": "identity",
+        "signer": "Example Test Issuing CA",
+        "verifier": "gw-payroll-01",
+        "trustAnchor": "Example Test Root CA",
+        "signatureAlgorithm": "sha256WithRSAEncryption",
+        "trustAnchorAlgorithm": "RSA-4096",
+        "updatePath": "Group policy",
+        "anchorUpdatable": "true"
+      }
+    },
+    {
+      "kind": "signingTrust",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "purpose": "software",
+        "signer": "Example Payroll Software release signing",
+        "verifier": "Workstation installer",
+        "trustAnchor": "Example Code Signing Root",
+        "signatureAlgorithm": "ECDSA-P256-SHA256",
+        "trustAnchorAlgorithm": "ECDSA-P384",
+        "updatePath": "Software distribution",
+        "anchorUpdatable": "true"
+      }
+    },
+    {
+      "kind": "signingTrust",
+      "subjectType": "product",
+      "subjectKey": "Example Gateway Appliance",
+      "product": "Example Gateway Appliance",
+      "release": "11.3",
+      "evidenceState": "declared",
+      "attributes": {
+        "purpose": "firmware",
+        "signer": "Example Gateway Vendor",
+        "verifier": "Boot loader",
+        "trustAnchor": "Key fused in hardware",
+        "signatureAlgorithm": "RSA-2048-SHA256",
+        "trustAnchorAlgorithm": "RSA-2048",
+        "updatePath": "Hardware replacement",
+        "anchorUpdatable": "false"
+      }
+    },
+    {
+      "kind": "signingTrust",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "purpose": "update",
+        "signer": "Example Payroll Software update service",
+        "verifier": "Payroll Client updater",
+        "trustAnchor": "Pinned update key in the client",
+        "signatureAlgorithm": "Ed25519",
+        "updatePath": "New client release",
+        "anchorUpdatable": "false"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Payroll ledger",
+        "protectUntil": "2041-12-31",
+        "protectYears": "15",
+        "exposedPath": "Clients → gateway",
+        "replacementLeadDays": "270"
+      }
+    },
+    {
+      "kind": "dataLifetime",
+      "subjectType": "system",
+      "subjectKey": "HR Portal",
+      "evidenceState": "declared",
+      "attributes": {
+        "dataSet": "Staff records",
+        "exposedPath": "Staff → HR portal",
+        "replacementLeadDays": "120"
+      }
+    },
+    {
+      "kind": "changePath",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "5.0.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "pathKind": "configuration",
+        "leadDays": "14",
+        "needsOutage": "false",
+        "needsSupplier": "false",
+        "needsEquipment": "false",
+        "notes": "Enable the hybrid group in the client profile"
+      }
+    },
+    {
+      "kind": "changePath",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "pathKind": "supplier",
+        "leadDays": "120",
+        "needsOutage": "false",
+        "needsSupplier": "true",
+        "needsEquipment": "false",
+        "notes": "Needs release 5.0.0"
+      }
+    },
+    {
+      "kind": "changePath",
+      "subjectType": "product",
+      "subjectKey": "Payroll Server",
+      "product": "Payroll Server",
+      "release": "9.4",
+      "evidenceState": "declared",
+      "attributes": {
+        "pathKind": "code",
+        "leadDays": "60",
+        "needsOutage": "true",
+        "needsSupplier": "false",
+        "needsEquipment": "false"
+      }
+    },
+    {
+      "kind": "changePath",
+      "subjectType": "product",
+      "subjectKey": "Example Gateway Appliance",
+      "product": "Example Gateway Appliance",
+      "release": "11.3",
+      "evidenceState": "declared",
+      "attributes": {
+        "pathKind": "equipment",
+        "leadDays": "270",
+        "needsOutage": "true",
+        "needsSupplier": "true",
+        "needsEquipment": "true"
+      }
+    },
+    {
+      "kind": "productLifecycle",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "evidenceState": "declared",
+      "attributes": {
+        "edition": "Enterprise",
+        "maintainer": "Example Payroll Software",
+        "releaseDate": "2025-02-10",
+        "endOfSupportDate": "2027-06-30",
+        "endOfLifeDate": "2028-06-30",
+        "supportCommitment": "Security fixes until end of support"
+      }
+    },
+    {
+      "kind": "productLifecycle",
+      "subjectType": "product",
+      "subjectKey": "Example Gateway Appliance",
+      "product": "Example Gateway Appliance",
+      "release": "11.3",
+      "evidenceState": "declared",
+      "attributes": {
+        "edition": "Standard",
+        "maintainer": "Example Gateway Vendor",
+        "releaseDate": "2021-09-01"
+      }
+    },
+    {
+      "kind": "supplierResponse",
+      "subjectType": "product",
+      "subjectKey": "Payroll Client",
+      "product": "Payroll Client",
+      "release": "4.2.0",
+      "reference": "SUP-EX-0001",
+      "evidenceState": "claimed",
+      "attributes": {
+        "supplier": "Example Payroll Software",
+        "function": "keyEstablishment",
+        "response": "plannedUpgrade",
+        "explanation": "Hybrid key exchange ships in the next major release",
+        "contact": "demo:supplier.payroll",
+        "nextReviewDate": "2027-01-15",
+        "targetRelease": "5.0.0",
+        "committedDate": "2027-03-31"
+      }
+    },
+    {
+      "kind": "supplierResponse",
+      "subjectType": "product",
+      "subjectKey": "Example Gateway Appliance",
+      "product": "Example Gateway Appliance",
+      "release": "11.3",
+      "reference": "SUP-EX-0007",
+      "evidenceState": "claimed",
+      "attributes": {
+        "supplier": "Example Gateway Vendor",
+        "function": "firmwareVerification",
+        "response": "noResponse",
+        "contact": "demo:supplier.gateway",
+        "nextReviewDate": "2027-01-15"
+      }
+    },
+    {
+      "kind": "segmentResponsibility",
+      "subjectType": "serviceSegment",
+      "subjectKey": "Clients → gateway",
+      "validFrom": "2026-01-01",
+      "evidenceState": "declared",
+      "attributes": {
+        "party": "customer",
+        "responsibility": "Client runtime and configuration",
+        "organization": "Payroll Platform",
+        "contact": "demo:owner.west",
+        "agreementReference": "SLA-EX-100"
+      }
+    },
+    {
+      "kind": "segmentResponsibility",
+      "subjectType": "serviceSegment",
+      "subjectKey": "Clients → gateway",
+      "validFrom": "2026-01-01",
+      "validTo": "2027-12-31",
+      "evidenceState": "declared",
+      "attributes": {
+        "party": "provider",
+        "responsibility": "Gateway endpoint configuration",
+        "organization": "Example Hosting",
+        "contact": "demo:provider.gateway",
+        "agreementReference": "SLA-EX-100"
+      }
+    },
+    {
+      "kind": "moduleValidation",
+      "subjectType": "product",
+      "subjectKey": "Example Crypto Module",
+      "product": "Example Crypto Module",
+      "release": "3.1.4 build 2207",
+      "evidenceState": "declared",
+      "attributes": {
+        "validationReference": "FICTIONAL-CERT-0001",
+        "standard": "FIPS 140-3",
+        "moduleName": "Example Crypto Module",
+        "moduleVersion": "3.1.4",
+        "operatingEnvironment": "Example Linux 9 on x86-64 with AES-NI",
+        "mode": "approved",
+        "status": "active",
+        "assuranceReviewDate": "2026-09-15",
+        "assuranceReviewer": "demo:assurance.west"
+      }
+    },
+    {
+      "kind": "moduleValidation",
+      "subjectType": "product",
+      "subjectKey": "Example HSM 9000",
+      "product": "Example HSM 9000",
+      "release": "7.0.2",
+      "evidenceState": "declared",
+      "attributes": {
+        "standard": "FIPS 140-3",
+        "moduleName": "Example HSM 9000 firmware",
+        "moduleVersion": "7.0.2",
+        "status": "in process"
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "reference": "PILOT-EX-01",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "Payroll Client 5.0.0-rc1",
+        "serverBuild": "Payroll Server 9.5-b12",
+        "algorithm": "X25519MLKEM768",
+        "outcome": "passed",
+        "latencyMsP50": "24",
+        "latencyMsP95": "61",
+        "baselineLatencyMsP50": "22",
+        "clientHelloBytes": "1720",
+        "serverFlightBytes": "5230",
+        "fallbackObserved": "false",
+        "rollbackCriteria": "Error rate above 1 percent for 15 minutes",
+        "rolledBack": "false",
+        "testedAt": "2026-11-18"
+      }
+    },
+    {
+      "kind": "pilotResult",
+      "subjectType": "service",
+      "subjectKey": "Payroll",
+      "reference": "PILOT-EX-02",
+      "evidenceState": "tested",
+      "attributes": {
+        "clientBuild": "Payroll Client 5.0.0-rc1",
+        "serverBuild": "Payroll Server 9.4",
+        "algorithm": "X25519MLKEM768",
+        "outcome": "failed",
+        "latencyMsP50": "23",
+        "latencyMsP95": "88",
+        "baselineLatencyMsP50": "22",
+        "clientHelloBytes": "1720",
+        "serverFlightBytes": "4110",
+        "fallbackObserved": "true",
+        "rollbackCriteria": "Any selection of a classical group",
+        "rolledBack": "true",
+        "testedAt": "2026-11-19"
+      }
+    },
+    {
+      "kind": "trainingRequirement",
+      "subjectType": "role",
+      "subjectKey": "Cryptography owner",
+      "evidenceState": "declared",
+      "attributes": {
+        "course": "PQ-101",
+        "dueWithinDays": "90"
+      }
+    },
+    {
+      "kind": "trainingRequirement",
+      "subjectType": "role",
+      "subjectKey": "Cryptography owner",
+      "evidenceState": "declared",
+      "attributes": {
+        "course": "PQ-201",
+        "dueWithinDays": "180"
+      }
+    },
+    {
+      "kind": "trainingRequirement",
+      "subjectType": "role",
+      "subjectKey": "Service operator",
+      "evidenceState": "declared",
+      "attributes": {
+        "course": "PQ-101",
+        "dueWithinDays": "90"
+      }
+    },
+    {
+      "kind": "roleAssignment",
+      "subjectType": "person",
+      "subjectKey": "demo:owner.west",
+      "validFrom": "2026-01-01",
+      "evidenceState": "declared",
+      "attributes": {
+        "role": "Cryptography owner",
+        "team": "Payroll Platform"
+      }
+    },
+    {
+      "kind": "roleAssignment",
+      "subjectType": "person",
+      "subjectKey": "demo:operator.west",
+      "validFrom": "2026-03-01",
+      "evidenceState": "declared",
+      "attributes": {
+        "role": "Service operator",
+        "team": "Payroll Platform"
+      }
+    },
+    {
+      "kind": "trainingAttendance",
+      "subjectType": "person",
+      "subjectKey": "demo:owner.west",
+      "evidenceState": "declared",
+      "attributes": {
+        "course": "PQ-101",
+        "completedOn": "2026-04-22",
+        "provider": "Example Academy"
+      }
+    },
+    {
+      "kind": "trainingAttendance",
+      "subjectType": "person",
+      "subjectKey": "demo:operator.west",
+      "evidenceState": "declared",
+      "attributes": {
+        "course": "PQ-101",
+        "completedOn": "2026-05-06",
+        "provider": "Example Academy"
+      }
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+# promtool test rules alerts.test.yaml
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - name: healthy system raises nothing
+    interval: 1m
+    input_series: &healthy
+      - { series: 'cove_database_up{instance="api"}', values: "1x90" }
+      - { series: 'cove_metrics_sites_failed{instance="api"}', values: "0x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="import"}', values: "0+60x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="report"}', values: "0+60x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="scheduler"}', values: "0+60x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="report_scheduler"}', values: "0+60x90" }
+      - { series: 'cove_worker_consumer_connected{consumer="import"}', values: "1x90" }
+      - { series: 'cove_worker_consumer_connected{consumer="report"}', values: "1x90" }
+      - { series: 'cove_backup_age_seconds{instance="api"}', values: "3600+60x90" }
+      - { series: 'cove_source_freshness_age_seconds{site="west",source="cmdb"}', values: "0+60x90" }
+      - { series: 'cove_source_freshness_limit_seconds{site="west",source="cmdb"}', values: "86400x90" }
+      - { series: 'cove_delivery_isolated_total{consumer="import"}', values: "0x90" }
+      - { series: 'cove_import_failures_24h{site="west",reason="schema_drift"}', values: "0x90" }
+      - { series: 'cove_report_failures_24h{site="west"}', values: "0x90" }
+      - { series: 'cove_queue_oldest_age_seconds{site="west",queue="import"}', values: "0x90" }
+      - { series: 'cove_evidence_volume_free_bytes', values: "50x90" }
+      - { series: 'cove_evidence_volume_size_bytes', values: "100x90" }
+    alert_rule_test: &silent
+      - { eval_time: 85m, alertname: CoveSourceStale, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveWorkerRoleLost, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveConsumerLost, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveWorkerReplicaLost, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveDatabaseUnavailable, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveBackupStale, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveJobsIsolated, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveSchemaDrift, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveReportsFailed, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveQueueOld, exp_alerts: [] }
+      - { eval_time: 85m, alertname: CoveEvidenceVolumeFull, exp_alerts: [] }
+
+  - name: each fault raises its alert
+    interval: 1m
+    input_series:
+      - { series: 'cove_database_up', values: "0x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="import"}', values: "0x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="report"}', values: "0+60x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="scheduler"}', values: "0+60x90" }
+      - { series: 'cove_worker_role_last_success_timestamp_seconds{role="report_scheduler"}', values: "0+60x90" }
+      - { series: 'cove_worker_consumer_connected{consumer="import",instance="a"}', values: "1x90" }
+      - { series: 'cove_worker_consumer_connected{consumer="import",instance="b"}', values: "1x60 0x30" }
+      - { series: 'cove_source_freshness_limit_seconds{site="west",source="never"}', values: "3600x90" }
+      - { series: 'cove_source_freshness_limit_seconds{site="west",source="late"}', values: "600x90" }
+      - { series: 'cove_source_freshness_age_seconds{site="west",source="late"}', values: "0+60x90" }
+      - { series: 'cove_source_stopped{site="west",source="late"}', values: "1x90" }
+      - { series: 'cove_import_failures_24h{site="west",reason="schema_drift"}', values: "2x90" }
+      - { series: 'cove_quarantine_rows{site="west"}', values: "10x70 500x20" }
+      - { series: 'cove_delivery_isolated_total{consumer="import"}', values: "0x70 1x20" }
+      - { series: 'cove_queue_oldest_age_seconds{site="west",queue="report"}', values: "0+60x90" }
+      - { series: 'cove_certificate_not_after_timestamp_seconds{certificate="ingress"}', values: "864000x90" }
+      # Two replicas, one still with the certificate of before: the nearest end counts.
+      - { series: 'cove_server_certificate_not_after_timestamp_seconds{instance="a"}', values: "2160000x90" }
+      - { series: 'cove_server_certificate_not_after_timestamp_seconds{instance="b"}', values: "31536000x90" }
+      - { series: 'cove_evidence_volume_free_bytes', values: "4x90" }
+      - { series: 'cove_evidence_volume_size_bytes', values: "100x90" }
+    promql_expr_test:
+      # Name and labels only: the wording of the summaries is not under test.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 88m
+        exp_samples:
+          - { labels: '{alertname="CoveBackupStale"}', value: 1 }
+          - { labels: '{alertname="CoveCertificateExpiring"}', value: 1 }
+          - { labels: '{alertname="CoveConsumerLost"}', value: 1 }
+          - { labels: '{alertname="CoveDatabaseUnavailable"}', value: 1 }
+          - { labels: '{alertname="CoveEvidenceVolumeCritical"}', value: 1 }
+          - { labels: '{alertname="CoveEvidenceVolumeFull"}', value: 1 }
+          - { labels: '{alertname="CoveJobsIsolated"}', value: 1 }
+          - { labels: '{alertname="CoveQueueOld"}', value: 1 }
+          - { labels: '{alertname="CoveRejectedRowsRising"}', value: 1 }
+          - { labels: '{alertname="CoveSchemaDrift"}', value: 1 }
+          - { labels: '{alertname="CoveServerCertificateExpiring"}', value: 1 }
+          - { labels: '{alertname="CoveSourceStale"}', value: 2 }
+          - { labels: '{alertname="CoveSourceStopped"}', value: 1 }
+          - { labels: '{alertname="CoveWorkerReplicaLost"}', value: 1 }
+          - { labels: '{alertname="CoveWorkerRoleLost"}', value: 1 }

@@ -1,0 +1,977 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cove:schema:cove.cmdb-snapshot:1",
+  "title": "COVE CMDB snapshot, version 1",
+  "description": "COVE-owned export envelope around ServiceNow-native rows. Unlisted row and envelope fields are ignored and never stored; unlisted tables are refused. All envelope fields must precede 'tables' so that the export can be streamed.",
+  "type": "object",
+  "required": [
+    "schema",
+    "instance",
+    "exportedAt",
+    "complete",
+    "tables"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cove.cmdb-snapshot/1"
+    },
+    "instance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "exportedAt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "ISO 8601 with a zone."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "False when any table, row or ACL-restricted scope is missing. An incomplete export can never retire records."
+    },
+    "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Site code stated by the export. COVE compares it with the registered source and never uses it to select a site."
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cmdb_ci_business_app": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cmdb_ci_business_app"
+          }
+        },
+        "cmdb_ci_service": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cmdb_ci_service"
+          }
+        },
+        "cmdb_ci": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cmdb_ci"
+          }
+        },
+        "cmdb_sam_sw_install": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cmdb_sam_sw_install"
+          }
+        },
+        "cmdb_rel_ci": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cmdb_rel_ci"
+          }
+        },
+        "service_segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/service_segments"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "reference": {
+      "description": "A ServiceNow reference: the sys_id, or its value and display value.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "display_value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 4096
+            }
+          }
+        }
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "required": [
+        "port",
+        "transport"
+      ],
+      "properties": {
+        "hostname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "port": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
+          ]
+        },
+        "transport": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        }
+      }
+    },
+    "cmdb_ci_business_app": {
+      "type": "object",
+      "required": [
+        "sys_id",
+        "name"
+      ],
+      "properties": {
+        "sys_id": {
+          "$ref": "#/$defs/reference"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "sys_class_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "used_for": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "install_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "business_criticality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "u_high_value": {
+          "enum": [
+            true,
+            false,
+            "true",
+            "false",
+            "1",
+            "0",
+            "",
+            null
+          ]
+        },
+        "u_data_sensitivity_end_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "owned_by": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "support_group": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "location": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "u_site": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "cmdb_ci_service": {
+      "type": "object",
+      "required": [
+        "sys_id",
+        "name"
+      ],
+      "properties": {
+        "sys_id": {
+          "$ref": "#/$defs/reference"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "u_business_app": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/reference"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "used_for": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "install_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "business_criticality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "busines_criticality": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096,
+          "description": "Native ServiceNow spelling, used when business_criticality is absent."
+        },
+        "owned_by": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "support_group": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "location": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "u_site": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "cmdb_ci": {
+      "type": "object",
+      "required": [
+        "sys_id",
+        "name"
+      ],
+      "properties": {
+        "sys_id": {
+          "$ref": "#/$defs/reference"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "sys_class_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "fqdn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "ip_address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "os": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "u_client_group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "u_business_app": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/reference"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "u_endpoints": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "location": {
+          "description": "A display-only reference is accepted for an owner whose sys_id is not readable.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/reference"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "const": ""
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "display_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                }
+              }
+            }
+          ]
+        },
+        "u_site": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "cmdb_sam_sw_install": {
+      "type": "object",
+      "required": [
+        "sys_id",
+        "installed_on",
+        "display_name"
+      ],
+      "properties": {
+        "sys_id": {
+          "$ref": "#/$defs/reference"
+        },
+        "installed_on": {
+          "$ref": "#/$defs/reference"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "u_process_names": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "u_artifact_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "cmdb_rel_ci": {
+      "type": "object",
+      "required": [
+        "sys_id",
+        "parent",
+        "child",
+        "type"
+      ],
+      "properties": {
+        "sys_id": {
+          "$ref": "#/$defs/reference"
+        },
+        "parent": {
+          "$ref": "#/$defs/reference"
+        },
+        "child": {
+          "$ref": "#/$defs/reference"
+        },
+        "type": {
+          "$ref": "#/$defs/reference"
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "service_segments": {
+      "type": "object",
+      "required": [
+        "service",
+        "sequence",
+        "name",
+        "target_ci",
+        "target_port",
+        "target_transport"
+      ],
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/reference"
+        },
+        "sequence": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "initiator_ci": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/reference"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "initiator_client_group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "target_ci": {
+          "$ref": "#/$defs/reference"
+        },
+        "target_hostname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "target_port": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
+          ]
+        },
+        "target_transport": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "target_protocol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "customer_responsibility": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "provider_responsibility": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "sys_updated_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "UTC as 'yyyy-MM-dd HH:mm:ss', or ISO 8601 with a zone."
+        },
+        "sys_mod_count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Owner template. Exactly one of initiator_ci and initiator_client_group identifies the initiator.",
+      "oneOf": [
+        {
+          "required": [
+            "initiator_ci"
+          ],
+          "properties": {
+            "initiator_ci": {
+              "$ref": "#/$defs/reference"
+            }
+          }
+        },
+        {
+          "required": [
+            "initiator_client_group"
+          ],
+          "properties": {
+            "initiator_client_group": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        }
+      ]
+    }
+  }
+}

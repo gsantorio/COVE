@@ -1,0 +1,1 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,clientBuild,serverBuild,algorithm,outcome,latencyMsP50,latencyMsP95,baselineLatencyMsP50,clientHelloBytes,serverFlightBytes,fallbackObserved,rollbackCriteria,rolledBack,testedAt

@@ -1,0 +1,151 @@
+{
+  "truncated.json": {
+    "documentError": "interrupted_transfer"
+  },
+  "incompatible-version.json": {
+    "documentError": "unsupported_schema",
+    "schemaRejects": true
+  },
+  "local-time.json": {
+    "documentError": "invalid_value",
+    "schemaRejects": true
+  },
+  "unknown-field.json": {
+    "documentError": "malformed_document",
+    "schemaRejects": true
+  },
+  "unknown-attribute.json": {
+    "documentError": "malformed_document",
+    "schemaRejects": true
+  },
+  "attribute-of-another-kind.json": {
+    "documentError": "malformed_document",
+    "schemaRejects": true
+  },
+  "secret-attribute.json": {
+    "documentError": "prohibited_content",
+    "schemaRejects": true
+  },
+  "nested-secret.json": {
+    "documentError": "prohibited_content",
+    "schemaRejects": true
+  },
+  "secret-envelope.json": {
+    "documentError": "prohibited_content",
+    "schemaRejects": true
+  },
+  "key-material.json": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "prohibited_content",
+        "field": "attributes.keyReference"
+      },
+      {
+        "code": "prohibited_content",
+        "field": "attributes.hsmReference"
+      }
+    ],
+    "schemaRejects": true
+  },
+  "bad-values.json": {
+    "accepted": 0,
+    "rejected": [
+      {
+        "code": "invalid_value",
+        "field": "kind"
+      },
+      {
+        "code": "invalid_value",
+        "field": "subjectType"
+      },
+      {
+        "code": "missing_field",
+        "field": "subjectKey"
+      },
+      {
+        "code": "invalid_value",
+        "field": "attributes.protectUntil"
+      },
+      {
+        "code": "invalid_value",
+        "field": "attributes.protectYears"
+      },
+      {
+        "code": "invalid_value",
+        "field": "attributes.backupProtected"
+      },
+      {
+        "code": "invalid_value",
+        "field": "attributes.keyRotationDays"
+      },
+      {
+        "code": "invalid_value",
+        "field": "attributes.outcome"
+      },
+      {
+        "code": "missing_field",
+        "field": "attributes.serverBuild"
+      },
+      {
+        "code": "invalid_value",
+        "field": "validFrom"
+      }
+    ],
+    "schemaRejects": true
+  },
+  "promoted-state.json": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "evidence_state_not_permitted",
+        "field": "evidenceState"
+      },
+      {
+        "code": "evidence_state_not_permitted",
+        "field": "evidenceState"
+      },
+      {
+        "code": "evidence_state_not_permitted",
+        "field": "evidenceState"
+      },
+      {
+        "code": "evidence_state_not_permitted",
+        "field": "evidenceState"
+      }
+    ],
+    "schemaRejects": true
+  },
+  "contradiction.json": {
+    "accepted": 2,
+    "rejected": [
+      {
+        "code": "ambiguous_revision",
+        "field": "id"
+      }
+    ],
+    "schemaRejects": false
+  },
+  "unknown-column.csv": {
+    "documentError": "malformed_document"
+  },
+  "missing-column.csv": {
+    "documentError": "malformed_document"
+  },
+  "secret-column.csv": {
+    "documentError": "prohibited_content"
+  },
+  "wrong-kind.csv": {
+    "accepted": 1,
+    "rejected": [
+      {
+        "code": "invalid_value",
+        "field": "kind"
+      },
+      {
+        "code": "missing_field",
+        "field": "kind"
+      }
+    ]
+  }
+}

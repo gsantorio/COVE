@@ -1,0 +1,3 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,category,publisher,provider,edition,architecture,installDate,lastInventoryAt,inventoryClass,deviceId,siteCode
+softwareInstall,,asset,gw-payroll-01,Example Crypto Module,3.1.4,,,CHG-EX-0201,declared,cryptographicProvider,Example Crypto Works,Example Crypto Module,Server,x64,2026-05-04,,,,
+softwareInstall,,asset,ws-011,Payroll Client,4.2.0,,,,declared,product,Example Payroll Software,,,x64,2026-08-17,,,,
