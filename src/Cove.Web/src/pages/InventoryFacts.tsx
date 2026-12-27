@@ -8,7 +8,7 @@ import { UrlFilters } from '../components/forms';
 import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
 import { EU_ROADMAP, euRisk, PQC_HANDBOOK } from '../lib/euRisk';
-import { formatDate, label, plural } from '../lib/format';
+import { formatDate, formatDayOf, label, plural } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { missingText, spanText } from '../lib/threat';
 import { List, NoMatch, Total } from './Inventory';
@@ -48,8 +48,8 @@ const DESIGNATIONS: Column<S['Designation']>[] = [
   { header: 'High value', cell: (row) => <Stated value={row.highValue} text={yesNo} /> },
   { header: 'Mission', kind: 'wrap', cell: (row) => <Stated value={row.mission} /> },
   { header: 'Environment', cell: (row) => <Stated value={row.environment} /> },
-  { header: 'Impact', cell: (row) => <Stated value={row.impact} /> },
-  { header: 'Data sensitive until', cell: (row) => <Stated value={row.sensitivityEndDate} text={formatDate} /> },
+  { header: 'Business impact', cell: (row) => <Stated value={row.impact} /> },
+  { header: 'Data sensitive until', cell: (row) => <Stated value={row.sensitivityEndDate} text={formatDayOf} /> },
   { header: 'Missing', kind: 'wrap', cell: (row) => <List items={row.missing.map(label)} empty="Nothing" /> },
 ];
 
@@ -92,7 +92,7 @@ export function Designations() {
           },
           { name: 'mission', text: 'Mission', options: choices('mission') },
           { name: 'environment', text: 'Environment', options: choices('environment') },
-          { name: 'impact', text: 'Impact', options: choices('impact') },
+          { name: 'impact', text: 'Business impact', options: choices('impact') },
         ]}
         dates={[
           { name: 'sensitiveAfter', text: 'Data sensitive beyond' },
@@ -131,7 +131,7 @@ export function Designations() {
 
 // --- lifecycle ----------------------------------------------------------------------------------
 
-const dateOrUnknown = (value: string | null) => (value === null ? <Unknown /> : day(value) ? formatDate(value) : value);
+const dateOrUnknown = (value: string | null) => (value === null ? <Unknown /> : day(value) ? formatDayOf(value) : value);
 
 const LIFECYCLE: Column<S['Lifecycle']>[] = [
   {

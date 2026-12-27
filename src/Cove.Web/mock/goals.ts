@@ -4,7 +4,7 @@ import type { components } from '../src/api/schema.d.ts';
 import { plural } from '../src/lib/format.ts';
 import { daysText, noFigure, progressText, UNITS } from '../src/lib/goals.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { uuid } from './data.ts';
+import { inDays, NOW, TODAY, uuid } from './data.ts';
 import { SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 
 type S = components['schemas'];
@@ -15,11 +15,9 @@ type Counted = { items: Item[]; findings: string[]; outsideRule: number; silent:
 type Stored = Omit<S['GoalDraft'], 'version' | 'reason'> & { id: string; by: string; at: string; version: number };
 
 const DAY = 86_400_000;
-const today = () => new Date().toISOString().slice(0, 10);
-const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 const RETIRED = 'Old Timekeeping';
 
-/** One on its way and one past its date, whenever the console is opened. */
+/** One on its way and one past its date. */
 const samples = (): Stored[] => [
   {
     ...{ id: uuid(9601), name: 'Customer-facing systems quantum-safe', measure: 'servers', wholeSite: false },
@@ -131,7 +129,7 @@ export function createGoals(ask: Ask, plan: Ask) {
       const { items: held } = await read<{ items: S['Certificate'][] }>('certificates');
       const safe = (kind: string) => kind === 'hybrid' || kind === 'postQuantum';
       const on = (at: (typeof own)[number], row: S['Certificate']) =>
-        row.uses.some((use) => use.hostname === at.hostname);
+        row.uses.some((use) => use.evidenceState !== 'declared' && use.hostname === at.hostname);
       const { silent, items } = without((name) =>
         own.some((at) => at.systemName === name && held.some((row) => on(at, row))),
       );
@@ -170,7 +168,7 @@ export function createGoals(ask: Ask, plan: Ask) {
         systems: goal.wholeSite || !can(user, 'detail.read') ? null : systems,
         ownerName: goal.ownerName ?? null,
         targetDate: goal.targetDate,
-        daysLeft: Math.round((Date.parse(goal.targetDate) - Date.parse(today())) / DAY),
+        daysLeft: Math.round((Date.parse(goal.targetDate) - Date.parse(TODAY)) / DAY),
         progress: { done, notDone: of('notDone'), notKnown, total, known: total > notKnown, cut: false },
         met: total > 0 && done === total,
         metOn: null,
@@ -213,7 +211,7 @@ export function createGoals(ask: Ask, plan: Ask) {
       if (draft.name.length > 200) return invalid('name_too_long', 'The name of a goal has at most 200 characters.');
       if (!draft.wholeSite && !draft.systemIds?.length)
         return invalid('systems_required', 'Choose at least one system, or the whole site.');
-      if (draft.targetDate !== before?.targetDate && draft.targetDate < today())
+      if (draft.targetDate !== before?.targetDate && draft.targetDate < TODAY)
         return invalid('invalid_target_date', 'The target date must be today or later, and not after 2100.');
       if (before && draft.targetDate !== before.targetDate && !draft.reason)
         return invalid('reason_required', 'Moving a target date needs a reason.');
@@ -250,7 +248,7 @@ export function createGoals(ask: Ask, plan: Ask) {
       if (goals.length >= 50)
         return invalid('too_many_goals', 'This site has 50 goals. Delete one before adding another.');
       made += 1;
-      const at = new Date().toISOString();
+      const at = NOW;
       const created: Stored = { ...said, id: uuid(9610 + made), by: user.displayName, at, version: 1 };
       goals.push(created);
       return json(await view(created), 201);

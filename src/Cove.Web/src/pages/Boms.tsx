@@ -10,7 +10,7 @@ import { SupplierWaits } from '../components/supplierWaits';
 import { UploadFile } from '../components/upload';
 import { Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can } from '../lib/access';
-import { formatDate, formatUtc, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
+import { formatDayOf, formatMoment, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List, Total } from './Inventory';
 
@@ -169,7 +169,7 @@ export function BomDetail() {
                 <Definition term="Deployed on">{summary.deployedOn ?? 'No deployment found'}</Definition>
                 <Definition term="CycloneDX version">{summary.specVersion}</Definition>
                 <Definition term="Document version">{summary.documentVersion ?? 'Not stated'}</Definition>
-                <Definition term="Created">{formatUtc(summary.createdAt)}</Definition>
+                <Definition term="Created">{formatMoment(summary.createdAt)}</Definition>
                 <Definition term="Connection">{summary.source}</Definition>
                 <Definition term="Signature">{summary.hadSignature ? 'Present, not checked' : 'None'}</Definition>
                 <Definition term="Serial number">{summary.serialNumber ?? 'Not stated'}</Definition>
@@ -237,19 +237,18 @@ const SUPPLIERS: Column<S['SupplierStatement']>[] = [
   {
     header: 'Committed date',
     kind: 'tight',
-    cell: (row) => (row.committedDate ? formatDate(row.committedDate) : 'None given'),
+    cell: (row) => (row.committedDate ? formatDayOf(row.committedDate) : 'None given'),
   },
   {
     header: 'Follow up',
     kind: 'tight',
-    cell: (row) => (row.followUpDate ? formatDate(row.followUpDate) : 'Not planned'),
+    cell: (row) => (row.followUpDate ? formatDayOf(row.followUpDate) : 'Not planned'),
   },
   {
     header: 'Installed on',
     cell: (row) => (row.deployedOn === 0 ? 'No machine found' : plural(row.deployedOn, 'machine')),
   },
   { header: 'Reference', kind: 'wrap', cell: (row) => row.reference ?? 'None' },
-  { header: 'What it shows', kind: 'wrap', cell: (row) => row.note },
 ];
 
 export const Suppliers = () => (
@@ -283,6 +282,11 @@ function StatementList() {
             <>
               <Total count={items.length} one="statement" />
               <DataTable name="Supplier statements table" columns={SUPPLIERS} rows={items} rowKey={(row) => row.id} />
+              {[...new Set(items.map(({ note }) => note))].map((note) => (
+                <p key={note} className="mt-2 text-xs text-muted">
+                  {note}
+                </p>
+              ))}
             </>
           )
         }

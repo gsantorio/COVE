@@ -71,6 +71,10 @@ export const formatDay = (value: string | null | undefined): string => formatWhe
 /** The clock that instants are shown in. */
 export const clockName = () => (getAppearance().time === 'local' ? 'local time' : 'UTC');
 
+/** One instant in a sentence: "Dec 24 22:15:41 UTC", with the year only when it is not this one. */
+export const formatMoment = (value: string | null | undefined): string =>
+  value ? `${formatWhen(value)} ${clockName()}` : NONE;
+
 /** The heading of a column of instants. It names the clock, once for the whole column: "When (UTC)". */
 export const whenHeading = (text = 'When') => `${text} (${clockName()})`;
 

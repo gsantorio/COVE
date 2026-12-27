@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatDate, label } from '../lib/format';
+import { formatDayOf, label } from '../lib/format';
 import { DataTable, type Column } from './data';
 import { Badge, Notice } from './ui';
 
@@ -24,7 +24,7 @@ const COLUMNS: Column<Constraint>[] = [
   {
     header: 'Earliest',
     kind: 'tight',
-    cell: (row) => (row.earliestDate ? formatDate(row.earliestDate) : 'Not known'),
+    cell: (row) => (row.earliestDate ? formatDayOf(row.earliestDate) : 'Not known'),
   },
   {
     header: 'Why it applies',

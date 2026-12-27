@@ -56,7 +56,7 @@ describe('the Certificates page', () => {
     ).toBeVisible();
     const table = screen.getByRole('region', { name: 'Certificates' });
     expect(within(table).getByText('Appears public')).toBeVisible();
-    await user.click(within(table).getByText('The next one'));
+    await user.click(within(table).getByText('When you renew', { ignore: 'span' }));
     const says = within(table).getByText(/^Issued for 365 days\. The next one may last at most 200 days\.$/);
     expect(says).toBeVisible();
     expect(says.closest('details')?.querySelector('[class*="bad"], [class*="warn"]')).toBeNull();
@@ -66,13 +66,17 @@ describe('the Certificates page', () => {
   it('folds the renewals a year by owner, with the source', async () => {
     const { user } = renderApp('/certificates?site=west');
     await user.click(await screen.findByText('Public certificates get shorter: renewals a year by owner'));
+    const table = within(screen.getByRole('region', { name: 'Renewals a year' }));
     const cells = (name: string) =>
-      within(screen.getByRole('rowheader', { name }).closest('tr') as HTMLElement)
+      within(table.getByRole('cell', { name }).closest('tr') as HTMLElement)
         .getAllByRole('cell')
+        .slice(1)
         .map((cell) => cell.textContent);
     expect(cells('Dana Whitfield')).toEqual(['1', '2', '4', '8']);
     expect(cells('No owner on record')).toEqual(['1', '5', '5', '8']);
     expect(cells('All')).toEqual(['2', '7', '9', '16']);
+    // Each number is named in words where the rows are stacked, on a phone.
+    expect(table.getAllByRole('cell')[4]).toHaveAttribute('data-label', 'At most 47 days, from Mar 15, 2029');
     expect(screen.getByRole('link', { name: /Baseline Requirements/ })).toHaveAttribute('href', expect.stringContaining('cabforum.org'));
   });
 });

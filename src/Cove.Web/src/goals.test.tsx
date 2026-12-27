@@ -2,13 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './api/client';
 import { daysText, pressingText, progressText } from './lib/goals';
+import { inDays } from '../mock/data';
 import { createMock } from '../mock/handler';
 import { renderApp } from './test/render';
 
 const GOALS = '/api/v1/goals';
 const LATE = 'Customer-facing systems quantum-safe';
 const WHOLE = 'Every server address quantum-safe';
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 const goal = (changes: Partial<Schemas['Goal']> = {}, counts: Partial<Schemas['GoalCount']> = {}): Schemas['Goal'] => ({
   id: '00000000-0000-4000-8000-000000009601',

@@ -373,7 +373,7 @@ const findingsOf = (seeds: Seed[], firstId: number): Finding[] =>
     isNew: false,
     ...more,
   }));
-const FINDINGS = findingsOf(SEEDS, 9100);
+export const FINDINGS = findingsOf(SEEDS, 9100);
 const byPlace = (a: Seed, b: Seed) => a[0].localeCompare(b[0]) || a[1] - b[1];
 /** Without the quantum-safe group that the same line has now. */
 const before = ([path, line, fn, algorithm, classification, text, ...more]: Seed): Seed => [
@@ -382,7 +382,7 @@ const before = ([path, line, fn, algorithm, classification, text, ...more]: Seed
   ...more,
 ];
 const EARLIER_SEEDS = [...SEEDS.filter((seed) => !isAdded(seed)).map(before), ...GONE].sort(byPlace);
-const EARLIER_FINDINGS = findingsOf(EARLIER_SEEDS, 9150);
+export const EARLIER_FINDINGS = findingsOf(EARLIER_SEEDS, 9150);
 
 function countsOf(findings: Finding[]): S['CodeCounts'] {
   const count = (wanted: Finding['classification']) => findings.filter((row) => row.classification === wanted).length;
@@ -505,6 +505,31 @@ function libraryCounts(libraries: S['CodeLibrary'][]): S['CodeLibraryCounts'] {
   const count = (kind: S['CodeLibrary']['kind']) => libraries.filter((library) => library.kind === kind).length;
   return { publicKey: count('publicKey'), postQuantum: count('postQuantum'), notAtRisk: count('notAtRisk') };
 }
+
+/** As `CodeSarif` of the server: one result for each place that needs work. What is quantum-safe or not at risk is none. */
+const sarifOf = (findings: Finding[]) => ({
+  version: '2.1.0',
+  runs: [
+    {
+      tool: { driver: { name: 'COVE', version: RULE_SET } },
+      results: findings
+        .filter((row) => [null, 'classical', 'unknown'].includes(row.classification) || isWeak(row))
+        .map((row) => ({
+          ruleId: row.ruleId,
+          level: row.classification === null || row.weakness ? 'error' : row.classification === 'classical' ? 'warning' : 'note',
+          message: { text: [row.problem, row.advice].filter(Boolean).join(' ') },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: { uri: row.path, uriBaseId: '%SRCROOT%' },
+                region: { startLine: row.line, startColumn: 1, endLine: row.line },
+              },
+            },
+          ],
+        })),
+    },
+  ],
+});
 
 type Kept = { scan: S['CodeScan']; findings: Finding[]; libraries: S['CodeLibrary'][]; by: string; none?: boolean };
 const sample = (): Kept => ({
@@ -1000,7 +1025,7 @@ export function createCode() {
             ? [
                 'application/sarif+json',
                 'sarif',
-                JSON.stringify({ version: '2.1.0', runs: [{ tool: { driver: { name: 'COVE' } }, results: [] }] }),
+                JSON.stringify(sarifOf(row.findings)),
               ]
             : [
                 'application/vnd.cyclonedx+json',

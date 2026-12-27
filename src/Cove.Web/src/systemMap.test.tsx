@@ -102,7 +102,8 @@ const unscoped = (link: HTMLElement) => {
 };
 
 const openMap = async (options?: Parameters<typeof renderApp>[1]) => {
-  const app = renderApp(`/dependencies?service=${PAYROLL}`, options);
+  // The sample with every answer holds what the machines of Payroll connect to.
+  const app = renderApp(`/dependencies?service=${PAYROLL}`, { everyAnswer: true, ...options });
   const map = within(await screen.findByRole('region', { name: 'Map of Payroll' }));
   await map.findByRole('list', { name: 'States on the map' });
   return { ...app, map };
@@ -131,12 +132,12 @@ describe('the map of a service on Dependencies', () => {
       ),
     ]);
     expect(rows('What its machines connect to')).toEqual([
-      expect.stringContaining('3 of 3 connections not encrypted'),
-      expect.stringMatching(/12 of 12 connections not quantum-safe.*Outside service/),
-      expect.stringMatching(/^Timekeeping.*System of this site\. 24 of 24 connections quantum-safe\./),
+      expect.stringContaining('1 of 1 connection not encrypted'),
+      expect.stringMatching(/3 of 3 connections not quantum-safe.*Outside service/),
+      expect.stringMatching(/^Timekeeping.*System of this site\. 4 of 4 connections quantum-safe\./),
     ]);
     for (const product of rows('Software and suppliers').filter((text) => !text.startsWith('and '))) expect(product).toContain('Not known if quantum-safe');
-    expect(map.getByText(/5 more connections had nothing to judge/)).toBeVisible();
+    expect(map.getByText(/2 more connections had nothing to judge/)).toBeVisible();
   });
 
   it('says that the tables hold the same facts', async () => {
@@ -176,7 +177,7 @@ describe('the map of a service on Dependencies', () => {
 
   it('moves the focus to a table of the page', async () => {
     const { user, map } = await openMap();
-    await user.click(map.getByRole('link', { name: /^and 1 more, software and suppliers/ }));
+    await user.click(map.getByRole('link', { name: /^and 2 more, software and suppliers/ }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Installed software' })).toHaveFocus());
     expect(screen.getByLabelText('Service')).toHaveValue(PAYROLL);
   });

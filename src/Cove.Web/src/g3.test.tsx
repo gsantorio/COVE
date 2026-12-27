@@ -43,7 +43,7 @@ describe('schedule', () => {
     renderApp('/plan');
     const client = await row('Milestones table', 'Payroll clients on release 5.0');
     // The gateway needs 270 days' notice, so not before 29 August. 7 days of lag and 30 days of work follow.
-    expect(client).toHaveTextContent('2027-10-05');
+    expect(client).toHaveTextContent('Oct 5, 2027');
     expect(client).toHaveTextContent('188 days late');
     expect(client).toHaveTextContent('gw-upgrade');
     expect(client.closest('details')).not.toHaveAttribute('open');
@@ -284,7 +284,8 @@ describe('dependencies', () => {
     expect(await row('Path steps table', /Gateway → backend/)).toHaveTextContent('Incomplete');
     expect(await row('Path steps table', /Clients → gateway/)).toHaveTextContent('Payroll Platform');
     expect(screen.getByText('Responsibility is incomplete').parentElement).toHaveTextContent('Gateway → backend');
-    const installed = await row('Installed software table', 'gw-payroll-01');
+    const software = await table('Installed software table');
+    const installed = within(software).getAllByText('gw-payroll-01')[0]?.closest('tr');
     expect(installed).toHaveTextContent('Installed. Whether it runs is not known.');
     // The payroll client is installed on a member of the client group, not on a device a segment names.
     expect(await row('Installed software table', 'ws-011')).toHaveTextContent('Payroll Client');
@@ -335,11 +336,11 @@ describe('inventory statements', () => {
     await row('Designations table', 'HR Portal');
     await user.selectOptions(screen.getByLabelText('High value'), 'true');
     await waitFor(() => expect(screen.queryByText('Training Lab')).not.toBeInTheDocument());
-    await user.selectOptions(screen.getByLabelText('Impact'), 'high');
+    await user.selectOptions(screen.getByLabelText('Business impact'), 'high');
     await user.type(screen.getByLabelText('Data sensitive beyond'), '2040-01-01');
     await user.tab();
     expect(await screen.findByText('1 system or service')).toBeVisible();
-    expect(within(screen.getByLabelText('Impact')).getAllByRole('option', { name: /^high$/i })).toHaveLength(1);
+    expect(within(screen.getByLabelText('Business impact')).getAllByRole('option', { name: /^high$/i })).toHaveLength(1);
     const sent = calls('/api/v1/designations').at(-1)?.url.searchParams;
     expect(Object.fromEntries(sent ?? [])).toEqual({ highValue: 'true', impact: 'high', sensitivityEndsAfter: '2040-01-01' });
   });
@@ -782,14 +783,14 @@ describe('the obligation library', () => {
     const panel = await screen.findByRole('dialog', { name: 'Add from the library' });
     expect(within(panel).getByText(/not legal advice/)).toBeVisible();
     const entry = (await within(panel).findByText('Support TLS 1.3')).closest('li') as HTMLElement;
-    expect(entry).toHaveTextContent('2030-01-02, U.S. Office of Management and Budget');
-    expect(entry).toHaveTextContent('Read on 2026-12-27.');
+    expect(entry).toHaveTextContent('Jan 2, 2030, U.S. Office of Management and Budget');
+    expect(entry).toHaveTextContent('Read on Dec 27.');
     expect(within(entry).getByRole('link', { name: 'OMB Memorandum M-26-15', hidden: true })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/www\.whitehouse\.gov\//));
     await user.click(within(entry).getByRole('button', { name: 'Add Support TLS 1.3' }));
     await waitFor(() => expect(within(entry).getByRole('status')).toHaveTextContent('Added'));
     // The draft is in the list behind the panel, before the obligation that already counts.
     const headings = screen.getAllByRole('heading', { level: 2, hidden: true }).map((heading) => heading.textContent);
-    const added = headings.findIndex((text) => text?.includes('us-m-26-15-tls13: Support TLS 1.3 (2030-01-02)'));
+    const added = headings.findIndex((text) => text?.includes('us-m-26-15-tls13: Support TLS 1.3 (Jan 2, 2030)'));
     expect(added).toBeGreaterThanOrEqual(0);
     expect(added).toBeLessThan(headings.findIndex((text) => text?.includes('fictional-kx')));
   });

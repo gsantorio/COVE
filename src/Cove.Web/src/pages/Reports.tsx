@@ -8,7 +8,7 @@ import { Refusal } from '../components/forms';
 import { StatusBadge } from '../components/status';
 import { ActionButton, Definition, Notice, PageTitle } from '../components/ui';
 import { can, eitherRole } from '../lib/access';
-import { formatUtc, formatWhen, label, plural, whenHeading } from '../lib/format';
+import { clockName, formatDay, formatWhen, label, plural, whenHeading } from '../lib/format';
 import { save } from '../lib/save';
 import { useScope } from '../lib/scope';
 
@@ -226,7 +226,7 @@ function RequestReport({ kinds }: { kinds: S['ReportKind'][] }) {
           ))}
         </div>
         <p className="text-muted">
-          Covers {formatUtc(window.from)} to {formatUtc(window.to)} (end excluded).
+          Covers {formatDay(window.from)} to {formatDay(window.to)} ({clockName()}, end excluded).
         </p>
         <ActionButton type="submit" className="btn btn-primary" pending={request.isPending} doing="Requesting…">
           Request report

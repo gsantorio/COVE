@@ -1,5 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { Schemas } from './api/client';
+import { inDays } from '../mock/data';
 import { problemResponse, renderApp, whole } from './test/render';
 
 /** Node refuses to parse a boundary shorter than 27 characters. */
@@ -152,12 +154,24 @@ describe('authorization', () => {
 
 describe('findings and work', () => {
   it('shows missing priority inputs, the next action and the evidence', async () => {
-    const { user, url } = renderApp('/findings/fnd-000001');
+    const path = '/api/v1/findings/fnd-000001';
+    const { user, url, mock } = renderApp('/findings/fnd-000001', {
+      // The owners of the sample state how long their data must stay secret, so the gap is made here.
+      override: async (request, { pathname }) => {
+        if (pathname !== path) return mock.handle(request);
+        const found = (await (await mock.handle(request)).json()) as Schemas['FindingDetail'];
+        const { priority } = found.summary;
+        priority.factors = priority.factors.map((row) =>
+          row.factor === 'longLivedSensitivity' ? { ...row, value: null, missing: true } : row,
+        );
+        return Response.json(found);
+      },
+    });
     await user.click(await screen.findByText('Priority factors'));
     const factors = await screen.findByRole('region', { name: 'Priority factors table' });
     expect(within(factors).getAllByText('Missing input')).toHaveLength(1);
     await user.click(screen.getByText('How to check it, and how to undo it'));
-    expect(screen.getByText('PayrollClient 4.2.0')).toBeVisible();
+    expect(screen.getByText('OpenJDK 21.0.5')).toBeVisible();
     await user.click(screen.getByText('Assessments and evidence (1)'));
     await user.click(screen.getByRole('button', { name: /^Open evidence 1 of 2/ }));
     expect(url().params.get('observation')).toBe('00000000-0000-4000-8000-000000001007');
@@ -180,7 +194,14 @@ describe('findings and work', () => {
   });
 
   it('shows supplier promises and dates that do not fit on the work item', async () => {
-    renderApp('/work/wk-000001');
+    const { mock } = renderApp('/work/wk-000001', {
+      // The change of the sample is on record, so its own dates raise nothing. This is the server's sentence before that.
+      override: async (request, { pathname }) => {
+        if (pathname !== '/api/v1/work-items/wk-000001') return mock.handle(request);
+        const item = (await (await mock.handle(request)).json()) as Schemas['WorkItem'];
+        return Response.json({ ...item, dateWarnings: ['Only 22 days are left, but this kind of change needs 30 days.'] });
+      },
+    });
     expect(await screen.findByText('Dates that do not fit together')).toBeVisible();
     expect(await screen.findByRole('region', { name: 'Supplier and lead time table' })).toHaveTextContent('needs release 5.0.0');
     expect(screen.getByRole('link', { name: '1 supplier or lead time limit below' })).toBeVisible();
@@ -265,7 +286,7 @@ describe('findings and work', () => {
     await user.clear(screen.getByLabelText('Expires at the start of (UTC)'));
     await user.type(
       screen.getByLabelText('Expires at the start of (UTC)'),
-      new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10),
+      inDays(90),
     );
     await user.click(screen.getByRole('button', { name: 'Request exception' }));
     expect(await screen.findByText('exc-000001')).toBeVisible();
@@ -341,7 +362,9 @@ describe('inventory, bills and sources', () => {
   it('names certificates without an observed binding and filters by expiry', async () => {
     const { user, calls } = renderApp('/inventory/certificates');
     const table = await screen.findByRole('region', { name: 'Certificates table' });
-    expect(within(table).getAllByText('No observed binding')).toHaveLength(2);
+    expect(within(table).getAllByText('No observed binding')).toHaveLength(3);
+    // An export that names a server is no sight of it.
+    expect(table).toHaveTextContent('payroll.example.test:443, server certificate, declared, not seen in use');
     await user.selectOptions(screen.getByLabelText('Expiry'), '30');
     expect(await screen.findByText('2 certificates')).toBeVisible();
     expect(calls('/api/v1/certificates').at(-1)?.url.searchParams.get('expiringWithinDays')).toBe('30');
@@ -536,7 +559,7 @@ describe('home and systems', () => {
     });
     const card = (await screen.findByRole('heading', { name: title })).closest('section');
     expect(card).toHaveTextContent('1 certificate authority is still valid when the threat date (2035) comes');
-    expect(card).toHaveTextContent('Ends 2046-01-01');
+    expect(card).toHaveTextContent('Ends Jan 1, 2046');
     expect(card).toHaveTextContent('There is nothing to re-key today.');
     expect(screen.getAllByText(/^Still valid after the threat date/)).toHaveLength(1);
   });
@@ -545,7 +568,7 @@ describe('home and systems', () => {
     const { user, calls } = renderApp('/certificates?site=west', { user: 'steward.west' });
     expect(await screen.findByRole('list', { name: 'Certificates by time left' })).toBeVisible();
     expect(
-      screen.getByText(/A certificate that expired more than 30 days ago counts only if it was seen in use\./),
+      screen.getByText(/A certificate that expired more than 30 days ago counts only if it was seen on a server, or an export puts it on one\./),
     ).toBeVisible();
     const form = await screen.findByRole('form', { name: 'Add an alert' });
     await user.type(within(form).getByLabelText(/^Name/), 'Everything');

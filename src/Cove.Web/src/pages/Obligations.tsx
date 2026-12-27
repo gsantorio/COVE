@@ -10,7 +10,7 @@ import { KEY_HINT, PlanHeader } from '../components/plan';
 import { StatusBadge } from '../components/status';
 import { Badge, Definition, Notice } from '../components/ui';
 import { can } from '../lib/access';
-import { formatDate, formatUtc, formatWhen, label, whenHeading } from '../lib/format';
+import { formatDayOf, formatMoment, formatWhen, label, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { useScope, useUrlState } from '../lib/scope';
 
@@ -101,7 +101,7 @@ function Group({ name, versions, scope }: { name: string; versions: Obligation[]
     <section aria-labelledby={heading} className="section">
       <h2 id={heading}>
         {name}: {latest?.title}
-        {from !== NO_DATE && <span className="font-normal text-muted"> ({formatDate(from)})</span>}
+        {from !== NO_DATE && <span className="font-normal text-muted"> ({formatDayOf(from)})</span>}
       </h2>
       {versions.map((version) => (
         <Version key={version.id} obligation={version} />
@@ -164,15 +164,15 @@ function Version({ obligation }: { obligation: Obligation }) {
         <Definition term="Basis">{obligation.contractBasis ?? 'Not stated'}</Definition>
         <Definition term="In effect">
           {obligation.effectiveFrom
-            ? `${formatDate(obligation.effectiveFrom)} to ${obligation.effectiveTo ? formatDate(obligation.effectiveTo) : 'no end stated'}`
+            ? `${formatDayOf(obligation.effectiveFrom)} to ${obligation.effectiveTo ? formatDayOf(obligation.effectiveTo) : 'no end stated'}`
             : 'Not stated'}
         </Definition>
         <Definition term="Drafted">
-          {formatUtc(obligation.createdAt)} by {obligation.createdBy}
+          {formatMoment(obligation.createdAt)} by {obligation.createdBy}
         </Definition>
         <Definition term="Approved">
           {obligation.approvedBy
-            ? `${formatUtc(obligation.approvedAt)} by ${obligation.approvedBy}, ${obligation.approvalReference ?? 'no reference'}`
+            ? `${formatMoment(obligation.approvedAt)} by ${obligation.approvedBy}, ${obligation.approvalReference ?? 'no reference'}`
             : 'Not approved'}
         </Definition>
       </dl>

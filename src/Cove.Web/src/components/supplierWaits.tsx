@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { suppliersWaitingQuery } from '../api/queries';
-import { formatDate, plural } from '../lib/format';
+import { formatDayOf, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { DataTable, QueryView, type Column } from './data';
 import { CopyButton } from './howTo';
@@ -20,7 +20,7 @@ function Answer({ product, asOf }: { product: S['WaitedProduct']; asOf: string }
     return (
       <>
         <Badge tone="warn">{noAnswerDays ? `No answer for ${plural(noAnswerDays, 'day')}` : 'No answer'}</Badge>
-        {noAnswerSince && <span className="text-xs text-muted"> since {formatDate(noAnswerSince)}</span>}
+        {noAnswerSince && <span className="text-xs text-muted"> since {formatDayOf(noAnswerSince)}</span>}
       </>
     );
   if (response === 'notSupported') return <Badge tone="bad">Will not support it</Badge>;
@@ -28,7 +28,7 @@ function Answer({ product, asOf }: { product: S['WaitedProduct']; asOf: string }
   if (!promisedDate) return <>{release}, no date given</>;
   return (
     <>
-      {release} promised for {formatDate(promisedDate)}{' '}
+      {release} promised for {formatDayOf(promisedDate)}{' '}
       {promisedDate < asOf && <Badge tone="bad">Date has passed</Badge>}
     </>
   );
@@ -100,7 +100,7 @@ const columnsOf = (asOf: string, clause: string): Column<Wait>[] => [
     cell: ({ products }) => {
       const next = products.flatMap(({ followUpDate }) => followUpDate ?? []).sort()[0];
       if (!next) return 'Not planned';
-      return next < asOf ? <Badge tone="warn">Was due {formatDate(next)}</Badge> : formatDate(next);
+      return next < asOf ? <Badge tone="warn">Was due {formatDayOf(next)}</Badge> : formatDayOf(next);
     },
   },
   {

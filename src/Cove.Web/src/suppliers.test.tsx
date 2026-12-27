@@ -26,13 +26,13 @@ describe('the suppliers that hold up work', () => {
     renderApp('/boms?site=west');
     const dated = await rowOf('Example Payroll Software');
     expect(dated).toHaveTextContent('Payroll Client 4.2.0');
-    expect(dated).toHaveTextContent('Release 5.0.0 promised for 2027-03-31');
-    expect(dated).toHaveTextContent('2027-01-15');
+    expect(dated).toHaveTextContent('Release 5.0.0 promised for Mar 31, 2027');
+    expect(dated).toHaveTextContent('Jan 15, 2027');
     expect(within(dated).getByRole('link', { name: 'Payroll' }).getAttribute('href')).toMatch(
       /^\/services\/00000000-0000-4000-8000-000000000101\?site=west/,
     );
     const silent = await rowOf('Example Gateway Vendor');
-    expect(silent).toHaveTextContent('No answer for 86 days since 2026-09-07');
+    expect(silent).toHaveTextContent('No answer for 86 days since Sep 7');
     // 270 days is the notice a change takes. It is not how long the supplier has been silent.
     expect(silent).toHaveTextContent('The change itself takes 270 days’ notice.');
     expect(within(silent).getAllByRole('link').map((link) => link.textContent)).toEqual(['Payroll', 'Timekeeping']);
@@ -67,7 +67,7 @@ describe('the suppliers that hold up work', () => {
     const row = await rowOf('Late Ltd');
     expect(row).toHaveTextContent('Date has passed');
     expect(row).toHaveTextContent('Will not support it');
-    expect(row).toHaveTextContent('Was due 2026-11-15');
+    expect(row).toHaveTextContent('Was due Nov 15');
     // One service, however many of its products wait for this supplier.
     expect(within(row).getAllByRole('link', { name: 'Shop' })).toHaveLength(1);
     expect(screen.getByText('2 more statements name a product that no service on record uses.')).toBeVisible();

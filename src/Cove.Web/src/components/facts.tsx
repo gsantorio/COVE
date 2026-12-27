@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatDate, label } from '../lib/format';
+import { formatDayOf, label } from '../lib/format';
 import { Address, Unbroken } from './address';
 import type { Column } from './data';
 import { Badge } from './ui';
@@ -42,8 +42,8 @@ export const evidenceColumn: Column<EvidenceFact> = {
       {row.reference && <div className="mt-0.5 text-xs text-muted">{row.reference}</div>}
       {(row.validFrom ?? row.validTo) && (
         <div className="mt-0.5 text-xs text-muted">
-          {row.validFrom ? `From ${formatDate(row.validFrom)}` : 'Start not stated'}
-          {row.validTo && ` to ${formatDate(row.validTo)}`}
+          {row.validFrom ? `From ${formatDayOf(row.validFrom)}` : 'Start not stated'}
+          {row.validTo && ` to ${formatDayOf(row.validTo)}`}
         </div>
       )}
     </>

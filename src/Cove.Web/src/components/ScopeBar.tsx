@@ -123,7 +123,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
           className={`glass topbar-glass [@media(max-height:600px)]:hidden ${stuck ? '' : 'hidden'} ${open ? 'max-md:hidden' : ''}`}
         />
         {/* Beside COVE AI's column the row is narrow again: the notice and the account take a second line. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 md:min-h-13 md:py-1.5 lg:flex-nowrap xl:[:root:has(.ai-panel)_&]:flex-wrap">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:max-[66rem]:gap-x-2 md:min-h-13 md:py-1.5 lg:flex-nowrap xl:[:root:has(.ai-panel)_&]:flex-wrap">
           <section aria-label="Scope" className="min-w-0 flex-1 lg:flex-initial">
             <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
               <p className="min-w-0">
@@ -145,7 +145,7 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
             </div>
             <div
               id="scope-controls"
-              className={`flex-wrap items-center gap-x-4 gap-y-2 md:flex ${open ? 'flex pb-3' : 'hidden'}`}
+              className={`flex-wrap items-center gap-x-4 gap-y-2 lg:max-[66rem]:gap-x-2 md:flex ${open ? 'flex pb-3' : 'hidden'}`}
             >
               <label className={BESIDE}>
                 <span className="field-label mb-0!">Site</span>
@@ -191,11 +191,11 @@ export function ScopeBar({ sites, children }: { sites: readonly Schemas['SiteRef
             </div>
           </section>
           {/*
-           * Where the row is short of room, it is the demo notice that takes a second line. The group stays level with
+           * Just above 1024px the gaps are smaller too. Where the row is short of room, it is the demo notice that takes a second line. The group stays level with
            * the first line of fields: it is as tall as one, and the negative margin keeps a two-line notice from pushing.
            */}
           {children && (
-            <div className="ml-auto flex min-h-10 shrink-[99999] items-center gap-3 self-start *:-my-1.5">
+            <div className="ml-auto flex min-h-10 shrink-[99999] items-center gap-3 self-start lg:max-[66rem]:gap-x-2 *:-my-1.5">
               {children}
             </div>
           )}

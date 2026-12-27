@@ -23,7 +23,7 @@ export function DemoBanner() {
   return (
     <section
       aria-label="Demo notice"
-      className="keep-color inline-flex min-w-[min(10rem,100%)] items-center gap-2 rounded-control border border-warn bg-sheet px-2 py-0.5 text-xs text-warn"
+      className="keep-color inline-flex min-w-40 items-center gap-2 rounded-control border border-warn bg-sheet px-2 py-0.5 text-xs text-warn"
     >
       Synthetic demo data — not real systems
     </section>

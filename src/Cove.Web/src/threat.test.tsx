@@ -30,7 +30,7 @@ describe('threat date', () => {
       '1 day',
     ]);
     expect(threatText({ date: '2035-01-01', yearOnly: true })).toBe('2035');
-    expect(threatText({ date: '2035-01-01', yearOnly: false })).toBe('2035-01-01');
+    expect(threatText({ date: '2035-01-01', yearOnly: false })).toBe('Jan 1, 2035');
     expect(missingText(['threatDate', 'fixDate'])).toBe('a threat date, how long the fix takes');
     expect(actionText('threatDate.set')).toBe('Set the threat date');
   });
@@ -67,7 +67,7 @@ describe('threat date', () => {
     await save(user, '2035');
     await screen.findByText('Assumed threat date: 2035');
     await save(user, '2042-01-01');
-    expect(await screen.findByText('Assumed threat date: 2042-01-01')).toBeVisible();
+    expect(await screen.findByText('Assumed threat date: Jan 1, 2042')).toBeVisible();
     expect(await cells('Payroll ledger')).toHaveTextContent('Safe before the threat date');
     expect(screen.getByRole('heading', { name: 'Earlier threat dates' })).toBeVisible();
     expect(screen.getAllByRole('listitem').some((item) => item.textContent?.startsWith('2035, by '))).toBe(true);

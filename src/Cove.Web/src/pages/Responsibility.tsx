@@ -8,7 +8,7 @@ import { Form, Refusal, SelectField, TextArea, TextField, UTC_HINT, UTC_PROBLEM,
 import { FormPanel } from '../components/openForm';
 import { Badge } from '../components/ui';
 import { can } from '../lib/access';
-import { formatDay, formatUtc, whenHeading } from '../lib/format';
+import { formatDay, formatMoment, whenHeading } from '../lib/format';
 import { useScope } from '../lib/scope';
 
 type S = Schemas;
@@ -50,7 +50,7 @@ export function ResponsibilitySection({ serviceId }: { serviceId: string }) {
       kind: 'wrap',
       cell: (row) => (
         <>
-          <div className="font-medium">{row.ownerName ?? 'No owner stated'}</div>
+          <div className="font-medium">{row.ownerName ?? 'No owner on record'}</div>
           {row.supportGroup && <div className="text-xs text-muted">{row.supportGroup}</div>}
         </>
       ),
@@ -139,7 +139,7 @@ function Reassign({ serviceId }: { serviceId: string }) {
       <Refusal error={reassign.error} />
       {reassign.data && (
         <p role="status">
-          {reassign.data.ownerName} is recorded from {formatUtc(reassign.data.effectiveFrom)}.
+          {reassign.data.ownerName} is recorded from {formatMoment(reassign.data.effectiveFrom)}.
         </p>
       )}
     </FormPanel>

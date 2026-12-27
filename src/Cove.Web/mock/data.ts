@@ -3,6 +3,23 @@ import type { components } from '../src/api/schema.d.ts';
 
 type S = components['schemas'];
 
+/**
+ * The moment the sample was made for. Every mock takes its "today" from here and none from the clock of the computer, so an
+ * age, a date in the plan and a goal count from the same day whenever the sample is opened.
+ */
+export const NOW = '2026-12-02T12:00:00Z';
+export const TODAY = NOW.slice(0, 10);
+export const inDays = (days: number, from = TODAY) =>
+  new Date(Date.parse(from) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** How critical the CMDB calls each system. The first digit is what the server reads. As fixtures/payroll/west/cmdb-snapshot.json. */
+export const CRITICAL = {
+  most: '1 - most critical',
+  somewhat: '2 - somewhat critical',
+  less: '3 - less critical',
+  not: '4 - not critical',
+} as const;
+
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export type MockFlow = Omit<S['ObservationDetail'], 'facts' | 'source'> & {
@@ -224,7 +241,7 @@ export const PAYROLL: MockService = {
     supportGroup: 'Payroll Platform',
     effectiveFrom: '2026-03-01T00:00:00Z',
   },
-  businessImpact: 'High',
+  businessImpact: CRITICAL.most,
   environment: 'Production',
   lifecycle: 'Operational',
   segments: [
@@ -265,7 +282,7 @@ export const TIMEKEEPING: MockService = {
   id: uuid(102),
   name: 'Timekeeping',
   owner: null,
-  businessImpact: 'Medium',
+  businessImpact: CRITICAL.most,
   environment: 'Production',
   lifecycle: 'Operational',
   segments: [
@@ -292,7 +309,8 @@ const payrollTarget: Target = {
   segment: PAYROLL.segments[0] as MockSegment,
   clientGroup: 'payroll-clients',
 };
-const desktop: FlowSeed['release'] = ['PayrollClient', '4.2.0'];
+/** The runtime of the clients that agree on a quantum-safe key, as in the fixtures. */
+const desktop: FlowSeed['release'] = ['OpenJDK', '21.0.5'];
 const java: FlowSeed['release'] = ['OpenJDK', '17.0.9'];
 const HYBRID = { group: 'X25519MLKEM768', classification: 'hybrid' } as const;
 const X25519 = { group: 'X25519', classification: 'classical' } as const;
@@ -577,7 +595,7 @@ const WAREHOUSE: MockService = {
     supportGroup: 'Logistics Platform',
     effectiveFrom: '2026-01-15T00:00:00Z',
   },
-  businessImpact: 'Medium',
+  businessImpact: CRITICAL.somewhat,
   environment: 'Production',
   lifecycle: 'Operational',
   segments: [
@@ -713,3 +731,72 @@ const EAST: MockSite = {
 };
 
 export const SITES: MockSite[] = [WEST, EAST];
+
+/** A service that is not this site's. */
+export const OUTSIDE_ID = uuid(190);
+
+/** One connection that a machine of Payroll opens to another system. */
+function outgoing(id: number, at: string, client: string, server: MockFlow['server'], more: Partial<MockFlow>): MockFlow {
+  const batch = client === 'batch-pay-01';
+  const known = more.serviceId != null;
+  const base = flow(
+    {
+      ...{ id, at, group: null, classification: 'unknown', completion: known ? 'endpointConfirmed' : 'unknown' },
+      client: [client, client.toUpperCase(), batch ? 'java.exe' : 'payroll-server'],
+      release: batch ? java : ['ExampleTLS', '3.2'],
+      match: known ? 'matched' : 'unresolved',
+    },
+    null,
+    {
+      ...{ assetName: null, endpoint: null, segmentName: null },
+      serviceName: more.serviceId === TIMEKEEPING.id ? TIMEKEEPING.name : null,
+      reasons: [
+        known
+          ? 'Server name, port and transport match one known server address.'
+          : "No server address in this site's inventory matches the name, port and transport of this connection.",
+      ],
+    },
+  );
+  const plain = more.protection === 'notEncrypted' || more.protection === 'none';
+  return { ...base, server, ...(plain && { protocol: null, version: null, uncertainty: [] }), ...more };
+}
+const on = (name: string, port: number): MockFlow['server'] => ({ name, address: '192.0.2.88', port });
+
+/** For the sandbox: what the machines of Payroll connect to. Traffic, Services and Dependencies all count these same rows. */
+const OUTGOING: MockFlow[] = [
+  ...['06:10', '07:10', '08:10', '09:10'].map((at, index) =>
+    outgoing(1101 + index, `2026-12-01T${at}:00Z`, 'app-payroll-01', on('timekeeping.example.test', 443), {
+      ...{ serviceId: TIMEKEEPING.id, selectedGroup: HYBRID.group, classification: HYBRID.classification },
+      protection: 'quantumSafe',
+    }),
+  ),
+  ...['10:05', '12:05', '14:05'].map((at, index) =>
+    outgoing(1105 + index, `2026-12-01T${at}:00Z`, 'batch-pay-01', on('bank.example.test', 443), {
+      ...{ serviceId: OUTSIDE_ID, selectedGroup: X25519.group, classification: X25519.classification },
+      protection: 'notQuantumSafe',
+    }),
+  ),
+  ...['06:09', '10:04'].map((at, index) =>
+    outgoing(1108 + index, `2026-12-01T${at}:00Z`, 'app-payroll-01', on('ns1.example.test', 53), { protection: 'none' }),
+  ),
+  outgoing(1110, '2026-12-01T16:45:00Z', 'batch-pay-01', on('ledger-old.example.test', 1433), { protection: 'notEncrypted' }),
+];
+
+/** A site with those connections, and with the import that brought them counting them too. */
+export function withOutgoing(site: MockSite): MockSite {
+  if (site !== WEST) return site;
+  const more = <T extends { total: number; accepted: number; unresolved: number }>(counts: T): T => ({
+    ...counts,
+    total: counts.total + OUTGOING.length,
+    accepted: counts.accepted + OUTGOING.length,
+    unresolved: counts.unresolved + OUTGOING.filter(({ matchStatus }) => matchStatus === 'unresolved').length,
+  });
+  return {
+    ...site,
+    flows: [...site.flows, ...OUTGOING],
+    sources: site.sources.map((source) =>
+      source.code === cipherazzi.code && source.lastRunCounts ? { ...source, lastRunCounts: more(source.lastRunCounts) } : source,
+    ),
+    imports: site.imports.map((run) => (run.source.code === cipherazzi.code ? { ...run, counts: more(run.counts) } : run)),
+  };
+}

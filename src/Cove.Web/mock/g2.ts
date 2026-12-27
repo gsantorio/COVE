@@ -2,9 +2,9 @@
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { PAYROLL, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
+import { CRITICAL, NOW, PAYROLL, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
-import { TAKES_READ_ON, takesFor } from './takes.ts';
+import { OPERATING_SYSTEMS, TAKES_READ_ON, takesFor } from './takes.ts';
 
 type S = components['schemas'];
 
@@ -30,25 +30,29 @@ const owner = (name: string): S['Owner'] => ({ name, reference: null, supportGro
 // --- systems and endpoints ----------------------------------------------------------------------
 
 const SYSTEMS: [name: string, status: S['SystemCoverage']['status'], owner: string | null, criticality: string][] = [
-  ['Payroll', 'partial', 'Dana Whitfield', 'High'],
-  ['Timekeeping', 'partial', null, 'Medium'],
-  ['HR Portal', 'full', 'Dana Whitfield', 'High'],
-  ['Directory Services', 'full', 'Ines Marchetti', 'High'],
-  ['Intranet', 'full', 'Ines Marchetti', 'Low'],
-  ['Document Archive', 'full', 'Ines Marchetti', 'Medium'],
-  ['Service Desk', 'full', 'Ines Marchetti', 'Medium'],
-  ['Benefits West', 'unseen', 'Dana Whitfield', 'Medium'],
-  ['Legacy Reporting', 'stale', null, 'Low'],
-  ['Training Lab', 'unseen', null, 'Low'],
+  ['Payroll', 'partial', 'Dana Whitfield', CRITICAL.most],
+  ['Timekeeping', 'partial', null, CRITICAL.most],
+  ['HR Portal', 'full', 'Dana Whitfield', CRITICAL.somewhat],
+  ['Directory Services', 'full', 'Ines Marchetti', CRITICAL.somewhat],
+  ['Intranet', 'full', 'Ines Marchetti', CRITICAL.less],
+  ['Document Archive', 'full', 'Ines Marchetti', CRITICAL.less],
+  ['Service Desk', 'full', 'Ines Marchetti', CRITICAL.less],
+  ['Benefits West', 'unseen', 'Dana Whitfield', CRITICAL.somewhat],
+  ['Legacy Reporting', 'stale', null, CRITICAL.not],
+  ['Training Lab', 'unseen', null, CRITICAL.not],
 ];
 /** From the owner statements of the sample file, as `g3.ts` reads them for Designations. */
-const IMPACT = Object.fromEntries(
-  facts.facts.flatMap((fact) =>
-    fact.kind === 'designation' && fact.subjectType === 'system' && 'impact' in fact.attributes
-      ? [[fact.subjectKey, String(fact.attributes.impact)]]
-      : [],
-  ),
-);
+const stated = (attribute: string): Record<string, string | undefined> =>
+  Object.fromEntries(
+    facts.facts.flatMap((fact) => {
+      const value = (fact.attributes as Record<string, string | undefined>)[attribute];
+      return fact.kind === 'designation' && fact.subjectType === 'system' && value ? [[fact.subjectKey, value]] : [];
+    }),
+  );
+const IMPACT = stated('impact');
+const HIGH_VALUE = stated('highValue');
+/** The day until which the owner of a system says its data must stay secret. */
+export const SECRET_UNTIL = stated('sensitivityEndDate');
 export const SYSTEM_NAMES = SYSTEMS.map(([name]) => name);
 export const systemId = (name: string) => uuid(401 + SYSTEMS.findIndex((system) => system[0] === name));
 
@@ -149,7 +153,7 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
         hostname,
         port: ssh ? 22 : 443,
         protocol: ssh ? 'SSH' : 'TLS',
-        operatingSystem: assetName === 'web-hr-01' ? 'Linux (Ubuntu)' : null,
+        operatingSystem: OPERATING_SYSTEMS[assetName] ?? null,
         assetName,
         serviceName,
         systemName,
@@ -329,13 +333,17 @@ function assess(number: number, extra: Partial<S['Assessment']> = {}): S['Assess
 
 const ORDERING = 'highValue, longLivedSensitivity, identityDependency, affectedServices, deadlineSlack, changeLeadTime';
 
-const priority = (rank: number, highValue: boolean | null, slack = '119 days'): S['Priority'] => ({
+/** The two facts about the system come from what its owner stated and from the CMDB, by the rule of the server. */
+const priority = (rank: number, system: string, slack = '119 days'): S['Priority'] => ({
   rank,
   override: null,
   ordering: ORDERING,
   factors: [
-    { factor: 'highValue', value: highValue === null ? null : highValue ? 'yes' : 'no', missing: highValue === null },
-    { factor: 'longLivedSensitivity', value: null, missing: true },
+    {
+      ...{ factor: 'highValue', missing: false },
+      value: HIGH_VALUE[system] === 'true' || SYSTEMS.some(([name, , , how]) => name === system && how === CRITICAL.most) ? 'yes' : 'no',
+    },
+    { factor: 'longLivedSensitivity', value: SECRET_UNTIL[system] ?? null, missing: !SECRET_UNTIL[system] },
     { factor: 'identityDependency', value: 'no', missing: false },
     { factor: 'affectedServices', value: '1', missing: false },
     { factor: 'deadlineSlack', value: slack, missing: false },
@@ -410,7 +418,7 @@ function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partia
       exceptionStatus: null,
       deadline: '2027-03-31',
       overdue: false,
-      priority: priority(id, id === 1 ? true : null),
+      priority: priority(id, 'Payroll'),
       reviewReasons: [],
       policyDeadline: '2027-03-31',
       dateWarnings: [],
@@ -421,7 +429,7 @@ function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partia
       action: 'Upgrade the TLS stack used by the affected payroll clients.',
       rationale: "2 connections on 'Clients → gateway' of Payroll use a method this rule does not accept. That shows what was used, not why.",
       impactedVersions: ['OpenJDK 17.0.9'],
-      knownGoodVersions: ['PayrollClient 4.2.0'],
+      knownGoodVersions: ['OpenJDK 21.0.5'],
       changeOwner: 'Payroll Platform',
       validation: 
         'After the change, at least 3 new connections from the same client group on the same path must use an accepted method and be confirmed as completed, with none contradicting.',
@@ -619,7 +627,7 @@ function createState(site: MockSite) {
         lastFailureObservedAt: TIMEKEEPING_SEEN,
         deadline: '2026-11-30',
         policyDeadline: '2026-11-30',
-        priority: priority(2, null, '-2 days'),
+        priority: priority(2, 'Timekeeping', '-2 days'),
         overdue: true,
         supportingCount: 1,
         reviewReasons: ['No corrective work has been requested.'],
@@ -671,7 +679,6 @@ function createState(site: MockSite) {
         changeReference: 'CHG-FICTIONAL-0042',
         changeRecordedAt: '2026-12-02T08:00:00Z',
         implementer: 'demo|owner.west',
-        dateWarnings: ['Only 22 days are left, but this kind of change needs 30 days.'],
         constraints: [
           {
             id: uuid(3990),
@@ -699,7 +706,7 @@ function createState(site: MockSite) {
     ]),
     exceptions: [] as S['Exception'][],
     merges: [] as S['AssetMerge'][],
-    snapshots: only([snapshot(1, 'Baseline before the change', FROM, TO, 10)]),
+    snapshots: only([snapshot(1, 'Baseline before the change', FROM, TO, site.flows)]),
     matches: only<S['MatchCandidate']>([
       {
         id: uuid(951),
@@ -734,6 +741,18 @@ function createState(site: MockSite) {
         serverName: 'files.example.test',
         observedAt: '2026-12-01T16:40:09.318Z',
       },
+      ...site.flows
+        .filter(({ id, matchStatus }) => matchStatus === 'unresolved' && id !== uuid(1011))
+        .map((flow, index): S['MatchCandidate'] => ({
+          id: uuid(953 + index),
+          observationId: flow.id,
+          ...{ aspect: 'endpoint', status: 'open', reasons: flow.matched.reasons, candidates: null },
+          createdAt: flow.ingestedAt,
+          ...{ decidedAt: null, decidedBy: null, decisionReason: null },
+          computer: flow.client.computer,
+          serverName: flow.server.name ?? null,
+          observedAt: flow.observedAt,
+        })),
     ]),
     divers: [] as S['Diver'][],
     diverNames: {} as Record<string, S['DiverPublicName'][]>,
@@ -790,7 +809,11 @@ function createState(site: MockSite) {
   };
 }
 
-function snapshot(id: number, name: string, from: string, to: string, matched: number): S['Snapshot'] {
+function snapshot(id: number, name: string, from: string, to: string, held: MockFlow[]): S['Snapshot'] {
+  const flows = held.filter((flow) => {
+    const at = Date.parse(flow.observedAt ?? '');
+    return at >= Date.parse(from) && at < Date.parse(to);
+  });
   return {
     id: uuid(900 + id),
     publicId: `snp-${String(id).padStart(6, '0')}`,
@@ -809,7 +832,7 @@ function snapshot(id: number, name: string, from: string, to: string, matched: n
       exclusions: [{ systemId: systemId('Training Lab'), approvalReference: 'FICTIONAL-EXC-014' }],
       samplingRule: 'Every accepted flow in the window',
     },
-    summary: { flows: matched + 2, matched, segments: [] },
+    summary: { flows: flows.length, matched: flows.filter(({ matchStatus }) => matchStatus === 'matched').length, segments: [] },
     contentDigest: `sha256:${'cd'.repeat(32)}`,
   };
 }
@@ -836,15 +859,26 @@ const asset = (id: number, name: string, system: string | null, changes: Partial
 });
 
 const ASSETS: S['Asset'][] = [
-  asset(301, 'gw-payroll-01', 'Payroll', { assetClass: 'Gateway', endpoints: ['payroll.example.test:443'], software: ['Example Gateway Appliance 11.3 (installed)'] }),
-  asset(302, 'app-payroll-01', 'Payroll', { software: ['ExampleTLS 3.2', 'Payroll Server 9.4 (installed)'] }),
+  asset(301, 'gw-payroll-01', 'Payroll', { assetClass: 'Gateway', endpoints: ['payroll.example.test:443'], software: ['Example Crypto Module 3.1.4 (installed)', 'Example Gateway Appliance 11.3 (installed)'] }),
+  asset(302, 'app-payroll-01', 'Payroll', { software: ['ExampleTLS 3.2', 'Payroll Backend 7.3.0 (installed)', 'Payroll Server 9.4 (installed)'] }),
   asset(303, 'web-time-01', 'Timekeeping', { endpoints: ['timekeeping.example.test:443'] }),
   asset(304, 'batch-pay-01', 'Payroll', { clientGroup: 'payroll-clients', software: ['OpenJDK 17.0.9'] }),
-  asset(305, 'ws-011', null, { assetClass: 'Workstation', clientGroup: 'payroll-clients', software: ['Payroll Client 4.2.0 (installed)'] }),
+  asset(305, 'ws-011', null, { operatingSystem: 'Windows 11 Enterprise', assetClass: 'Workstation', clientGroup: 'payroll-clients', software: ['Payroll Client 4.2.0 (installed)'] }),
   asset(311, 'kiosk-04a', null, { assetClass: 'Workstation' }),
   asset(312, 'kiosk-04b', null, { assetClass: 'Workstation' }),
   asset(313, 'old-payroll-gw', 'Payroll', { retiredAt: '2026-06-01T00:00:00Z' }),
 ];
+
+/** What the software lists above call installed. The other lists of the sample that name software on a machine read it from here. */
+export const INSTALLED = ASSETS.filter(({ retiredAt }) => !retiredAt).flatMap(({ name: device, software }) =>
+  software.flatMap((text) => {
+    const [, product, release] = /^(.+) (\S+) \(installed\)$/.exec(text) ?? [];
+    return product && release ? [{ device, product, release }] : [];
+  }),
+);
+
+/** The machines of a system, by name. */
+export const machinesOf = (system: string) => ASSETS.filter((row) => row.systemName === system).map(({ name }) => name);
 
 export const assetId = (name: string) => ASSETS.find((row) => row.name === name)?.id;
 
@@ -935,8 +969,26 @@ const CERTIFICATES: S['Certificate'][] = [
     subjectKeyClassification: 'postQuantum',
     daysToExpiry: 395,
     notAfter: '2028-01-01T00:00:00Z',
+    // An export puts it on the gateway. Nobody has seen it there, so it is not in use.
+    observedUses: 1,
+    binding: 'Declared at 1 place, not seen in use.',
+    uses: [
+      {
+        ...{ role: 'serverLeaf', chainPosition: null, observationId: null, hostname: 'payroll.example.test', port: 443 },
+        ...{ evidenceState: 'declared', method: 'statement', observedAt: null },
+      },
+    ],
   }),
   certificate(1203, 'reports.example.test', { daysToExpiry: -12, notAfter: '2026-11-20T00:00:00Z' }),
+  // Renewed by a tool, and already shorter than any limit but the last. The status page is a second name on this server.
+  certificate(1207, 'status.example.test', {
+    ...presented('serverLeaf', 0, 'timekeeping.example.test'),
+    issuerCommonName: 'Example Public TLS CA 1',
+    issuer: PUBLIC,
+    notBefore: '2026-11-01T00:00:00Z',
+    notAfter: '2027-01-30T00:00:00Z',
+    daysToExpiry: 60,
+  }),
   certificate(1204, 'timekeeping.example.test', {
     ...presented('serverLeaf', 0, 'timekeeping.example.test'),
     issuerCommonName: 'Example Test Post-Quantum CA',
@@ -950,7 +1002,6 @@ const CERTIFICATES: S['Certificate'][] = [
     notAfter: '2027-07-02T00:00:00Z',
   }),
   certificate(1205, 'Example Test Issuing CA', {
-    ...presented('intermediate', 1, 'reports.example.test'),
     issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
@@ -959,22 +1010,12 @@ const CERTIFICATES: S['Certificate'][] = [
   }),
   // The kind of authority that is still trusted when a threat date such as 2035 comes.
   certificate(1206, 'Example Test Root CA', {
-    ...presented('root', 2, 'reports.example.test'),
     issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
     subjectKeyBits: 4096,
     daysToExpiry: 6970,
     notAfter: '2046-01-01T00:00:00Z',
-  }),
-  // Renewed by a tool, and already shorter than any limit but the last.
-  certificate(1207, 'status.example.test', {
-    ...presented('serverLeaf', 0, 'status.example.test'),
-    issuerCommonName: 'Example Public TLS CA 1',
-    issuer: PUBLIC,
-    notBefore: '2026-11-01T00:00:00Z',
-    notAfter: '2027-01-30T00:00:00Z',
-    daysToExpiry: 60,
   }),
 ];
 
@@ -1147,7 +1188,7 @@ function cryptoUses(flows: MockFlow[], west: boolean): S['CryptoUse'][] {
         evidenceState: 'observed',
         method: 'packet',
         subjectKind: 'segment',
-        subject: `${first.matched.serviceName} / ${first.matched.segmentName}`,
+        subject: [first.matched.serviceName, first.matched.segmentName].filter(Boolean).join(' / '),
         serviceId: first.serviceId ?? null,
         segmentId: first.segmentId ?? null,
         provider: [...new Set(own.map((flow) => flow.client.release ?? 'unknown client'))].join(', '),
@@ -1275,7 +1316,7 @@ export function createG2(more = false) {
   async function handle(context: G2Context): Promise<Response | undefined> {
     const { request, user, site, segments, params, window, json, fail } = context;
     const [resource = '', id, child] = segments;
-    const now = new Date().toISOString();
+    const now = NOW;
     const write = request.method !== 'GET';
     const me = { roles: user.roles, entitlements: { evidence: user.evidence, export: false, approval: !!user.approval } };
     const state = states.get(site.ref.code) ?? createState(site);
@@ -1437,8 +1478,8 @@ export function createG2(more = false) {
                 environment: 'Production',
                 lifecycle: 'Operational',
                 criticality: row.criticality,
-                highValue: row.name === 'Payroll' ? true : null,
-                dataSensitivityEndDate: row.name === 'Payroll' ? '2040-12-31' : null,
+                highValue: HIGH_VALUE[row.name] === undefined ? null : HIGH_VALUE[row.name] === 'true',
+                dataSensitivityEndDate: SECRET_UNTIL[row.name] ?? null,
                 owner: row.owner,
                 services: site.services.filter((service) => service.name === row.name).length,
                 assets: ASSETS.filter((item) => item.systemName === row.name && !item.retiredAt).length,
@@ -1458,7 +1499,7 @@ export function createG2(more = false) {
         const outliving = items
           .filter(
             (row) =>
-              row.uses.some(({ role }) => role === 'root' || role === 'intermediate') &&
+              row.issuer?.isAuthority &&
               row.subjectKeyClassification === 'classical' &&
               Date.parse(row.notAfter ?? '') > Date.parse(threat?.date ?? ''),
           )
@@ -1591,7 +1632,7 @@ export function createG2(more = false) {
         }
         const found = state.findings.find(({ summary }) => summary.id === body.findingId);
         if (!found) return missing();
-        if (Date.parse(String(body.expiresAt)) <= Date.now()) {
+        if (Date.parse(String(body.expiresAt)) <= Date.parse(NOW)) {
           return fail(422, 'expiry_in_past', 'Invalid', 'An exception must expire in the future.');
         }
         if (tooFar(body.expiresAt)) return fail(422, 'expiry_too_far', 'Invalid', 'An exception expires within 366 days.');
@@ -1756,9 +1797,9 @@ export function createG2(more = false) {
           return json({
             baseline: baseline.publicId,
             current: current.publicId,
-            flowsOnlyInBaseline: moved ? 12 : 0,
+            flowsOnlyInBaseline: moved ? site.flows.length : 0,
             flowsOnlyInCurrent: 0,
-            flowsInBoth: moved ? 0 : 12,
+            flowsInBoth: moved ? 0 : site.flows.length,
             selectionChanged: 0,
             completionChanged: 0,
             changedFlowIds: [],
@@ -1776,12 +1817,7 @@ export function createG2(more = false) {
             String(body.name),
             String(body.from),
             String(body.to),
-            site.flows.filter(
-              (flow) =>
-                flow.serviceId &&
-                Date.parse(flow.observedAt ?? '') >= Date.parse(String(body.from)) &&
-                Date.parse(flow.observedAt ?? '') < Date.parse(String(body.to)),
-            ).length,
+            site.flows,
           ),
           createdBy: user.subject,
           createdAt: now,
@@ -1947,7 +1983,7 @@ export function createG2(more = false) {
         if (!write) return json({ items: state.divers });
         const install = (): S['DiverInstall'] => {
           const token = `${site.ref.code}.mock-token-${next()}`;
-          return { token, path: `/divers/install/${token}`, expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+          return { token, path: `/divers/install/${token}`, expiresAt: new Date(Date.parse(NOW) + 3_600_000).toISOString() };
         };
         if (!id) {
           if (!user.roles.includes('platformAdministrator')) {
@@ -2214,7 +2250,7 @@ export function createG2(more = false) {
 const placement = ({ priority: { override } }: S['FindingSummary']) =>
   override ? (override.placement === 'first' ? -1 : 1) : 0;
 
-const tooFar = (expiresAt: unknown) => Date.parse(String(expiresAt)) > Date.now() + 366 * 86_400_000;
+const tooFar = (expiresAt: unknown) => Date.parse(String(expiresAt)) > Date.parse(NOW) + 366 * 86_400_000;
 const WHERE_TO_STORE =
   'Ask the person who runs the COVE server to store it: one file that holds only the password or key, in the server\'s folder for credentials (.local/connection-keys with Docker Compose; an entry in the Secret named by connectors.existingSecret with Helm). The name of that file is the name to write here.';
 

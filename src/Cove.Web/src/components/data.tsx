@@ -207,11 +207,26 @@ export function Tabs({ name, tabs, more = [] }: { name: string; tabs: readonly T
   const { pathname } = useLocation();
   const chosen = more.find(({ path }) => path === pathname);
   // On a phone the row is wider than the page: the view that is open starts in sight, and so does what takes the focus.
+  // It moves at once and without motion, again when the row gets another width and when a late typeface widens the tabs.
   const row = useRef<HTMLElement>(null);
+  const views = [...tabs, ...more].map(({ path }) => path).join(' ');
   useEffect(() => {
-    const current = row.current?.querySelector('[aria-current]');
-    if (row.current && current) showInRow(row.current, current);
-  }, [pathname]);
+    const nav = row.current;
+    if (!nav) return;
+    const show = () => {
+      const current = nav.querySelector('[aria-current], [data-current]');
+      if (current) showInRow(nav, current);
+    };
+    show();
+    let left = false;
+    void document.fonts?.ready.then(() => left || show());
+    const sized = 'ResizeObserver' in window ? new ResizeObserver(show) : undefined;
+    sized?.observe(nav);
+    return () => {
+      left = true;
+      sized?.disconnect();
+    };
+  }, [pathname, views]);
   return (
     <nav
       ref={row}
@@ -241,6 +256,7 @@ export function Tabs({ name, tabs, more = [] }: { name: string; tabs: readonly T
         <select
           aria-label={`More ${name.toLowerCase()}`}
           value={chosen?.path ?? ''}
+          data-current={chosen ? true : undefined}
           onChange={(event) => event.target.value && void navigate(scoped(event.target.value))}
           className={`tab mb-0 border-0 border-b-3 bg-transparent px-2 py-1.5 -outline-offset-2 ${chosen ? 'border-navy font-semibold' : 'border-transparent text-muted hover:bg-blue-tint'}`}
         >
