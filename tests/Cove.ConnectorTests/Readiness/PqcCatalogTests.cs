@@ -159,7 +159,8 @@ public sealed class PqcCatalogTests
     [Theory]
     [InlineData("OpenSSH_9.6p1 Ubuntu-3ubuntu13", Takes.SettingOnly)]
     [InlineData("OpenSSH_10.0p2 Debian-7", Takes.SettingOnly)]
-    [InlineData("OpenSSH_8.7", Takes.Upgrade)]
+    [InlineData("OpenSSH_8.4p1", Takes.Upgrade)]
+    [InlineData("OpenSSH_8.5", Takes.SettingOnly)]
     [InlineData("OpenSSH_for_Windows_9.5", Takes.Upgrade)]
     [InlineData("dropbear_2022.83", Takes.Upgrade)]
     [InlineData("dropbear", Takes.NotKnown)]
@@ -172,9 +173,24 @@ public sealed class PqcCatalogTests
         Assert.All(takes.Basis, b => Assert.Equal(OnRecord.Greeting, b.Where));
     }
 
+    [Theory]
+    // Release notes: sntrup761 since 8.5, off by default; on the default list since 8.9.
+    [InlineData("8.4", "Upgrade to an operating system release with OpenSSH 9.9 or later.")]
+    [InlineData("8.7", "OpenSSH 8.7 can. Add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config. If the server refuses that name, upgrade the operating system instead.")]
+    [InlineData("8.9", "OpenSSH 8.9 can. It is on by default, so check KexAlgorithms in sshd_config and the system-wide crypto policy.")]
+    public void OpenSSH_is_told_what_its_version_needs(string version, string step) => Assert.Equal(step, Ssh(On($"OpenSSH_{version}", null, OnRecord.Greeting)).Step);
+
+    [Theory]
+    [InlineData("19.21.0", "Upgrade to Oracle Database 23.26.1 or later.")]
+    [InlineData("23.26.0", "Oracle Database 23.26.0 can. Put ml-kem first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.")]
+    [InlineData("23.26.1", "Oracle Database 23.26.1 can. Hybrid comes first by default, so check whether TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora was changed.")]
+    public void Oracle_Database_is_told_what_its_version_needs(string version, string step) => Assert.Equal(step, Tls(On($"Oracle Database {version}")).Step);
+
     /// <summary>The scan writes advice of its own into the result. Both read the same greeting, so they have to agree.</summary>
     [Theory]
     [InlineData("8.0p1")]
+    [InlineData("8.4p1")]
+    [InlineData("8.5p1")]
     [InlineData("8.9p1")]
     [InlineData("9.0")]
     [InlineData("9.6p1")]

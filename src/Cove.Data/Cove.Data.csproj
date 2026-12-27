@@ -25,6 +25,8 @@
     <EmbeddedResource Include="Policy/Templates/*.json" LogicalName="Cove.PolicyTemplates.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Planning/obligation-library.json" LogicalName="Cove.obligation-library.json" />
     <EmbeddedResource Include="Certificates/public-roots.json" LogicalName="Cove.public-roots.json" />
+    <!-- The license of that list asks for its text wherever the list goes, so it is published beside the programs, and so is in the image. -->
+    <Content Include="Certificates/CDLA-Permissive-2.0.txt" Link="licenses/CDLA-Permissive-2.0.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

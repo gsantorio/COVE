@@ -28,6 +28,13 @@ public sealed class ObligationLibraryTests
     }
 
     [Fact]
+    public void A_day_the_source_does_not_name_is_called_ours()
+    {
+        foreach (var (key, words) in new[] { ("us-m-26-15-plan", "is our count"), ("nist-ir-8547-2030", "is our reading"), ("nist-ir-8547-2035", "is our reading"), ("pci-dss-12-3-3", "not read at the source") })
+            Assert.Contains(words, ObligationLibrary.DraftOf(ObligationLibrary.Current.Items.Single(i => i.Key == key)).Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_draft_fits_the_limits_of_an_obligation_and_keeps_source_and_date()
     {
         foreach (var i in ObligationLibrary.Current.Items)

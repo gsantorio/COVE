@@ -1,7 +1,7 @@
 {
   "version": "2026.12-1",
   "readOn": "2026-12-27",
-  "about": "Which product versions can do quantum-safe key exchange. 'match' finds the product in the names that inventories and SSH greetings hold, and its group v reads the version. 'first' lists the first version of each release line that can; a line without an entry needs the last one. 'byDefault' and 'signatures' read the same way. 'distribution': true marks a system that carries changes back into older package numbers, so only its own release counts. 'setting' turns it on; 'offByChoice' is what to check instead where it is on by default. 'release' is what a version of this product looks like; anything else, such as a kernel version, is not read as one. 'ended' is the day support ended for every release the row matches. 'moveTo' names what to go to. Every row was read at its source on the day in 'readOn'.",
+  "about": "Which product versions can do quantum-safe key exchange. 'match' finds the product in the names that inventories and SSH greetings hold, and its group v reads the version. 'first' lists the first version of each release line that can; a line without an entry needs the last one. 'byDefault' and 'signatures' read the same way. 'distribution': true marks a system that carries changes back into older package numbers, so only its own release counts. 'setting' turns it on; 'offByChoice' is what to check instead where it is on by default. 'release' is what a version of this product looks like; anything else, such as a kernel version, is not read as one. 'ended' is the day support ended for every release the row matches. 'moveTo' names what to go to. Every row was read at its source on the day in 'readOn'; 'note' says where a value is a conclusion and not the source's own statement.",
   "products": [
     {
       "id": "openssl",
@@ -92,7 +92,7 @@
         "1.40.0"
       ],
       "setting": "Look for ecdh_curves in the TLS settings, and add X25519MLKEM768 to it.",
-      "note": "1.40.0 is the first version that offers it by default. Some earlier versions accept the group when ecdh_curves names it.",
+      "note": "1.40.0 is the first version that offers it by default. Whether an earlier one accepts the group in ecdh_curves was not confirmed at the source.",
       "source": "https://www.envoyproxy.io/docs/envoy/latest/version_history/v1.40/v1.40.0",
       "readOn": "2026-12-27"
     },
@@ -128,13 +128,18 @@
       "match": "^Oracle (AI )?Database\\D{0,40}(?<v>\\d+(\\.\\d+)*)",
       "not": "Client",
       "first": [
+        "23.26.0"
+      ],
+      "byDefault": [
         "23.26.1"
       ],
       "signatures": [
         "23.26.0"
       ],
-      "setting": "Put hybrid first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.",
-      "note": "Oracle plans it for 19c in a release update.",
+      "setting": "Put ml-kem first in TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora.",
+      "offByChoice": "Hybrid comes first by default, so check whether TLS_KEY_EXCHANGE_GROUPS in sqlnet.ora was changed.",
+      "moveTo": "Oracle Database 23.26.1",
+      "note": "23.26.0 brings ML-KEM alone, 23.26.1 adds the hybrid. Both need TLS 1.3. Oracle plans it for 19c in a release update.",
       "source": "https://www.oracle.com/security/database-security/crypto-roadmap/",
       "readOn": "2026-12-27"
     },
@@ -153,7 +158,7 @@
         "27"
       ],
       "setting": "Look for jdk.tls.namedGroups or a list of groups in the application, and add X25519MLKEM768 to it.",
-      "note": "For Java 27 see https://openjdk.org/jeps/527",
+      "note": "The source is Oracle’s page. The OpenJDK source of 25.0.5 has the same default: https://github.com/openjdk/jdk25u/blob/jdk-25.0.5-ga/src/java.base/share/classes/sun/security/ssl/NamedGroup.java. The pages of other vendors were not read. For Java 27 see https://openjdk.org/jeps/527",
       "source": "https://www.oracle.com/java/technologies/javase/25-0-5-relnotes.html",
       "readOn": "2026-12-27"
     },
@@ -194,16 +199,17 @@
       "match": "^OpenSSH(_(?<v>\\d+(\\.\\d+)*)|\\b)",
       "not": "for_Windows|for Windows|Client",
       "first": [
-        "9.0"
+        "8.5"
       ],
       "byDefault": [
-        "9.0"
+        "8.9"
       ],
       "signatures": [
         "10.6"
       ],
-      "setting": "Check KexAlgorithms in sshd_config and the system-wide crypto policy.",
-      "note": "9.0 offers sntrup761. 9.9 adds ML-KEM, the NIST standard. 10.6 is the first with a quantum-safe host key type switched on.",
+      "setting": "Add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config. If the server refuses that name, upgrade the operating system instead.",
+      "offByChoice": "It is on by default, so check KexAlgorithms in sshd_config and the system-wide crypto policy.",
+      "note": "8.5 brings sntrup761, off by default. 8.9 offers it by default. 9.9 adds ML-KEM, the NIST standard. 10.6 is the first with a quantum-safe host key type switched on.",
       "moveTo": "an operating system release with OpenSSH 9.9",
       "source": "https://www.openssh.com/releasenotes.html",
       "readOn": "2026-12-27"
@@ -260,7 +266,8 @@
       "first": [
         "17.5.1"
       ],
-      "setting": "Add X25519MLKEM768 to the DH groups of a cipher rule, and use that rule in the client SSL profile.",
+      "setting": "Add X25519MLKEM768 to the DH groups of a cipher rule, after the classic groups, put the rule in a cipher group, and select that group in the client SSL profile.",
+      "note": "Up to 17.5.1.6, TLS 1.2 connections fail when X25519MLKEM768 stands before the classic groups: https://cdn.f5.com/product/bugtracker/ID2064505.html",
       "source": "https://techdocs.f5.com/en-us/bigip-17-5-1/big-ip-release-notes/big-ip-new-features.html",
       "readOn": "2026-12-27"
     },
@@ -468,7 +475,7 @@
         "13"
       ],
       "setting": "Look for a list of groups set by the server's own configuration, such as ssl_ecdh_curve in nginx, and add X25519MLKEM768 to it.",
-      "note": "Debian 13 brings OpenSSL 3.5.",
+      "note": "Debian’s page states only that 13 brings OpenSSL 3.5. The rest is our conclusion from what OpenSSL 3.5 does by default.",
       "source": "https://www.debian.org/releases/trixie/release-notes/whats-new.en.html",
       "readOn": "2026-12-27"
     },
@@ -508,7 +515,7 @@
         "16.0"
       ],
       "setting": "Check the system-wide crypto policy and the server's own list of groups.",
-      "note": "SUSE Linux Enterprise Server 16.0 brings OpenSSL 3.5.",
+      "note": "SUSE’s page states OpenSSL 3.5 with ML-KEM and ML-DSA. It does not say whether servers offer them by default.",
       "source": "https://www.suse.com/c/what-is-new-in-suse-linux-enterprise-server-16-0",
       "readOn": "2026-12-27"
     },
@@ -542,7 +549,7 @@
         "15.0"
       ],
       "setting": "Look for a list of groups set by the server's own configuration, such as ssl_ecdh_curve in nginx, and add X25519MLKEM768 to it.",
-      "note": "FreeBSD 15.0 brings OpenSSL 3.5.",
+      "note": "FreeBSD’s page states only that 15.0 brings OpenSSL 3.5. The rest is our conclusion from what OpenSSL 3.5 does by default.",
       "source": "https://www.freebsd.org/releases/15.0R/relnotes/",
       "readOn": "2026-12-27"
     }
