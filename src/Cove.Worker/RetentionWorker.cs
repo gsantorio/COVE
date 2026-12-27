@@ -7,18 +7,13 @@ namespace Cove.Worker;
 
 /// <summary>
 /// Runs the configured retention once an hour. Any number of replicas may run it: batches are serialized by the hold lock.
-/// Without a legal hold register it deletes nothing and says so once.
+/// Without a legal hold register it deletes no data and says so once. Request keys past their end are no data: they go in any case.
 /// </summary>
 public sealed class RetentionWorker(IServiceScopeFactory scopes, ILegalHoldRegister holds, CoveOptions options, ILogger<RetentionWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.Retention.Any) return;
-        if (!holds.Available)
-        {
-            log.LogWarning("Retention is configured, but this release has no legal hold register. Nothing is deleted.");
-            return;
-        }
+        if (options.Retention.Any && !holds.Available) log.LogWarning("Retention is configured, but this release has no legal hold register. Nothing is deleted.");
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await TickAsync(stoppingToken); }
@@ -35,12 +30,14 @@ public sealed class RetentionWorker(IServiceScopeFactory scopes, ILegalHoldRegis
         await using (var scope = scopes.CreateAsyncScope())
             siteIds = await scope.ServiceProvider.GetRequiredService<CoveDbContext>().Sites.AsNoTracking().Select(s => s.Id).ToListAsync(ct);
         var deleted = 0;
-        foreach (var siteId in siteIds)
+        await SitePass.RunAsync(siteIds, log, ct, async siteId =>
         {
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<SiteContext>().Set(siteId, "worker:retention", "system");
-            deleted += await scope.ServiceProvider.GetRequiredService<RetentionPurge>().RunAsync(ct);
-        }
+            var purge = scope.ServiceProvider.GetRequiredService<RetentionPurge>();
+            deleted += await purge.ExpiredRequestKeysAsync(ct);
+            if (options.Retention.Any && holds.Available) deleted += await purge.RunAsync(ct);
+        });
         return deleted;
     }
 }
