@@ -9,6 +9,7 @@ import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
 import { EU_ROADMAP, euRisk, PQC_HANDBOOK } from '../lib/euRisk';
 import { formatDate, formatDayOf, label, plural } from '../lib/format';
+import { impactText } from '../lib/concentration';
 import { useScope, useUrlState } from '../lib/scope';
 import { missingText, spanText } from '../lib/threat';
 import { List, NoMatch, Total } from './Inventory';
@@ -34,6 +35,10 @@ function Stated({ value: stated, text = (value) => value }: { value: S['StatedVa
 
 const yesNo = (value: string) => (value === 'true' ? 'Yes' : value === 'false' ? 'No' : value);
 
+/** For a service the inventory has no impact, only how critical the CMDB calls it. That is another fact, so it is named. */
+const impactOf = ({ value, source }: { value: string; source: string | null }) =>
+  source === 'inventory' ? `Criticality: ${value}` : impactText(value.toLowerCase());
+
 const DESIGNATIONS: Column<S['Designation']>[] = [
   {
     header: 'System or service',
@@ -48,7 +53,12 @@ const DESIGNATIONS: Column<S['Designation']>[] = [
   { header: 'High value', cell: (row) => <Stated value={row.highValue} text={yesNo} /> },
   { header: 'Mission', kind: 'wrap', cell: (row) => <Stated value={row.mission} /> },
   { header: 'Environment', cell: (row) => <Stated value={row.environment} /> },
-  { header: 'Business impact', cell: (row) => <Stated value={row.impact} /> },
+  {
+    header: 'Business impact',
+    cell: (row) => (
+      <Stated value={row.impact} text={(value) => impactOf({ ...row.impact, value })} />
+    ),
+  },
   { header: 'Data sensitive until', cell: (row) => <Stated value={row.sensitivityEndDate} text={formatDayOf} /> },
   { header: 'Missing', kind: 'wrap', cell: (row) => <List items={row.missing.map(label)} empty="Nothing" /> },
 ];
@@ -71,12 +81,13 @@ export function Designations() {
   // Choices come from what is stated in this site, so a filter never offers a value that cannot match.
   // The API ignores case, so two spellings of one value are one choice.
   const choices = (name: 'mission' | 'environment' | 'impact') => {
-    const values = new Map<string, string>();
+    const values = new Map<string, { value: string; text: string }>();
     for (const row of all.data?.items ?? []) {
-      const { value } = row[name];
-      if (value !== null && !values.has(value.toLowerCase())) values.set(value.toLowerCase(), value);
+      const { value, source } = row[name];
+      if (value !== null && !values.has(value.toLowerCase()))
+        values.set(value.toLowerCase(), { value, text: name === 'impact' ? impactOf({ value, source }) : value });
     }
-    return [...values.values()].sort().map((value) => ({ value, text: value }));
+    return [...values.values()].sort((a, b) => a.text.localeCompare(b.text));
   };
   return (
     <>

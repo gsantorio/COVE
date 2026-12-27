@@ -261,9 +261,12 @@ function connectedFrom(site: MockSite, serviceId: string, inWindow: MockFlow[]):
     byDay: [],
     destinations: [...Map.groupBy(flows, nameOf)]
       .map(([name, own]): S['TrafficGroup'] => {
-        const { none: _, ...counts } = trafficCounts(own);
+        const { quantumSafe, notQuantumSafe, unreadable, notEncrypted } = trafficCounts(own);
         const to = own[0]?.serviceId ?? null;
-        return { ...{ name, serviceId: to, systemName: to && name, outside: to === OUTSIDE_ID, connections: own.length }, ...counts };
+        return {
+          ...{ name, serviceId: to, systemName: to && name, outside: to === OUTSIDE_ID, connections: own.length },
+          ...{ quantumSafe, notQuantumSafe, unreadable, notEncrypted },
+        };
       })
       .sort((a, b) => b.connections - a.connections),
     moreDestinations: 0,

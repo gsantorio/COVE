@@ -264,6 +264,8 @@ export function presentedAt(certificates: readonly Certificate[]): Map<string, C
     for (const use of certificate.uses) {
       // A server also sends the authorities above its own certificate. Only its own one is the endpoint's.
       if (!use.hostname || use.port == null || AUTHORITY_ROLES.has(use.role)) continue;
+      // An export says where a certificate should be. Only a source that saw it there says what the endpoint presents.
+      if (use.evidenceState === 'declared') continue;
       const address = `${use.hostname.toLowerCase()}:${use.port}`;
       const at = use.observedAt ?? '';
       if (at >= (presented.get(address)?.at ?? '')) presented.set(address, { certificate, at });
