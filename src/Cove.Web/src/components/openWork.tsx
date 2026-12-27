@@ -26,15 +26,20 @@ export const WORK_TYPES = [
 ] as const satisfies readonly S['WorkType'][];
 export const WORK_TYPE_OPTIONS = WORK_TYPES.map((value) => ({ value, text: label(value) }));
 
-/** Every open finding and work item of the site. Undefined until both are read, and for a role that may not read them. */
-export function useOpenWork(): (OpenWork & { cut: boolean }) | undefined {
+/** Every open finding and work item of the site. */
+export const useOpenWork = () => useOpenWorkState().work;
+
+/** `work` is undefined until both are read, when that failed, and for a role that may not read them. */
+export function useOpenWorkState(): { pending: boolean; work: (OpenWork & { cut: boolean }) | undefined } {
   const { site, me, asOf } = useScope();
   // Work is about today, so a look at the past says nothing of it.
   const enabled = can(me, 'findings.read') && !asOf;
   const findings = useQuery({ ...findingsQuery(site, { status: 'active' }), enabled });
   const items = useQuery({ ...workItemsQuery(site, { status: 'active' }), enabled });
-  if (!enabled || !findings.data || !items.data) return undefined;
-  return { findings: findings.data.items, items: items.data.items, cut: findings.data.cut || items.data.cut };
+  const work = findings.data &&
+    items.data && { findings: findings.data.items, items: items.data.items, cut: findings.data.cut || items.data.cut };
+  // A query that is switched off keeps what an earlier page read.
+  return { pending: enabled && (findings.isPending || items.isPending), work: enabled ? work : undefined };
 }
 
 /** What is open for one system. A service that belongs to no system is known by its own name. */

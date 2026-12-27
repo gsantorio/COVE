@@ -27,7 +27,7 @@ import { Dial } from '../components/dial';
 import { ServerTrend } from '../components/serverTrend';
 import { ATTENTION, SOURCE_STATE } from '../components/sourceDetail';
 import { TrafficFigures, useTraffic } from '../components/traffic';
-import { covered, useOpenWork, workOf, type OpenWork } from '../components/openWork';
+import { covered, useOpenWorkState, workOf, type OpenWork } from '../components/openWork';
 import { OwnCertificateNotice } from '../components/ownCertificate';
 import { Badge, ErrorNotice, Skeleton, type Tone } from '../components/ui';
 import { TakesFigure } from '../components/whatItTakes';
@@ -99,7 +99,7 @@ function Summary() {
   // A goal is about today, so a look at the past says nothing of it.
   const goals = useQuery({ ...pressingGoalQuery(scope.site), enabled: can(scope.me, 'plan.read') });
   const goal = scope.asOf ? null : goals.data?.goal;
-  const work = useOpenWork();
+  const { work, pending: readingWork } = useOpenWorkState();
   // The server chart always shows a month up to the end of the chosen window, so a one-day window still has a past.
   const month = { ...scope, from: new Date(Date.parse(scope.to) - 30 * DAY_MS).toISOString().replace('.000Z', 'Z') };
   const history = useQuery(capabilityHistoryQuery(month));
@@ -108,7 +108,9 @@ function Summary() {
     capability.isPending ||
     readiness.isPending ||
     (seesCertificates && certificates.isPending) ||
-    (connections && divers.isPending)
+    (connections && divers.isPending) ||
+    // It can change the next step, and a button must not become another one under the pointer.
+    readingWork
   )
     return (
       <>
