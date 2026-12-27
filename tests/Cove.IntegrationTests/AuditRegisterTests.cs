@@ -20,7 +20,7 @@ public sealed class AuditRegisterTests(CoveFixture fx)
 
     private static async Task<string> ReportAsync(CoveClient c, string site, string kind, string format = "json")
     {
-        var id = (await SendAsync(c, HttpMethod.Post, site, "/api/v1/reports", new { kind, format, from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z", asOf = "2099-01-01T00:00:00Z" }, HttpStatusCode.Accepted)).GetProperty("id").GetString();
+        var id = (await SendAsync(c, HttpMethod.Post, site, "/api/v1/reports", new { kind, format, from = "2026-12-01T00:00:00Z", to = "2026-12-02T00:00:00Z" }, HttpStatusCode.Accepted)).GetProperty("id").GetString();
         for (var i = 0; i < 240; i++)
         {
             var job = await c.GetAsync(site, "/api/v1/reports/" + id);
@@ -63,6 +63,12 @@ public sealed class AuditRegisterTests(CoveFixture fx)
     {
         var (ana, eli) = (await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:eli.east"));
         var names = (await ana.GetAsync("west", "/api/v1/services?" + CoveFixture.Window)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("name").GetString()!).ToList();
+        // East has its own connections to payroll.example.test, so a host name proves nothing. Names, devices and fingerprints do.
+        var westOnly = new HashSet<string>(names, StringComparer.Ordinal);
+        westOnly.ExceptWith((await eli.GetAsync("east", "/api/v1/services?" + CoveFixture.Window)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("name").GetString()!));
+        Assert.Contains("Payroll", westOnly);
+        foreach (var row in Rows(Sections(await ReportAsync(ana, "west", "certificateRegister")), "certificates"))
+            westOnly.UnionWith(new[] { Text(row, "sha256"), Text(row, "device") }.OfType<string>());
         var payroll = "";
         foreach (var kind in new[] { "federalInventory", "protocolRegister", "certificateRegister", "federalPlan" })
         {
@@ -93,8 +99,9 @@ public sealed class AuditRegisterTests(CoveFixture fx)
             // The same data gives the same sections; the request number and the time differ.
             Assert.Equal(JsonDocument.Parse(west).RootElement.GetProperty("sections").GetRawText(), JsonDocument.Parse(await ReportAsync(ana, "west", kind)).RootElement.GetProperty("sections").GetRawText());
             var east = await ReportAsync(eli, "east", kind);
-            Assert.DoesNotContain("Payroll", east, StringComparison.Ordinal);
-            Assert.DoesNotContain("payroll", east, StringComparison.Ordinal);
+            Assert.All(westOnly, value => Assert.DoesNotContain("\"" + value + "\"", east, StringComparison.Ordinal));
+            if (kind == "protocolRegister")
+                Assert.Equal((await eli.GetAsync("east", "/api/v1/observations?" + CoveFixture.Window)).GetProperty("total").GetInt32(), Rows(Sections(east), "inUse").Sum(r => r.GetProperty("connections").GetInt32()));
         }
     }
 }
