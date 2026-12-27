@@ -59,7 +59,11 @@ public static class PlanEndpoints
             var installed = await q.InstalledSoftwareAsync(Id(http, "serviceId"), ct);
             return Results.Ok(new WorkEndpoints.ListDto<InstalledSoftwareDto>(installed, installed.Count, installed.Count >= PlanningQueries.MaxFacts));
         }).Require(Permissions.ReadDetail);
-        api.MapGet("/build-dependencies", async (PlanningQueries q, CancellationToken ct) => Results.Ok(List(await q.BuildDependenciesAsync(ct)))).Require(Permissions.ReadDetail);
+        api.MapGet("/build-dependencies", async (PlanningQueries q, CancellationToken ct) =>
+        {
+            var built = await q.BuildDependenciesAsync(ct);
+            return Results.Ok(new WorkEndpoints.ListDto<BuildDependencyDto>(built, built.Count, built.Count >= PlanningQueries.MaxFacts));
+        }).Require(Permissions.ReadDetail);
 
         // ---------- Obligations ----------
         api.MapGet("/obligations", async (PlanningQueries q, CancellationToken ct) => Results.Ok(await q.ObligationsAsync(ct))).Require(Permissions.ReadPlan);

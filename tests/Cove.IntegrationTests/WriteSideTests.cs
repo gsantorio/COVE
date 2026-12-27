@@ -146,6 +146,16 @@ public sealed class WriteSideTests(CoveFixture fx)
         Assert.Equal((ids[kept], Day.AddDays(3)), await PresentedAsync(Day.AddDays(4)));
         Assert.Equal((ids[kept], Day.AddDays(5)), await PresentedAsync(Day.AddDays(6)));
 
+        // The Servers page names the certificate that the System page names.
+        await InAsync(async (_, db) =>
+        {
+            var endpoint = await db.Endpoints.SingleAsync(e => e.Hostname == "keeps.example.test");
+            db.Add(new ServiceSegment { NativeKey = "clients", ServiceId = service.Id, ServiceNativeKey = service.NativeKey, Name = "Clients", InitiatorClientGroup = "clients", TargetAssetNativeKey = "keeps", TargetAssetId = endpoint.AssetId, TargetEndpointId = endpoint.Id, TargetHostname = endpoint.Hostname, TargetPort = 443, TargetTransport = "TCP", SourceInstanceId = source.Id, FirstKnownAt = Now, UpdatedAt = Now });
+            return await db.SaveChangesAsync() + await db.Certificates.Where(c => c.Sha256 == between).ExecuteUpdateAsync(u => u.SetProperty(c => c.SubjectKeyBits, 3072));
+        });
+        async Task<int?> KeyAsync(DateTimeOffset to) => Assert.Single((await InAsync((sp, _) => sp.GetRequiredService<ScopeQueries>().CapabilityAsync(new QueryWindow(null, to, DateTimeOffset.UtcNow), default))).Endpoints).Authentication?.KeyBits;
+        Assert.Equal((3072, 2048, 2048), (await KeyAsync(Day.AddDays(1.5)), await KeyAsync(Day.AddDays(4)), await KeyAsync(Day.AddDays(6))));
+
         // Two rows stand for all sightings, so the list counts places and not rows.
         var listed = (await InAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, ids[kept], default))).Single();
         Assert.Equal((1, "Seen in use at 1 place.", Day.AddDays(5)), (listed.ObservedUses, listed.Binding, Assert.Single(listed.Uses).ObservedAt));
@@ -226,6 +236,22 @@ public sealed class WriteSideTests(CoveFixture fx)
         Assert.Contains("holds earlier versions", Assert.Single(await InAsync((_, db) => db.ImportRowOutcomes.Where(o => o.ImportRunId == old.Id && o.Code == "older_snapshot").Select(o => o.Message!).ToListAsync())), StringComparison.Ordinal);
         await CsvAsync(("srv-a", 2), ("srv-b", 1));
         Assert.Equal(2, await ServersAsync());
+    }
+
+    [Fact]
+    public async Task A_time_in_the_far_future_that_was_put_right_does_not_make_every_later_file_older()
+    {
+        await SiteAsync();
+        var source = Source("cmdb.snapshot", "installed", authoritative: true);
+        await InAsync(async (_, db) => { db.Add(source); return await db.SaveChangesAsync(); });
+        Task<ImportRun> CsvAsync(params (string Name, string Updated, int Version)[] rows) => ImportAsync(source.Id, "cmdb.snapshot", "sys_id,name,sys_class_name,sys_updated_on,sys_mod_count\n"
+            + string.Concat(rows.Select(r => $"{r.Name.PadLeft(32, '0')},{r.Name},cmdb_ci_server,{r.Updated} 09:00:00,{r.Version}\n")), complete: true, format: "csv", options: new { table = "cmdb_ci" });
+
+        await CsvAsync(("srv-a", "2062-11-21", 1), ("srv-b", "2026-11-21", 1), ("srv-c", "2026-11-21", 1));
+        await CsvAsync(("srv-a", "2026-11-22", 2), ("srv-b", "2026-11-21", 1), ("srv-c", "2026-11-21", 1));
+        var last = await CsvAsync(("srv-a", "2026-11-23", 3), ("srv-b", "2026-11-21", 1));
+        Assert.False(await InAsync((_, db) => db.ImportRowOutcomes.AnyAsync(o => o.ImportRunId == last.Id && o.Code == "older_snapshot")));
+        Assert.Equal(["srv-a", "srv-b"], await InAsync((_, db) => db.Assets.Where(a => a.RetiredAt == null).OrderBy(a => a.Name).Select(a => a.Name).ToListAsync()));
     }
 
     // ---------- 4: policy checks after an import ----------

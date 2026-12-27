@@ -42,6 +42,48 @@ public class CycloneDxImportTests
         Assert.Equal(rows.Count, rows.Select(r => r.Record!.NativeKey).Distinct().Count());
     }
 
+    /// <summary>
+    /// The digests that release 0.6.0 gave to these two bills, taken from its own code. A bill imported then and sent again unchanged has to be a
+    /// duplicate, so a field that is kept since then stays out of the digest. Never change a value here to make the test pass.
+    /// </summary>
+    [Fact]
+    public async Task An_unchanged_bill_keeps_the_digests_that_release_0_6_0_gave_it()
+    {
+        var small = Read.Model(await Read.Bom(Encoding.UTF8.GetBytes(Pinned)));
+        // The places are read, and are no part of the digest.
+        Assert.Contains("src/Pay.java", small.Component("rsa").PermittedJson, StringComparison.Ordinal);
+        Assert.Equal("11211844579dea5cf18cf0b69f5031131cde723fe33ea1f875d376f30ab536c5", small.Document.ContentDigest);
+        Assert.Equal("d2f5250f5315bbecd578011b886cd9d6162bedf63c17424274a05e4e625eb485", small.Component("app").ContentDigest);
+        Assert.Equal("b3a84d6111f98342b1773c0818bd0f1cf91d7d47a92f31c56f029413e2dc7689", small.Component("rsa").ContentDigest);
+        Assert.Equal("e841354859170fe258893f37076f99b55fec5bc6474c01572b74fb390dc4951e", small.Component("key").ContentDigest);
+        Assert.Equal("0ed10824f87469cc4f8a90b66dbe96da12c0f6daf7d0a0375a8442dc2571afb4", small.Dependencies.Single(d => d.Ref == "app").ContentDigest);
+
+        var payroll = await Read.Model("payroll-client-1.6.cdx.json");
+        Assert.Equal("9975b8e73e16d86bf7f3f2412cc8ffb7c4b41334b4e3a1a4dcf2c3e203bb55bd", payroll.Document.ContentDigest);
+        Assert.Equal("b4d14a35262c384325dde96332c5ef9223d7d41ca0ad681844187d1076bf4271", payroll.Component("crypto/algorithm/rsa-2048").ContentDigest);
+        Assert.Equal("3eca4ed42402d3f3a506c69da86dbcda5c847821b2e03e31b196c8d0b9da002a", payroll.Component("crypto/material/payroll-public").ContentDigest);
+        Assert.Equal("a7aeabe5f5b3a4781822415e6e92debdd8115e062f45b217efeb06919e7c7f73", payroll.Component("crypto/certificate/payroll").ContentDigest);
+        Assert.Equal("6f2614d70aafeb216b28436534accee4879f11b986c137d2e19fff3d21a67f3c", payroll.Component("crypto/protocol/tls-1.3").ContentDigest);
+    }
+
+    /// <summary>One component with a place, a private key that names algorithms, and a public key with its value, which 0.6.0 refused.</summary>
+    private const string Pinned = """
+        {
+          "bomFormat": "CycloneDX", "specVersion": "1.7", "serialNumber": "urn:uuid:5f1c0e52-6a34-4c1b-9d27-0c0be0a1ffff", "version": 1,
+          "metadata": { "timestamp": "2026-11-15T09:30:00Z", "component": { "type": "application", "bom-ref": "app", "name": "App" } },
+          "components": [
+            { "type": "cryptographic-asset", "bom-ref": "rsa", "name": "RSA-2048", "evidence": { "occurrences": [ { "location": "src/Pay.java", "line": 12 } ] },
+              "cryptoProperties": { "assetType": "algorithm", "algorithmProperties": { "primitive": "pke", "parameterSetIdentifier": "2048" } } },
+            { "type": "cryptographic-asset", "bom-ref": "key", "name": "Signing key",
+              "cryptoProperties": { "assetType": "related-crypto-material", "relatedCryptoMaterialProperties": { "type": "private-key", "id": "k-1", "size": 2048, "algorithmRef": "gone",
+                "relatedCryptographicAssets": [ { "type": "algorithm", "ref": "rsa" } ] } } },
+            { "type": "cryptographic-asset", "bom-ref": "public", "name": "Public key",
+              "cryptoProperties": { "assetType": "related-crypto-material", "relatedCryptoMaterialProperties": { "type": "public-key", "size": 2048, "value": "made-up", "algorithmRef": "rsa" } } }
+          ],
+          "dependencies": [ { "ref": "app", "dependsOn": [ "rsa", "public" ] } ]
+        }
+        """;
+
     [Fact]
     public async Task Nesting_ordinary_components_and_edges_are_preserved()
     {

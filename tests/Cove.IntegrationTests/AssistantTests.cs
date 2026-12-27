@@ -754,6 +754,30 @@ public sealed class AssistantTests(CoveFixture fx, ITestOutputHelper output) : I
         }
     }
 
+    /// <summary>A system or a service can be called by a path or an account as well.</summary>
+    [Fact]
+    public async Task Of_a_system_or_service_a_name_that_looks_like_an_account_or_a_path_does_not_leave()
+    {
+        var before = await InSiteAsync("west", async db => (Systems: await db.Systems.ToDictionaryAsync(s => s.Id, s => s.Name), Services: await db.Services.ToDictionaryAsync(s => s.Id, s => s.Name)));
+        Task<int> NameAsync(Func<Guid, string> system, Func<Guid, string> service) => InSiteAsync("west", async db =>
+        {
+            foreach (var s in await db.Systems.ToListAsync()) s.Name = system(s.Id);
+            foreach (var s in await db.Services.ToListAsync()) s.Name = service(s.Id);
+            return await db.SaveChangesAsync();
+        });
+        try
+        {
+            await NameAsync(id => $"C:\\zebra\\{id:N}", id => $"zebra.{id:N}@example.test");
+            var told = (await ToldAsync("demo:ana.west", true)).GetRawText();
+            Assert.DoesNotContain("zebra", told, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(AssistantContext.NotSent, told, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await NameAsync(id => before.Systems[id], id => before.Services[id]);
+        }
+    }
+
     [Fact]
     public async Task Of_a_code_review_only_counts_registry_names_and_with_names_on_the_project_leave()
     {

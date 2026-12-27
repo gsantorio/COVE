@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Cove.Data.Queries;
 using Cove.Domain.Vocabulary;
 
@@ -41,7 +42,7 @@ public static class AuditRegisters
     {
         var own = d.Systems.Where(s => !s.Outside).ToList();
         // A reference that says nothing about the system: the memo asks that no name reveals what a system does or where it is.
-        var numbered = own.Select((s, i) => (System: s, Ref: "S-" + (i + 1).ToString("D3", CultureInfo.InvariantCulture))).ToList();
+        var numbered = own.Select(s => (System: s, Ref: Reference(s.Id))).ToList();
         var uses = d.Vulnerable.Uses.ToLookup(u => u.ServiceId);
         var unjudged = d.Vulnerable.Unjudged.ToLookup(u => u.ServiceId);
         var rows = numbered.OrderBy(n => Scope(n.System) switch { NotKnown => 1, NotOnThese => 2, _ => 0 })
@@ -68,7 +69,7 @@ public static class AuditRegisters
                 Missing("protectUntil", "How long the data needs protection", own.Count(s => s.ProtectUntil is null), own.Count, "systems", "owner template dataLifetime"),
             ]),
             Table("inventory", "Inventory", $"One row for each system and quantum-vulnerable algorithm that connections used or scans found on offer in the period, in the order of OMB M-23-02, section II.A ({InventoryMemo}, read {ReadOn}). "
-                    + "The memo asks for identifiers only, so this table holds no system name and no address. Algorithms known only from code or a supplier's list are left out: that does not show use. Systems the memo asks for come first.",
+                    + "The memo asks for identifiers only, so this table holds no system name and no address. The reference is made from the ID of the system's record in the inventory, so it is the same in every report. Algorithms known only from code or a supplier's list are left out: that does not show use. Systems the memo asks for come first.",
                 [new("systemRef", "Reference", 0.7), new("fismaId", "FISMA system ID", 1.1), new("fips199", "FIPS 199 category", 0.9), new("highValue", "High value asset", 0.8), new("hvaId", "HVA ID", 0.9), new("memoScope", "Asked for because", 1.6),
                     new("algorithm", "Algorithm", 1.5), new("service", "Service provided", 1.8), new("keyBits", "Key length (bits)", 0.8), new("evidence", "Known from", 1.2), new("softwareType", "Software package", 0.9), new("softwareVendor", "Vendor or developer", 1.3),
                     new("operatingSystems", "Operating systems", 1.6), new("hosting", "Hosted by", 1.1), new("cloudProvider", "Cloud provider", 1.1), new("dataTypes", "Types of data", 1.3), new("protectUntil", "Protect the data until", 1), new("notes", "Notes", 1)],
@@ -84,11 +85,14 @@ public static class AuditRegisters
                         : unjudged.Contains(known) ? "Its algorithms could not be judged. See the next table." : "No quantum-vulnerable algorithm was seen.";
                     return new object?[] { n.Ref, n.System.Name, count, why, MissingItems(n.System) };
                 })),
-            Table("notJudged", "Could not be judged", "Public-key uses whose algorithm is not known or not reported. The memo encourages agencies to include any algorithm not known to resist a quantum computer.",
+            Table("notJudged", "Could not be judged", "For your own use. Do not submit this table: it holds names. Public-key uses whose algorithm is not known or not reported. The memo encourages agencies to include any algorithm not known to resist a quantum computer.",
                 [new("systemRef", "Reference", 0.7), new("system", "System", 1.6), new("service", "Service provided", 1.8), new("name", "Reported as", 1.6), new("reason", "Reason", 3), new("where", "Where", 1.8)],
                 numbered.Where(n => n.System.ServiceId is not null).SelectMany(n => unjudged[n.System.ServiceId!.Value].Select(u => new object?[] { n.Ref, n.System.Name, Provides(u.Function), u.Name, u.Reason, u.Where }))),
         ];
     }
+
+    /// <summary>A short form of the ID that does not change when systems come and go. Not its first characters: those are a time, and the same for all systems of one import.</summary>
+    private static string Reference(Guid id) => "S-" + Convert.ToHexString(SHA256.HashData(id.ToByteArray(bigEndian: true)))[..10];
 
     private const string NotKnown = "Not known", NotOnThese = "None of these grounds";
 
@@ -177,11 +181,11 @@ public static class AuditRegisters
                 new("outside", "Certificates seen only on outside services, left out", outside),
             ]),
             Table("certificates", "Certificates and devices", $"One row for each certificate, device and system. Systems that support a critical or important function come first. Prepared for Article 7(4) of Delegated Regulation (EU) 2024/1774 ({DoraStandard}, read {ReadOn}). "
-                    + "A device is named when it presented the certificate. Key stores and hardware modules that present nothing do not appear.",
+                    + "A device is named when it presented the certificate, or when an authority's export declares the certificate for it. The column Known from says which. Key stores and hardware modules that present nothing do not appear.",
                 [new("criticalFunction", "Critical or important function", 1), new("system", "System", 1.4), new("subject", "Certificate", 1.8), new("issuer", "Issuer", 1.6), new("serialNumber", "Serial number", 1.4), new("sha256", "SHA-256 fingerprint", 2.6), new("role", "Role", 1), new("device", "Device", 1.4),
-                    new("address", "Address", 1.8), new("keyAlgorithm", "Key algorithm", 1), new("keyBits", "Key length (bits)", 0.8), new("signatureAlgorithm", "Signature", 1.4), new("validFrom", "Valid from", 1.2), new("validTo", "Valid to", 1.2), new("lastSeen", "Last seen", 1.2)],
-                rows.Select(r => new object?[] { r.Critical, r.System?.Name, r.Holder.Subject, r.Holder.Issuer, r.Holder.SerialNumber, r.Holder.Sha256, r.Holder.Role, r.Holder.Device, r.Holder.Address, r.Holder.KeyAlgorithm, r.Holder.KeyBits, r.Holder.SignatureAlgorithm,
-                    r.Holder.NotBefore, r.Holder.NotAfter, r.Holder.LastSeen })),
+                    new("address", "Address", 1.8), new("evidence", "Known from", 1.4), new("keyAlgorithm", "Key algorithm", 1), new("keyBits", "Key length (bits)", 0.8), new("signatureAlgorithm", "Signature", 1.4), new("validFrom", "Valid from", 1.2), new("validTo", "Valid to", 1.2), new("lastSeen", "Last seen", 1.2)],
+                rows.Select(r => new object?[] { r.Critical, r.System?.Name, r.Holder.Subject, r.Holder.Issuer, r.Holder.SerialNumber, r.Holder.Sha256, r.Holder.Role, r.Holder.Device, r.Holder.Address, r.Holder.Declared switch { true => "Declared, not seen in use", false => "Seen in use", null => null }, r.Holder.KeyAlgorithm, r.Holder.KeyBits, r.Holder.SignatureAlgorithm,
+                    r.Holder.NotBefore, r.Holder.NotAfter, r.Holder.Declared == true ? null : r.Holder.LastSeen })),
             Table("addressesWithoutCertificate", "Server addresses with no certificate known", "The register has nothing to say about these. Scan them, or import their certificates.",
                 [new("criticalFunction", "Critical or important function", 1), new("system", "System", 1.6), new("address", "Address", 2), new("device", "Device", 1.6)],
                 d.Register.Addresses.Where(a => Of(a.ServiceId) is { Outside: false }).Select(a => (Address: a, System: Of(a.ServiceId)!)).OrderBy(a => Order(Critical(a.System))).ThenBy(a => a.System.Name, StringComparer.Ordinal)

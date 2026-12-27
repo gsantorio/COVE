@@ -133,7 +133,7 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         var item = new WorkItem
         {
             Type = type,
-            Title = Trim(request.Title, 400) ?? $"Make {chosen.SystemName ?? chosen.AssetName} quantum-safe",
+            Title = Trim(request.Title, 400) ?? Trim($"Make {chosen.SystemName ?? chosen.AssetName} quantum-safe", 400)!,
             Status = FindingStatus.Open,
             // The number makes the key of each round of work its own, and the unique index keeps two people from starting the same round.
             RequestKey = prefix + (await db.WorkItems.CountAsync(w => w.RequestKey != null && w.RequestKey.StartsWith(prefix), ct) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),

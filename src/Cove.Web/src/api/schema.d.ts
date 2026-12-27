@@ -13655,6 +13655,8 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["BuildDependency"][];
                         total: number;
+                        /** @description True when more dependencies are on record than were read, so the list and the total are incomplete. */
+                        cut?: boolean;
                     };
                 };
             };

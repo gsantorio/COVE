@@ -16,7 +16,7 @@ public sealed class AuditRegisterTests
     private static readonly Guid Payroll = TestData.Id(1), Portal = TestData.Id(2), Outside = TestData.Id(3);
 
     private static SystemProfile System(Guid? id, string name, Dictionary<string, string>? stated = null, string? highValue = null, bool outside = false, DateOnly? until = null, params string[] os) =>
-        new(id, name, outside, stated ?? [], highValue, os, until);
+        new(id ?? TestData.Id(4), id, name, outside, stated ?? [], highValue, os, until);
 
     private static readonly SystemProfile[] Systems =
     [
@@ -66,8 +66,24 @@ public sealed class AuditRegisterTests
         Assert.Equal("Missing for 1 of 2 rows", Metric(sections, "missing", "keyBits").Text);
         Assert.Equal("Missing for 1 of 3 systems. Record it in: a traffic or scan connection", Metric(sections, "missing", "evidence").Text);
         var rows = Table(sections, "inventory");
-        Assert.Equal([("S-002", "x25519", 256), ("S-002", "rsa_pss_rsae_sha256", null)], rows.Rows.Select((_, i) => ((string?)Cell(rows, i, "systemRef"), (string?)Cell(rows, i, "algorithm"), (int?)Cell(rows, i, "keyBits"))));
+        var payroll = (string)Table(sections, "systems").Rows.Single(r => (string?)r[1] == "Payroll")[0]!;
+        Assert.Matches("^S-[0-9A-F]{10}$", payroll);
+        Assert.Equal([(payroll, "x25519", 256), (payroll, "rsa_pss_rsae_sha256", null)], rows.Rows.Select((_, i) => ((string?)Cell(rows, i, "systemRef"), (string?)Cell(rows, i, "algorithm"), (int?)Cell(rows, i, "keyBits"))));
         Assert.Equal(("High", "Yes", null, "High impact; High value asset; Data still sensitive in 2035", "Hybrid"), (Cell(rows, 0, "fips199"), Cell(rows, 0, "highValue"), Cell(rows, 0, "hvaId"), Cell(rows, 0, "memoScope"), Cell(rows, 0, "hosting")));
+    }
+
+    [Fact]
+    public void A_system_keeps_its_reference_when_another_one_is_added()
+    {
+        static Dictionary<string, string> References(FederalInventoryData data) => Table(AuditRegisters.FederalInventory(data), "systems").Rows.ToDictionary(r => (string)r[1]!, r => (string)r[0]!);
+        var before = References(Inventory());
+        var after = References(Inventory() with { Systems = [System(TestData.Id(9), "Archive"), .. Systems] });
+        Assert.Equal(before, after.Where(r => r.Key != "Archive").ToDictionary());
+        Assert.Equal(after.Count, after.Values.Distinct().Count());
+        // Two systems of one import have IDs that start alike.
+        var (one, other) = (Guid.Parse("019b0000-0000-7000-8000-000000000001"), Guid.Parse("019b0000-0000-7000-8000-000000000002"));
+        Assert.Equal(2, References(Inventory() with { Systems = [System(one, "One"), System(other, "Other")] }).Values.Distinct().Count());
+        Assert.Contains("the same in every report", Table(AuditRegisters.FederalInventory(Inventory()), "inventory").Note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,6 +98,10 @@ public sealed class AuditRegisterTests
         Assert.Null(Cell(key, 1, "why"));
         Assert.Contains("lists no service", (string)Cell(key, 2, "why")!, StringComparison.Ordinal);
         Assert.Equal("0x9999", Cell(Table(sections, "notJudged"), 0, "name"));
+        // Every table that names a system says that it stays here.
+        Assert.All(sections.OfType<TableSection>().Where(t => t.Rows.SelectMany(r => r).Any(v => v is string s && Systems.Any(x => s.Contains(x.Name, StringComparison.Ordinal)))),
+            t => Assert.Contains("Do not submit", t.Note, StringComparison.Ordinal));
+        Assert.Contains("Do not submit", Table(sections, "notJudged").Note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,6 +125,15 @@ public sealed class AuditRegisterTests
         Assert.Equal(1, Metric(sections, "missing", "outside").Value);
         Assert.Equal("Missing for 1 of 3 rows. Record it in: the inventory connection", Metric(sections, "missing", "device").Text);
         Assert.Equal(["payroll.example.test:8443", "portal.example.test:8443"], Table(sections, "addressesWithoutCertificate").Rows.Select(r => r[2]));
+    }
+
+    [Fact]
+    public void The_certificate_register_never_calls_a_declared_place_seen()
+    {
+        var data = Certificates();
+        var held = Table(AuditRegisters.Certificates(data with { Register = data.Register with { Holders = [.. data.Register.Holders.Select(h => h with { Declared = h.Address is null ? null : h.Device == "gw-1" })] } }), "certificates");
+        Assert.Equal([("gw-1", "Declared, not seen in use", null), ("web-1", "Seen in use", TestData.To), (null, null, TestData.To)],
+            held.Rows.Select((_, i) => ((string?)Cell(held, i, "device"), (string?)Cell(held, i, "evidence"), (DateTimeOffset?)Cell(held, i, "lastSeen"))));
     }
 
     [Fact]

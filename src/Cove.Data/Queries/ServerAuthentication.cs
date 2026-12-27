@@ -53,17 +53,12 @@ public sealed record ServerAuthenticationDto(string State, string? Signature, st
         return (offering.Count, offering.Count(e => e.Authentication?.State == NotQuantumSafe), offering.Count(e => e.Authentication is null or { State: NotKnown }));
     }
 
-    /// <summary>The certificate each of these servers presented last, by "host:port" in small letters. The authorities above it are left out.</summary>
-    internal static async Task<Dictionary<string, Certificate>> PresentedAsync(CoveDbContext db, IReadOnlyCollection<string> hosts, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
+    /// <summary>The certificate each of these addresses presented last, by the ID of the address. The authorities above it are left out.</summary>
+    internal static async Task<Dictionary<Guid, Certificate>> PresentedAsync(CoveDbContext db, IReadOnlyCollection<(Guid Id, string? Hostname, int Port)> addresses, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
     {
-        if (hosts.Count == 0) return [];
-        var names = hosts.Concat(hosts.Select(h => h.ToLowerInvariant())).Distinct(StringComparer.Ordinal).ToList();
-        var seen = await db.CertificateUses.AsNoTracking()
-            .Where(u => u.Hostname != null && u.Port != null && names.Contains(u.Hostname) && u.Role == "serverLeaf" && u.ObservedAt < end && db.SourceRecordRevisions.Any(r => r.Id == u.SourceRevisionId && r.IngestedAt <= asOf))
-            .GroupBy(u => new { Host = u.Hostname!, Port = u.Port!.Value, u.Sha256 }).Select(g => new { g.Key, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
-        var last = seen.GroupBy(u => $"{u.Key.Host.ToLowerInvariant()}:{u.Key.Port}").ToDictionary(g => g.Key, g => g.OrderByDescending(u => u.At).ThenBy(u => u.Key.Sha256, StringComparer.Ordinal).First().Key.Sha256);
-        var shas = last.Values.Distinct().ToList();
+        var last = await CertificateSightings.LastAsync(db, addresses, end, asOf, ct);
+        var shas = last.Values.Select(u => u.Sha256).Distinct().ToList();
         var known = await db.Certificates.AsNoTracking().Where(c => shas.Contains(c.Sha256)).ToDictionaryAsync(c => c.Sha256, StringComparer.OrdinalIgnoreCase, ct);
-        return last.Where(p => known.ContainsKey(p.Value)).ToDictionary(p => p.Key, p => known[p.Value]);
+        return last.Where(p => known.ContainsKey(p.Value.Sha256)).ToDictionary(p => p.Key, p => known[p.Value.Sha256]);
     }
 }

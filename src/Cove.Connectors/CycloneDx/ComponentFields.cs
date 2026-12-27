@@ -66,6 +66,23 @@ internal static class ComponentFields
     private static string? Related(JsonObject? node, string type) =>
         Items(node, "relatedCryptographicAssets").Where(a => string.Equals(Text(a, "type")?.Replace("-", ""), type, StringComparison.OrdinalIgnoreCase)).Select(a => Text(a, "ref")).OfType<string>().Distinct().Take(2).ToList() is [var only] ? only : null;
 
+    /// <summary>
+    /// The kept fields that count for the digest: those of release 0.6.0. A bill keeps its version number until it changes, so a digest that covered
+    /// a field kept later would turn a bill that is sent again unchanged into a conflict. A field that is kept from now on is taken out here too.
+    /// Changes <paramref name="permitted"/>.
+    /// </summary>
+    public static JsonObject InDigest(JsonObject permitted)
+    {
+        permitted.Remove("evidence");
+        if (permitted["cryptoProperties"] is JsonObject crypto && crypto["relatedCryptoMaterialProperties"] is JsonObject material)
+        {
+            material.Remove("algorithmRef");
+            material.Remove("relatedCryptographicAssets");
+            if (material.Count == 0) crypto.Remove("relatedCryptoMaterialProperties");
+        }
+        return permitted;
+    }
+
     /// <summary>Every bom-ref that the cryptographic properties point to, in document order.</summary>
     public static IEnumerable<string> CryptoRefs(JsonObject component) =>
         component["cryptoProperties"] is JsonObject crypto ? Refs(crypto, "") : [];

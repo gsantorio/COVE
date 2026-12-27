@@ -183,6 +183,27 @@ public sealed class G3ReportTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task An_executive_can_neither_create_nor_change_nor_resume_a_schedule()
+    {
+        var (ana, exec) = (await fx.SignInAsync("demo:ana.west"), await fx.SignInAsync("demo:exec.west"));
+        var request = new { name = "Refused (test)", kind = "ownerActions", format = "csv", dailyAt = "06:00", filters = new { status = "all" } };
+        await SendAsync(exec, HttpMethod.Post, "west", "/api/v1/report-schedules", request, HttpStatusCode.Forbidden);
+        var id = (await SendAsync(ana, HttpMethod.Post, "west", "/api/v1/report-schedules", request, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        try
+        {
+            await SendAsync(exec, HttpMethod.Patch, "west", $"/api/v1/report-schedules/{id}", new { paused = true }, HttpStatusCode.Forbidden);
+            Assert.False((await ScheduleAsync(ana, id)).GetProperty("paused").GetBoolean());
+            await SendAsync(ana, HttpMethod.Patch, "west", $"/api/v1/report-schedules/{id}", new { paused = true }, HttpStatusCode.OK);
+            await SendAsync(exec, HttpMethod.Patch, "west", $"/api/v1/report-schedules/{id}", new { paused = false }, HttpStatusCode.Forbidden);
+            Assert.True((await ScheduleAsync(ana, id)).GetProperty("paused").GetBoolean());
+        }
+        finally
+        {
+            await SendAsync(ana, HttpMethod.Delete, "west", $"/api/v1/report-schedules/{id}", null, HttpStatusCode.NoContent);
+        }
+    }
+
+    [Fact]
     public async Task A_schedule_request_is_checked_like_a_report_request()
     {
         var ana = await fx.SignInAsync("demo:ana.west");

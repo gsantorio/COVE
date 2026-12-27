@@ -152,6 +152,95 @@ public sealed class ReadSideTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task A_certificate_seen_only_in_traffic_is_known_wherever_a_page_names_the_certificate_of_an_address()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var (sha, gone) = (Sha(700_001), Sha(700_002));
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        var address = new Endpoint { AssetId = server.Id, Hostname = "orders.example.test", Port = 443, Transport = "tcp", FirstKnownAt = Ago(50) };
+        var certificate = lab.Certificate(sha, "orders.example.test", Now.AddDays(50));
+        (certificate.SubjectKeyAlgorithm, certificate.SubjectKeyBits) = ("rsaEncryption", 2048);
+        await lab.AddAsync(
+        [
+            server, address, certificate, lab.Certificate(gone, "gone.example.test", Now.AddDays(50)),
+            lab.Known(new ServiceSegment { NativeKey = "g", ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = "Step", InitiatorClientGroup = "clients", TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetTransport = "tcp" }),
+            .. lab.Flow(Ago(3), CryptoClass.Classical, certificate: sha), .. lab.Flow(Ago(1), CryptoClass.Classical, certificate: gone, retired: Ago(0.5)),
+        ]);
+        await lab.RunAsync(async (sp, _) =>
+        {
+            async Task<int?> KeyAsync(double daysAgo) => Assert.Single((await sp.GetRequiredService<ScopeQueries>().CapabilityAsync(new QueryWindow(null, Ago(daysAgo), Now), default)).Endpoints).Authentication?.KeyBits;
+            Assert.Equal((null, 2048), (await KeyAsync(4), await KeyAsync(0)));
+            var shown = Assert.Single((await sp.GetRequiredService<ReadQueries>().SystemEvidenceAsync(new QueryWindow(null, null, Now), default)).Single(y => y.Id == lab.System.Id).Certificates);
+            Assert.Equal((certificate.Id, Ago(3)), (shown.CertificateId, shown.SeenAt));
+
+            var register = await sp.GetRequiredService<RegisterQueries>().CertificatesAsync(default);
+            var held = register.Holders.Single(h => h.Sha256 == sha);
+            Assert.Equal((lab.Service.Id, "srv-01", "orders.example.test:443", Ago(3), false), (held.ServiceId, held.Device, held.Address, held.LastSeen, held.Declared));
+            // The connection that showed the other one was withdrawn.
+            Assert.Null(register.Holders.Single(h => h.Sha256 == gone).Address);
+            Assert.Empty(register.Addresses);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_place_that_only_an_authority_declares_is_never_called_seen()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var (declared, both) = (Sha(710_001), Sha(710_002));
+        object[] Stated(string sha, string host)
+        {
+            var rows = lab.Seen(sha, host, Ago(2));
+            var use = (CertificateUse)rows[1];
+            (use.EvidenceState, use.Method) = (EvidenceState.Declared, ObservationMethod.Statement);
+            return rows;
+        }
+        await lab.AddAsync(
+        [
+            lab.Certificate(declared, "declared.example.test", Now.AddDays(5.5)), .. Stated(declared, "declared.example.test"),
+            lab.Certificate(both, "both.example.test", Now.AddDays(5.5)), .. Stated(both, "stated.example.test"), .. lab.Seen(both, "both.example.test", Ago(1)),
+            new CertificateAlert { Name = "Month", DaysBefore = 30, CreatedBy = "test", CreatedAt = Ago(1) },
+        ]);
+        await lab.RunAsync(async (sp, _) =>
+        {
+            var binding = (await sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default)).ToDictionary(c => c.Sha256, c => c.Binding);
+            Assert.Equal(("Declared at 1 place, not seen in use.", "Seen in use at 1 place."), (binding[declared], binding[both]));
+            var notices = (await sp.GetRequiredService<AlertQueries>().PendingAsync(default)).ToDictionary(n => n.Title, n => n.Text);
+            Assert.EndsWith(" Declared at declared.example.test:443.", notices["The certificate for declared.example.test expires in 5 days"], StringComparison.Ordinal);
+            Assert.EndsWith(" Seen at both.example.test:443.", notices["The certificate for both.example.test expires in 5 days"], StringComparison.Ordinal);
+            var held = (await sp.GetRequiredService<RegisterQueries>().CertificatesAsync(default)).Holders;
+            Assert.Equal([(false, "both.example.test:443"), (true, "declared.example.test:443"), (true, "stated.example.test:443")], held.Select(h => (h.Declared!.Value, h.Address!)).OrderBy(h => h.Item2, StringComparer.Ordinal));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_list_of_build_dependencies_says_when_it_is_cut()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        object Built(int i) => lab.Known(new EvidenceFact { NativeKey = "b" + i, FactKind = FactKinds.BuildDependency, SubjectType = FactSubjects.Product, SubjectKey = "app", Product = "App", Release = "1.0", AttributesJson = "{}", EvidenceState = EvidenceState.Declared });
+        await lab.AddAsync(Built(0));
+        var code = await lab.RunAsync(async (_, db) =>
+        {
+            db.RoleBindings.Add(new RoleBinding { SiteId = lab.Site, SubjectKind = "user", Subject = "demo:ana.west", DisplayName = "Synthetic analyst", Role = Roles.Analyst, CreatedAt = Now });
+            await db.SaveChangesAsync();
+            return (await db.Sites.FirstAsync(s => s.Id == lab.Site)).Code;
+        });
+        try
+        {
+            var analyst = await fx.SignInAsync("demo:ana.west");
+            Assert.False((await analyst.GetAsync(code, "/api/v1/build-dependencies")).GetProperty("cut").GetBoolean());
+            await lab.AddAsync([.. Enumerable.Range(1, PlanningQueries.MaxFacts).Select(Built)]);
+            var all = await analyst.GetAsync(code, "/api/v1/build-dependencies");
+            Assert.Equal((PlanningQueries.MaxFacts, true), (all.GetProperty("items").GetArrayLength(), all.GetProperty("cut").GetBoolean()));
+        }
+        finally
+        {
+            await lab.RunAsync((_, db) => db.RoleBindings.Where(r => r.SiteId == lab.Site).ExecuteDeleteAsync());
+        }
+    }
+
+    [Fact]
     public async Task Findings_count_the_last_failure_without_reading_the_connections_behind_it_and_the_report_reads_work_items_once()
     {
         var lab = await Lab.CreateAsync(fx);
@@ -262,6 +351,8 @@ public sealed class ReadSideTests(CoveFixture fx)
         {
             var system = Assert.Single((await sp.GetRequiredService<ScopeQueries>().CoverageAsync(w, default)).Systems);
             var list = await sp.GetRequiredService<CbomQueries>().DetailAsync(new CbomRights(true, true, false), "system", lab.Service.Id, w, default);
+            // The register for auditors reads the same scan as the page.
+            Assert.Equal(list!.Assets.Select(a => a.Name).Order(StringComparer.Ordinal), (await sp.GetRequiredService<RegisterQueries>().ProtocolsAsync(w, default)).Offered.Select(o => o.Name).Distinct().Order(StringComparer.Ordinal));
             return (system.Status, Assert.Single(system.Areas).LatestEvidenceAt, string.Join(' ', list!.Assets.Select(a => a.Name).Order(StringComparer.Ordinal)), Assert.Single(await sp.GetRequiredService<InventoryQueries>().CryptoUsesAsync(w, null, null, null, default)).Algorithm);
         });
         Assert.Equal(("full", Ago(5), "X25519MLKEM768 secp521r1", "secp521r1"), await AtAsync(then));

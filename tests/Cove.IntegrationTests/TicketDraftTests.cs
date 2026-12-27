@@ -66,8 +66,27 @@ public sealed class TicketDraftTextTests
         var facts = TicketDrafts.Facts(Subject(), names: true);
         var sent = Plain(facts);
         Assert.True(facts.Names);
-        Assert.All(["Orchid Suite", "gw.orchid.example.test:443", "OrchidClient 4.1", "Clients → orchid gateway", "[OWNER-1]", "[RULE-1]", "[FINDING-1]"], word => Assert.Contains(word, sent));
+        // An address holds a colon, so it stays here too.
+        Assert.DoesNotContain("gw.orchid", sent, StringComparison.OrdinalIgnoreCase);
+        Assert.All(["Orchid Suite", "[ADDRESS-1]", "OrchidClient 4.1", "Clients → orchid gateway", "[OWNER-1]", "[RULE-1]", "[FINDING-1]"], word => Assert.Contains(word, sent));
         Assert.All(["dana", "demo:", "Sam", "Typed", "kx-orchid", "fnd-000077"], text => Assert.DoesNotContain(text, sent, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("C:\\Users\\zebra\\pay.exe")]
+    [InlineData("/home/zebra/bin/pay")]
+    [InlineData("zebra@example.test")]
+    [InlineData("zebra:8443")]
+    [InlineData("zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra zebra")]
+    public void With_names_shared_a_name_of_any_kind_that_looks_like_a_path_or_an_account_or_is_very_long_stays_here(string name)
+    {
+        var subject = Subject(service: name, clients: name) with { System = name, Address = name };
+        subject = subject with { Finding = subject.Finding with { Machines = [new("pc-1", "client", name, name + "|1.0", 2, Day, null)], MachineCount = 1 } };
+        var facts = TicketDrafts.Facts(subject, names: true);
+        Assert.DoesNotContain("zebra", Plain(facts), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[SOFTWARE-", Plain(facts), StringComparison.Ordinal);
+        // The person still reads the real name.
+        Assert.Contains(name, facts.StandIns.Restore("[SYSTEM-1]"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -377,7 +396,8 @@ public sealed class TicketDraftTests(CoveFixture fx) : IAsyncLifetime
         var draft = await ReadAsync(await DraftAsync(await SignInAsync("demo:ana.west")), HttpStatusCode.OK);
         Assert.True(draft.GetProperty("namesShared").GetBoolean());
         var sent = Sent();
-        Assert.All(["Payroll", _address, "MarmotClient 1.2", "[OWNER-1]"], text => Assert.Contains(text, sent));
+        Assert.All(["Payroll", "[ADDRESS-1]", "MarmotClient 1.2", "[OWNER-1]"], text => Assert.Contains(text, sent));
+        Assert.DoesNotContain(_address, sent, StringComparison.OrdinalIgnoreCase);
         Assert.All(["Dana Whitfield", "quokka", "Typed by a person", "demo:"], text => Assert.DoesNotContain(text, sent, StringComparison.OrdinalIgnoreCase));
         Assert.Contains("Dana Whitfield", draft.GetProperty("body").GetString());
     }

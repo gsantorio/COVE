@@ -115,6 +115,17 @@ public sealed class SystemWorkTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task Work_on_a_system_with_a_very_long_name_starts_with_a_title_that_fits()
+    {
+        await SiteAsync();
+        var web = await ServerAsync("web-01", true, ScanResultKinds.PqcNotOffered);
+        var name = new string('n', 390);
+        await AsAsync("setup", (_, db) => db.Systems.Where(s => s.Id == _system.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Name, name)));
+        var (item, created) = await StartAsync(web);
+        Assert.Equal((true, $"Make {name} quantum-safe"[..400]), (created, item.Title));
+    }
+
+    [Fact]
     public async Task Work_starts_only_where_a_test_shows_a_problem()
     {
         await SiteAsync();
