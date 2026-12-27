@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Cove.Connectors.Adcs;
+using Cove.Data.Certificates;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
@@ -24,7 +26,13 @@ public sealed record CertificateDto(Guid Id, string Sha256, string? SubjectCommo
     DateTimeOffset? NotBefore, DateTimeOffset? NotAfter, int? DaysToExpiry, string? SubjectKeyAlgorithm, int? SubjectKeyBits, string SubjectKeyClassification, string? SignatureAlgorithm,
     string SignatureClassification, string Origin, string EvidenceState, int ObservedUses, string Binding, IReadOnlyList<CertificateUseDto> Uses, Guid? EvidenceId, string Source,
     string SubjectKeyStanding = AlgorithmStanding.Unknown, string? SubjectKeyWeaknessReason = null, string SignatureStanding = AlgorithmStanding.Unknown, string? SignatureWeaknessReason = null,
-    bool Replaced = false);
+    bool Replaced = false)
+{
+    /// <summary>Who runs the authority that issued it.</summary>
+    public CertificateIssuerDto? Issuer { get; init; }
+    /// <summary>The most days its successor may last, when that is less than this one was issued for. Only for a server's own certificate from a public authority.</summary>
+    public int? RenewalLimitDays { get; init; }
+}
 public sealed record BomSummaryDto(Guid Id, string? SerialNumber, int? DocumentVersion, string SpecVersion, string? RootName, string? RootVersion, string? SupplierName, string? ArtifactDigest,
     int ComponentCount, int DependencyCount, int CryptoAssets, IReadOnlyList<string> UnresolvedReferences, bool HadSignature, string MatchMethod, string? DeployedOn, string EvidenceState,
     DateTimeOffset? CreatedAt, DateTimeOffset KnownAt, string Source, Guid? EvidenceId);
@@ -47,7 +55,7 @@ public sealed record ScannedServerDto(string? Address, string? Hostname, IReadOn
 public sealed record ScannedOutsideDto(int Total, IReadOnlyList<ScannedServerDto> Items);
 
 /// <summary>Inventory and source-fact lists. Each fact keeps its own evidence state; nothing here promotes one into another.</summary>
-public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
+public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.OutgoingTrust trust)
 {
     private static IReadOnlyList<string> List(string? json) => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<List<string>>(json, Canonical.Json) ?? [];
 
@@ -167,7 +175,10 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
             .Select(x => (Place: Place(x.Hostname!, x.Port!.Value), Sha256: x.Sha256.ToLowerInvariant(), At: x.At!.Value)).ToList();
         var newestAt = sightings.GroupBy(x => x.Place).ToDictionary(g => g.Key, g => g.Max(x => x.At));
         var lastAt = sightings.ToDictionary(x => (x.Sha256, x.Place), x => x.At);
-        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var connections = await db.SourceInstances.AsNoTracking().Select(s => new { s.Id, s.Name, s.AdapterKind }).ToListAsync(ct);
+        var sources = connections.ToDictionary(s => s.Id, s => s.Name);
+        var ownServices = connections.Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToHashSet();
+        var issuers = await IssuersAsync(certificates, ct);
         return [.. certificates.Select(c =>
         {
             var mine = usesOf[c.Sha256].Select(u => new CertificateUseDto(u.Role, u.ChainPosition, Guid.TryParse(u.FlowId, out var flow) ? flow : null, u.Hostname, u.Port, u.EvidenceState, u.Method, u.LastSeen)).ToList();
@@ -179,12 +190,30 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock)
             var replaced = places.Count > 0 && places.All(p => lastAt.TryGetValue((c.Sha256.ToLowerInvariant(), p), out var at) && newestAt[p] - at > SameScan);
             var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
             var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);
+            var (issuer, forServers) = issuers.Of(new(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256), ownServices.Contains(c.SourceInstanceId));
+            // One that expired long ago and was seen nowhere has nothing to renew, as with alerts.
+            var renewed = issuer is { Kind: CertificateIssuerDto.Public, IsAuthority: false } && !replaced && (forServers || mine.Any(u => u.Role == "serverLeaf")) && (mine.Count > 0 || c.NotAfter >= now.AddDays(-ExpiredUnseenDays));
             return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
                 c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
                 // Places and not times: of the many looks at a server that keeps its certificate, the first and the latest have a row.
                 mine.Count == 0 ? "Not seen in use. An issued certificate does not show where, or whether, a server uses it." : places.Count == 0 ? "Seen in use." : $"Seen in use at {Policy.Said.Of(places.Count, "place")}.", mine, c.CurrentRevisionId, sources.GetValueOrDefault(c.SourceInstanceId, ""),
-                key.Standing, key.WeaknessReason, signature.Standing, signature.WeaknessReason, replaced);
+                key.Standing, key.WeaknessReason, signature.Standing, signature.WeaknessReason, replaced)
+            {
+                Issuer = issuer with { Renewed = renewed },
+                RenewalLimitDays = renewed && c is { NotBefore: { } from, NotAfter: { } to } ? CertificateLifetimes.ShorterNext(from, to, now) : null,
+            };
         })];
+    }
+
+    /// <summary>Every certificate that can stand above one of these: another one names it as its issuer, by fingerprint or by name.</summary>
+    private async Task<CertificateIssuers> IssuersAsync(List<Certificate> certificates, CancellationToken ct)
+    {
+        if (certificates.Count == 0) return new([], []);
+        var byPrint = db.Certificates.Where(x => x.IssuerSha256 != null && x.IssuerSha256 != x.Sha256).Select(x => x.IssuerSha256!);
+        var byName = db.Certificates.Where(x => x.IssuerCommonName != null && (x.SubjectCommonName == null || x.IssuerCommonName != x.SubjectCommonName)).Select(x => x.IssuerCommonName!);
+        var above = await db.Certificates.AsNoTracking().Where(c => byPrint.Contains(c.Sha256) || (c.SubjectCommonName != null && byName.Contains(c.SubjectCommonName)))
+            .Select(c => new ChainLink(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256)).ToListAsync(ct);
+        return new(above, await trust.AddedAsync(ct));
     }
 
     public async Task<List<BomSummaryDto>> BomsAsync(Guid? only, CancellationToken ct)

@@ -136,6 +136,8 @@ COVE checks the certificate of every system it calls: sign-in providers, Securit
 1. **Add an authority:** its certificate in PEM, or several. The root, and any authority between it and your servers. Compare the fingerprint with whoever runs it: COVE will accept every certificate it signs.
 2. COVE uses it from the next call on, on every replica within a few seconds. Nothing restarts.
 
+The page **Certificates** uses this list as your mark: a certificate whose chain leads to an authority you added is shown as your own.
+
 Only certificates of authorities are taken here. A server's own certificate is refused, with the name of the authority to add instead. An authority whose issuer COVE does not know is marked "Not complete" and has no effect until you add the issuer too. Removing one works as quickly, also for bearer tokens: COVE asks the provider for its signing keys again.
 
 - **Who may add one.** The root administrator. Instance administrators too, as long as no other instance administrator signs in through a provider: an authority that COVE trusts could stand in for that provider.

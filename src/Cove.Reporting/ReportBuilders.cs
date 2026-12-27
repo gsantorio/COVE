@@ -205,7 +205,7 @@ public static class ReportBuilders
     /// <summary>How the server proves who it is, in the words of the console. It is not part of the capability column.</summary>
     private static string Proof(ServerAuthenticationDto? a) => a?.State switch { ServerAuthenticationDto.QuantumSafe => "Quantum-safe", ServerAuthenticationDto.NotQuantumSafe => "Not quantum-safe", _ => "Not known" };
 
-    public static IReadOnlyList<ReportSection> Certificates(IReadOnlyList<CertificateDto> certificates)
+    public static IReadOnlyList<ReportSection> Certificates(IReadOnlyList<CertificateDto> certificates, PublicLifetimesDto lifetimes)
     {
         var ordered = certificates.OrderBy(c => c.NotAfter is null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha256, StringComparer.Ordinal).ToList();
         return
@@ -213,9 +213,13 @@ public static class ReportBuilders
             T("certificates", "Certificates", "A certificate key or signature says nothing about the handshake that used it. Not seen in use does not mean unused.",
                 [new("sha256", "SHA-256", 3), new("subject", "Subject", 1.5), new("alternativeNames", "Alternative names", 2), new("issuer", "Issuer", 1.5), new("serialNumber", "Serial number", 1.3), new("notBefore", "Not before", 1.3), new("notAfter", "Not after", 1.3), new("daysToExpiry", "Days to expiry"),
                     new("keyAlgorithm", "Key algorithm"), new("keyBits", "Key bits", 0.7), new("keyClassification", "Key class"), new("signatureAlgorithm", "Signature algorithm", 1.3), new("signatureClassification", "Signature class"), new("origin", "Origin"), new("evidenceState", "Evidence state"),
-                    new("observedUses", "Observed uses"), new("binding", "Binding", 3), new("source", "Source", 1.5), new("evidenceId", "Evidence ID", 2)],
+                    new("observedUses", "Observed uses"), new("binding", "Binding", 3), new("source", "Source", 1.5), new("evidenceId", "Evidence ID", 2),
+                    new("authority", "Public or your own", 1.5), new("authorityBasis", "What that rests on", 3), new("renewalLimitDays", "Next one lasts at most (days)")],
                 ordered.Select(c => new object?[] { c.Sha256, c.SubjectCommonName, c.SubjectAlternativeNames, c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter, c.DaysToExpiry, c.SubjectKeyAlgorithm, c.SubjectKeyBits, c.SubjectKeyClassification,
-                    c.SignatureAlgorithm, c.SignatureClassification, c.Origin, c.EvidenceState, c.ObservedUses, c.Binding, c.Source, c.EvidenceId })),
+                    c.SignatureAlgorithm, c.SignatureClassification, c.Origin, c.EvidenceState, c.ObservedUses, c.Binding, c.Source, c.EvidenceId, c.Issuer?.Words, c.Issuer?.Basis, c.RenewalLimitDays })),
+            T("renewals", "Renewals a year by owner", $"Certificates in use from public authorities. Certificates already issued stay valid; the limit counts from the day the next one is issued. Automate renewal, with ACME or the tool you have. Source: {lifetimes.Source.Title}, {lifetimes.Source.Url}, read on {lifetimes.Source.ReadOn:yyyy-MM-dd}.",
+                [new("owner", "Owner", 2), new("certificates", "Certificates"), .. lifetimes.Steps.Select(s => new ReportColumn($"atMost{s.Days}", $"At most {s.Days} days, from {s.From:yyyy-MM-dd}", 1.5))],
+                (lifetimes.Owners ?? []).Select(o => new object?[] { o.Name ?? "No owner on record", o.Certificates }.Concat(o.RenewalsPerYear.Cast<object?>()).ToArray())),
             T("certificateUses", "Observed certificate uses", null,
                 [new("sha256", "SHA-256", 3), new("role", "Role"), new("chainPosition", "Chain position"), new("hostname", "Hostname", 1.5), new("port", "Port", 0.7), new("evidenceState", "Evidence state"), new("method", "Method"), new("observedAt", "Observed at", 1.3), new("observationId", "Observation ID", 2)],
                 ordered.SelectMany(c => c.Uses.OrderBy(u => u.ObservedAt).ThenBy(u => u.Role, StringComparer.Ordinal).ThenBy(u => u.ObservationId).ThenBy(u => u.Hostname, StringComparer.Ordinal)

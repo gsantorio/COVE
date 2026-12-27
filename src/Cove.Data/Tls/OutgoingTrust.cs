@@ -11,6 +11,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Cove.Data.Tls;
 
+public sealed record AddedAuthority(string Sha256, string Name);
+
 /// <summary>
 /// The certificate authorities COVE trusts when it calls another system: those of its image and of ./trusted-ca, which .NET checks by itself, and those that
 /// an administrator added in the console. A certificate is always checked in full. The console's authorities only get a say when the one thing wrong was
@@ -34,6 +36,10 @@ public sealed class OutgoingTrust(IServiceScopeFactory scopes, ILogger<OutgoingT
 
     /// <summary>Another value means that the authorities may have changed, so what was learned with the ones before is worth asking again.</summary>
     public async ValueTask<Guid?> VersionAsync(CancellationToken ct) => (await CurrentAsync(ct)).Version;
+
+    /// <summary>The authorities an administrator added as the organization's own, by SHA-256 and common name. Only that they were added; nothing else of the table leaves it.</summary>
+    public async ValueTask<IReadOnlyList<AddedAuthority>> AddedAsync(CancellationToken ct) =>
+        [.. (await CurrentAsync(ct)).Added.Select(c => new AddedAuthority(ServerCertificates.Fingerprint(c), c.GetNameInfo(X509NameType.SimpleName, false)))];
 
     private bool Fresh() => Volatile.Read(ref _checkedAt) is var at && at != 0 && Stopwatch.GetElapsedTime(at) < Recheck;
 

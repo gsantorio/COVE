@@ -769,7 +769,7 @@ paths:
         - { name: expiringWithinDays, in: query, schema: { type: integer, minimum: 0, maximum: 36500 } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." } } } } } }
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." }, publicLifetimes: { oneOf: [{ $ref: '#/components/schemas/PublicLifetimes' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal). Counts the certificates in items." } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /boms:
@@ -3642,6 +3642,31 @@ components:
         subjectKeyWeaknessReason: { type: [string, 'null'], description: "Set when the key is a problem today, without any quantum computer." }
         signatureStanding: { $ref: '#/components/schemas/AlgorithmStanding' }
         signatureWeaknessReason: { type: [string, 'null'], description: "Set when the signature is a problem today, without any quantum computer." }
+        issuer: { oneOf: [{ $ref: '#/components/schemas/CertificateIssuer' }, { type: 'null' }] }
+        renewalLimitDays: { type: [integer, 'null'], description: "The most days its successor may last, when that is less than this one was issued for. Only for a server's own certificate from a public authority. This certificate stays valid." }
+    CertificateIssuer:
+      type: object
+      description: "Who runs the authority above a certificate, from the chain on record and a list of public roots that ships with the release."
+      required: [kind, certain, basis, isAuthority]
+      properties:
+        kind: { type: string, enum: [public, own, unknown], description: "own: your own authority, or one that is not public. unknown: the chain on record does not say." }
+        certain: { type: boolean, description: "False when it rests on a name, which two authorities can share." }
+        basis: { type: string, description: "What it rests on, in a sentence." }
+        isAuthority: { type: boolean, description: "Another certificate on record names this one as its issuer." }
+    PublicLifetimes:
+      type: object
+      description: "The limits on how long a public TLS certificate may last, by day of issue, and the renewals they bring."
+      required: [source, steps, certificates, longer, renewalsPerYear, owners]
+      properties:
+        source: { type: object, required: [title, url, readOn], properties: { title: { type: string }, url: { type: string }, readOn: { type: string, format: date } } }
+        steps: { type: array, items: { type: object, required: [from, days], properties: { from: { type: string, format: date }, days: { type: integer } } } }
+        certificates: { type: integer, description: Server certificates in use from public authorities. }
+        longer: { type: integer, description: Those issued for longer than their successor may last. }
+        renewalsPerYear: { type: array, items: { type: integer }, description: One count for each step. }
+        owners:
+          type: [array, 'null']
+          description: "Null without `aggregates.read`."
+          items: { type: object, required: [name, certificates, renewalsPerYear], properties: { name: { type: [string, 'null'], description: "Null: no owner on record." }, certificates: { type: integer }, renewalsPerYear: { type: array, items: { type: integer } } } }
     OutlivingAuthorities:
       type: object
       description: "Certificate authorities still valid after the site's threat date whose key is not known to be quantum-safe. An authority stood above a server's certificate in a chain, or another certificate names it as its issuer by fingerprint."

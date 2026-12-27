@@ -4960,6 +4960,50 @@ export interface components {
             signatureStanding?: components["schemas"]["AlgorithmStanding"];
             /** @description Set when the signature is a problem today, without any quantum computer. */
             signatureWeaknessReason?: string | null;
+            issuer?: components["schemas"]["CertificateIssuer"] | null;
+            /** @description The most days its successor may last, when that is less than this one was issued for. Only for a server's own certificate from a public authority. This certificate stays valid. */
+            renewalLimitDays?: number | null;
+        };
+        /** @description Who runs the authority above a certificate, from the chain on record and a list of public roots that ships with the release. */
+        CertificateIssuer: {
+            /**
+             * @description own: your own authority, or one that is not public. unknown: the chain on record does not say.
+             * @enum {string}
+             */
+            kind: "public" | "own" | "unknown";
+            /** @description False when it rests on a name, which two authorities can share. */
+            certain: boolean;
+            /** @description What it rests on, in a sentence. */
+            basis: string;
+            /** @description Another certificate on record names this one as its issuer. */
+            isAuthority: boolean;
+        };
+        /** @description The limits on how long a public TLS certificate may last, by day of issue, and the renewals they bring. */
+        PublicLifetimes: {
+            source: {
+                title: string;
+                url: string;
+                /** Format: date */
+                readOn: string;
+            };
+            steps: {
+                /** Format: date */
+                from: string;
+                days: number;
+            }[];
+            /** @description Server certificates in use from public authorities. */
+            certificates: number;
+            /** @description Those issued for longer than their successor may last. */
+            longer: number;
+            /** @description One count for each step. */
+            renewalsPerYear: number[];
+            /** @description Null without `aggregates.read`. */
+            owners: {
+                /** @description Null: no owner on record. */
+                name: string | null;
+                certificates: number;
+                renewalsPerYear: number[];
+            }[] | null;
         };
         /** @description Certificate authorities still valid after the site's threat date whose key is not known to be quantum-safe. An authority stood above a server's certificate in a chain, or another certificate names it as its issuer by fingerprint. */
         OutlivingAuthorities: {
@@ -10002,6 +10046,8 @@ export interface operations {
                         cut: components["schemas"]["Cut"];
                         /** @description Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date. */
                         outlivingAuthorities?: components["schemas"]["OutlivingAuthorities"] | null;
+                        /** @description Only with the whole list (no search, expiry filter or goal). Counts the certificates in items. */
+                        publicLifetimes?: components["schemas"]["PublicLifetimes"] | null;
                     };
                 };
             };
