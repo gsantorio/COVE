@@ -98,6 +98,14 @@ public sealed class OfflineIntake(CoveDbContext db, ISiteContext site, ImportInt
             await db.SaveChangesAsync(ct);
             return (new OfflineAcceptedDto(result.Manifest.PackageId, result.Manifest.Site, result.Manifest.Origin.Label, result.Manifest.Signing.KeyId, imports), null, null, checks);
         }
+        catch when (result.Accepted && result.Manifest is not null)
+        {
+            // Files already handed over have their own request keys, so the same package can be sent again and adds none of them twice.
+            db.ChangeTracker.Clear();
+            try { await new DbReplayStore(db, site, clock).ReleaseAsync(result.Manifest.PackageId, CancellationToken.None); }
+            catch (Exception ex) when (ex is Npgsql.NpgsqlException or DbUpdateException or InvalidOperationException) { /* The database is gone as well. The first error is the one to report. */ }
+            throw;
+        }
         finally
         {
             // Verified bytes now live in the evidence store under the import runs; the scratch copy is removed either way.
