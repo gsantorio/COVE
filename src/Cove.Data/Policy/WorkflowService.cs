@@ -67,7 +67,9 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         {
             var link = await db.WorkItemFindings.AsNoTracking().FirstOrDefaultAsync(l => l.FindingId == findingId && l.Active, ct);
             if (link is not null) return await db.WorkItems.FirstAsync(w => w.Id == link.WorkItemId, ct);
-            return request.RequestKey is null ? null : await db.WorkItems.FirstOrDefaultAsync(w => w.RequestKey == request.RequestKey, ct);
+            var asked = request.RequestKey is null ? null : await db.WorkItems.FirstOrDefaultAsync(w => w.RequestKey == request.RequestKey, ct);
+            // A closed item takes no more work, so a finding tied to it could never be worked on.
+            return asked is { Status: FindingStatus.VerifiedClosed } ? throw WorkflowException.Conflict("work_item_closed", "The work item with this request key is closed. Use a new request key.") : asked;
         }
         if (await ExistingAsync() is { } existing)
         {
@@ -306,6 +308,7 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
             case "approve" or "reject":
                 if (exclusion.Status != "requested") throw WorkflowException.Conflict("already_decided", "This exclusion has already been decided.");
                 if (string.Equals(exclusion.RequestedBy, site.Actor, StringComparison.OrdinalIgnoreCase)) throw WorkflowException.Conflict("self_approval", "The person who requested an exclusion cannot decide it.");
+                if (request.Decision == "approve" && exclusion.ExpiresAt <= now) throw WorkflowException.Conflict("expiry_in_past", "The requested expiry has already passed.");
                 if (request.Decision == "approve" && string.IsNullOrWhiteSpace(request.ApprovalReference)) throw WorkflowException.Invalid("approval_reference_required", "Give the approval reference for this decision.");
                 exclusion.Status = request.Decision == "approve" ? "approved" : "rejected";
                 exclusion.DecidedBy = site.Actor;
@@ -461,6 +464,11 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
     {
         if (survivingId == mergedId) throw WorkflowException.Invalid("same_asset", "Choose two different machines.");
         if (string.IsNullOrWhiteSpace(reason)) throw WorkflowException.Invalid("reason_required", "Record the reason for this merge.");
+        return await WithInventoryAsync(() => MergeLockedAsync(survivingId, mergedId, reason, correlator, ct), ct);
+    }
+
+    private async Task<AssetMerge> MergeLockedAsync(Guid survivingId, Guid mergedId, string reason, Pipeline.Correlator correlator, CancellationToken ct)
+    {
         if (await db.Assets.CountAsync(a => (a.Id == survivingId || a.Id == mergedId) && a.RetiredAt == null, ct) != 2) throw WorkflowException.NotFound("Asset");
         if (await db.AssetMerges.AnyAsync(m => m.Status == "active" && (m.MergedAssetId == mergedId || m.MergedAssetId == survivingId || m.SurvivingAssetId == mergedId), ct))
             throw WorkflowException.Conflict("merge_exists", "One of these machines is already part of an active merge.");
@@ -468,11 +476,14 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         db.AssetMerges.Add(merge);
         Audit("asset.merged", "assetMerge", merge.Id.ToString(), new { survivingId, mergedId });
         await db.SaveChangesAsync(ct);
-        await RecorrelateAsync(correlator, ct);
+        await RematchAsync(correlator, survivingId, mergedId, ct);
         return merge;
     }
 
-    public async Task<AssetMerge> ReverseMergeAsync(Guid mergeId, string reason, Pipeline.Correlator correlator, CancellationToken ct)
+    public Task<AssetMerge> ReverseMergeAsync(Guid mergeId, string reason, Pipeline.Correlator correlator, CancellationToken ct) =>
+        WithInventoryAsync(() => ReverseLockedAsync(mergeId, reason, correlator, ct), ct);
+
+    private async Task<AssetMerge> ReverseLockedAsync(Guid mergeId, string reason, Pipeline.Correlator correlator, CancellationToken ct)
     {
         var merge = await db.AssetMerges.FirstOrDefaultAsync(m => m.Id == mergeId, ct) ?? throw WorkflowException.NotFound("Asset merge");
         if (merge.Status != "active") throw WorkflowException.Conflict("already_reversed", "This merge has already been reversed.");
@@ -480,14 +491,35 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         merge.Status = "reversed"; merge.ReversedBy = site.Actor; merge.ReversedAt = clock.GetUtcNow(); merge.ReverseReason = Trim(reason, 1000);
         Audit("asset.mergeReversed", "assetMerge", merge.Id.ToString());
         await db.SaveChangesAsync(ct);
-        await RecorrelateAsync(correlator, ct);
+        await RematchAsync(correlator, merge.SurvivingAssetId, merge.MergedAssetId, ct);
         return merge;
     }
 
-    private async Task RecorrelateAsync(Pipeline.Correlator correlator, CancellationToken ct)
+    /// <summary>
+    /// A merge and the connections it moves are one transaction, under the lock every import takes: a request that is given up
+    /// leaves nothing behind, and no import writes the same connections meanwhile.
+    /// </summary>
+    private Task<T> WithInventoryAsync<T>(Func<Task<T>> work, CancellationToken ct) => db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
     {
-        var ids = await correlator.AllFlowIdsAsync(ct);
-        await correlator.CorrelateAsync(ids, clock.GetUtcNow(), ct);
+        db.ChangeTracker.Clear();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Somebody is waiting for the answer.
+        try { await db.LockInventoryAsync(site.SiteId, TimeSpan.FromSeconds(20), "An import is being published.", ct); }
+        catch (InvalidOperationException) { throw WorkflowException.Conflict("import_running", "An import is being published, and this decision has to wait for it. Try again in a few minutes."); }
+        var result = await work();
+        await tx.CommitAsync(ct);
+        return result;
+    });
+
+    /// <summary>Matches the connections of two machines again: those that have either as their client, and those a sensor reported under one of their names.</summary>
+    private async Task RematchAsync(Pipeline.Correlator correlator, Guid one, Guid other, CancellationToken ct)
+    {
+        // A record of another connection may stand for either of them, or either may stand for such a record.
+        var ids = await db.Assets.AsNoTracking().Where(a => a.Id == one || a.Id == other || a.SupersededById == one || a.SupersededById == other
+            || db.Assets.Any(m => (m.Id == one || m.Id == other) && m.SupersededById == a.Id)).Select(a => a.Id).ToListAsync(ct);
+        var names = await db.AssetAliases.AsNoTracking().Where(a => ids.Contains(a.AssetId) && (a.AliasKind == "computer" || a.AliasKind == "hostname")).Select(a => a.Value).Distinct().ToListAsync(ct);
+        var flows = await db.Flows.AsNoTracking().Where(f => (f.ClientAssetId != null && ids.Contains(f.ClientAssetId.Value)) || names.Contains(f.Computer.Trim())).Select(f => f.Id).ToListAsync(ct);
+        await correlator.CorrelateAsync(flows, clock.GetUtcNow(), ct);
     }
 
     private static string? Trim(string? text, int max) => string.IsNullOrWhiteSpace(text) ? null : text.Trim().Length > max ? text.Trim()[..max] : text.Trim();
