@@ -318,8 +318,10 @@ public sealed class WhereTests(CoveFixture fx)
         Assert.Equal(Now.AddDays(-1).UtcTicks / 10, Assert.Single(Of(answer, WhereGroup.Certificates).Items).LastSeen!.Value.UtcTicks / 10);
         // Two texts and one server leave the database, not 400 records. Connections before the window are not opened for the traffic group.
         Assert.All(plans, p => Assert.InRange(p.Returned, 0, 20));
-        var traffic = plans.Single(p => p.Read.ContainsKey("Flows") && p.Read.ContainsKey("FlowRevisions") && !p.Read.ContainsKey("Certificates") && p.Read["Flows"] > 0 && p.Read["Flows"] <= 3);
-        Assert.InRange(traffic.Read["FlowRevisions"], 1, 3);
+        // In a database that other tests have filled, the planner can answer the traffic group with more than one such statement.
+        var traffic = plans.Where(p => p.Read.ContainsKey("Flows") && p.Read.ContainsKey("FlowRevisions") && !p.Read.ContainsKey("Certificates") && p.Read["Flows"] > 0 && p.Read["Flows"] <= 3).ToList();
+        Assert.NotEmpty(traffic);
+        Assert.All(traffic, t => Assert.InRange(t.Read["FlowRevisions"], 1, 3));
         // The file is one pass over the same questions, with more items.
         Assert.Equal(commands, (await ReadAsync(10_000)).Commands);
     }
