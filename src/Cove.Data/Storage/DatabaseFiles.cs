@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Cove.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cove.Data.Storage;
@@ -11,7 +13,8 @@ public sealed record StoredFileInfo(string Reference, string Sha256, long Length
 /// <summary>
 /// Files as rows of COVE's own database, under the site policy like every other row. A file is written and read in pieces of 1 MiB, each with a
 /// short use of a connection: no file is in memory as a whole, and a slow sender holds neither a connection nor a transaction. The digest and the length
-/// come last, so a file that was cut off cannot be opened. If the process ends in the middle, its pieces stay behind, as a half-written file does in a directory.
+/// come last, so a file that was cut off cannot be opened. If the process ends in the middle, its pieces stay behind until
+/// <see cref="Retention.RetentionPurge.LeftoverFilesAsync"/> removes them.
 /// </summary>
 public sealed class DatabaseFiles(IServiceScopeFactory scopes, TimeProvider clock)
 {
@@ -29,7 +32,8 @@ public sealed class DatabaseFiles(IServiceScopeFactory scopes, TimeProvider cloc
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[PieceBytes];
             long total = 0;
-            for (var number = 0; ; number++)
+            var number = 0;
+            for (; ; number++)
             {
                 var read = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
                 if (read == 0) break;
@@ -38,12 +42,14 @@ public sealed class DatabaseFiles(IServiceScopeFactory scopes, TimeProvider cloc
                 sha.AppendData(buffer, 0, read);
                 var piece = read == buffer.Length ? buffer : buffer[..read];
                 await db.Database.ExecuteSqlAsync($"""INSERT INTO "StoredFilePieces" ("SiteId", "FileId", "Number", "Content") VALUES ({siteId}, {id}, {number}, {piece})""", ct);
-                if (read < buffer.Length) break;
+                if (read < buffer.Length) { number++; break; }
             }
             var hash = Convert.ToHexStringLower(sha.GetHashAndReset());
             if (expectedSha256 is not null && !string.Equals(hash, expectedSha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The content does not have the recorded digest.");
-            if (await db.StoredFiles.Where(f => f.Id == id).ExecuteUpdateAsync(u => u.SetProperty(f => f.Sha256, hash).SetProperty(f => f.Length, total), ct) != 1)
-                throw new IOException("The stored file was removed while it was written.");
+            // Complete only with every piece: when a standby took over meanwhile, the last ones before that may not have reached it.
+            if (await db.StoredFiles.Where(f => f.Id == id && db.StoredFilePieces.Count(p => p.FileId == id) == number && db.StoredFilePieces.Where(p => p.FileId == id).Sum(p => (long)p.Content.Length) == total)
+                .ExecuteUpdateAsync(u => u.SetProperty(f => f.Sha256, hash).SetProperty(f => f.Length, total), ct) != 1)
+                throw new IOException("The stored file, or a part of it, was lost while it was written.");
             return new StoredFileInfo(reference, hash, total);
         }
         catch
@@ -79,12 +85,14 @@ public sealed class DatabaseFiles(IServiceScopeFactory scopes, TimeProvider cloc
     {
         try
         {
-            await using var scope = Scope(scopes, null, out var db);
-            await db.Database.OpenConnectionAsync(ct);
-            await using var command = db.Database.GetDbConnection().CreateCommand();
-            command.CommandText = """SELECT count(*) FROM (SELECT 1 FROM "StoredFiles" LIMIT 1) AS f""";
-            await command.ExecuteScalarAsync(ct);
-            return true;
+            return await scopes.AskAsync(DatabaseVersion.Limit, async (db, token) =>
+            {
+                await db.Database.GetService<IRelationalConnection>().OpenAsync(token); // db.Database.OpenConnectionAsync would try again and again
+                await using var command = db.Database.GetDbConnection().CreateCommand();
+                command.CommandText = """SELECT count(*) FROM (SELECT 1 FROM "StoredFiles" LIMIT 1) AS f""";
+                await command.ExecuteScalarAsync(token);
+                return true;
+            }, ct);
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return false; }
     }

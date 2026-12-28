@@ -78,6 +78,7 @@ Both have the site rule described above, and `cove_reporting` cannot read them.
 **How much room they take:**
 - About the size of the file. In a measurement, 20 MiB that cannot be compressed took 4 % more. PostgreSQL compresses text where it can.
 - An upload stays until its import ends. A preview that nobody saves stays, as it does in a folder.
+- What no import and no report refers to goes after a day: an upload whose process ended in the middle, or a file that could not be removed at the time. The worker looks once an hour. No retention setting and no legal hold applies: a finished import removes its file in any case.
 - A report stays for good. The smallest readiness report, as JSON over an empty inventory, has 11 KB. Reports grow with the inventory.
 - PostgreSQL uses the room of deleted uploads again, but does not give it back to the disk. Plan for the largest uploads that wait at the same time.
 - Every upload also passes through the write-ahead log, and so to a standby. Every backup holds every report.
@@ -91,7 +92,7 @@ Both have the site rule described above, and `cove_reporting` cannot read them.
 dotnet /app/api/Cove.Api.dll files-to-database
 ```
 
-It reads `Cove__EvidenceStore__DirectoryPath` and `Cove__Identity__SessionKeyRingPath`, keeps every reference and checks every file against the SHA-256 on record. It deletes nothing and can run again. When it ends with exit code 0, set `Cove__EvidenceStore__Kind` and `Cove__Identity__SessionKeyRing` to `Database` on every machine and start COVE. Exit code 65 means that a file is missing or damaged in the folder, or that the folder for the key ring holds no key; `--accept-missing` goes on without it.
+It reads `Cove__EvidenceStore__DirectoryPath` and `Cove__Identity__SessionKeyRingPath`, keeps every reference and checks every file against the SHA-256 on record. It deletes nothing and can run again. When it ends with exit code 0, set `Cove__EvidenceStore__Kind` and `Cove__Identity__SessionKeyRing` to `Database` on every machine and start COVE. Exit code 65 means that a file is missing or damaged in the folder, or that the folder for the key ring holds no key or is not set, whatever the database holds already; `--accept-missing` goes on without it.
 
 There is no way back into folders, and no command that copies from S3.
 

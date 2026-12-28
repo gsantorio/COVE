@@ -269,14 +269,14 @@ app.MapGet("/health/sign-in", async (HttpContext http, Providers providers, Canc
 // The certificate COVE answers with: days left for `cove status`. Everything in it can be seen by whoever connects.
 app.MapGet("/health/certificate", (ServerTls tls) => Results.Ok(tls.Health()));
 // Not ready also while this version and the database do not fit together, so that a balancer sends nobody here.
-app.MapGet("/health/ready", async (CoveDbContext db, IEvidenceStore store, DatabaseVersion version, CancellationToken aborted) =>
+app.MapGet("/health/ready", async (IEvidenceStore store, DatabaseVersion version, CancellationToken aborted) =>
 {
     // One time limit for the whole answer: a balancer that waits a few seconds must hear "not ready" and not silence, also when the database is gone.
     using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
     limit.CancelAfter(TimeSpan.FromSeconds(5));
     var ct = limit.Token;
     var fit = DatabaseFit.Unknown;
-    var database = await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown) && await Try(() => db.Database.CanConnectAsync(ct));
+    var database = await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown) && await Try(() => version.AnswersAsync(ct));
     // A store that is the database is not asked when the database does not answer: the answer is known, and asking waits again.
     var evidence = (database || options.EvidenceStore.Kind != "Database") && await Try(() => store.IsAvailableAsync(ct));
     var ready = database && evidence && version.Usable(fit);

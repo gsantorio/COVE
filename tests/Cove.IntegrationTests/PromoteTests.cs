@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Cove.Api.Hosting;
 using Cove.Data;
+using Cove.Data.Storage;
 using Cove.Data.Telemetry;
 using Cove.Domain.Configuration;
 using Cove.Domain.Entities;
@@ -14,6 +15,7 @@ using DotNet.Testcontainers.Networks;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit.Abstractions;
@@ -41,6 +43,9 @@ public sealed class PromoteTests(CoveFixture fx, ITestOutputHelper output) : IAs
     private ContainerBuilder Server(int port) => new ContainerBuilder(CoveFixture.PostgresImage).WithNetwork(_network).WithPortBinding(port, 5432)
         .WithEnvironment("POSTGRES_PASSWORD", _password).WithEnvironment("PGPASSWORD", _password).WithEnvironment("POSTGRES_DB", "cove");
 
+    /// <param name="more">With <c>-R</c> a standby. Without it a second database that accepts writes on the same timeline.</param>
+    private ContainerBuilder Copy(int port, string more = "") => Server(port).WithEntrypoint("sh", "-c", $"mkdir -p \"$PGDATA\" && chown -R postgres:postgres /var/lib/postgresql && chmod 700 \"$PGDATA\" && gosu postgres pg_basebackup -h main -U postgres -D \"$PGDATA\" {more} -X stream && exec gosu postgres postgres");
+
     public async Task InitializeAsync()
     {
         _network = new NetworkBuilder().Build();
@@ -50,7 +55,7 @@ public sealed class PromoteTests(CoveFixture fx, ITestOutputHelper output) : IAs
         await AnswersAsync(_mainPort);
         var allowed = await _main.ExecAsync(["sh", "-c", "echo 'host replication all all scram-sha-256' >> \"$PGDATA/pg_hba.conf\" && psql -qU postgres -c 'SELECT pg_reload_conf()'"]);
         Assert.True(allowed.ExitCode == 0, allowed.Stderr);
-        _standby = Server(_standbyPort).WithEntrypoint("sh", "-c", "mkdir -p \"$PGDATA\" && chown -R postgres:postgres /var/lib/postgresql && chmod 700 \"$PGDATA\" && gosu postgres pg_basebackup -h main -U postgres -D \"$PGDATA\" -R -X stream && exec gosu postgres postgres").Build();
+        _standby = Copy(_standbyPort, "-R").Build();
         await _standby.StartAsync();
         await AnswersAsync(_standbyPort);
     }
@@ -221,6 +226,104 @@ public sealed class PromoteTests(CoveFixture fx, ITestOutputHelper output) : IAs
         await enough.CancelAsync();
         await Task.WhenAll(users);
         await worker.StopAsync(default);
+    }
+
+    private sealed class Errors : ILogger<MainDatabase>
+    {
+        public List<string> All { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) { if (logLevel == LogLevel.Error) All.Add(formatter(state, exception)); }
+    }
+
+    [Theory]
+    [InlineData("another installation")]
+    [InlineData("a copy on the same timeline")]
+    public async Task One_missed_look_moves_no_process_to_a_database_that_did_not_take_over(string what)
+    {
+        var port = FreePort();
+        await using var stray = (what == "another installation" ? Server(port) : Copy(port)).Build();
+        await stray.StartAsync();
+        await AnswersAsync(port);
+        Assert.False(await AskAsync<bool>(port, "SELECT pg_is_in_recovery()"));
+
+        MainDatabase Process(Errors errors) => new(new CoveOptions { Database = { ConnectionString = new NpgsqlConnectionStringBuilder(Admin(port)) { Host = $"127.0.0.1:{port},127.0.0.1:{_mainPort},127.0.0.1:{_standbyPort}" }.ConnectionString } }, errors);
+        static int? PortOf(MainDatabase main) => new NpgsqlConnectionStringBuilder(main.ConnectionString).Port;
+        var said = new Errors();
+        using var process = Process(said);
+        await stray.PauseAsync(); // the process starts before anyone made this mistake
+        await process.LookAsync(default);
+        await stray.UnpauseAsync();
+        for (var i = 0; i < 3; i++) await process.LookAsync(default);
+        Assert.Equal(_mainPort, PortOf(process));
+        Assert.Contains($"127.0.0.1:{port} ", Assert.Single(said.All), StringComparison.Ordinal); // once, not at every look
+
+        await _main.PauseAsync();
+        await process.LookAsync(default);
+        Assert.Equal(_mainPort, PortOf(process));
+        await _main.UnpauseAsync();
+        await process.LookAsync(default);
+        Assert.Equal(_mainPort, PortOf(process));
+
+        if (what == "another installation")
+        {
+            // A process that starts now cannot know which of the two is right. It uses neither, also when one of them misses a look.
+            var fresh = new Errors();
+            using var second = Process(fresh);
+            await second.LookAsync(default);
+            Assert.Throws<InvalidOperationException>(() => second.ConnectionString);
+            await _main.PauseAsync();
+            await second.LookAsync(default);
+            await _main.UnpauseAsync();
+            Assert.Throws<InvalidOperationException>(() => second.ConnectionString);
+            Assert.Single(fresh.All);
+        }
+
+        // A real takeover is still followed.
+        await _main.PauseAsync();
+        Assert.True(await AskAsync<bool>(_standbyPort, "SELECT pg_promote()"));
+        await process.LookAsync(default);
+        Assert.Equal(_standbyPort, PortOf(process));
+        await _main.UnpauseAsync();
+    }
+
+    [Fact]
+    public async Task A_database_that_goes_silent_is_noticed_within_seconds_by_every_probe()
+    {
+        var app = new NpgsqlConnectionStringBuilder(fx.Options.Database.ConnectionString) { Host = "127.0.0.1", Port = _mainPort, Database = "cove" }.ConnectionString;
+        Assert.Equal(0, await Commands.MigrateAsync(new CoveOptions { Database = { ConnectionString = app, PasswordFile = fx.Options.Database.PasswordFile, MigratorConnectionString = Admin(_mainPort), ProvisionApplicationLogin = true } }, default));
+        await using var cove = await Installation.StartAsync(fx, extra: new() { ["Cove__Database__ConnectionString"] = app, ["Cove__Identity__SessionKeyRing"] = "Database", ["Cove__EvidenceStore__Kind"] = "Database" });
+        using var monitoring = new HttpClient { BaseAddress = new Uri($"http://localhost:{cove.Factory.Services.GetRequiredService<MonitoringServer>().Port}") };
+        var (main, version, files) = (cove.Open().Http, cove.Factory.Services.GetRequiredService<DatabaseVersion>(), cove.Factory.Services.GetRequiredService<DatabaseFiles>());
+
+        async Task<T> SoonAsync<T>(string what, Func<Task<T>> ask, double seconds)
+        {
+            var asked = Stopwatch.GetTimestamp();
+            var answer = await ask();
+            output.WriteLine($"{what}: {Stopwatch.GetElapsedTime(asked).TotalSeconds:F1} s");
+            Assert.True(Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(seconds), $"{what} took {Stopwatch.GetElapsedTime(asked).TotalSeconds:F1} s");
+            return answer;
+        }
+        async Task<HttpStatusCode> ReadyAsync(HttpClient http) => (await http.GetAsync("/health/ready")).StatusCode;
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (await ReadyAsync(main), await ReadyAsync(monitoring)));
+        Assert.True(await files.IsAvailableAsync(default));
+        await _main.PauseAsync();
+        try
+        {
+            // First while the version is still known from before and connections are open, then with nothing known.
+            Assert.All(await Task.WhenAll(SoonAsync("main port, at once", () => ReadyAsync(main), 6), SoonAsync("monitoring port, at once", () => ReadyAsync(monitoring), 6)), s => Assert.Equal(HttpStatusCode.ServiceUnavailable, s));
+            await Task.Delay(DatabaseVersion.Recheck);
+            Assert.Equal(DatabaseFit.Unknown, await SoonAsync("version", () => version.CurrentAsync(default).AsTask(), 5));
+            Assert.False(await SoonAsync("files", () => files.IsAvailableAsync(default), 5));
+            await Task.Delay(DatabaseVersion.Recheck);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, await SoonAsync("monitoring port", () => ReadyAsync(monitoring), 6));
+            await Task.Delay(DatabaseVersion.Recheck);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, await SoonAsync("main port", () => ReadyAsync(main), 6));
+        }
+        finally { await _main.UnpauseAsync(); }
+        await Task.Delay(DatabaseVersion.Recheck);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (await ReadyAsync(main), await ReadyAsync(monitoring)));
     }
 
     [Fact]
