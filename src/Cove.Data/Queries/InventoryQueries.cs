@@ -296,11 +296,11 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 .Select(g => new { g.Key.CertificateSha256, g.Key.Sni, g.Key.DestinationPort, ObservedAt = g.Max(r => r.ObservedAt) }).ToListAsync(ct))
             .ToLookup(f => f.CertificateSha256!, StringComparer.OrdinalIgnoreCase);
         var usesOf = uses.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
-        // When any certificate was seen last at each place, in a scan and in traffic. See CertificateSightings for the rule.
+        // When any certificate was seen last at each place, by its part of the chain in a scan and in traffic. See CertificateSightings for the rule.
         var hosts = uses.Where(u => u.Hostname != null && u.Port != null).Select(u => u.Hostname!).Distinct().ToList();
         var scannedAt = (hosts.Count == 0 ? [] : await db.CertificateUses.AsNoTracking().Seen().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
-                .GroupBy(u => new { u.Hostname, u.Port }).Select(g => new { g.Key.Hostname, g.Key.Port, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
-            .ToLookup(x => CertificateSightings.Place(x.Hostname!, x.Port!.Value), x => x.At);
+                .GroupBy(u => new { u.Hostname, u.Port, u.Role, u.ChainPosition }).Select(g => new { g.Key.Hostname, g.Key.Port, g.Key.Role, g.Key.ChainPosition, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
+            .ToLookup(x => CertificateSightings.Place(x.Hostname!, x.Port!.Value));
         var trafficAt = (await CertificateSightings.InTrafficAsync(db, uses.Select(u => (u.Hostname, u.Port)).Concat(flowUses.SelectMany(f => f).Select(f => (Hostname: f.Sni, Port: f.DestinationPort)))
                 .Where(p => p.Hostname is not null && p.Port is not null).Select(p => (p.Hostname!, p.Port!.Value)), DateTimeOffset.MaxValue, DateTimeOffset.MaxValue, ct))
             .ToLookup(s => CertificateSightings.Place(s.Hostname, s.Port), s => s.At);
@@ -310,7 +310,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             return places.Any(p => p.Any(u => CertificateSightings.IsSeen(u.EvidenceState))) && places.All(p =>
             {
                 var seen = p.Where(u => CertificateSightings.IsSeen(u.EvidenceState)).ToList();
-                var others = scannedAt[p.Key];
+                var others = scannedAt[p.Key].Where(s => p.Any(u => CertificateSightings.CouldShow(s.Role, s.ChainPosition, u.Role, u.ChainPosition))).Select(s => s.At);
                 // A connection names the server's own certificate, so it says nothing of the authorities above it.
                 if (p.Any(u => u.Role == "serverLeaf")) others = others.Concat(trafficAt[p.Key]);
                 // Where only an export names it, it is gone once a source has seen another one there that much later.
@@ -339,7 +339,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             var ownLimits = CertificateLifetimes.OwnOf(issuer.Organization);
             var limitDays = renewed && c is { NotBefore: { } from, NotAfter: { } to } ? CertificateLifetimes.ShorterNext(from, to, now, ownLimits) : null;
             // Sent above a server's own certificate and never as one: an authority, also while nothing else names it.
-            var above = mine.Count > 0 && mine.TrueForAll(u => u.Role is "intermediate" or "root");
+            var above = mine.Count > 0 && mine.TrueForAll(u => CertificateSightings.IsAuthority(u.Role));
             return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
                 c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
                 // Places and not times: of the many looks at a server that keeps its certificate, the first and the latest have a row.
