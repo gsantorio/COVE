@@ -7,7 +7,8 @@
 #   pair     A is the first of several, C joins, B joins with the standby and runs COVE too. A is lost, B takes over; A
 #            comes back and stays closed, then follows; the planned switch back; two main databases that could not see
 #            each other; a main machine that freezes; both machines restart; backup, restore and invitation on whichever holds the main database; an update
-#   holder   B holds the standby and does not run COVE, takes over, and the commands work there
+#   holder   B holds the standby and does not run COVE; it is away for too long and needs a new copy; it takes over, and
+#            the commands work there
 # At most three machines run at once. Needs what cluster.sh needs. COVE_TEST_PREFIX as there.
 set -euo pipefail
 usage="usage: tests/install/standby.sh <package.tar> [--docker VERSION] [--only pair|holder] [--keep]"
@@ -146,7 +147,7 @@ pair() {
   same "one main database" 1 "$(mains)"
   becomes "COVE on A answers, with B's database" 60 200 ready_at "$A"
   ask "$A"; source_made through-a || bad "a record through A"; same "what is written through A is on B" 1 "$(sources_at "$B" through-a)"
-  source_made before-rejoin; refuses "db status on A" "closed" "$A" db status
+  refuses "db status on A" "closed" "$A" db status
   does "cove db rejoin on A" "now the standby of $B" "$A" db rejoin
   becomes "A follows, says B" 30 yes follows "$B"; becomes "A follows, says A" 30 yes follows "$A"
   does "again it changes nothing" "follows $B already" "$A" db rejoin
@@ -260,6 +261,14 @@ holder() {
   invite "$A" "$B" --standby; join_now "$B" THIS_MACHINE=standby; shown; same "a machine that runs COVE can become the standby" 0 "$RC"; [ "$RC" = 0 ] || return 0
   same "it runs the database only" db "$(at "$B" sh -c 'cd /opt/cove && docker compose ps -a --format "{{.Service}}"' | sort | paste -sd' ' -)"
   becomes "it follows" 30 yes follows "$A"; does "cove status on B" "follows" "$B" status
+  echo "== the standby is away for more changes than the main database keeps"
+  at "$A" sh -c "cd $DIR && echo COVE_DB_STANDBY_KEEP=32MB >> .env && ./cove start" >/dev/null 2>&1
+  at "$B" sh -c "cd $DIR && docker compose stop db" >/dev/null 2>&1; becomes "A misses it" 30 no follows "$A"
+  sql 'CREATE TABLE filler AS SELECT md5(i::text) FROM generate_series(1, 3000000) i' >/dev/null; sql CHECKPOINT >/dev/null; sql 'DROP TABLE filler' >/dev/null
+  refuses "db status on A says that it needs a new copy" "it needs a new copy. On $B: ./cove db rejoin" "$A" db status
+  same "and A keeps no more than that for it" t "$(sql "SELECT sum(size) < 200000000 FROM pg_ls_waldir()")"
+  cove "$B" start >/dev/null </dev/null; does "cove db rejoin on B" "now the standby of $A" "$B" db rejoin
+  becomes "it follows again" 30 yes follows "$A"
   report="$(report_made)" || bad "no report"; digest="$(report_digest "$report")"; sleep 6
   at "$A" sh -c "cd $DIR && docker compose kill db" >/dev/null 2>&1
   take_over "$B"
