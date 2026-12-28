@@ -1,0 +1,22 @@
+# The first of several machines (MACHINES=several): COVE's own PostgreSQL also answers the machines that were invited
+# with './cove node invite', over TLS, on this machine's own address. Who may connect is written by dbshare.sh.
+services:
+  db:
+    entrypoint: ["/bin/bash", "/run/cove/dbshare.sh", "start"]
+    environment:
+      # Each machine that runs COVE can open up to 80 connections.
+      COVE_DB_MAX_CONNECTIONS: "${COVE_DB_MAX_CONNECTIONS:-400}"
+    secrets: [database_tls_key]
+    volumes: ["./dbshare.sh:/run/cove/dbshare.sh:ro", "./nodes:/run/cove/nodes:ro"]
+    networks: [backend, machines]
+    ports: ["${COVE_NODE_ADDRESS:?Run install.sh first}:${COVE_DB_LISTEN_PORT:-5432}:5432"]
+    # Changes when the installer put in a new certificate or script, so that the container is made again.
+    labels: { cove.files: "${COVE_DB_FILES:-}" }
+
+networks:
+  # Lets other machines in. Without address translation on the way out, the database itself gets no answer from outside.
+  machines:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false" }
+
+secrets:
+  database_tls_key: { file: ./secrets/database_tls_key }

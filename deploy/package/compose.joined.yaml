@@ -1,0 +1,13 @@
+# A machine that joined a COVE that already runs: the API and the worker only. The database is on the first machine, and
+# so are its update and its administrator's passwords. COVE_DB_HOSTS can name several hosts, separated by commas.
+# '!reset' needs Docker Compose 2.24.4 or later; the installer checks that.
+x-joined: &joined
+  environment:
+    Cove__Database__ConnectionString: "Host=${COVE_DB_HOSTS:?Run install.sh first};Port=${COVE_DB_PORT:-5432};Database=${COVE_DB_NAME:-cove};Username=${COVE_DB_USER:-cove_service};Maximum Pool Size=40${COVE_DB_PARAMETERS:-}"
+  volumes: ["./nodes:/run/cove/nodes:ro"]
+  depends_on: !reset {}
+
+services:
+  migrate: !reset null
+  api: *joined
+  worker: *joined

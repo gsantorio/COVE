@@ -1,7 +1,8 @@
 # COVE on one host, from the offline package. The installer writes the settings (.env) and the secrets next to this
 # file, and names the files to combine in COMPOSE_FILE: this one, plus compose.database.yaml (the package's own
 # PostgreSQL) or compose.external.yaml (yours), plus one for the way in: compose.builtin.yaml (sample data),
-# compose.local.yaml (this machine only) or compose.production.yaml (HTTPS, for everyone else). Change settings with
+# compose.local.yaml (this machine only) or compose.production.yaml (HTTPS, for everyone else). On several machines the
+# first one adds compose.several.yaml, and the others use compose.joined.yaml for the database. Change settings with
 # './install.sh --reconfigure', not by hand, unless INSTALL.md says so. No image is ever pulled: every image comes
 # from the package.
 name: cove
@@ -12,8 +13,10 @@ x-app-env: &app-env
   Cove__Secrets__DirectoryPath: /run/cove/connection-keys
   Cove__Database__ConnectionString: "Host=${COVE_DB_HOST:-db};Port=${COVE_DB_PORT:-5432};Database=${COVE_DB_NAME:-cove};Username=${COVE_DB_USER:-cove_service};Maximum Pool Size=40${COVE_DB_PARAMETERS:-}"
   Cove__Database__PasswordFile: /run/secrets/cove_db_password
-  Cove__EvidenceStore__Kind: Directory
+  # On one machine: uploads and reports are files, and so is the key ring. On several: both are in the database.
+  Cove__EvidenceStore__Kind: ${COVE_EVIDENCE_STORE:-Directory}
   Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence
+  Cove__Identity__SessionKeyRing: ${COVE_KEY_RING:-Path}
   Cove__Identity__SessionKeyRingPath: /var/lib/cove/keys
   # One sign-in provider can come from here (OIDC_AUTHORITY in the answers file). Empty: none. Others are added in the console.
   Cove__Identity__Authority: "${COVE_OIDC_AUTHORITY:-}"
