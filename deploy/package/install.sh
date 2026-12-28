@@ -619,6 +619,7 @@ if [ -n "$DB_PEER" ] && [ "$OLD_NODE" = first ]; then
   role="$("$DIR/cove" db role 60 2>/dev/null || true)"
   case "$role" in
     main) [ "$JOINING" = 0 ] || die "this machine holds the main database now, and a join file is for the standby. Nothing was changed." ;;
+    "closed unsure") [ "$JOINING" = 1 ] || die "the database here is closed and waits for the standby on $DB_PEER, which does not answer. Bring the standby back, or see '$DIR/cove db status' for what else to do. Then run this again. Nothing was changed." ;;
     standby|closed*) MAIN=0 ;;
     *) die "the database on this machine does not start, so the installer cannot tell whether it is the main one or the standby. See '$DIR/cove logs db'. Nothing was changed." ;;
   esac
@@ -633,14 +634,9 @@ if [ -n "$DB_PEER" ] && [ "$JOINING" = 0 ]; then
   done
   if [ "$MAIN" = 1 ]; then
     # The update restarts the database, and it opens again only when the standby answers, or never held a copy.
-    closes() { # -> why the database would stay closed. A stopped one is asked in a container of its own.
-      cd "$DIR" || return
-      docker compose exec -T db /bin/bash /run/cove/dbshare.sh closes </dev/null 2>/dev/null ||
-        docker compose run --rm -T --no-deps --entrypoint /bin/bash db /run/cove/dbshare.sh closes </dev/null 2>/dev/null
-    }
     for _ in 1 2 3; do
-      # If neither runs, the installation is broken, and this script is what repairs it.
-      why="$(closes)" || { note "the database here could not be asked whether it opens without $DB_PEER"; why=""; }
+      why="$(cd "$DIR" && docker compose exec -T db /bin/bash /run/cove/dbshare.sh closes </dev/null 2>/dev/null)" ||
+        die "the database here could not be asked whether it opens again after a restart. See '$DIR/cove db status'. Nothing was changed."
       [ -n "$why" ] || break; sleep 3
     done
     [ -z "$why" ] || die "the standby on $DB_PEER does not answer, and without it the database here would stay closed after the restart that this needs. Bring the standby back, or take it out: $DIR/cove node remove --address $DB_PEER. Then run this again. Nothing was changed."

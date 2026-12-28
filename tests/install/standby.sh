@@ -373,7 +373,7 @@ faults() {
   same "nothing was changed" "$before" "$(at "$A" sh -c "cd $DIR && md5sum .env cove dbshare.sh; docker compose ps -q db")"; same "and COVE answers" 200 "$(ready_at "$A")"
   stop_db "$A"
   RC=0; OUT="$(at "$A" /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?
-  [ "$RC" != 0 ] && grep -q "the standby on $B does not answer.*Nothing was changed" <<<"$OUT" && ok "it is refused while A's database is stopped, too" || { bad "the update with both databases stopped: $RC"; shown; }
+  [ "$RC" != 0 ] && grep -q "waits for the standby on $B, which does not answer.*Nothing was changed" <<<"$OUT" && ok "with A's database stopped it is refused too, and says that A waits for the standby" || { bad "the update with both databases stopped: $RC"; shown; }
   restart_db "$A"; becomes "after a restart A waits" 60 "closed unsure" role "$A"
   out="$(echo open | cove "$A" db open)" && grep -q "for this once" <<<"$out" && ok "db open opens it for this once" || bad "db open: $(tail -3 <<<"$out")"
   restart_db "$A"; becomes "after the next restart it waits again" 60 "closed unsure" role "$A"
