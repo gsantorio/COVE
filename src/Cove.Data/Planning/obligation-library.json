@@ -678,7 +678,7 @@
       "readOn": "2026-12-27"
     },
     {
-      "key": "edge-p256-chains",
+      "key": "edge-p256-authorities",
       "title": "Edge stops trusting site certificates with a P-256 authority in the chain",
       "issuer": "Microsoft Edge",
       "force": "requirement",

@@ -49,7 +49,7 @@ def aws():
         values.append({"KeyMetadata": {
             "AWSAccountId": ACCOUNT, "KeyId": ids[short], "Arn": arn(short), "CreationDate": "2025-03-04T10:15:30.123000+00:00", "Enabled": state == "Enabled",
             "Description": "Made up", "KeyUsage": usage, "KeyState": state, "Origin": origin, "KeyManager": "CUSTOMER", "CustomerMasterKeySpec": spec, "KeySpec": spec, "MultiRegion": False,
-            **({"CurrentKeyMaterialId": hashlib.sha256(short.encode()).hexdigest()} if spec == "SYMMETRIC_DEFAULT" else {})}})
+            **({"CurrentKeyMaterialId": short * 16} if spec == "SYMMETRIC_DEFAULT" else {})}})
     values.append({"KeyId": arn("1111"), "KeyRotationEnabled": True, "RotationPeriodInDays": 365, "NextRotationDate": "2027-03-04T10:15:30.123000+00:00"})
     values.append({"KeyId": ids["5555"], "KeyRotationEnabled": False})
     values.append({"Aliases": [

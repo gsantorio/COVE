@@ -45,7 +45,7 @@
         "CustomerMasterKeySpec": "SYMMETRIC_DEFAULT",
         "KeySpec": "SYMMETRIC_DEFAULT",
         "MultiRegion": false,
-        "CurrentKeyMaterialId": "0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c"
+        "CurrentKeyMaterialId": "1111111111111111111111111111111111111111111111111111111111111111"
     }
 }
 {
@@ -114,7 +114,7 @@
         "CustomerMasterKeySpec": "SYMMETRIC_DEFAULT",
         "KeySpec": "SYMMETRIC_DEFAULT",
         "MultiRegion": false,
-        "CurrentKeyMaterialId": "c1f330d0aff31c1c87403f1e4347bcc21aff7c179908723535f2b31723702525"
+        "CurrentKeyMaterialId": "5555555555555555555555555555555555555555555555555555555555555555"
     }
 }
 {
