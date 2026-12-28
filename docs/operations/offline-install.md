@@ -39,8 +39,8 @@ You need nothing about sign-in now. The first administrator is made in the brows
 
 1. Copy the package to the machine and unpack it:
    ```bash
-   tar -xf cove-0.7.0-offline.tar
-   cd cove-0.7.0
+   tar -xf cove-0.8.0-offline.tar
+   cd cove-0.8.0
    ```
 2. Start the installer and answer its questions:
    ```bash
@@ -64,7 +64,7 @@ The installer checks the package's files and the machine, loads the images, crea
 
 Each run of `./cove setup-code` prints a new code, and only the newest one works, once. It is in no file and no log. If you lost it before you used it, `/opt/cove/cove setup-code` gives another. Keep the root administrator's password safe; if it is lost, `/opt/cove/cove reset-root` on this machine gives a new temporary one. Use that command too if someone who knows the username keeps guessing: then a sign-in from a new browser can be held up, but the temporary password still works.
 
-To check a signed package against the release's public key first, carry the key by another route than the package and run `./install.sh verify --public-key cove-0.7.0-release-public-key.pem`. It must print `signature: ok` and `checksums: ok`. `./install.sh check` checks the machine and the package and changes nothing.
+To check a signed package against the release's public key first, carry the key by another route than the package and run `./install.sh verify --public-key cove-0.8.0-release-public-key.pem`. It must print `signature: ok` and `checksums: ok`. `./install.sh check` checks the machine and the package and changes nothing.
 
 ## The two ways to run
 
@@ -181,7 +181,7 @@ To change settings, for example the name, the certificate or the port, run `./in
 
 ## Coming from 0.2.0
 
-COVE 0.3, 0.4, 0.5, 0.6 and 0.7 update 0.2.0 in place, as above. An update from 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.5.0 or 0.6.0 changes nothing you have to act on, with three things to know. For 0.7: the update builds six indexes, and imports wait while it does (seconds on a small site, minutes on one with millions of connections). For 0.7 also: a role without the right to see single connections no longer gets machine names on a service's page, and the executive viewer can open Exposure and download finished leadership reports; see People and roles. For 0.6 and later: if COVE AI is set to **Counts and names**, it sends more kinds of names from the first question after the update (code projects, suppliers with their products and versions, and common algorithm names). Choose **Counts only** before you update if you do not want that; see [COVE AI](cove-ai.md). Sites, records, reports, connections and settings stay. Everyone has to sign in once more, because sessions from 0.2.0 end. What changes depends on how 0.2.0 was installed:
+COVE 0.3, 0.4, 0.5, 0.6, 0.7 and 0.8 update 0.2.0 in place, as above. An update from 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.5.0, 0.6.0 or 0.7.0 changes nothing you have to act on, with these things to know. For 0.8: the database does not change. Active policies now also judge SSH host keys, ciphers and MACs and the signature of a server's handshake, so the next evaluation can open findings that were not there before. A certificate counts as in use at an address only where a scan or traffic saw it, and as replaced once another one was seen there more than 8 days after its own last sighting; counts and alerts on Certificates follow that. For 0.7: the update builds six indexes, and imports wait while it does (seconds on a small site, minutes on one with millions of connections). For 0.7 also: a role without the right to see single connections no longer gets machine names on a service's page, and the executive viewer can open Exposure and download finished leadership reports; see People and roles. For 0.6 and later: if COVE AI is set to **Counts and names**, it sends more kinds of names from the first question after the update (code projects, suppliers with their products and versions, and common algorithm names). Choose **Counts only** before you update if you do not want that; see [COVE AI](cove-ai.md). Sites, records, reports, connections and settings stay. Everyone has to sign in once more, because sessions from 0.2.0 end. What changes depends on how 0.2.0 was installed:
 
 | In 0.2.0 | After the update |
 |---|---|

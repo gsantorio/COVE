@@ -3,7 +3,7 @@ environment: Production
 image:
   registry: registry.example.test
   repository: cove/app
-  tag: "0.7.0"
+  tag: "0.8.0"
 database:
   host: postgres.example.test
   user: cove_service

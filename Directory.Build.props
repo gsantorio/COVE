@@ -9,6 +9,6 @@
     <Deterministic>true</Deterministic>
     <Company>COVE</Company>
     <Product>COVE — Cryptographic Oversight and Visibility Engine</Product>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
   </PropertyGroup>
 </Project>

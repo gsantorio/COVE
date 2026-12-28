@@ -13,8 +13,8 @@ COVE is an on-premises application for cryptographic inventory, post-quantum (PQ
 Each release has an offline package that carries COVE and the PostgreSQL database it uses. On a Linux machine with Docker:
 
 ```bash
-tar -xf cove-0.7.0-offline.tar
-cd cove-0.7.0
+tar -xf cove-0.8.0-offline.tar
+cd cove-0.8.0
 ./install.sh
 ```
 
