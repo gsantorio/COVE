@@ -260,7 +260,9 @@ public sealed class StoredFilesTests(CoveFixture fx) : IDisposable
         Func<CoveOptions>? worker = null; // the first machine runs none
         await using var cove = await Installation.StartAsync(fx, services: s => { if (worker is not null) s.AddCoveWorker(worker()); }, extra: new()
         {
-            ["Cove__EvidenceStore__Kind"] = "Database", ["Cove__EvidenceStore__DirectoryPath"] = "", ["Cove__Identity__SessionKeyRing"] = "Database",
+            ["Cove__EvidenceStore__Kind"] = "Database",
+            ["Cove__EvidenceStore__DirectoryPath"] = "",
+            ["Cove__Identity__SessionKeyRing"] = "Database",
         });
         var ready = await (await cove.Open().Http.GetAsync("/health/ready")).Content.ReadAsStringAsync();
         Assert.Contains("\"evidenceStore\":true", ready, StringComparison.Ordinal);
@@ -306,8 +308,10 @@ public sealed class StoredFilesTests(CoveFixture fx) : IDisposable
         Func<CoveOptions>? worker = null;
         await using var cove = await Installation.StartAsync(fx, services: s => { if (worker is not null) s.AddCoveWorker(worker()); }, extra: new()
         {
-            ["Cove__EvidenceStore__Kind"] = "Directory", ["Cove__EvidenceStore__DirectoryPath"] = Evidence,
-            ["Cove__Identity__SessionKeyRing"] = "Path", ["Cove__Identity__SessionKeyRingPath"] = Keys,
+            ["Cove__EvidenceStore__Kind"] = "Directory",
+            ["Cove__EvidenceStore__DirectoryPath"] = Evidence,
+            ["Cove__Identity__SessionKeyRing"] = "Path",
+            ["Cove__Identity__SessionKeyRingPath"] = Keys,
         });
         var before = cove.Factory;
         var root = await cove.SetUpAsync();
