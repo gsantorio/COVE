@@ -55,6 +55,19 @@ bk_references() { # < state lines
   awk -F'|' -v OFS='\t' '$1 == "reference" { print $4, $2, $3 }' | LC_ALL=C sort -t "$(printf '\t')" -k3,3
 }
 
+# "sha256<TAB><TAB>path" of every complete file that the database itself holds.
+bk_stored() { # < state lines
+  awk -F'|' -v OFS='\t' '$1 == "stored" { print $4, "", $3 }'
+}
+# How many references have no file with the digest recorded for them.
+bk_unresolved() { # files.tsv references.tsv
+  awk -F'\t' 'FILENAME == ARGV[1] { have[$3] = $1; next } have[$3] != $1 { n++ } END { print n + 0 }' "$1" "$2"
+}
+# One setting of a container, or nothing.
+bk_setting() { # container name
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n "s/^$2=//p" | tail -1
+}
+
 # "sha256<TAB>bytes<TAB>path" for every file in the given tar archives, in byte order of the path.
 bk_list_objects() { # archive...
   local a

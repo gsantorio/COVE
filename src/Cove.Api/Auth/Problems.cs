@@ -14,6 +14,12 @@ public static class Problems
         return Results.Json(problem, statusCode: status, contentType: "application/problem+json");
     }
 
+    public static IResult RateLimited(HttpContext http)
+    {
+        http.Response.Headers.RetryAfter = "10";
+        return Create(http, 429, "rate_limited", "Too many requests.", "Wait a moment, then try again.");
+    }
+
     /// <summary>Too many failures: nothing was checked, right or wrong.</summary>
     public static IResult Wait(HttpContext http, TimeSpan wait)
     {

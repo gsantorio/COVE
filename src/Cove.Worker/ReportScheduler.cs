@@ -16,7 +16,7 @@ public sealed class ReportScheduler(IServiceScopeFactory scopes, CoveOptions opt
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await TickAsync(stoppingToken); metrics.RoleSucceeded("report_scheduler", clock.GetUtcNow()); }
+            try { await scopes.DatabaseFitsAsync(stoppingToken); await TickAsync(stoppingToken); metrics.RoleSucceeded("report_scheduler", clock.GetUtcNow()); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { log.LogWarning("Report scheduler pass failed: {Error}", ex.GetType().Name); }
             try { await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, options.Worker.SchedulerPollSeconds)), stoppingToken); } catch (OperationCanceledException) { }

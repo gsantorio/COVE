@@ -49,6 +49,7 @@ builder.WebHost.ConfigureKestrel(k =>
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(f => f.MultipartBodyLengthLimit = options.Limits.MaxUploadBytes + (1 << 20));
 builder.Services.AddCoveConnectors().AddCoveRelayConnector();
 builder.Services.AddCoveData(options);
+builder.Services.AddCoveProcess(RunningProcessRecorder.Api);
 builder.Services.AddCoveMonitoring(builder.Configuration); // G4 metrics: separate port, never the public one
 builder.Services.AddScoped<AccessResolver>();
 builder.Services.AddScoped<AccountSessions>();
@@ -152,19 +153,19 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = 429;
     o.OnRejected = async (ctx, ct) =>
     {
-        ctx.HttpContext.Response.Headers.RetryAfter = "10";
-        await Problems.Create(ctx.HttpContext, 429, "rate_limited", "Too many requests.", "Wait a moment, then try again.").ExecuteAsync(ctx.HttpContext);
+        await Problems.RateLimited(ctx.HttpContext).ExecuteAsync(ctx.HttpContext);
     };
     static FixedWindowRateLimiterOptions PerMinute(int permits) => new() { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 };
     static string Who(HttpContext http) => http.User.FindFirst("sub")?.Value ?? http.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
     o.AddPolicy(ProviderEndpoints.TestLimit, http => RateLimitPartition.GetFixedWindowLimiter(Who(http), _ => PerMinute(20)));
     o.AddPolicy(CodeHostEndpoints.FetchLimit, http => RateLimitPartition.GetFixedWindowLimiter(Who(http), _ => PerMinute(CodeHostEndpoints.FetchesPerMinute)));
     o.AddPolicy(ServerCertificateEndpoints.ChangeLimit, http => RateLimitPartition.GetFixedWindowLimiter(Who(http), _ => PerMinute(60)));
+    // Counted in this process: they keep one machine from being overrun. The one that slows guessing down is counted in the database as well, see SignInAttempts.
     // The rules below compare whole segments of the address without letter case, as the routes do, so another spelling does not get around them.
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
     {
         // Guessing costs the server work and the guesser nothing, so an address gets few tries, whoever it says it is.
-        if (http.Request.Path.StartsWithSegments("/auth/password") || http.Request.Path.StartsWithSegments("/auth/setup"))
+        if (SignInAttempts.Is(http))
             return RateLimitPartition.GetFixedWindowLimiter("s:" + Addresses.Neighborhood(http.Connection.RemoteIpAddress), _ => PerMinute(options.Limits.SignInsPerMinute));
         var who = Who(http);
         var ingest = http.Request.Path.StartsWithSegments("/api/v1/ingest") || http.Request.Path.StartsWithSegments("/api/v1/imports") && HttpMethods.IsPost(http.Request.Method);
@@ -173,6 +174,7 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+await app.Services.GetRequiredService<MainDatabase>().LookAsync(CancellationToken.None);
 
 // Everything from here on signs in as the application, and nothing works for a login that the site policies do not hold.
 if (await Cove.Data.Security.ServiceLogin.RefusalAsync(options.Database, CancellationToken.None) is { } unsafeLogin)
@@ -184,8 +186,12 @@ if (command == "seed-demo") return await Commands.SeedDemoAsync(app.Services, op
 if (command == "grant") return await GrantCommand.RunAsync(app.Services, args, CancellationToken.None);
 if (command == "setup-code") return await RootCommands.SetupCodeAsync(app.Services, args, CancellationToken.None);
 if (command == "reset-root") return await RootCommands.ResetRootAsync(app.Services, args, CancellationToken.None);
+if (command == "end-sessions") return await RootCommands.EndSessionsAsync(app.Services, args, CancellationToken.None);
 if (command == "tls-reset") return await TlsResetCommand.RunAsync(app.Services, args, CancellationToken.None);
+if (command == "files-to-database") return await FilesToDatabaseCommand.RunAsync(app.Services, options, args, CancellationToken.None);
 if (command == "requeue") return await RequeueCommand.RunAsync(app.Services, args, CancellationToken.None);
+
+if (options.Identity.SessionKeyRing == "Database") await Cove.Api.Auth.DatabaseKeyRing.PrepareAsync(app.Services, app.Logger, CancellationToken.None);
 
 app.Use(async (http, next) =>
 {
@@ -228,6 +234,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.Use(RouteRules.RefuseLargeAsync);
 app.UseAuthentication();
 app.UseRateLimiter();
+app.Use(SignInAttempts.CountAsync);
 app.UseMiddleware<SiteScopeMiddleware>();
 app.Use((http, next) =>
 {
@@ -261,13 +268,27 @@ app.MapGet("/health/sign-in", async (HttpContext http, Providers providers, Canc
 });
 // The certificate COVE answers with: days left for `cove status`. Everything in it can be seen by whoever connects.
 app.MapGet("/health/certificate", (ServerTls tls) => Results.Ok(tls.Health()));
-app.MapGet("/health/ready", async (CoveDbContext db, IEvidenceStore store, CancellationToken ct) =>
+// Not ready also while this version and the database do not fit together, so that a balancer sends nobody here.
+app.MapGet("/health/ready", async (IEvidenceStore store, DatabaseVersion version, CancellationToken aborted) =>
 {
-    var database = await db.Database.CanConnectAsync(ct);
-    var evidence = await store.IsAvailableAsync(ct);
-    var pending = database && (await db.Database.GetPendingMigrationsAsync(ct)).Any();
-    var ready = database && evidence && !pending;
-    return Results.Json(new { status = ready ? "ready" : "not_ready", database, evidenceStore = evidence, migrationsPending = pending }, statusCode: ready ? 200 : 503);
+    // One time limit for the whole answer: a balancer that waits a few seconds must hear "not ready" and not silence, also when the database is gone.
+    using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+    limit.CancelAfter(TimeSpan.FromSeconds(5));
+    var ct = limit.Token;
+    var fit = DatabaseFit.Unknown;
+    var database = await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown) && await Try(() => version.AnswersAsync(ct));
+    // A store that is the database is not asked when the database does not answer: the answer is known, and asking waits again.
+    var evidence = (database || options.EvidenceStore.Kind != "Database") && await Try(() => store.IsAvailableAsync(ct));
+    var ready = database && evidence && version.Usable(fit);
+    var reason = !database ? version.Reason(DatabaseFit.Unknown) : version.Reason(fit) ?? (evidence ? null : "The evidence store does not answer.");
+    return Results.Json(new { status = ready ? "ready" : "not_ready", reason, database, evidenceStore = evidence, migrationsPending = fit == DatabaseFit.DatabaseOlder }, statusCode: ready ? 200 : 503);
+
+    // Not waited for beyond the limit, whatever the question does with it: a connection attempt to a machine that is gone can outlast its cancellation.
+    async Task<bool> Try(Func<Task<bool>> check)
+    {
+        try { return await check().WaitAsync(ct); }
+        catch (Exception) { return false; }
+    }
 });
 
 AuthEndpoints.Map(app);

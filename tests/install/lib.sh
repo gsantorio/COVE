@@ -6,14 +6,16 @@ ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 same() { if [ -n "$2" ] && [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected '$2', found '$3'"; fi; }   # what, expected, found
 
-machine() { # name, Docker version, docker-run options... : a machine with its own Docker and no network
-  local name="$1" version="$2" i; shift 2
+machine() { # name, Docker version, docker-run options... : a machine with its own Docker and no network, or on the
+  # network the options name. That one must have no way out ('docker network create --internal').
+  local name="$1" version="$2" i net=(--network none); shift 2
+  [[ " $* " != *" --network "* ]] || net=()
   docker build -q -t "cove-install-test/dind:$version" - >/dev/null <<DOCKERFILE
 FROM docker:$version-dind
 RUN apk add --no-cache bash curl openssl coreutils findutils tar gzip
 DOCKERFILE
   docker rm -fv "$name" >/dev/null 2>&1 || true
-  docker run -d --privileged --network none --name "$name" -e DOCKER_TLS_CERTDIR= "$@" "cove-install-test/dind:$version" >/dev/null
+  docker run -d --privileged "${net[@]}" --name "$name" -e DOCKER_TLS_CERTDIR= "$@" "cove-install-test/dind:$version" >/dev/null
   # Its log is read first: a 'docker exec' during the first second can stop the start script of older versions, which moves
   # every process of the container to another control group.
   for i in $(seq 1 60); do docker logs "$name" 2>&1 | grep 'API listen on' >/dev/null && docker exec "$name" docker info >/dev/null 2>&1 && break; [ "$i" -lt 60 ] || { echo "the inner Docker did not start"; docker logs --tail 20 "$name"; exit 1; }; sleep 1; done

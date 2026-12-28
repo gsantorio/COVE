@@ -1,6 +1,6 @@
 # The database
 
-COVE keeps everything in one PostgreSQL database: the inventory, the evidence records, the audit trail and the job queue. Uploaded files and finished reports are in the evidence store, not here.
+COVE keeps everything in one PostgreSQL database: the inventory, the evidence records, the audit trail and the job queue. Uploaded files and finished reports are in the evidence store: a folder, a bucket, or this database too. See [Files in the database](#files-in-the-database).
 
 ## What it needs
 - **PostgreSQL 18 or later.** COVE searches text with a collation that ignores letter case, and version 18 is the first that can do this. `migrate` stops with a plain message on an older server.
@@ -65,6 +65,37 @@ This has two consequences:
 - **A session as `cove_migrator` sees no site data** until it chooses a site: `SET cove.site_id = '<site ID>';`. An administrator who is a superuser sees everything.
 - **The setting lives as long as the session.** See the next section.
 
+## Files in the database
+With `Cove__EvidenceStore__Kind=Database`, uploads that wait to be read and finished reports are rows of this database. Several machines can then share them without a shared folder or a bucket. Together with `Cove__Identity__SessionKeyRing=Database`, nothing that has to survive is left on the machines that run COVE.
+
+| Table | Holds |
+|---|---|
+| `StoredFiles` | One row for each file: its site, upload or report, its SHA-256 and its length |
+| `StoredFilePieces` | The content, in pieces of at most 1 MiB, so no process ever holds a whole upload in memory |
+
+Both have the site rule described above, and `cove_reporting` cannot read them.
+
+**How much room they take:**
+- About the size of the file. In a measurement, 20 MiB that cannot be compressed took 4 % more. PostgreSQL compresses text where it can.
+- An upload stays until its import ends. A preview that nobody saves stays, as it does in a folder.
+- What no import and no report refers to goes after a day: an upload whose process ended in the middle, or a file that could not be removed at the time. The worker looks once an hour. No retention setting and no legal hold applies: a finished import removes its file in any case.
+- A report stays for good. The smallest readiness report, as JSON over an empty inventory, has 11 KB. Reports grow with the inventory.
+- PostgreSQL uses the room of deleted uploads again, but does not give it back to the disk. Plan for the largest uploads that wait at the same time.
+- Every upload also passes through the write-ahead log, and so to a standby. Every backup holds every report.
+
+**Prefer S3** when you have a bucket already, when uploads of hundreds of megabytes are usual, or when reports grow to many gigabytes: files are cheaper there, and database backups stay small.
+
+### Move an installation there
+`files-to-database` copies the files and the key ring of an installation that kept them in folders. Bring the database up to date with `migrate` first, stop the API and the worker, and run it with the settings and the login of the API:
+
+```sh
+dotnet /app/api/Cove.Api.dll files-to-database
+```
+
+It reads `Cove__EvidenceStore__DirectoryPath` and `Cove__Identity__SessionKeyRingPath`, keeps every reference and checks every file against the SHA-256 on record. It deletes nothing and can run again. When it ends with exit code 0, set `Cove__EvidenceStore__Kind` and `Cove__Identity__SessionKeyRing` to `Database` on every machine and start COVE. Exit code 65 means that a file is missing or damaged in the folder, or that the folder for the key ring holds no key or is not set, whatever the database holds already; `--accept-missing` goes on without it.
+
+There is no way back into folders, and no command that copies from S3.
+
 ## Connection poolers
 A pooler in *transaction* or *statement* mode (PgBouncer `pool_mode = transaction`, and most managed "transaction" endpoints) gives one session's connection to another in between. The site set by one request would then apply to another. **Never put COVE behind one.**
 
@@ -82,7 +113,7 @@ Set `SSL Mode=VerifyFull` and name the certificate authority with `Root Certific
 pg_dump --format=custom --file=cove.dump --dbname=cove
 ```
 
-As `cove_migrator` the dump stops with an error, because the policies would hide rows. That is intended: a dump with missing rows must not look like a backup. The evidence files need their own copy, taken after the dump. The scripts that do both are described in [Backup and restore](backup-restore.md).
+As `cove_migrator` the dump stops with an error, because the policies would hide rows. That is intended: a dump with missing rows must not look like a backup. Files in a folder or a bucket need their own copy, taken after the dump; files in the database are in it. The scripts that do both are described in [Backup and restore](backup-restore.md).
 
 A dump does not contain roles. On a new server, create them first with the block above. After a restore, changes that people had open in a browser have to be read again: COVE uses the number of the transaction that last wrote a row as its version, and a restore writes every row anew.
 

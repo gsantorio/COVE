@@ -1,6 +1,6 @@
 # Kubernetes and OpenShift
 
-The chart is `deploy/helm/cove`. It runs the COVE console and API, the worker pools and one migration job. It does not run a database or an object store: those must exist first. An identity service is optional.
+The chart is `deploy/helm/cove`. It runs the COVE console and API, the worker pools and one migration job. It does not run a database or an object store: the database must exist first, and the object store if you use one. An identity service is optional.
 
 **Status.** The chart was installed on a disposable cluster on one machine (kind, three nodes, `tools/cluster-test.sh`) with a single PostgreSQL without TLS and a test object store. It kept working and lost no import when an API pod or all workers were removed. An upgrade from 0.2.0 with sample data kept every total, and the image of 0.2.0 then ran again on the newer database. That is not evidence of high availability. `helm rollback` itself, an upgrade with an identity provider, the setup code on a cluster, OpenShift and whether the network policies are enforced were not tested. Resource requests and limits are starting points that have not been measured under load.
 
@@ -21,7 +21,7 @@ The chart needs Kubernetes 1.27 or later.
 ## Before installing
 
 ### Database
-Use a PostgreSQL 18 that you operate: a single server for one site, or a cluster with failover for high availability. Set `database.host` to one name that always reaches the server that accepts writes. COVE does not spread reads over replicas.
+Use a PostgreSQL 18 that you operate: a single server for one site, or a cluster with failover for high availability. Set `database.host` to one name that always reaches the server that accepts writes. The chart takes one name, not a list. COVE does not spread reads over replicas.
 
 Your database administrator prepares it once: the database `cove`, the group roles `cove_app` and `cove_reporting`, and two logins. `cove_migrator` owns the database and is used only by the migration job. `cove_service` runs COVE and belongs to `cove_app` and to nothing else. The exact SQL is in [The database](database.md). Neither login may be a superuser or have `BYPASSRLS`: row-level security would then not hold.
 
@@ -36,10 +36,15 @@ Your database administrator prepares it once: the database `cove`, the group rol
 The session key ring is stored in this database by default (`identity.keyRing: database`). Anyone who can read that table can forge a session. Protect database backups accordingly.
 
 ### Evidence store
-Finished reports and uploads in transit are stored here.
+Finished reports and uploads in transit are stored here. `evidenceStore.kind` says where:
 
-- `s3`: a private bucket that already exists, with versioning and access rules set by you. COVE never creates buckets. Addressing is path style. Production and Pilot require an `https` endpoint.
-- `directory`: an existing PersistentVolumeClaim shared by the API, import and report pods. More than one node needs a ReadWriteMany claim. With ReadWriteOnce all these pods must run on the same node, and losing it stops all of them. Set `readWriteMany: true` only when it is true: the chart cannot check it.
+| Kind | Needs | High availability |
+|---|---|---|
+| `s3` (default) | A private bucket that already exists, with versioning and access rules set by you. COVE never creates buckets. Addressing is path style. Production and Pilot require an `https` endpoint | Yes, as far as the bucket has it |
+| `database` | Nothing more: no claim, no bucket, no Secret. The files are in PostgreSQL. [Files in the database](database.md#files-in-the-database) says how much room they take and when S3 is better | Yes, as far as the database has it |
+| `directory` | An existing PersistentVolumeClaim shared by the API, import and report pods. More than one node needs a ReadWriteMany claim. With ReadWriteOnce all these pods must run on the same node, and losing it stops all of them | Only with ReadWriteMany. Set `readWriteMany: true` only when it is true: the chart cannot check it |
+
+`database` was rendered and checked with `helm template`, not installed on a cluster.
 
 ### Identity
 Nothing has to exist before the installation. COVE has accounts of its own, and the first one is made in the browser with a setup code: see [First launch](#first-launch). Sign-in providers (OpenID Connect) are added in the console afterwards; [Sign-in and first access](sign-in.md) has the steps.
@@ -108,13 +113,15 @@ Load the image into the private registry and set `image.registry` and `image.dig
 
 | Pod | Ready when | Restarted when |
 |---|---|---|
-| API | Database reachable, no pending migration, evidence store available | `/health/live` fails for about a minute |
-| import, report pools | Database reachable, no pending migration, and the evidence store available where the pool uses it | `/health/live` on the monitoring port fails, or the process exits |
-| scheduler pool | Database reachable, no pending migration | The same |
+| API | Database reachable, its version fits, evidence store available | `/health/live` fails for about a minute |
+| import, report pools | Database reachable, its version fits, and the evidence store available where the pool uses it | `/health/live` on the monitoring port fails, or the process exits |
+| scheduler pool | Database reachable, its version fits | The same |
 
 Being ready does not prove that messages are processed: watch the age of the oldest queue item as well. The worker's checks use the monitoring port described at the end of this guide. What to watch, and how to send alerts: [Knowing when something is wrong](monitoring.md).
 
 API readiness depends on shared services. When the database or evidence store is down, every API replica becomes not ready and the console is unavailable. That is one shared failure, and more replicas do not help.
+
+The version fits when the database has exactly the migrations that the image knows. Otherwise `/health/ready` answers 503 with a `reason`, and a worker takes no job. What keeps several replicas right, with the test for each: [Several API and worker processes](several-processes.md).
 
 ### Failure domains
 
@@ -123,7 +130,7 @@ API readiness depends on shared services. When the database or evidence store is
 | One API pod or node | Other replicas serve; sessions are valid on any replica | Spare capacity on another node |
 | One worker | Its unfinished jobs are picked up again; a finished job has no second effect | Another replica of that pool |
 | The PostgreSQL server that accepts writes | Requests and work stop until failover finishes, then go on | Your PostgreSQL cluster |
-| Object store | API not ready, reports and imports fail | The store's own replication |
+| Object store, with `s3` | API not ready, reports and imports fail | The store's own replication |
 | Identity service | New sign-ins fail; existing sessions last up to 8 hours | The issuer |
 
 `topologySpread.hostname: DoNotSchedule` leaves a replica pending rather than place two on one node. `ha.yaml` therefore needs at least three schedulable nodes. Zones are a preference by default.
@@ -169,8 +176,10 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 
 1. Back up the database and evidence store at one cutoff.
 2. Read the release notes. If the release contains a contract step, confirm that no older image is still running and that you will not need to go back to one.
-3. Take the chart of the new release, change `image.tag` or `image.digest`, and run `helm upgrade ... --wait`. The job migrates first, while the old pods keep serving. If it fails, the old pods stay in place.
+3. Take the chart of the new release, change `image.tag` or `image.digest`, and run `helm upgrade ... --wait`. The job migrates first. If it fails, the old pods stay in place.
 4. New API pods become ready only when no migration is pending. Old pods are replaced one at a time.
+
+**Old pods and a newer database.** By itself, an image from 0.9.0 on is not ready once the database is newer than it is. The chart switches that check off (`database.acceptNewerSchema: true`, which sets `Cove__Database__AcceptNewerSchema`), so the pods of the earlier image keep serving after the job until the rolling update replaces them, as before 0.9.0. Set it to `false` if an earlier image must never serve on a newer database; the console is then unavailable from the end of the job until the first new pod is ready. A pod that is newer than the database is never ready, whatever this value says.
 
 **From 0.2.0 to 0.3.0:** keep your values. The provider in `identity.*` goes on working, and nothing changes at the provider. Use the chart of 0.3.0 together with the image of 0.3.0: the image of 0.2.0 does not start without `identity.authority`. Afterwards an administrator can create the root administrator with a setup code. It was run on the test cluster with sample data, not with an identity provider.
 
@@ -178,7 +187,7 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 
 If an update of the database takes too long or your site wants to review it first, a database administrator can apply `migrations/cove-idempotent.sql` of the [offline package](offline-install.md) as `cove_migrator`. It skips what is already there. Then run `helm upgrade`: the job finds nothing left to do. This was not rehearsed.
 
-To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
+To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. With `database.acceptNewerSchema: true` (the default) its pods become ready on the newer schema; with `false` they do not. This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
 
 Check settings as well as the image when rolling back: an older image may not know a newer one. In particular, an image from before the database key ring needs `identity.keyRing: path` in Production. Changing the key ring signs everyone out.
 

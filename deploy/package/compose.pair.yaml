@@ -1,0 +1,40 @@
+# Two machines each hold a database: the main one and its standby copy. This file is the same on both, because they can
+# change places (./cove db promote). Neither knows from its settings which one it is: the database knows.
+# '!reset' needs Docker Compose 2.24.4 or later; the installer and ./cove check that. It is written out for each service,
+# because Compose 2 ignores it behind a YAML anchor.
+x-database: &database
+  # Its own database first, then the other machine's: COVE uses whichever accepts writes.
+  Cove__Database__ConnectionString: "Host=db:5432,${COVE_DB_PEER:?Run install.sh first}:${COVE_DB_LISTEN_PORT:-5432};Database=cove;Username=cove_service;Maximum Pool Size=40;SSL Mode=VerifyFull;Root Certificate=/run/cove/nodes/ca.crt;Target Session Attributes=primary;Timeout=5"
+
+services:
+  db:
+    healthcheck:
+      # Also fails when the watcher that asks the other machine stopped.
+      test: ["CMD", "/bin/bash", "/run/cove/dbshare.sh", "healthy"]
+      # Time for the first start, and then half a minute until a watcher that is gone shows.
+      start_period: 180s
+      retries: 10
+    environment:
+      COVE_DB_PEER: ${COVE_DB_PEER:?Run install.sh first}
+      COVE_DB_LISTEN_PORT: "${COVE_DB_LISTEN_PORT:-5432}"
+      # How much the main database keeps for a standby that is away. After more than that, the standby needs a new copy.
+      COVE_DB_STANDBY_KEEP: "${COVE_DB_STANDBY_KEEP:-8GB}"
+
+  # The update of the database runs only where the main one is, and only when the installer or a restore says so.
+  dbsetup: { profiles: [update] }
+  migrate: { profiles: [update] }
+
+  api:
+    environment: *database
+    volumes: ["./nodes:/run/cove/nodes:ro"]
+    depends_on: !reset null
+  worker:
+    environment: *database
+    volumes: ["./nodes:/run/cove/nodes:ro"]
+    depends_on: !reset null
+
+networks:
+  # The two databases talk to each other, so this one has a way out. Another name, because Docker does not change a network.
+  machines:
+    name: "${COMPOSE_PROJECT_NAME:-cove}_pair"
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "true" }

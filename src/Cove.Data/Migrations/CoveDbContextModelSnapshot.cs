@@ -3341,6 +3341,9 @@ namespace Cove.Data.Migrations
                     b.Property<Guid>("CertificatesVersion")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("LastBackupAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("PasswordSignIn")
                         .HasColumnType("boolean");
 
@@ -4641,6 +4644,40 @@ namespace Cove.Data.Migrations
                     b.ToTable("RoleBindings");
                 });
 
+            modelBuilder.Entity("Cove.Domain.Entities.RunningProcess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Machine")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .UseCollation("cove_ci");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("RunningProcesses");
+                });
+
             modelBuilder.Entity("Cove.Domain.Entities.ScanResult", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5706,6 +5743,57 @@ namespace Cove.Data.Migrations
                     b.ToTable("StagedRecords");
                 });
 
+            modelBuilder.Entity("Cove.Domain.Entities.StoredFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("Length")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StoredFiles");
+                });
+
+            modelBuilder.Entity("Cove.Domain.Entities.StoredFilePiece", b =>
+                {
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("SiteId", "FileId", "Number");
+
+                    b.ToTable("StoredFilePieces");
+                });
+
             modelBuilder.Entity("Cove.Domain.Entities.SupplierStatement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6504,6 +6592,16 @@ namespace Cove.Data.Migrations
                     b.HasOne("Cove.Domain.Entities.ImportRun", null)
                         .WithMany()
                         .HasForeignKey("SiteId", "ImportRunId")
+                        .HasPrincipalKey("SiteId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Cove.Domain.Entities.StoredFilePiece", b =>
+                {
+                    b.HasOne("Cove.Domain.Entities.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId", "FileId")
                         .HasPrincipalKey("SiteId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

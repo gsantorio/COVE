@@ -379,6 +379,9 @@
             "Disable"
           ]
         },
+        "acceptNewerSchema": {
+          "type": "boolean"
+        },
         "maximumPoolSize": {
           "type": "integer",
           "minimum": 5,
@@ -480,7 +483,8 @@
         "kind": {
           "enum": [
             "s3",
-            "directory"
+            "directory",
+            "database"
           ]
         },
         "s3": {

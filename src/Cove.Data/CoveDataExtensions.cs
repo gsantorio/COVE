@@ -21,6 +21,8 @@ public static class CoveDataExtensions
         services.AddCoveTelemetry(); // G4 metrics
         services.AddScoped<SiteContext>();
         services.AddScoped<ISiteContext>(sp => sp.GetRequiredService<SiteContext>());
+        services.AddSingleton<MainDatabase>();
+        services.AddSingleton<DatabaseVersion>();
         services.AddScoped<SiteSessionInterceptor>();
         var connectionString = ConnectionStrings.Build(options.Database);
         services.AddDbContext<CoveDbContext>((sp, o) => o
@@ -30,10 +32,12 @@ public static class CoveDataExtensions
         services.AddSingleton<IOutgoingHttp>(sp => sp.GetRequiredService<Tls.OutgoingTrust>());
         services.TryAddSingleton(sp => S3Client.FromFiles(options.EvidenceStore.S3Endpoint!, options.EvidenceStore.S3Bucket!, options.EvidenceStore.S3AccessKeyFile, options.EvidenceStore.S3SecretKeyFile, options.EvidenceStore.S3Region,
             sp.GetRequiredService<IOutgoingHttp>().Handler(h => (h.AllowAutoRedirect, h.PooledConnectionLifetime) = (false, TimeSpan.FromMinutes(5)))));
+        services.AddSingleton<DatabaseFiles>();
         services.AddSingleton<IEvidenceStore>(sp => options.EvidenceStore.Kind switch
         {
             "Directory" => new DirectoryEvidenceStore(options.EvidenceStore.DirectoryPath!),
             "S3" => new S3EvidenceStore(sp.GetRequiredService<S3Client>()),
+            "Database" => new DatabaseEvidenceStore(sp.GetRequiredService<DatabaseFiles>()),
             _ => throw new NotSupportedException("Unknown evidence store kind."),
         });
         services.TryAddSingleton<IAdapterRegistry, AdapterRegistry>();
@@ -91,6 +95,8 @@ public static class ConnectionStrings
         if (!string.IsNullOrEmpty(db.PasswordFile)) builder.Password = File.ReadAllText(db.PasswordFile).Trim();
         // COVE signs in with a password, and its image has no Kerberos library: trying one would only print an error at every start.
         if (builder.GssEncryptionMode == GssEncryptionMode.Prefer) builder.GssEncryptionMode = GssEncryptionMode.Disable;
+        // Of several hosts, never a standby: it takes no writes. See MainDatabase for the choice between them.
+        if (builder.Host?.Contains(',') == true) builder.TargetSessionAttributes ??= "primary";
         // Both would let a connection carry one unit of work's site into another's.
         if (builder.NoResetOnClose || builder.Multiplexing) throw new InvalidOperationException("Cove:Database:ConnectionString must not set 'No Reset On Close' or 'Multiplexing'.");
         return builder.ConnectionString;

@@ -13,7 +13,7 @@ unreachable. `CoveWorkerReplicaLost` also fires for up to an hour after a wanted
 ## Confirm
 1. Are the pods there? `kubectl get pods`, `kubectl describe pod <name>` and `kubectl logs <name> --previous`. On a single
    host: `tools/compose.sh ps` and `tools/compose.sh logs worker`.
-2. `GET :9090/health/ready` on a worker names what is missing: `database`, `migrationsApplied`, `evidenceStore`.
+2. `GET :9090/health/ready` on a worker names what is missing: `database`, `migrationsApplied`, `migrationsKnown`, `evidenceStore`. `reason` says it in words.
 3. Exit code 78 means invalid configuration; the log lists the setting names. A port already in use also ends the process.
 4. Killed for memory (`OOMKilled`): which `runId` was logged last?
 

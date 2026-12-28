@@ -46,6 +46,9 @@ Host={{ $d.host }};Port={{ int64 $d.port }};Database={{ $d.name }};Username={{ .
 Cove__Environment: {{ $v.environment | quote }}
 Cove__Database__ConnectionString: {{ include "cove.connectionString" (dict "root" . "user" $v.database.user) | quote }}
 Cove__Database__PasswordFile: /run/secrets/cove/database-password
+{{- if $v.database.acceptNewerSchema }}
+Cove__Database__AcceptNewerSchema: "true"
+{{- end }}
 {{- if eq $v.evidenceStore.kind "s3" }}
 Cove__EvidenceStore__Kind: S3
 Cove__EvidenceStore__S3Endpoint: {{ $v.evidenceStore.s3.endpoint | quote }}
@@ -53,6 +56,8 @@ Cove__EvidenceStore__S3Bucket: {{ $v.evidenceStore.s3.bucket | quote }}
 Cove__EvidenceStore__S3Region: {{ $v.evidenceStore.s3.region | quote }}
 Cove__EvidenceStore__S3AccessKeyFile: /run/secrets/cove/s3-access-key
 Cove__EvidenceStore__S3SecretKeyFile: /run/secrets/cove/s3-secret-key
+{{- else if eq $v.evidenceStore.kind "database" }}
+Cove__EvidenceStore__Kind: Database
 {{- else }}
 Cove__EvidenceStore__Kind: Directory
 Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence

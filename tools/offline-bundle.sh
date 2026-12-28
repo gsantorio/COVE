@@ -4,7 +4,7 @@
 #   tools/offline-bundle.sh build  <output-dir> [--sign-key <private-key.pem>]
 #   tools/offline-bundle.sh verify <unpacked-package-dir> [--public-key <public-key.pem>]
 #
-# 'build' writes cove-<version>-offline.tar, which unpacks to cove-<version>/ and holds everything for one machine:
+# 'build' writes cove-<version>-offline.tar, which unpacks to cove-<version>/ and holds everything for a machine:
 # COVE's image, the PostgreSQL image, the installer, and the Helm chart for Kubernetes. Next to it: SHA256SUMS.
 # The package holds no secret, no trust store and no signing key: the installer generates passwords on the destination
 # machine. The signature is made with OpenSSL (ECDSA with SHA-384, a classical algorithm) using a key kept outside the
@@ -65,10 +65,10 @@ for f in postgresql-18 postgresql-client-18; do
 done
 
 echo "== installer, compose files, tools, sample data"
-cp deploy/package/{install.sh,cove,compose.yaml,compose.database.yaml,compose.external.yaml,compose.builtin.yaml,compose.local.yaml,compose.production.yaml,dbsetup.sh,answers.example.env} "$stage/"
+cp deploy/package/{install.sh,cove,compose.yaml,compose.database.yaml,compose.external.yaml,compose.builtin.yaml,compose.local.yaml,compose.production.yaml,compose.several.yaml,compose.pair.yaml,compose.joined.yaml,dbsetup.sh,dbshare.sh,answers.example.env} "$stage/"
 cp deploy/package/tools/compose.sh tools/backup.sh tools/restore.sh tools/sample-data.sh "$stage/tools/"
-cp tools/lib/api.sh tools/lib/backup.sh tools/lib/backup-state.sql "$stage/tools/lib/"
-chmod 755 "$stage"/{install.sh,cove,dbsetup.sh} "$stage"/tools/*.sh
+cp tools/lib/api.sh tools/lib/backup.sh tools/lib/backup-state.sql deploy/package/tools/lib/node.sh "$stage/tools/lib/"
+chmod 755 "$stage"/{install.sh,cove,dbsetup.sh,dbshare.sh} "$stage"/tools/*.sh
 printf '%s\n' "$version" > "$stage/VERSION"
 cp LICENSE "$stage/LICENSE"
 # The application holds the list of public roots from the CCADB, whose license asks for its text.
@@ -109,7 +109,7 @@ jq -n --arg version "$version" --arg commit "$commit" --arg app "$app" --arg db 
   schema: "cove.install-bundle/3", version: $version, commit: $commit, builtAt: $built,
   applicationImage: { reference: $app, file: "images/cove-app.tar.gz" },
   databaseImage: { reference: $db, source: $dbs, version: $dbv, file: "images/postgres.tar.gz", license: "PostgreSQL License: licenses/postgresql/" },
-  installer: "install.sh (one machine, Docker Compose); INSTALL.md",
+  installer: "install.sh (one machine or several, Docker Compose); INSTALL.md",
   chart: ("chart/" + $chart), migrationScript: "migrations/cove-idempotent.sql",
   tools: [$jq],
   fonts: "none required: reports are written with the base PDF fonts and no font files",

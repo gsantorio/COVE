@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
 done
 # shellcheck source=tests/install/lib.sh
 source "$(dirname "$0")/lib.sh"
-package="$(readlink -f "$package")"; name="cove-install-test-$mode-$docker_version"
+package="$(readlink -f "$package")"; name="${COVE_TEST_PREFIX:-cove-install-test}-$mode-$docker_version"
 inside() { docker exec -i "$name" "$@"; }
 where() { inside "$@"; }
 cleanup() {

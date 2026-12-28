@@ -105,10 +105,10 @@ public sealed class ServerCertificateFaultTests(CoveFixture fx, Xunit.Abstractio
     public async Task Two_replicas_that_each_made_a_key_ring_find_each_others_keys()
     {
         await using var cove = await Installation.StartAsync(fx, extra: new() { ["Cove__Identity__SessionKeyRing"] = "Database", ["Cove__Identity__SessionKeyRingPath"] = "" });
-        var other = cove.StartHost();
-        // This one reads and fills the ring; then the other reads it as it was before, empty.
+        // This one reads and fills the ring; then the other starts, and reads it as it was before, empty.
         cove.Factory.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("x").Protect([1]);
         await cove.SqlAsync("CREATE TABLE public.aside AS SELECT * FROM \"ProtectionKeys\"; DELETE FROM \"ProtectionKeys\"");
+        var other = cove.StartHost();
         other.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("x").Protect([1]);
         await cove.SqlAsync("INSERT INTO \"ProtectionKeys\" SELECT * FROM public.aside ON CONFLICT DO NOTHING; DROP TABLE public.aside");
         var root = await cove.SetUpAsync();

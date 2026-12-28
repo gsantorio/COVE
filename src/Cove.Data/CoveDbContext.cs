@@ -37,6 +37,8 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<StoredFilePiece> StoredFilePieces => Set<StoredFilePiece>();
     public DbSet<ProtectionKey> ProtectionKeys => Set<ProtectionKey>();
     public DbSet<Account> Accounts => Set<Account>();
     /// <summary>All that can be read of an account while a site is in scope.</summary>
@@ -44,6 +46,7 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
     public DbSet<EndedSession> EndedSessions => Set<EndedSession>();
     public DbSet<AccountSecret> AccountSecrets => Set<AccountSecret>();
     public DbSet<SignInWait> SignInWaits => Set<SignInWait>();
+    public DbSet<RunningProcess> RunningProcesses => Set<RunningProcess>();
     public DbSet<InstanceState> InstanceState => Set<InstanceState>();
     public DbSet<SignInProvider> SignInProviders => Set<SignInProvider>();
     public DbSet<ServerCertificate> ServerCertificates => Set<ServerCertificate>();
@@ -244,6 +247,17 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.HasIndex(x => x.ExpiresAt);
         });
 
+        b.Entity<StoredFile>(e =>
+        {
+            e.Property(x => x.Area).HasMaxLength(16);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+        });
+        b.Entity<StoredFilePiece>(e =>
+        {
+            e.HasKey(x => new { x.SiteId, x.FileId, x.Number });
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(x => new { x.SiteId, x.FileId }).HasPrincipalKey(x => new { x.SiteId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<Account>(e =>
         {
             e.Property(x => x.Kind).HasMaxLength(16);
@@ -274,6 +288,13 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.Property(x => x.Key).HasMaxLength(80).UseCollation("C");
             e.HasIndex(x => x.AccountId);
             e.HasIndex(x => x.LastAt);
+        });
+        b.Entity<RunningProcess>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Machine).HasMaxLength(200);
+            e.Property(x => x.Role).HasMaxLength(16);
+            e.Property(x => x.Version).HasMaxLength(40);
         });
         b.Entity<InstanceState>(e =>
         {

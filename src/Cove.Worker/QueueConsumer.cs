@@ -54,6 +54,7 @@ public abstract class QueueConsumer<TMessage>(string name, string topic, IServic
         {
             try
             {
+                await scopes.DatabaseFitsAsync(stoppingToken, () => metrics.ConsumerConnected(name, false));
                 var worked = await RunNextAsync(stoppingToken);
                 if (worked) continue;
                 if (cleaned is not { } at || clock.GetElapsedTime(at) >= CleanEvery)

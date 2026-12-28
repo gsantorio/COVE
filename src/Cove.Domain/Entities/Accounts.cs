@@ -82,7 +82,7 @@ public sealed class AccountSecret
     public string RecoveryCodes { get; set; } = "";
 }
 
-/// <summary>Failed attempts at one door: a username (an account or not), a known browser, or an account's second step.</summary>
+/// <summary>Failed attempts at one door: a username (an account or not), a known browser, an account's second step, or a network address, where every attempt counts and WaitUntil ends its minute.</summary>
 public sealed class SignInWait
 {
     public required string Key { get; set; }
@@ -90,6 +90,18 @@ public sealed class SignInWait
     public int Failures { get; set; }
     public DateTimeOffset? WaitUntil { get; set; }
     public DateTimeOffset LastAt { get; set; }
+}
+
+/// <summary>An API or worker process of this installation, on whichever machine. Written about once a minute; one not seen for three minutes is gone.</summary>
+public sealed class RunningProcess
+{
+    public Guid Id { get; set; }
+    public required string Machine { get; set; }
+    /// <summary>"api" or "worker".</summary>
+    public required string Role { get; set; }
+    public required string Version { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset SeenAt { get; set; }
 }
 
 /// <summary>One row: what holds for the whole installation.</summary>
@@ -107,6 +119,8 @@ public sealed class InstanceState
     public Guid? PreviousServerCertificateId { get; set; }
     /// <summary>Changes with every change of the certificate in use or of the trusted authorities, so that each replica sees it.</summary>
     public Guid CertificatesVersion { get; set; }
+    /// <summary>When the last backup was complete, written by the backup tool when files are kept in the database. With a folder or a bucket it is a marker file there.</summary>
+    public DateTimeOffset? LastBackupAt { get; set; }
 }
 
 /// <summary>An OpenID Connect provider set up in the console. The one from the settings file is not in this table.</summary>

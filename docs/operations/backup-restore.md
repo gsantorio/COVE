@@ -50,6 +50,8 @@ If `unresolvedReferenceCount` is above zero, a file the database refers to was a
 
 After a successful backup the script writes `.cove-last-backup.json` to the evidence store root: `{ "cutoff": …, "completedAt": … }`. It is for the backup-age metric only and is not signed.
 
+With `Cove:EvidenceStore:Kind=Database` that time is written into the database instead (`LastBackupAt` in `InstanceState`), where every machine sees it.
+
 ## Where the evidence is
 
 The evidence drawer reads source records from the **database**: an extract and a content digest per revision. They are in the database backup. The evidence directory holds two other kinds of file:
@@ -87,6 +89,8 @@ This argument depends on nothing deleting referenced report files. A future rete
 
 **S3 evidence store.** `tools/backup.sh` refuses to run when the evidence store is an S3 bucket. Staged uploads (`transient/`) and reports (`reports/`) have the same names there, so the same order applies: copy `transient/` while the writers are stopped, then `reports/`. This has not been built or tested.
 
+**Files in the database.** With `Cove:EvidenceStore:Kind=Database`, uploads and reports are in the database file, at the same cutoff as everything else. `./cove backup` then pauses nothing, both evidence archives and `evidence-objects.tsv` are empty, and the manifest says `"store": "database"`. The script still checks every file the database refers to: that all its pieces are there and that its recorded digest is the expected one. It does not hash the content again.
+
 ### Waiting work
 
 The queue is a table of the database. It is part of the backup, with the same cutoff as everything else, so no work is lost between two systems. A job that was waiting or half done at the cutoff runs again when the worker starts. A repeat is harmless: work that was finished before the cutoff is not processed again. The manifest counts the waiting jobs per site as `jobsWaiting`. A job that was set aside after five failed attempts stays set aside; `./cove requeue` puts it back.
@@ -109,6 +113,17 @@ What it does:
 4. Only then it stops COVE, switches to the loaded copy, brings an older database up to date, and starts COVE. If anything fails before this step, the installation is as it was.
 
 It refuses to mix kinds: a backup of a `sample` installation goes only into a `sample` one, and every other backup only into an `install` one. A backup of 0.2.0, `empty` or `production`, goes into `install`; there is no root administrator in it, so afterwards `./cove setup-code` gives the code to create one.
+
+**Files and keys: folder or database.** What the backup holds as files, an installation that keeps files in the database takes in as well:
+
+| The backup keeps files and keys | This installation keeps them | |
+|---|---|---|
+| in folders | in folders | Works |
+| in the database | in the database | Works |
+| in folders | in the database | Works. The restore copies them into the database with `files-to-database`. The two volumes must still be attached to the API |
+| in the database | in folders | Refused, and nothing is changed. Switch the installation to the database first |
+
+**Several machines.** Backup and restore run on the machine with the [main database](several-machines.md#take-over); on another one they stop and say where to go. After a take-over that is another machine than before, so move the schedule and the signing key there. A standby is not a backup: it repeats a wrong change too. Stop COVE on the other machines before a restore and start it there afterwards. A standby receives the restored database by itself. If the database is larger than what the main one keeps for a standby that falls behind (8 GB), the standby may need a new copy: `./cove db status` says so. The restore stops only the containers of the machine it runs on. It shuts everyone out of the database while it switches, but a machine that runs on can still show what it read before.
 
 **Before the worker starts.** After the restore the worker runs again. It works off what was waiting, and it starts **connector pulls that are due, which contact source systems**. Pulls go on from the checkpoint at the cutoff, and records already known are not stored twice. To look at the restored system first, add `--without-worker`; start it later with `./cove start`.
 
@@ -188,7 +203,7 @@ It prints the restore duration and the data-loss window. The data-loss window in
 
 ## Retention
 
-**No evidence is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and deletes nothing for it. Two things are cleaned up in any case, because the source records and the audit trail hold all they say: request keys (`Idempotency-Key`) after seven days, and the sightings of an unchanged certificate between the first and the latest.
+**No evidence is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and deletes nothing for it. Some things are cleaned up in any case. Files in the database that no import and no report refers to go after a day, and rows about waits at sign-in a day after their last use. Two more go because the source records and the audit trail hold all they say: request keys (`Idempotency-Key`) after seven days, and the sightings of an unchanged certificate between the first and the latest.
 
 | Setting (`Cove:Retention:`) | Deletes, once a hold register exists |
 |---|---|
@@ -211,6 +226,6 @@ The scripts drive Docker Compose and do not run against a cluster. The same orde
 
 1. Scale the API and every worker deployment to zero, or otherwise stop all writers.
 2. Record the database time as the cutoff. Back up the database with the tooling of your PostgreSQL service.
-3. Copy or snapshot the evidence volume or bucket while the writers are stopped, and the key ring claim if `identity.keyRing` is `path`. With `database`, the keys are in the database. Then neither ordering rule matters.
+3. Copy or snapshot the evidence volume or bucket while the writers are stopped, and the key ring claim if `identity.keyRing` is `path`. With `database`, the keys are in the database. With `evidenceStore.kind: database`, the files are there too and step 2 is all there is to copy.
 4. Scale up again. Sign a manifest of the results with a key that is not stored in the cluster.
 5. Test restores in a separate namespace whose NetworkPolicy denies all egress except to its own database, with the worker at zero replicas. Check that your network plugin enforces the policy.

@@ -37,6 +37,9 @@ database:
   sslMode: VerifyFull
   maximumPoolSize: 20       # connections for each pod; all pods together must stay below the server's max_connections
   additionalParameters: {}  # Npgsql names, for example { Timeout: "30" }; credentials are refused
+  # true: pods of the earlier image stay ready after the migration job, until the rolling update replaces them, so the
+  # console stays up during an upgrade. false: they stop being ready as soon as the database is newer than they are.
+  acceptNewerSchema: true
 
 migration:
   enabled: true             # one pre-install/pre-upgrade Job
@@ -60,7 +63,7 @@ identity:
   keyRingClaim: ""          # existing PersistentVolumeClaim, only for keyRing: path
 
 evidenceStore:
-  kind: s3                  # s3 or directory
+  kind: s3                  # s3, directory or database; database needs none of the settings below
   s3:
     endpoint: ""            # https://objects.example.test; https is required in Production and Pilot
     bucket: ""              # must exist already; COVE never creates it

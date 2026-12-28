@@ -104,4 +104,34 @@ public class CoveOptionsValidatorTests
         o.Retention.AuditEventDays = days;
         Assert.Equal(valid, !CoveOptionsValidator.Validate(o).Any(e => e.Contains("Cove:Retention:AuditEventDays")));
     }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Demo")]
+    public void Files_in_the_database_need_no_other_setting_and_may_keep_the_folder_they_came_from(string env)
+    {
+        var o = Valid(env);
+        (o.EvidenceStore.Kind, o.EvidenceStore.DirectoryPath) = ("Database", null);
+        (o.Identity.SessionKeyRing, o.Identity.SessionKeyRingPath) = ("Database", null);
+        Assert.Empty(CoveOptionsValidator.Validate(o));
+        (o.EvidenceStore.DirectoryPath, o.Identity.SessionKeyRingPath) = ("/var/lib/cove/evidence", "/var/lib/cove/keys");
+        Assert.Empty(CoveOptionsValidator.Validate(o));
+    }
+
+    [Theory]
+    [InlineData("database")]
+    [InlineData("Postgres")]
+    [InlineData("")]
+    public void A_kind_of_evidence_store_that_does_not_exist_is_refused_by_name(string kind)
+    {
+        var o = Valid("Production"); o.EvidenceStore.Kind = kind;
+        Assert.Equal("Cove:EvidenceStore:Kind must be Directory, S3 or Database.", Assert.Single(CoveOptionsValidator.Validate(o)));
+    }
+
+    [Fact]
+    public void The_folder_is_still_required_where_files_are_kept_in_one()
+    {
+        var o = Valid("Production"); o.EvidenceStore.DirectoryPath = null;
+        Assert.Contains("DirectoryPath", Assert.Single(CoveOptionsValidator.Validate(o)), StringComparison.Ordinal);
+    }
 }

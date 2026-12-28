@@ -22,6 +22,7 @@ const ACCOUNT_SENTENCES: Record<Schemas['AccountAuditAction'], string> = {
   'session.failed': 'Failed to sign in',
   'session.refused': 'Was refused at sign-in',
   'session.demo_login': 'Signed in to a sample account',
+  'session.all_ended': 'Ended every session of every account',
   'account.created': 'Added an account',
   'account.changed': 'Changed an account',
   'account.enabled': 'Switched an account on',
