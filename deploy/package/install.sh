@@ -947,21 +947,37 @@ failed() {
 move_files() ( # reports, waiting uploads and the key ring go into the database; nothing is deleted where they were
   docker compose stop api worker >> "$LOG" 2>&1 && docker compose run --rm -T migrate </dev/null >> "$LOG" 2>&1 || exit 1
   said="$(docker compose run --rm -T --no-deps api files-to-database "$@" </dev/null 2>&1)" && status=0 || status=$?
-  printf '%s\n' "$said" >> "$LOG"; printf '%s\n' "$said" | grep -vE '^ *Container |: next, set ' | sed 's/^files-to-database: //; s/^/  /' || true
+  printf '%s\n' "$said" >> "$LOG"; printf '%s\n' "$said" > "$WORK/moved"
+  printf '%s\n' "$said" | grep -vE '^ *Container |: next, set |with --accept-missing' | sed 's/^files-to-database: //; s/^/  /' || true
   exit "$status"
 )
 if [ "$MOVE" = 1 ]; then
   step "Moving reports, uploads and the key ring into the database"
-  moved=0; move_files || moved=$?
+  moved=0 hint=""; move_files || moved=$?
   if [ "$moved" = 65 ]; then
-    say "  Those files could not be opened before either. The rest is in the database."
-    reply="${CFG[ACCEPT_MISSING_FILES]:-no}"
-    if [ "$INTERACTIVE" = 1 ]; then printf 'Go on without them? (yes or no): ' > /dev/tty; IFS= read -r reply < /dev/tty || reply=no; fi
+    reply=no
+    if grep -qE 'Without the key ring|key ring: .*DAMAGED' "$WORK/moved"; then
+      # Only a person at the screen may decide this, with words of its own: the keys open more than files.
+      keys="Without the keys, everyone has to sign in again, and secrets that COVE stores, such as two-step sign-in and pasted keys, can never be read again."
+      if [ "$INTERACTIVE" = 1 ]; then
+        say "  $keys Put the key ring back first, if you have it anywhere, for example in a backup."
+        printf 'To go on without it, type without keys. Anything else stops here: ' > /dev/tty; IFS= read -r reply < /dev/tty || reply=no
+        [ "$reply" = "without keys" ] && reply=yes || reply=no
+      fi
+      hint=" $keys Put the key ring back, for example from a backup."
+    else
+      hint=" To go on without the missing files, unattended: ACCEPT_MISSING_FILES=yes."
+      reply="${CFG[ACCEPT_MISSING_FILES]:-no}"
+      if [ "$INTERACTIVE" = 1 ]; then
+        say "  Going on means that these reports and uploads are gone for people. If the files may be somewhere else, for example in a backup, put them back first."
+        printf 'Go on without them? (yes or no): ' > /dev/tty; IFS= read -r reply < /dev/tty || reply=no
+      fi
+    fi
     case "${reply,,}" in y|yes) moved=0; move_files --accept-missing || moved=$? ;; esac
   fi
   if [ "$moved" != 0 ]; then
     docker compose up -d --remove-orphans >> "$LOG" 2>&1 || failed
-    die "the files could not be moved into the database (see above and $LOG). Nothing was lost, and COVE runs on this machine alone, as before. Then run ./install.sh --reconfigure again.$([ "$moved" != 65 ] || echo " To go on without the missing files, unattended: ACCEPT_MISSING_FILES=yes.")"
+    die "the files could not be moved into the database (see above and $LOG). COVE runs on this machine alone, as before, and nothing was deleted. When the reason is gone, run ./install.sh --reconfigure again.$([ "$moved" != 65 ] || echo "$hint")"
   fi
   NODE=first; write_env
 fi

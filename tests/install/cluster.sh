@@ -258,6 +258,13 @@ convert() {
   becomes "COVE answers as one machine" 90 200 ready_at "$A"
   same "with its files where they were" Directory "$(where sh -c 'cd /opt/cove && docker compose exec -T api printenv Cove__EvidenceStore__Kind')"
   where sh -c 'cd /opt/cove && docker compose exec -T api mv /var/lib/cove/evidence/away /var/lib/cove/evidence/reports'
+  # The key ring is gone: even an answers file that accepts missing files does not go on without it.
+  where sh -c 'cd /opt/cove && docker compose exec -T api sh -c "mkdir /var/lib/cove/keys/away && mv /var/lib/cove/keys/*.xml /var/lib/cove/keys/away/"'
+  install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=several\nACCEPT_MISSING_FILES=yes'
+  [ "$RC" != 0 ] && grep -q "Without the keys, everyone has to sign in again" <<<"$OUT" && ! grep -q "Nothing was lost" <<<"$OUT" && ok "without the key ring it stops, and says what would be lost" || { bad "a missing key ring: $RC"; shown; }
+  same "and changed nothing" Path "$(where sh -c 'cd /opt/cove && docker compose exec -T api printenv Cove__Identity__SessionKeyRing')"
+  where sh -c 'cd /opt/cove && docker compose exec -T api sh -c "mv /var/lib/cove/keys/away/*.xml /var/lib/cove/keys/ && rmdir /var/lib/cove/keys/away" && docker compose restart api'  >/dev/null 2>&1
+  becomes "COVE answers with its keys" 90 200 ready_at "$A"
   # This time with a certificate of the site's own, which the other machines then get in the join file, like the two files after it.
   where sh -c 'cd /root && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=cove.example.test" -addext subjectAltName=DNS:cove.example.test -keyout site.key -out site.crt 2>/dev/null'
   where sh -c 'cp /root/ca.crt /opt/cove/trusted-ca/site.crt && echo made-up-key > /opt/cove/connection-keys/plant.token && chmod 644 /opt/cove/trusted-ca/* /opt/cove/connection-keys/*'
