@@ -18,7 +18,7 @@ namespace Cove.Connectors.KeyLists;
 public sealed partial class KeyListAdapter : IFileAdapter
 {
     public const string Kind = "cloud.key-list";
-    public const string KeyMaterialMessage = "This file contains a private or secret key. COVE keeps lists of keys, never a key. Export the list only.";
+    public const string KeyMaterialMessage = "This file contains a private or secret key. Keys are never accepted. Export the list only.";
     /// <summary>The tag or label that says which system a key belongs to.</summary>
     public const string SystemTag = "cove-system";
     /// <summary>Held in memory, because the whole file is searched for a key first, and the lines about one key can be far apart.</summary>
