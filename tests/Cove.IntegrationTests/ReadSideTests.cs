@@ -207,7 +207,7 @@ public sealed class ReadSideTests(CoveFixture fx)
             Assert.Equal(("Declared at 1 place, not seen in use.", "Seen in use at 1 place."), (binding[declared], binding[both]));
             var notices = (await sp.GetRequiredService<AlertQueries>().PendingAsync(default)).ToDictionary(n => n.Title, n => n.Text);
             Assert.EndsWith(" Declared at declared.example.test:443.", notices["The certificate for declared.example.test expires in 5 days"], StringComparison.Ordinal);
-            Assert.EndsWith(" Seen at both.example.test:443.", notices["The certificate for both.example.test expires in 5 days"], StringComparison.Ordinal);
+            Assert.EndsWith(string.Create(CultureInfo.InvariantCulture, $" Seen at both.example.test:443, last on {Ago(1).UtcDateTime:MMMM d, yyyy}."), notices["The certificate for both.example.test expires in 5 days"], StringComparison.Ordinal);
             var held = (await sp.GetRequiredService<RegisterQueries>().CertificatesAsync(default)).Holders;
             Assert.Equal([(false, "both.example.test:443"), (true, "declared.example.test:443"), (true, "stated.example.test:443")], held.Select(h => (h.Declared!.Value, h.Address!)).OrderBy(h => h.Item2, StringComparer.Ordinal));
             return 0;

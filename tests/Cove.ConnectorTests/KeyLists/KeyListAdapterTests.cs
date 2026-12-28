@@ -34,6 +34,20 @@ public class KeyListAdapterTests
     }
 
     [Fact]
+    public async Task Tens_of_thousands_of_aliases_find_their_keys_at_once()
+    {
+        const int Count = 20_000;
+        static string Id(int n) => $"00000000-0000-4000-8000-{n:000000000000}";
+        var keys = string.Join(',', Enumerable.Range(0, Count).Select(n => $$"""{"KeyId":"{{Id(n)}}","KeyArn":"arn:aws:kms:us-east-1:111122223333:key/{{Id(n)}}"}"""));
+        var aliases = string.Join(',', Enumerable.Range(0, Count).Select(n => $$"""{"AliasName":"alias/a{{n}}","AliasArn":"arn:aws:kms:us-east-1:111122223333:alias/a{{n}}","TargetKeyId":"{{Id(n)}}"}"""));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var records = await Read($$"""{"Keys":[{{keys}}]}{"Aliases":[{{aliases}}]}""");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
+        Assert.Equal(Count, records.Count);
+        Assert.EndsWith(Id(7), A(Named(records, "alias/a7"), "keyId"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_azure_key_gets_its_size_from_the_length_of_the_modulus_and_its_system_from_the_tag()
     {
         var records = await Read(Text("azure-list.json") + Text("azure-show.json"));

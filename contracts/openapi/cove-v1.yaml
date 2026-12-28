@@ -2922,7 +2922,7 @@ components:
         email: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         lastSignInAt: { type: [string, 'null'], format: date-time }
-        twoStep: { type: object, required: [on, required, recoveryCodesLeft], properties: { on: { type: boolean }, required: { type: boolean, description: The sign-in policy asks for it. }, recoveryCodesLeft: { type: integer } } }
+        twoStep: { type: object, required: ['on', required, recoveryCodesLeft], properties: { 'on': { type: boolean }, required: { type: boolean, description: The sign-in policy asks for it. }, recoveryCodesLeft: { type: integer } } }
         preferences: { $ref: '#/components/schemas/Preferences' }
         sites: { type: array, items: { $ref: '#/components/schemas/SiteRoles' } }
     SiteRoles:
@@ -4003,7 +4003,7 @@ components:
     InstalledCertificate:
       type: object
       description: "Installed is not in use. The tools give a SHA-1 fingerprint and no SHA-256, so it is no row of the certificate list."
-      required: [certificateId, sha1, subjectCommonName, issuerCommonName, serialNumber, notBefore, notAfter, daysToExpiry, keyAlgorithm, keySize, keyClassification, signatureAlgorithm, signatureClassification, evidenceState, machines, on, sources]
+      required: [certificateId, sha1, subjectCommonName, issuerCommonName, serialNumber, notBefore, notAfter, daysToExpiry, keyAlgorithm, keySize, keyClassification, signatureAlgorithm, signatureClassification, evidenceState, machines, 'on', sources]
       properties:
         certificateId: { type: [string, 'null'], format: uuid, description: "The certificate of the list with the same serial number and end date. Null when the list does not have it." }
         sha1: { type: string }
@@ -4020,7 +4020,7 @@ components:
         signatureClassification: { $ref: '#/components/schemas/CryptoClass' }
         evidenceState: { $ref: '#/components/schemas/EvidenceState' }
         machines: { type: integer }
-        on: { type: array, items: { type: string }, description: "Names of the machines, at most 50." }
+        'on': { type: array, items: { type: string }, description: "Names of the machines, at most 50." }
         sources: { type: array, items: { type: string } }
     CertificateIssuer:
       type: object

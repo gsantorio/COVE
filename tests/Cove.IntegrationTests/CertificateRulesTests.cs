@@ -149,7 +149,7 @@ public sealed class CertificateRulesTests(CoveFixture fx)
         Assert.Equal(["named.example.test", "rooted.example.test", "sized.example.test"], firing.Select(c => c.SubjectCommonName).Order(StringComparer.Ordinal));
         var notice = notices.Single(n => n.Title.Contains("sized.example.test", StringComparison.Ordinal));
         Assert.Contains("being trusted on March 15, 2027, before it expires", notice.Title, StringComparison.Ordinal);
-        Assert.Contains("renewing from the same authority does not help. Seen at sized.example.test:443.", notice.Text, StringComparison.Ordinal);
+        Assert.Contains("renewing from the same authority does not help. Seen at sized.example.test:443, last on ", notice.Text, StringComparison.Ordinal);
         Assert.Equal(3, notices.Count(n => n.Kind == "certificate"));
         // Said once.
         await InSiteAsync(site, async (sp, _) => { await sp.GetRequiredService<AlertQueries>().MarkSentAsync(notices, default); return 0; });

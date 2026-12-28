@@ -142,4 +142,5 @@ A certificate stays in use at an address until a scan or traffic shows another o
 - **What it costs.** After a renewal, the old certificate still counts, and its alert can still fire, until the first sighting after those eight days.
 - **What counts as a sighting.** Scans and traffic. An authority's export states a place and saw nothing, so it replaces nothing. The time runs between sightings: where nobody looked since, nothing is replaced.
 - **A look counts only for what it could have shown.** A server's own certificate is replaced by another server certificate. The certificate of an authority is replaced only by another authority in the same position of the chain. A source that reports no chain, or only a part of it, replaces no authority it did not report.
+- **What the message says.** It names the last day the certificate was seen. An old day means that nobody has looked at that address since.
 - **What it does not cover.** Uploads more than eight days apart can still call one of two certificates replaced, until it is seen again.
