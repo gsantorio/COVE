@@ -67,6 +67,7 @@ The metrics, and how to scrape them, are described in [deploy/observability](../
 COVE does not measure them:
 
 - **Database disk.** When it is full, PostgreSQL stops and COVE with it. Watch the free space. `SELECT pg_size_pretty(pg_database_size('cove'));` shows the size of the data; the write-ahead log in `pg_wal` comes on top and grows when a replication slot or an archive command is stuck. With Compose, `docker system df -v` shows the size of each volume.
+- **The standby database,** if you have [several machines](several-machines.md). No alert and no metric covers it. When it is away and the main machine restarts, COVE is down until a person acts. Run `./cove db status` every few minutes on both machines with a database; it fails when something is wrong. [Watch the pair](several-machines.md#watch-the-pair) has the lines for `cron`.
 - **The disk of an S3 evidence store.**
 - **Memory and processor** of every part.
 - **The way to your webhook address.** Silence can mean that all is well or that nothing arrives. Have your monitoring system watch the worker, as in the table above.

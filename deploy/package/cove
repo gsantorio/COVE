@@ -220,18 +220,28 @@ node_list() {
   done <<< "$rows"
 }
 node_remove() {
-  local address="${2:-}"
+  local address="${2:-}" standby=0 others
   [ "${1:-}" = --address ] && [ -n "$address" ] || die "usage: ./cove node remove --address ADDRESS"
   is_ipv4 "$address" && [ "$address" != "$ADDRESS" ] && invited "$address" || die "$address is not an invited machine. './cove node list' shows them."
   if [ "$address" = "$PEER" ]; then
+    standby=1
     echo "$address holds the other database. The one here restarts now, and COVE stops answering for some seconds on every machine."
     pair_with "" || die "the database did not start with the new settings, so the old ones are back. See ./cove logs db"
-    in_db forget || die "the database still keeps changes for $address. Try again: ./cove node remove --address $address"
   fi
+  # Also when an earlier try ended half-way: a slot that nobody reads fills the disk.
+  [ -n "$PEER" ] || in_db forget || die "the database still keeps changes for $address. Try again: ./cove node remove --address $address"
   db_sql "DELETE FROM cove_machines WHERE address = '$address'" || die "the database did not take the change. See './cove logs db'."
   in_db access || die "$address is off the list, but the database did not take the change yet. Restart it now: ./cove compose restart db"
   echo "The database no longer accepts $address, and its open connections are closed."
   echo "Take that machine out of your load balancer or DNS. Then remove COVE there: $DIR/cove uninstall"
+  [ "$standby" = 1 ] || return 0
+  others="$(db_sql "SELECT host(address) FROM cove_machines WHERE address <> '$ADDRESS' ORDER BY address" | paste -sd' ' -)"
+  [ -z "$others" ] || cat <<TEXT
+These machines still look for a database on $address too: $others
+Its copy could still be promoted, and they would then go on with it. So run on each of them:
+
+  ./cove db hosts $ADDRESS
+TEXT
 }
 
 # --- Two databases: the main one, and the standby that receives every change from it ---
@@ -250,13 +260,43 @@ standby_says() { # how the standby is, from either machine. Fails when it does n
   esac
   return 1
 }
-closed_says() { # why
+cannot_ask() { # what the other machine answered : why this one would not notice a take-over
+  local why
   case "$1" in
-    taken-over) echo "The database on this machine is closed: $PEER took over, and only one may accept changes."
+    silent) why="no answer" ;;
+    shut-out) why="it does not accept the address that this machine comes from" ;;
+    refused) why="it refuses the certificate or the password" ;;
+    busy) why="its database starts or stops" ;;
+    main*) why="it holds a main database as well" ;;
+    other) why="it holds another database" ;;
+    *) why="the question failed" ;;
+  esac
+  echo "$ADDRESS cannot ask $PEER: $why. Port $(setting COVE_DB_LISTEN_PORT) must be open in both directions. Until it is, a take-over is not noticed here."
+}
+asked_back() { # seconds : on the standby, whether the main database could ask this one. It writes the answer into its list, which is copied here.
+  local i asked=""
+  for ((i = 0; i <= $1; i += 2)); do
+    asked="$(db_sql "SELECT asked FROM cove_machines WHERE address = '$ADDRESS'" 2>/dev/null)" || asked=""
+    [ "$asked" != standby ] || return 0
+    [ "$i" -ge "$1" ] || sleep 2
+  done
+  echo "$PEER cannot ask this machine ($ADDRESS). Port $(setting COVE_DB_LISTEN_PORT) must be open in both directions, and $PEER must come from exactly that address. Until then, $PEER does not notice when this machine takes over, and both would accept changes. To see more, run on $PEER: ./cove db status"
+  return 1
+}
+not_watched() { in_db watched 2>/dev/null && return 1; echo "The watcher that notices a take-over does NOT run on this machine. Restart the database: ./cove compose restart db"; }
+closed_says() { # why
+  local at="" how=""
+  case "$1" in
+    taken-over)
+      IFS='|' read -r at how <<< "$(in_db noticed 2>/dev/null)" || true
+      echo "The database on this machine is closed: $PEER took over, and only one may accept changes. Noticed here at ${at:-an unknown time} UTC."
+      if [ "$how" = shut-out ]; then
+        echo "$PEER also took this machine out. If this machine is to be the standby, run on $PEER first: ./cove node invite --address $ADDRESS --standby"
+      fi
       echo "What people do now is on $PEER. To make this machine the standby: ./cove db rejoin" ;;
     unsure) echo "The database on this machine is closed. $PEER held a copy and does not answer, so it may have taken over."
       echo "It opens by itself when $PEER answers and did not take over."
-      echo "If you know that $PEER did not take over, for example because it is broken: ./cove db open" ;;
+      echo "If you know that $PEER did not take over, for example because it was broken before: ./cove db open" ;;
     *) echo "This machine has no copy of the database yet. Make one: ./cove db rejoin" ;;
   esac
 }
@@ -272,7 +312,10 @@ db_status() { # exit 0 when one database accepts changes and the other one follo
     main)
       echo "Main database     $ADDRESS, this machine. It accepts changes."
       says="$(standby_says)" || failed=1
-      echo "Standby database  $PEER $says." ;;
+      echo "Standby database  $PEER $says."
+      other="$(in_db peer)"
+      case "$other" in standby*) ;; *) cannot_ask "$other"; failed=1 ;; esac
+      ! not_watched || failed=1 ;;
     standby)
       other="$(in_db peer)"
       case "$other" in
@@ -281,7 +324,9 @@ db_status() { # exit 0 when one database accepts changes and the other one follo
         *) echo "Main database     $PEER answers, but it is not ready as the main one ($other)."; failed=1 ;;
       esac
       says="$(standby_says)" || failed=1
-      echo "Standby database  $ADDRESS, this machine, $says." ;;
+      echo "Standby database  $ADDRESS, this machine, $says."
+      if [[ "$other" == main* ]]; then asked_back 0 || failed=1; fi
+      ! not_watched || failed=1 ;;
     closed*) closed_says "${role#closed }"; failed=1 ;;
     *) echo "The database does NOT run on this machine ($role). Start it: ./cove start"; failed=1 ;;
   esac
@@ -311,6 +356,8 @@ This makes the database on this machine ($ADDRESS) the main one, in place of $PE
   - $PEER must not go on as the main one. If it is cut off from this machine but still runs, people and machines that
     reach it write there, and that is lost. If you are not sure that it is off, turn it off now.
 TEXT
+  [ "$other" = silent ] || echo "  - $PEER still answers, so people may be working there now. What they saved in the last seconds, and what they save until it
+    closes, is lost."
   printf 'Type promote to go on: '
   IFS= read -r reply || reply=""
   [ "$reply" = promote ] || die "nothing was changed."
@@ -346,20 +393,47 @@ db_rejoin() {
   if [ -n "$(in_db kept)" ]; then
     echo "The database that was here before is kept, with any change that $PEER never received. When nobody needs it: ./cove db delete-old"
   fi
+  asked_back 60
 }
 db_open() {
-  local reply
+  local reply word=open at
   pair_only
-  [ "$(db_role)" = "closed unsure" ] || die "the database is not waiting for this. See ./cove db status"
-  closed_says unsure
-  echo "If $PEER did take over, opening this one makes two main databases, and what people do in one of them is lost."
-  printf 'Type open to go on: '
+  case "$(db_role)" in
+    "closed unsure")
+      closed_says unsure
+      echo "If $PEER did take over, opening this one makes two main databases, and what people do in one of them is lost." ;;
+    "closed taken-over")
+      [[ "$(in_db peer)" != main* ]] || die "$PEER took over and answers as the main database. This one would close again within seconds. Make it the standby: ./cove db rejoin"
+      word="go back"; at="$(in_db noticed | cut -d'|' -f1)"
+      cat <<TEXT
+$PEER took over. This machine noticed at $at UTC.
+Opening this database goes back to the records from before that. What was written on $PEER since is not in it.
+If $PEER runs, both accept changes, and what people do in one of them is lost.
+Do this only when $PEER is lost for good, or when it never took over. Check there first: ./cove db status
+TEXT
+      ;;
+    *) die "the database is not waiting for this. See ./cove db status" ;;
+  esac
+  printf 'Type %s to go on: ' "$word"
   IFS= read -r reply || reply=""
-  [ "$reply" = open ] || die "nothing was changed."
+  [ "$reply" = "$word" ] || die "nothing was changed."
   in_db open
   for _ in $(seq 60); do [ "$(db_role)" != main ] || break; sleep 1; done
   [ "$(db_role)" = main ] || die "the database did not open. See ./cove db status"
-  echo "The database on this machine is open again. If $PEER is gone for good: ./cove node remove --address $PEER"
+  echo "The database on this machine is open again, for this once. After a restart it waits again, unless $PEER answers as its standby."
+  echo "If $PEER is gone for good: ./cove node remove --address $PEER"
+}
+db_delete_old() {
+  local reply kept
+  [ "$NODE" = first ] || die "this machine holds no database."
+  kept="$(in_db kept)" || die "the database container does not run. Start it first: ./cove start"
+  [ -n "$kept" ] || { echo "No database was kept aside here."; return 0; }
+  echo "This deletes the database that was kept aside on this machine, with any change that the other one never received:"
+  echo "$kept" | sed 's/^/  /'
+  printf 'Type delete to go on: '
+  IFS= read -r reply || reply=""
+  [ "$reply" = delete ] || die "nothing was changed."
+  in_db drop-kept; echo "The database that was kept aside is deleted."
 }
 db_hosts() {
   local one host list=()
@@ -477,7 +551,8 @@ case "${1:-}" in
     case "${2:-}" in
       status) db_status ;;
       promote | rejoin | open | hosts) "db_$2" "${@:3}" ;;
-      delete-old) pair_only; in_db drop-kept; echo "The database that was kept aside is deleted." ;;
+      delete-old) db_delete_old ;;
+      asked) asked_back "${3:-0}" ;;   # for install.sh
       role) db_settles "${3:-1}" ;;   # for install.sh: one word
       *) die "usage: ./cove db status | promote [--force] | rejoin | open | delete-old | hosts A,B" ;;
     esac ;;
@@ -507,9 +582,19 @@ case "${1:-}" in
       echo "Take this machine out of your load balancer or DNS, and where the main database is, run: ./cove node remove --address $ADDRESS"
       exit 0
     fi
-    if [ -n "$PEER" ] && [ "$(db_role)" = standby ]; then   # nothing is here that the main database does not have
-      printf 'This removes COVE and the standby database from this machine. All records stay on %s. Type remove to go on: ' "$PEER"
-      IFS= read -r reply; [ "$reply" = remove ] || die "nothing was changed."
+    role=""; [ -z "$PEER" ] || role="$(db_settles 15)"
+    if [ "$role" = standby ] || { [ -n "$role" ] && [ "$role" != main ] && [ "${2:-}" = --delete-data ]; }; then
+      # Nothing is here that the main database does not have, as long as there is one. Only a main database takes a machine out.
+      for _ in 1 2 3; do other="$(in_db peer 2>/dev/null)" || other="$(beside_db peer)" || other=unknown; case "$other" in main*|shut-out) break ;; esac; sleep 3; done
+      case "$other" in
+        main*|shut-out) word=remove; echo "This removes COVE and its database from this machine. All records stay on $PEER." ;;
+        *) word="delete the copy"
+          echo "$PEER does NOT answer as the main database ($other). This machine may hold the only copy of all records."
+          echo "First take over here (./cove db promote) or bring $PEER back, and take a backup. Only if nobody needs the records, go on:"
+          echo "this deletes them from this machine for good." ;;
+      esac
+      printf 'Type %s to go on: ' "$word"
+      IFS= read -r reply || reply=""; [ "$reply" = "$word" ] || die "nothing was changed."
       docker compose down -v --remove-orphans
       cd /; rm -rf "$DIR"
       echo "COVE is gone from this machine. Take it out of your load balancer or DNS, and on $PEER run: ./cove node remove --address $ADDRESS"

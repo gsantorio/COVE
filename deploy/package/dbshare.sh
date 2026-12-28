@@ -6,6 +6,9 @@
 # and, when a second machine holds a copy (compose.pair.yaml; the other one of the two is COVE_DB_PEER):
 #   dbshare.sh copy | copy replace    takes a copy of the main database, for a container that runs nothing else
 #   dbshare.sh role | peer | report   what this database is, what the other one is, and how far a copy is behind
+#   dbshare.sh closes                 for a running main database: why it would stay closed after a restart, or nothing
+#   dbshare.sh watched | healthy      whether the watcher runs, and with it whether the database answers
+#   dbshare.sh noticed                when and how this one noticed that the other one took over
 #   dbshare.sh promote | open | forget | drop-kept      for ./cove
 #
 # Who may connect (pg_hba.conf), and nothing else:
@@ -20,8 +23,15 @@
 # timeline number (PostgreSQL's own). So the one with the lower number is the old one, and it closes:
 #   - before it starts, a main database asks the other machine. If that one took over, it stays closed. If there is no
 #     answer although the other one held a copy, nobody can know, so it also stays closed until there is one, or until a
-#     person says so (./cove db open).
+#     person says so (./cove db open), for this one start.
 #   - while it runs, it asks every 5 seconds, and shuts down when the other one took over.
+#   - the other one took over also when it let this one in before and now has no line for it: only a main database can take
+#     a machine out (./cove node remove).
+#   - what it noticed once stays on the disk, whatever the other machine answers later, until there is a new copy here.
+# The files in $keep that remember this:
+#   followed    the other machine held a copy, so it could take over
+#   answered    this database could ask it, and it answered as the copy
+#   taken-over  it took over: time | how that was noticed
 set -euo pipefail
 nodes=/run/cove/nodes; out=/var/run/postgresql/cove   # $out is in memory and belongs to this container's user
 keep=/var/lib/postgresql/cove                         # next to the database's own folder, which is $PGDATA
@@ -87,7 +97,7 @@ prepare() {
 }
 
 control() { pg_controldata "$PGDATA" 2>/dev/null | sed -n "s/^$1: *//p"; }
-ask_peer() { # -> main TIMELINE, standby TIMELINE, busy (starting or stopping), refused, other (not a copy of this one), or silent
+ask_peer() { # -> main TIMELINE, standby TIMELINE, busy (starting or stopping), shut-out (no line for this address), refused, other (not a copy of this one), or silent
   local said id mine timeline
   if said="$(timeout 8 psql -X -A -t -w -d "$conninfo replication=true" -c IDENTIFY_SYSTEM -c 'SHOW in_hot_standby' 2>&1)"; then
     IFS='|' read -r id timeline _ <<< "$said"
@@ -97,6 +107,8 @@ ask_peer() { # -> main TIMELINE, standby TIMELINE, busy (starting or stopping), 
   else
     case "$said" in
       *"starting up"*|*"shutting down"*|*"not yet accepting"*|*"not accepting connections"*) echo busy ;;
+      # It showed this installation's certificate before it said this.
+      *"no pg_hba.conf entry"*) echo shut-out ;;
       *FATAL*|*"certificate verify failed"*|*"does not match host name"*) echo refused ;;
       *) echo silent ;;
     esac
@@ -104,39 +116,67 @@ ask_peer() { # -> main TIMELINE, standby TIMELINE, busy (starting or stopping), 
 }
 own_timeline() { local file; file="$(sql -c 'SELECT pg_walfile_name(pg_current_wal_lsn())')" && [ -n "$file" ] && echo $((16#${file:0:8})); }
 
+mark() { # how : remembers that the other machine took over
+  [ ! -f "$keep/taken-over" ] || return 0
+  echo "$(date -u '+%Y-%m-%d %H:%M:%S')|$1" > "$keep/taken-over.new"; mv "$keep/taken-over.new" "$keep/taken-over"; sync
+}
+unmark() { rm -f "$keep/followed" "$keep/answered" "$keep/taken-over"; }
+watched() { local at; at="$(stat -c %Y "$out/beat" 2>/dev/null)" && [ $(($(date +%s) - at)) -le 30 ]; }
+
 stays_closed() { # -> why the database must not start, or nothing
-  local other
+  local other own
   [ -n "$peer" ] || return 0
   if [ ! -s "$PGDATA/PG_VERSION" ]; then echo empty; return; fi
-  if [ -f "$PGDATA/standby.signal" ]; then return; fi   # a copy accepts no writes, whatever the other one is
+  if [ -f "$PGDATA/standby.signal" ]; then unmark; return; fi   # a copy accepts no writes, whatever the other one is
+  if [ -f "$keep/taken-over" ]; then echo taken-over; return; fi
   other="$(ask_peer)"
   case "$other" in
-    main\ *) if [ "${other#main }" -gt "$(control "Latest checkpoint's TimeLineID")" ]; then echo taken-over; fi ;;
-    standby\ *) ;;
+    main\ *)
+      own="$(control "Latest checkpoint's TimeLineID")"
+      if [ "${other#main }" -gt "$own" ]; then mark "timeline ${other#main }"; echo taken-over; fi ;;
+    standby\ *) : > "$keep/answered" ;;
+    # Without an earlier answer, the reason can be that this machine goes out by another address than the one it was given.
+    shut-out) if [ -f "$keep/followed" ] && [ -f "$keep/answered" ]; then mark shut-out; echo taken-over; elif [ -f "$keep/followed" ]; then echo unsure; fi ;;
     *) if [ -f "$keep/followed" ]; then echo unsure; fi ;;
   esac
 }
+streams() { [ "$(sql -c "SELECT count(*) FROM pg_stat_replication WHERE application_name = '$slot' AND state = 'streaming'" 2>/dev/null)" = 1 ]; }
+close_now() { # why
+  echo "dbshare: $peer took over ($1). This database shuts down now."
+  kill -INT 1; sleep 300   # Docker starts the container again, and it then stays closed
+}
 guard() { # next to the running server
-  local other mine
-  while sleep 5; do
+  local other mine opened
+  echo "$BASHPID" > "$out/guard.pid"
+  while :; do
+    : > "$out/beat"; sleep 5
     # A copy gets changes of the list with everything else, and has to let the same machines in.
     if list > "$out/list" 2>/dev/null && ! cmp -s "$out/list" "$keep/machines"; then apply "$out/list" || true; fi
     [ "$(sql -c 'SELECT pg_is_in_recovery()' 2>/dev/null)" = f ] || continue
     # From here on, the other machine could take over without this one knowing.
-    if [ ! -f "$keep/followed" ] && [ "$(sql -c "SELECT count(*) FROM pg_stat_replication WHERE application_name = '$slot' AND state = 'streaming'" 2>/dev/null)" = 1 ]; then : > "$keep/followed"; fi
+    if [ ! -f "$keep/followed" ] && streams; then : > "$keep/followed"; fi
     other="$(ask_peer)"; mine="$(own_timeline 2>/dev/null)" || continue
-    if [[ "$other" == main\ * ]] && [ "${other#main }" -gt "$mine" ]; then
-      echo "dbshare: $peer took over (timeline ${other#main }, this one has $mine). This database shuts down now."
-      kill -INT 1; sleep 300   # Docker starts the container again, and it then stays closed
-    fi
+    sql -c "UPDATE cove_machines SET asked = '${other%% *}' WHERE address = '$peer' AND asked IS DISTINCT FROM '${other%% *}'" >/dev/null 2>&1 || true
+    opened="$(cat "$out/opened" 2>/dev/null)" || opened=""
+    case "$other" in
+      main\ *) if [ "${other#main }" -gt "$mine" ]; then mark "timeline ${other#main }"; close_now "timeline ${other#main }, this one has $mine"; fi ;;
+      standby\ *)
+        : > "$keep/answered"
+        # A person opened this one against the mark, and was right: the other one is a copy, and not from after a take-over.
+        if [ "$opened" = over ] && [ "${other#standby }" -le "$mine" ]; then rm -f "$keep/taken-over"; fi ;;
+      # Not when a person opened it knowing that, and not while the other one still receives every change from here.
+      shut-out) if [ "$opened" != over ] && [ -f "$keep/followed" ] && [ -f "$keep/answered" ] && ! streams; then mark shut-out; close_now "it took this machine out"; fi ;;
+    esac
   done
 }
 
 case "${1:-}" in
   start)
     shift; prepare; write_rules
+    rm -f "$out/opened" "$out/beat"
     trap 'exit 0' INT TERM; told=""
     while why="$(stays_closed)"; [ -n "$why" ]; do
+      if [ -f "$out/opened" ] && [ "$why" != empty ]; then echo "dbshare: a person opened this database for this start, although it would stay closed ($why)."; break; fi
       echo "$why" > "$out/closed"
       if [ "$why" != "$told" ]; then
         case "$why" in
@@ -156,7 +196,8 @@ case "${1:-}" in
     if [ -n "$peer" ]; then
       # Both machines get the same settings. PostgreSQL uses the 'primary_' ones only while this is a copy.
       options+=(-c "primary_conninfo=$conninfo application_name=$slot" -c "primary_slot_name=$slot" -c "max_slot_wal_keep_size=${COVE_DB_STANDBY_KEEP:-8GB}")
-      guard &
+      # Whatever ends the watcher, it starts again. If this loop ends too, 'healthy' and ./cove db status say so.
+      while :; do (guard) || true; echo "dbshare: the watcher ended and starts again"; sleep 1; done &
     fi
     exec docker-entrypoint.sh "$@" "${options[@]}" ;;
   access)
@@ -175,7 +216,7 @@ case "${1:-}" in
     # Without this file it would open as a second main database. So it is on the disk before the copy gets its place.
     : > "$PGDATA.new/standby.signal"; sync
     if [ -e "$PGDATA" ]; then kept="$PGDATA.kept-$(date -u +%Y%m%dT%H%M%SZ)"; mv "$PGDATA" "$kept"; fi
-    mv "$PGDATA.new" "$PGDATA"; rm -f "$keep/followed"
+    mv "$PGDATA.new" "$PGDATA"; unmark
     sync; echo "copied $(du -sh "$PGDATA" | cut -f1) from $peer" ;;
   role)   # main, standby, starting, or closed and why
     if [ -f "$out/closed" ]; then echo "closed $(cat "$out/closed")"
@@ -197,12 +238,17 @@ ELSE
 END
 SQL
     ;;
+  closes) stays_closed ;;
+  watched) watched ;;
+  healthy) pg_isready -q -h 127.0.0.1 -U postgres -d postgres && watched ;;
+  noticed) cat "$keep/taken-over" ;;
   promote)
-    [ "$(sql -c 'SELECT pg_promote(true, 60)')" = t ] || { echo "dbshare: PostgreSQL did not finish the take-over within 60 seconds" >&2; exit 1; }
-    rm -f "$keep/followed" ;;   # nobody holds a copy of this one yet
-  open) rm -f "$keep/followed" ;;
+    unmark   # nobody holds a copy of this one yet
+    [ "$(sql -c 'SELECT pg_promote(true, 60)')" = t ] || { echo "dbshare: PostgreSQL did not finish the take-over within 60 seconds" >&2; exit 1; } ;;
+  open) # for this start only: the next one asks again
+    if [ -f "$keep/taken-over" ]; then echo over; else echo once; fi > "$out/opened" ;;
   forget) # the other machine leaves
-    rm -f "$keep/followed"
+    unmark
     sql -c "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = '$slot'" >/dev/null ;;
   kept) for f in "$PGDATA".kept-*; do [ ! -e "$f" ] || du -sh "$f"; done ;;
   drop-kept) rm -rf "$PGDATA".kept-* "$PGDATA.new" ;;

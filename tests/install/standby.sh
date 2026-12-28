@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs a COVE offline package on machines of which two hold a database, and lets each take over from the other.
 #
-#   tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker 29|25|...] [--only pair|holder] [--keep]
+#   tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker 29|25|...] [--only pair|holder|faults] [--keep]
 #
 # The machines are simulated on one host: see machines.sh and the head of cluster.sh, also for what that does not prove.
 #   pair     A is the first of several, C joins, B joins with the standby and runs COVE too. A is lost, B takes over; A
@@ -9,17 +9,19 @@
 #            each other; a main machine that freezes; both machines restart; backup, restore and invitation on whichever holds the main database; an update
 #   holder   B holds the standby and does not run COVE; it is away for too long and needs a new copy; it takes over, and
 #            the commands work there
+#   faults   two machines, and what can go wrong between them: a port open one way only, a watcher that dies, an update and
+#            an uninstall while the other one is off, an old main database that was taken out or whose successor is off
 # --newer: the package for the update, made by newer-package.sh. It has a later version and one more change of the database.
 # Without it, the same programs are installed under the next version's names, and nothing shows how versions that differ behave.
 # At most three machines run at once. Needs what cluster.sh needs. COVE_TEST_PREFIX as there.
 set -euo pipefail
-usage="usage: tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker VERSION] [--only pair|holder] [--keep]"
+usage="usage: tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker VERSION] [--only pair|holder|faults] [--keep]"
 package="${1:-}"; [ -f "$package" ] || { echo "$usage" >&2; exit 64; }
 shift; docker_version=29; keep=0; only=""; newer=""
 while [ $# -gt 0 ]; do
   case "$1" in --newer) newer="$(readlink -f "$2")"; shift 2 ;; --docker) docker_version="$2"; shift 2 ;; --only) only="$2"; shift 2 ;; --keep) keep=1; shift ;; *) echo "$usage" >&2; exit 64 ;; esac
 done
-case "$only" in ""|pair|holder) ;; *) echo "$usage" >&2; exit 64 ;; esac
+case "$only" in ""|pair|holder|faults) ;; *) echo "$usage" >&2; exit 64 ;; esac
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tests/install/lib.sh
 source "$here/lib.sh"
@@ -162,7 +164,9 @@ pair() {
   does "again it changes nothing" "follows $B already" "$A" db rejoin
   ask "$C"; source_made after-rejoin || bad "a record through C"; becomes "a record written through C reaches A" 10 1 sources_at "$A" after-rejoin
   same "the old database is kept aside" 1 "$(at "$A" sh -c "cd $DIR && docker compose exec -T db sh -c 'ls -d /var/lib/postgresql/18/docker.kept-*'" | wc -l)"
-  does "until someone deletes it" "is deleted" "$A" db delete-old
+  out="$(echo yes | cove "$A" db delete-old)" && bad "delete-old with another word went on" || { grep -q "nothing was changed" <<<"$out" && ok "db delete-old asks, and another word changes nothing" || bad "delete-old: $out"; }
+  same "it is still there" 1 "$(at "$A" sh -c "cd $DIR && docker compose exec -T db sh -c 'ls -d /var/lib/postgresql/18/docker.kept-*'" | wc -l)"
+  out="$(echo delete | cove "$A" db delete-old)" && grep -q "is deleted" <<<"$out" && ok "its word deletes it" || bad "delete-old: $out"
   same "then it is gone" 0 "$(at "$A" sh -c "cd $DIR && docker compose exec -T db sh -c 'ls -d /var/lib/postgresql/18/docker.kept-* 2>/dev/null'" | wc -l)"
   refuses "rejoin on the main machine is refused" "holds the main database" "$B" db rejoin
 
@@ -272,7 +276,7 @@ pair() {
   becomes "all three are ready" 90 "200 200 200" ready_all; becomes "the standby follows" 60 yes follows "$B"
 
   echo "== the standby leaves"
-  does "node remove on B for A" "no longer accepts" "$B" node remove --address "$A"
+  does "node remove on B for A says what C has to know" "cove db hosts $B$" "$B" node remove --address "$A"
   becomes "A is not ready any more" 60 503 ready_at "$A"; does "B is alone" "There is no standby" "$B" db status
   at "$B" sh -c "cd $DIR && docker compose restart db" >/dev/null 2>&1; same "its database opens after a restart" main "$(cove "$B" db role 60 </dev/null)"
   same "and keeps nothing for a standby" 0 "$(sql_at "$B" 'SELECT count(*) FROM pg_replication_slots')"
@@ -321,8 +325,104 @@ holder() {
   docker rm -fv "$(name_of "$A")" "$(name_of "$B")" >/dev/null
 }
 
-[ "$only" = holder ] || pair
-[ "$only" = pair ] || holder
+faults() {
+  echo "== the main machine cannot ask the standby"
+  where() { at "$A" "$@"; }
+  local out before rc
+  healthy_pair() { cove "$A" db status </dev/null >/dev/null && cove "$B" db status </dev/null >/dev/null && echo yes || echo no; }
+  in_db() { local m="$1"; shift; at "$m" sh -c "cd $DIR && docker compose exec -T $*" 2>&1 </dev/null; }
+  port() { at "$B" iptables "$1" DOCKER-USER -s "$A" -p tcp -m conntrack --ctdir ORIGINAL --ctorigdstport 5432 -j DROP; }   # -I or -D, on B
+  restart_db() { at "$1" sh -c "cd $DIR && docker compose restart db" >/dev/null 2>&1; }
+  stop_db() { at "$1" sh -c "cd $DIR && docker compose stop db" >/dev/null 2>&1; }
+  first_machine; start_machine "$B"
+  invite "$A" "$B" --standby; port -I; join_now "$B"
+  [ "$RC" != 0 ] && grep -q "Port 5432 must be open in both directions" <<<"$OUT" && ok "the join of the standby ends with an error that says why" || { bad "the join with a closed port: $RC"; shown; }
+  same "the standby follows all the same" yes "$(follows "$A")"
+  refuses "db status on A says it" "$A cannot ask $B: no answer. Port 5432 must be open in both directions" "$A" db status
+  refuses "and on B" "$A cannot ask this machine" "$B" db status
+  # B now expects A from another address. That it refuses A is no take-over, because it never let A in.
+  in_db "$B" -e COVE_DB_PEER=192.0.2.99 db bash /run/cove/dbshare.sh access >/dev/null || bad "another list on B"
+  port -D; sleep 15
+  refuses "db status on A when A comes from another address" "does not accept the address" "$A" db status
+  same "A's database stays open" main "$(role "$A")"
+  in_db "$B" db bash /run/cove/dbshare.sh access >/dev/null || bad "the right list on B"
+  becomes "with both directions open, db status is good on both" 60 yes healthy_pair
+  same "A is ready" 200 "$(ready_at "$A")"
+  # The lines of the guide, as cron runs them.
+  where sh -c "sed -n 's/^\*\/5 \* \* \* \* root //p' /srv/cove/docs/operations/several-machines.md > /root/cron.sh"
+  same "the line for cron says nothing now" "" "$(where sh /root/cron.sh 2>/dev/null)"
+
+  echo "== the watcher dies"
+  watcher() { in_db "$A" db cat /var/run/postgresql/cove/guard.pid; }
+  health() { at "$A" sh -c "cd $DIR && docker inspect -f '{{.State.Health.Status}}' \$(docker compose ps -q db)"; }
+  before="$(watcher)"; in_db "$A" db bash -c "'kill -9 $before'" >/dev/null
+  another() { local now; now="$(watcher)"; [ -n "$now" ] && [ "$now" != "$before" ] && echo yes || echo no; }
+  becomes "a killed watcher starts again" 30 yes another; becomes "and db status is good" 60 yes healthy_pair
+  in_db "$A" db bash -c "'g=\$(cat /var/run/postgresql/cove/guard.pid); p=\$(cut -d\" \" -f4 /proc/\$g/stat); kill -9 \$p \$g'" >/dev/null
+  becomes "without it, the container is unhealthy" 90 unhealthy health
+  refuses "and db status fails" "watcher that notices a take-over does NOT run" "$A" db status
+  where sh /root/cron.sh 2>/dev/null | grep -q "does NOT run" && ok "the line for cron then says it" || bad "the line for cron says nothing"
+  restart_db "$A"; becomes "a restart of the database brings it back" 60 yes healthy_pair; becomes "and the container is healthy" 60 healthy health
+
+  echo "== the standby is off, and the main machine is updated or restarts"
+  stop_db "$B"
+  before="$(at "$A" sh -c "cd $DIR && md5sum .env cove dbshare.sh; docker compose ps -q db")"
+  RC=0; OUT="$(at "$A" /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?
+  [ "$RC" != 0 ] && grep -q "the standby on $B does not answer.*Nothing was changed" <<<"$OUT" && ok "the update on A is refused, with the reason" || { bad "the update without the standby: $RC"; shown; }
+  same "nothing was changed" "$before" "$(at "$A" sh -c "cd $DIR && md5sum .env cove dbshare.sh; docker compose ps -q db")"; same "and COVE answers" 200 "$(ready_at "$A")"
+  restart_db "$A"; becomes "after a restart A waits" 60 "closed unsure" role "$A"
+  out="$(echo open | cove "$A" db open)" && grep -q "for this once" <<<"$out" && ok "db open opens it for this once" || bad "db open: $(tail -3 <<<"$out")"
+  restart_db "$A"; becomes "after the next restart it waits again" 60 "closed unsure" role "$A"
+  at "$B" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "and opens when the standby answers" 60 main role "$A"; becomes "both are good" 90 yes healthy_pair
+
+  echo "== uninstall on the standby while the main database is off"
+  stop_db "$A"
+  out="$(echo remove | cove "$B" uninstall)" && bad "uninstall went on" || { grep -q "may hold the only copy" <<<"$out" && ok "it refuses, and says that this may be the only copy" || bad "uninstall: $(tail -3 <<<"$out")"; }
+  same "the copy is still there" standby "$(role "$B")"
+  at "$A" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "both are good again" 90 yes healthy_pair
+
+  echo "== A is cut off, B takes over, and someone takes A out"
+  docker network disconnect "$prefix" "$(name_of "$B")"
+  take_over "$B"
+  does "node remove on B for A" "no longer accepts $A" "$B" node remove --address "$A"
+  same "both accept changes for now" 2 "$(mains)"
+  docker network connect --ip "$B" "$prefix" "$(name_of "$B")"
+  becomes "once A sees that it was taken out, it closes" 90 closed closed_as_loser "$A"; same "one main database, on B" "1 main" "$(mains) $(role "$B")"
+  refuses "db status on A says so, and what to do" "also took this machine out.*node invite --address $A --standby" "$A" db status
+  restart_db "$A"; becomes "it stays closed after a restart" 30 "closed taken-over" role "$A"
+
+  echo "== the new main database is off as well"
+  stop_db "$B"; sleep 12; restart_db "$A"; sleep 12
+  same "A still knows that B took over" "closed taken-over" "$(role "$A")"
+  out="$(cove "$A" db status </dev/null)" || true
+  grep -q "$B took over.*Noticed here at 20" <<<"$out" && ! grep -q "db open" <<<"$out" && ok "db status says so with the time, and does not name db open" || bad "db status on A: $out"
+  out="$(echo open | cove "$A" db open)" && bad "db open went on with the ordinary word" || { grep -q "goes back to the records from before" <<<"$out" && ok "db open says what it means, and refuses the ordinary word" || bad "db open: $out"; }
+  same "it is closed as before" "closed taken-over" "$(role "$A")"
+  out="$(echo go back | cove "$A" db open)" && same "with its own words it opens" main "$(role "$A")" || bad "db open with its words: $(tail -3 <<<"$out")"
+  at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep -q "a person opened this database for this start" && ok "the database's log says that a person did it" || bad "nothing in the log"
+  restart_db "$A"; becomes "that too holds for one start" 30 "closed taken-over" role "$A"
+  at "$B" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "B is main" 60 main role "$B"
+  refuses "db open is refused while B answers as the main one" "answers as the main database\|nothing was changed" "$A" db open
+
+  echo "== A becomes the standby after all"
+  same "B keeps nothing for A" 0 "$(sql_at "$B" 'SELECT count(*) FROM pg_replication_slots')"
+  invite "$B" "$A" --standby
+  does "cove db rejoin on A" "now the standby of $B" "$A" db rejoin; becomes "both are good" 90 yes healthy_pair
+  restart_db "$A"; becomes "A remembers nothing of before" 60 standby role "$A"
+
+  echo "== node remove ends half-way, and runs again"
+  at "$B" sh -c "cd $DIR && sed -i 's/:compose.pair.yaml//; s/^COVE_DB_PEER=.*/COVE_DB_PEER=/; s/^COVE_DB_HOSTS=.*/COVE_DB_HOSTS=$B/' .env && docker compose up -d --remove-orphans" >/dev/null 2>&1
+  same "B's database runs without the other one" main "$(cove "$B" db role 60 </dev/null)"
+  same "what it keeps for A is still there" 1 "$(sql_at "$B" 'SELECT count(*) FROM pg_replication_slots')"
+  does "node remove again" "no longer accepts" "$B" node remove --address "$A"
+  same "nothing is kept any more" 0 "$(sql_at "$B" 'SELECT count(*) FROM pg_replication_slots')"
+  does "db delete-old also works without a standby" "No database was kept aside" "$B" db delete-old
+  docker rm -fv "$(name_of "$A")" "$(name_of "$B")" >/dev/null
+}
+
+[ -n "$only" ] && [ "$only" != pair ] || pair
+[ -n "$only" ] && [ "$only" != holder ] || holder
+[ -n "$only" ] && [ "$only" != faults ] || faults
 
 echo
-if [ "$fails" = 0 ]; then echo "standby install: ok (${only:-pair and holder}, Docker $docker_version)"; else echo "standby install: $fails failure(s)"; exit 1; fi
+if [ "$fails" = 0 ]; then echo "standby install: ok (${only:-pair, holder and faults}, Docker $docker_version)"; else echo "standby install: $fails failure(s)"; exit 1; fi
