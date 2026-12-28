@@ -118,7 +118,7 @@ The installer on a joined machine compares its package with the database before 
 2. On the first machine: `./cove node remove --address 192.0.2.12`.
 3. On that machine: `./cove uninstall`. This removes COVE and its settings there. The records are on the first machine and stay.
 
-If the machine was stolen or broken into, do step 2 at once. It had the password of COVE's ordinary database login and access to everything COVE holds, so treat the records, the sessions and the secrets kept in COVE as known to others. To give the database a new password: on the first machine, delete `secrets/cove_db_password` in the installation folder, run `./install.sh --reconfigure`, then invite every other machine again and run `./install.sh --join` there.
+If the machine was stolen or broken into, do step 2 at once. It had the password of COVE's ordinary database login and access to everything COVE holds, so treat the records, the sessions and the secrets kept in COVE as known to others. To give the database a new password: on the first machine, delete `secrets/cove_db_password` in the installation folder, run `./install.sh` from the package, then invite every other machine again and run `./install.sh --join` there.
 
 To change a machine's address, remove it and invite it again. When the **first machine's** address changes, run `./install.sh --reconfigure` on it, then give every other machine a new join file.
 

@@ -852,7 +852,7 @@ failed() {
 move_files() ( # reports, waiting uploads and the key ring go into the database; nothing is deleted where they were
   docker compose stop api worker >> "$LOG" 2>&1 && docker compose run --rm -T migrate </dev/null >> "$LOG" 2>&1 || exit 1
   said="$(docker compose run --rm -T --no-deps api files-to-database "$@" </dev/null 2>&1)" && status=0 || status=$?
-  printf '%s\n' "$said" >> "$LOG"; printf '%s\n' "$said" | sed 's/^/  /'
+  printf '%s\n' "$said" >> "$LOG"; printf '%s\n' "$said" | grep -vE '^ *Container |: next, set ' | sed 's/^files-to-database: //; s/^/  /' || true
   exit "$status"
 )
 if [ "$MOVE" = 1 ]; then

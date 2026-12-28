@@ -220,6 +220,15 @@ JOIN_CODE_FILE=$4"
   ask "$B"; call GET /auth/session; same "the session goes on, on B" 200 "$STATUS"; same "B shows what the backup held" 2 "$(imports_seen)"
   same "the report from before downloads from B" "$digest" "$(report_digest "$report")"
 
+  echo "== a new password for the database"
+  where rm $DIR/secrets/cove_db_password
+  RC=0; OUT="$(where /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?; same "A makes one" 0 "$RC"
+  [ "$(where cat $DIR/secrets/cove_db_password)" != "$password" ] && ok "and it is another one" || bad "the password is the old one"
+  update_b; [ "$RC" != 0 ] && grep -q "does not accept the password" <<<"$OUT" && ok "B's installer says that its password is not good any more" || bad "B with the old password: $RC $(tail -2 <<<"$OUT")"
+  out="$(where $DIR/cove node invite --address "$B" --out /root/b2.join 2>&1)"; where cat /root/b2.join | at "$B" sh -c 'cat > /root/b2.join'; code_of "$out" | at "$B" sh -c 'cat > /root/code'
+  install_at "$B" --skip-verify --join /root/b2.join <<<'JOIN_CODE_FILE=/root/code'; same "B joins again with a new file, over what it had" 0 "$RC"
+  becomes "B is ready with it" 60 200 ready_at "$B"
+
   echo "== B leaves"
   out="$(where $DIR/cove node remove --address "$B" 2>&1)" && ok "node remove" || bad "node remove: $out"
   becomes "B is not ready any more" 60 503 ready_at "$B"
@@ -252,7 +261,17 @@ convert() {
   local chosen; chosen="$(where openssl x509 -in /root/r.crt -noout -fingerprint -sha256)"
   served() { where sh -c "openssl s_client -connect $1:443 -servername cove.example.test </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256"; }
   becomes "COVE answers with it" 30 "$chosen" served "$A"
+  # A report's file is gone: the installer must not switch, and COVE must go on as it was.
+  where sh -c 'cd /opt/cove && docker compose exec -T api mv /var/lib/cove/evidence/reports /var/lib/cove/evidence/away'
   install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=several'
+  [ "$RC" != 0 ] && grep -q "COVE runs on this machine alone, as before" <<<"$OUT" && ok "with a missing file it stops, and says what is missing" || { bad "a missing file: $RC"; shown; }
+  becomes "COVE answers as one machine" 90 200 ready_at "$A"
+  same "with its files where they were" Directory "$(where sh -c 'cd /opt/cove && docker compose exec -T api printenv Cove__EvidenceStore__Kind')"
+  where sh -c 'cd /opt/cove && docker compose exec -T api mv /var/lib/cove/evidence/away /var/lib/cove/evidence/reports'
+  # This time with a certificate of the site's own, which the other machines then get in the join file, like the two files after it.
+  where sh -c 'cd /root && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=cove.example.test" -addext subjectAltName=DNS:cove.example.test -keyout site.key -out site.crt 2>/dev/null'
+  where sh -c 'cp /root/ca.crt /opt/cove/trusted-ca/site.crt && echo made-up-key > /opt/cove/connection-keys/plant.token && chmod 644 /opt/cove/trusted-ca/* /opt/cove/connection-keys/*'
+  install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=several\nTLS_CERTIFICATE=/root/site.crt\nTLS_KEY=/root/site.key'
   shown; same "install.sh --reconfigure with MACHINES=several" 0 "$RC"
   same "its files and key ring are now in the database" "Database Database" "$(where sh -c 'cd /opt/cove && docker compose exec -T api printenv Cove__EvidenceStore__Kind Cove__Identity__SessionKeyRing' | paste -sd' ' -)"
   same "the report is still there" "$digest" "$(report_digest "$report")"
@@ -263,6 +282,8 @@ convert() {
   start_machine "$B"
   where cat /root/b.join | at "$B" sh -c 'cat > /root/b.join'; code_of "$out" | at "$B" sh -c 'umask 077; cat > /root/code'
   install_at "$B" --join /root/b.join <<<'JOIN_CODE_FILE=/root/code'; same "B joins" 0 "$RC"; [ "$RC" = 0 ] || shown
+  carried() { at "$1" sh -c "cd $DIR && md5sum secrets/tls_certificate secrets/tls_key trusted-ca/* connection-keys/* nodes/ca.crt"; }
+  same "the site's certificate and key, authorities and connection keys came along" "$(carried "$A")" "$(carried "$B")"
   becomes "B answers with the certificate chosen in the console" 30 "$chosen" served "$B"
   ask "$B"; same "the report from before downloads from B" "$digest" "$(report_digest "$report")"
   rc=0; install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=one'; [ "$RC" != 0 ] && grep -q "cannot go back" <<<"$OUT" && ok "it does not go back to one machine, and says so" || bad "MACHINES=one: $RC"
