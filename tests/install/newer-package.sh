@@ -6,9 +6,9 @@
 set -euo pipefail
 out="${1:-}"; [ -n "$out" ] || { echo "usage: tests/install/newer-package.sh <output-dir>" >&2; exit 64; }
 out="$(readlink -m "$out")"
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.."; home="$PWD"
 [ -z "$(git status --porcelain)" ] || { echo "the working tree has uncommitted changes" >&2; exit 1; }
-copy="$(mktemp -d)"; trap 'git worktree remove --force "$copy" >/dev/null 2>&1 || true; rm -rf "$copy"' EXIT
+copy="$(mktemp -d)"; trap 'cd "$home"; git worktree remove --force "$copy" >/dev/null 2>&1 || true; rm -rf "$copy"' EXIT
 git worktree add -q --detach "$copy" HEAD
 [ ! -d .local/cache ] || { mkdir -p "$copy/.local"; cp -r .local/cache "$copy/.local/"; }
 cd "$copy"

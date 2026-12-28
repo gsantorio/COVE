@@ -91,7 +91,7 @@ ask_peer() { # -> main TIMELINE, standby TIMELINE, busy (starting or stopping), 
   local said id mine timeline
   if said="$(timeout 8 psql -X -A -t -w -d "$conninfo replication=true" -c IDENTIFY_SYSTEM -c 'SHOW in_hot_standby' 2>&1)"; then
     IFS='|' read -r id timeline _ <<< "$said"
-    mine="$(control 'Database system identifier')"
+    mine="$(control 'Database system identifier')" || mine=""   # no database here yet
     if [ -n "$mine" ] && [ "$mine" != "$id" ]; then echo other
     elif [ "$(tail -1 <<< "$said")" = on ]; then echo "standby $timeline"; else echo "main $timeline"; fi
   else
