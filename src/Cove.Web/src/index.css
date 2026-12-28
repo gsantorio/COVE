@@ -456,24 +456,17 @@
     color: #ff8559;
   }
   /*
-   * Beside the page the menu is a column at the left edge of the window, from top to bottom, however wide the window.
-   * Folded, it keeps only its pictures. The page takes what is left.
+   * Beside the page the menu floats near the left edge of the window, however wide the window. Folded, it keeps only
+   * its pictures. The page takes what is left, to the right edge.
    */
   @media (min-width: 64rem) {
-    :root {
-      --rail-w: 16rem;
-    }
-    :root:has(.shell[data-menu='icons']) {
-      --rail-w: 4.5rem;
-    }
     .shell {
+      --rail-w: 16rem;
       grid-template-columns: var(--rail-w) minmax(0, 1fr);
       transition: grid-template-columns var(--cove-duration);
     }
-    /* Only the menu: the panel before the console wears the same navy and keeps its corners. */
-    .shell > .rail {
-      border-width: 0 1px 0 0;
-      border-radius: 0;
+    .shell[data-menu='icons'] {
+      --rail-w: 4.5rem;
     }
     /* A fold's row holds one picture here, in the middle, and the chevron has no place. */
     .shell[data-menu='icons'] .rail summary {
@@ -841,7 +834,7 @@
   }
   @media (min-width: 80rem) {
     .ai-pill {
-      right: max(2.5rem, calc((100vw - var(--rail-w) - 114.5rem) / 2 + 2.5rem));
+      right: 2.5rem;
     }
   }
   .ai-pill {
@@ -924,7 +917,7 @@
   }
   /*
    * On a wide window it is a column at the right edge and the page makes room, so an answer never covers what it is
-   * about. A window wider than the page has empty space there already, and only what is missing is taken.
+   * about.
    */
   :root {
     --page-right: 2.5rem;
@@ -940,7 +933,7 @@
       box-shadow: none;
     }
     :root:has(.ai-panel) {
-      --page-right: max(2.5rem, 26.75rem - max(0px, (100vw - var(--rail-w) - 114.5rem) / 2));
+      --page-right: 26.75rem;
     }
   }
   .ai-panel-head {

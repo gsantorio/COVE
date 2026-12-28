@@ -68,7 +68,7 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
   // Beside the page the menu can fold to its pictures. As the phone's drop-down it always names its pages.
   const icons = useMenuIcons() && wide;
   // Folded, the name of what the pointer or the keyboard is on stands beside the menu.
-  const [tip, setTip] = useState<{ text: string; top: number }>();
+  const [tip, setTip] = useState<{ text: string; top: number; left: number }>();
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = rail.current;
@@ -76,7 +76,11 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
     const show = ({ target }: Event) => {
       const on = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
       const at = on?.getBoundingClientRect();
-      setTip(on && at ? { text: on.dataset.tip ?? '', top: at.top + at.height / 2 } : undefined);
+      setTip(
+        on && at
+          ? { text: on.dataset.tip ?? '', top: at.top + at.height / 2, left: box.getBoundingClientRect().right + 6 }
+          : undefined,
+      );
     };
     const hide = (event: Event) => {
       if (!(event instanceof KeyboardEvent) || event.key === 'Escape') setTip(undefined);
@@ -173,7 +177,10 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
   );
 
   return (
-    <div data-menu={icons ? 'icons' : undefined} className="shell lg:grid lg:items-start print:block">
+    <div
+      data-menu={icons ? 'icons' : undefined}
+      className="shell lg:grid lg:items-start lg:gap-7 lg:p-5 xl:gap-9 xl:py-6 xl:pr-(--page-right) xl:pl-6 print:block"
+    >
       <a
         href="#main"
         className="btn absolute top-1 left-1 z-50 -translate-y-20 bg-[var(--cove-panel-solid)] focus:translate-y-0"
@@ -194,9 +201,9 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
           Menu
         </button>
       </header>
-      {/* Beside the page it stands at the left edge of the window, from top to bottom. */}
+      {/* Beside the page it floats near the left edge of the window, however wide the window is. */}
       <div
-        className={`rail no-print mx-4 mb-3 flex-col px-3 pt-5 pb-3 lg:sticky lg:top-0 lg:mx-0 lg:mb-0 lg:flex lg:h-dvh lg:overflow-y-auto ${navOpen ? 'flex' : 'hidden'}`}
+        className={`rail no-print mx-4 mb-3 flex-col px-3 pt-5 pb-3 lg:sticky lg:top-5 lg:mx-0 lg:mb-0 lg:flex lg:max-h-[calc(100dvh-2.5rem)] lg:min-h-[calc(100dvh-2.5rem)] lg:overflow-y-auto xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:min-h-[calc(100dvh-3rem)] ${navOpen ? 'flex' : 'hidden'}`}
         ref={rail}
       >
         <div className={`mb-[1.4rem] hidden items-center lg:flex ${icons ? 'flex-col gap-3' : 'justify-between pl-3'}`}>
@@ -285,14 +292,14 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
       {icons && tip && (
         <span
           aria-hidden="true"
-          className="sheet no-print pointer-events-none fixed left-[calc(var(--rail-w)+0.4rem)] z-40 -translate-y-1/2 rounded-control px-2 py-1 text-sm whitespace-nowrap"
-          style={{ top: tip.top }}
+          className="sheet no-print pointer-events-none fixed z-40 -translate-y-1/2 rounded-control px-2 py-1 text-sm whitespace-nowrap"
+          style={{ top: tip.top, left: tip.left }}
         >
           {tip.text}
         </span>
       )}
-      {/* The page keeps its width and stands in the middle of what the menu leaves. */}
-      <div className="mx-auto w-full max-w-[114.5rem] min-w-0 px-4 pb-8 lg:pt-5 lg:pr-5 lg:pb-12 lg:pl-7 xl:pt-6 xl:pr-(--page-right) xl:pl-9">
+      {/* The page takes all the menu leaves, to the right edge of the window. */}
+      <div className="min-w-0 px-4 pb-8 lg:px-0">
         {me.demo && !wide && (
           <div className="no-print mb-1 flex">
             <DemoBanner />
