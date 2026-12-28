@@ -32,7 +32,7 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvi
         var services = (await ServiceConstraints.LoadAsync(db, statements, ct)).ToLookup(c => c.Id, c => new WaitingServiceDto(c.ServiceId, c.ServiceName));
         var holding = statements.Where(s => s.Kind == FactKinds.SupplierResponse && s.HoldsUp).ToList();
         var waited = holding.Where(s => services.Contains(s.Id)).ToList();
-        var since = await NoAnswerSinceAsync([.. waited.Where(s => s.Response == "noResponse").Select(s => s.Id)], ct);
+        var since = await SaidSinceAsync(db, [.. waited.Where(s => s.Response == "noResponse").Select(s => s.Id)], ct);
         var bills = await BillsAsync(waited, ct);
         var unsafeOf = await cboms.NotQuantumSafeAsync([.. bills.Values.Distinct()], ct);
 
@@ -40,7 +40,7 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvi
         {
             var products = g.Select(s =>
             {
-                DateOnly? asked = since.TryGetValue(s.Id, out var at) ? at : null;
+                DateOnly? asked = since.TryGetValue(s.Id, out var at) ? DateOnly.FromDateTime(at.UtcDateTime) : null;
                 Guid? bill = bills.TryGetValue(s.Id, out var b) && unsafeOf.ContainsKey(b) ? b : null;
                 var notice = statements.Where(c => c.Kind == FactKinds.ChangePath && c.LeadDays > 0 && Same(c.Product, s.Product) && (c.Release is null || s.Release is null || Same(c.Release, s.Release))).Max(c => c.LeadDays);
                 return new WaitedProductDto(s.Id, s.Product, s.Release, s.Function, s.Response!, s.TargetRelease, s.CommittedDate, asked, asked is { } a ? Math.Max(0, today.DayNumber - a.DayNumber) : null,
@@ -64,9 +64,9 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvi
 
     /// <summary>
     /// A file that is delivered again carries a new date, so the date on the row says when somebody last looked. The revisions behind it say
-    /// since when the answer has been missing: the oldest one with nothing else after it. An owner can also state the day.
+    /// since when the supplier has said this, or has not answered: the oldest one with nothing else after it. An owner can also state the day.
     /// </summary>
-    private async Task<Dictionary<Guid, DateOnly>> NoAnswerSinceAsync(List<Guid> ids, CancellationToken ct)
+    internal static async Task<Dictionary<Guid, DateTimeOffset>> SaidSinceAsync(CoveDbContext db, List<Guid> ids, CancellationToken ct)
     {
         if (ids.Count == 0) return [];
         var rows = (await db.EvidenceFacts.AsNoTracking().Where(f => ids.Contains(f.Id)).Select(f => new { f.Id, f.SourceInstanceId, f.NativeKey, f.ValidFrom, f.ObservedAt, f.FirstKnownAt }).ToListAsync(ct))
@@ -77,17 +77,17 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvi
             .ToLookup(r => (r.SourceInstanceId, r.NativeKey));
         return rows.ToDictionary(r => r.Id, r =>
         {
-            if (r.ValidFrom is { } stated) return stated;
-            var first = revisions[(r.SourceInstanceId, r.NativeKey)].OrderByDescending(x => x.At).TakeWhile(x => Unanswered(x.ExtractJson)).LastOrDefault();
-            return DateOnly.FromDateTime((first?.At ?? r.ObservedAt ?? r.FirstKnownAt).UtcDateTime);
+            if (r.ValidFrom is { } stated) return new DateTimeOffset(stated.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var said = revisions[(r.SourceInstanceId, r.NativeKey)].OrderByDescending(x => x.At).Select(x => (x.At, Response: Response(x.ExtractJson))).ToList();
+            return said.Count == 0 ? r.ObservedAt ?? r.FirstKnownAt : said.TakeWhile(x => x.Response == said[0].Response).Last().At;
         });
     }
 
-    private static bool Unanswered(string extract) => Canonical.Deserialize(extract) switch
+    private static string? Response(string extract) => Canonical.Deserialize(extract) switch
     {
-        SupplierStatementRecord s => s.StatementKind == "noResponse",
-        EvidenceFactRecord f => f.Attributes.GetValueOrDefault("response") == "noResponse",
-        _ => false,
+        SupplierStatementRecord s => s.StatementKind,
+        EvidenceFactRecord f => f.Attributes.GetValueOrDefault("response"),
+        _ => null,
     };
 
     /// <summary>The newest bill for each statement, by the exact product and release. A bill of another release says nothing about this one.</summary>

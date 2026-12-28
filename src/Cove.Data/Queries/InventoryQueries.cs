@@ -310,10 +310,10 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var answers = (await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && f.Product != null && (f.ValidTo == null || f.ValidTo >= today)).ToListAsync(ct))
             .Select(f => (Fact: f, Said: JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json) ?? [])).ToList();
-        var known = answers.Where(a => a.Fact.Reference is not null).Select(a => ServiceConstraints.SameLetter(a.Fact.Product!, a.Fact.Reference)).ToHashSet();
+        var known = answers.Where(a => a.Fact.Reference is not null).ToLookup(a => ServiceConstraints.SameLetter(a.Fact.Product!, a.Fact.Reference), a => a.Fact.Release);
         var rows = (await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null && (search == null || Search.Has(s.Supplier, search) || Search.Has(s.Product, search)))
                 .OrderBy(s => s.Supplier).ThenBy(s => s.Product).ThenBy(s => s.Release).Take(MaxRows).ToListAsync(ct))
-            .Where(s => s.Reference is null || !known.Contains(ServiceConstraints.SameLetter(s.Product, s.Reference)))
+            .Where(s => s.Reference is null || !known[ServiceConstraints.SameLetter(s.Product, s.Reference)].Any(release => ServiceConstraints.SameRelease(release, s.Release)))
             .Select(s => new SupplierStatementDto(s.Id, s.Supplier, s.Product, s.Release, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Capability, s.Reference, s.FollowUpDate, s.EvidenceState, s.ObservedAt,
                 Installed(s.Product, s.Release), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.CurrentRevisionId, claim))
             .Concat(answers.Select(a => (a.Fact, A: a.Said.GetValueOrDefault("supplier") ?? "Not stated", a.Said))

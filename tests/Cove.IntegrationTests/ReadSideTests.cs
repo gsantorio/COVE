@@ -359,6 +359,74 @@ public sealed class ReadSideTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task A_supplier_that_has_answered_since_is_not_asked_again()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        string[] products = ["Answered", "Answered then silent", "Answered for another release", "Answered about another function", "Answered between two deliveries", "Silent"];
+        await lab.AddAsync(
+        [
+            .. Running(lab, "gw-1", [.. products.Select(p => (p, "9"))]),
+            Answer(lab, "a", "Answered", "9", "noResponse", Ago(20), "OWN-1"), Letter(lab, "a", "Answered", "9", "supported", Ago(5), "SUP-1"),
+            Answer(lab, "b", "Answered then silent", "9", "noResponse", Ago(5), "OWN-2"), Letter(lab, "b", "Answered then silent", "9", "supported", Ago(20), "SUP-2"),
+            Answer(lab, "c", "Answered for another release", "9", "noResponse", Ago(20), "OWN-3"), Letter(lab, "c", "Answered for another release", "10", "supported", Ago(5), "SUP-3"),
+            Answer(lab, "d", "Answered about another function", "9", "noResponse", Ago(20), "OWN-4", "signature"), Answer(lab, "d2", "Answered about another function", "9", "supported", Ago(5), "OWN-5", "keyEstablishment"),
+            // The owner's file came again after the answer, with a new date and nothing new in it.
+            Answer(lab, "e", "Answered between two deliveries", "9", "noResponse", Ago(1), "OWN-6"), Delivered(lab, "e", "noResponse", Ago(20)), Delivered(lab, "e", "noResponse", Ago(1)), Letter(lab, "e-letter", "Answered between two deliveries", "9", "supported", Ago(5), "SUP-6"),
+            Answer(lab, "f", "Silent", "9", "noResponse", Ago(20), "OWN-7"),
+        ]);
+        var (waiting, limits) = await lab.RunAsync(async (sp, db) => (await sp.GetRequiredService<SupplierWaits>().LoadAsync(default), await ServiceConstraints.LoadAsync(db, DateOnly.FromDateTime(Now.UtcDateTime), default)));
+        string[] silent = ["Answered about another function", "Answered for another release", "Answered then silent", "Silent"];
+        Assert.Equal(silent, waiting.Items.SelectMany(w => w.Products).Select(p => p.Product).Order(StringComparer.Ordinal));
+        Assert.Equal(silent, limits.Where(l => l.Response == "noResponse").Select(l => l.Product).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task One_letter_about_two_releases_is_two_statements_and_one_letter_from_two_sources_is_one()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        await lab.AddAsync(
+        [
+            .. Running(lab, "gw-1", ("Gateway", "10"), ("Client", "3")),
+            Answer(lab, "a", "Gateway", "9", "noResponse", Ago(20), "SUP-7"), Letter(lab, "a", "Gateway", "10", "plannedUpgrade", Ago(5), "SUP-7", new(2099, 6, 1)),
+            Answer(lab, "b", "Client", null, "plannedUpgrade", Ago(20), "SUP-8"), Letter(lab, "b", "Client", "3", "plannedUpgrade", Ago(5), "SUP-8"),
+        ]);
+        await lab.RunAsync(async (sp, db) =>
+        {
+            var today = DateOnly.FromDateTime(Now.UtcDateTime);
+            Assert.Equal([("Client", null), ("Gateway", "10"), ("Gateway", "9")], (await ServiceConstraints.StatementsAsync(db, today, default)).Select(s => (s.Product, s.Release)).Order());
+            Assert.Equal([("Client", null), ("Gateway", "10"), ("Gateway", "9")], (await sp.GetRequiredService<InventoryQueries>().SuppliersAsync(null, default)).Select(s => (s.Product, s.Release)).Order());
+            var gateway = (await ServiceConstraints.LoadAsync(db, today, default)).Single(l => l.Product == "Gateway");
+            Assert.Equal((new DateOnly(2099, 6, 1), "gw-1"), (gateway.CommittedDate!.Value, Assert.Single(gateway.Devices)));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_service_has_the_limits_of_what_runs_on_its_own_machines_and_client_groups()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var other = lab.Known(new BusinessService { NativeKey = "v2", Name = "Payroll", SystemId = lab.System.Id });
+        Asset Machine(string name, string? group = null, DateTimeOffset? retired = null) => lab.Known(new Asset { NativeKey = name, Name = name, ClientGroup = group, RetiredAt = retired });
+        object On(Asset at, string product, string? release) => lab.Known(new Deployment { NativeKey = at.Name + product + release, AssetId = at.Id, AssetNativeKey = at.NativeKey, Product = product, Release = release, EvidenceState = EvidenceState.Installed });
+        object Step(BusinessService of, string key, Asset? target, Asset? from = null, string? group = null) => lab.Known(new ServiceSegment { NativeKey = key, ServiceId = of.Id, ServiceNativeKey = of.NativeKey, Name = key, TargetAssetId = target?.Id, TargetAssetNativeKey = target?.NativeKey ?? "none", InitiatorAssetId = from?.Id, InitiatorClientGroup = group, TargetTransport = "tcp" });
+        var (web, app, far, gone) = (Machine("web"), Machine("app"), Machine("far"), Machine("gone", "Staff", Ago(1)));
+        var (one, two) = (Machine("pc-1", "staff"), Machine("pc-2", "Staff"));
+        await lab.AddAsync(
+        [
+            other, web, app, far, gone, one, two,
+            Step(lab.Service, "s1", web, group: "STAFF"), Step(lab.Service, "s2", app, from: web), Step(other, "s3", far, from: app),
+            On(web, "Gateway", "9"), On(app, "gateway", null), On(far, "Gateway", "10"), On(gone, "Gateway", "9"), On(one, "Client", "3"), On(two, "Client", "4"), On(far, "Unstated", "1"),
+            Letter(lab, "a", "Gateway", "9", "notSupported", Ago(5), "A"), Letter(lab, "b", "Gateway", null, "notSupported", Ago(5), "B"), Letter(lab, "c", "Client", "3", "noResponse", Ago(5), "C"), Letter(lab, "d", "client", null, "notSupported", Ago(5), "D"),
+        ]);
+        var limits = await lab.RunAsync((_, db) => ServiceConstraints.LoadAsync(db, DateOnly.FromDateTime(Now.UtcDateTime), default));
+        Assert.Equal(
+        [
+            "Orders web: A installed app,web", "Orders web: B installed app,web", "Orders web: C installed pc-1", "Orders web: D installed pc-1,pc-2",
+            "Payroll: A installed app", "Payroll: B installed app,far",
+        ], limits.Select(l => $"{l.ServiceName}: {l.Reference} {l.LinkedBy} {string.Join(',', l.Devices)}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task The_certificate_register_never_says_that_an_address_has_none_because_the_register_is_cut()
     {
         var lab = await Lab.CreateAsync(fx);
