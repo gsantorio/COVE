@@ -110,7 +110,7 @@ public static class WorkEndpoints
             // The long list is cut at those that end last, which is where authorities stand, so they come beside the whole list.
             var whole = search is not { Length: > 0 } && within is null && among is null;
             return Results.Ok(new CertificateListDto(list.Items, list.Total, list.Cut, whole && http.Access().Has(Permissions.ReadDetail) ? await authorities.OutlivingAsync(ct) : null,
-                whole ? await lifetimes.OfAsync(list.Items, http.Access().Has(Permissions.ReadAggregates), ct) : null));
+                whole ? await lifetimes.OfAsync(list.Cut ? await q.RenewedAsync(ct) : list.Items, http.Access().Has(Permissions.ReadAggregates), ct) : null));
         }).Require(Permissions.ReadCertificates);
         api.MapGet("/boms", async (InventoryQueries q, CancellationToken ct) => Results.Ok(List(await q.BomsAsync(null, ct), 1000))).Require(Permissions.ReadDetail);
         api.MapGet("/boms/{id:guid}", async (Guid id, HttpContext http, InventoryQueries q, CancellationToken ct) =>

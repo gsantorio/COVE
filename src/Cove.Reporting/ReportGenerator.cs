@@ -93,7 +93,8 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
             case ReportKinds.Certificates:
                 {
                     var rows = await inventory.CertificatesAsync(F("search"), F("expiringWithinDays") is { } days ? int.Parse(days, CultureInfo.InvariantCulture) : null, null, ct);
-                    return (ReportBuilders.Certificates(rows, await lifetimes.OfAsync(rows, true, ct)), Limited(("Certificates", rows.Count, InventoryQueryLimit)));
+                    var whole = F("search") is null && F("expiringWithinDays") is null && rows.Count >= InventoryQueries.MaxRows;
+                    return (ReportBuilders.Certificates(rows, await lifetimes.OfAsync(whole ? await inventory.RenewedAsync(ct) : rows, true, ct)), Limited(("Certificates", rows.Count, InventoryQueryLimit)));
                 }
             case ReportKinds.Suppliers:
                 {

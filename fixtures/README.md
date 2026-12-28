@@ -46,7 +46,7 @@ One directory per connector. `expected.json` lists the outcome of every file und
 
 ## `zeek/` and `certificates/`
 
-`zeek/ssl.tsv` and `zeek/ssl.jsonl` are the same ten invented handshakes in Zeek's two layouts, and `zeek/x509.jsonl` is one invented certificate entry. `certificates/bundle.crt` holds two real but meaningless certificates from a throwaway authority whose keys were deleted. These files are written by hand and have no generator.
+`zeek/ssl.tsv` and `zeek/ssl.jsonl` are the same ten invented handshakes in Zeek's two layouts, and `zeek/x509.jsonl` is one invented certificate entry. `certificates/bundle.crt` holds two real but meaningless certificates from a throwaway authority whose keys were deleted. `certificates/time-left.json` lists certificates by days left and the step each belongs to; the console and the server test the same list. These files are written by hand and have no generator.
 
 `zeek/real/ssl.tsv` and `zeek/real/x509.tsv` were written by a real sensor, Zeek 9.0.2 (the `zeek/zeek:lts` image), on 2026-12-24. It watched one private container network on which five test handshakes were made with OpenSSL 3.5 against a throwaway server: X25519MLKEM768, X25519 and secp256r1 under TLS 1.3, and an ECDHE and an RSA key transport handshake under TLS 1.2. The addresses are that container network's, the certificate is self-signed for `zeek-test.example`, and its key was deleted with the container. Nothing else was on that network.
 

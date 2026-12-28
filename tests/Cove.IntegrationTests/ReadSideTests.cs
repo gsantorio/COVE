@@ -317,6 +317,154 @@ public sealed class ReadSideTests(CoveFixture fx)
         return rows;
     }
 
+    private static object Answer(Lab lab, string key, string product, string? release, string response, DateTimeOffset at, string? reference, string? function = null) => lab.Known(new EvidenceFact
+    {
+        NativeKey = key,
+        FactKind = FactKinds.SupplierResponse,
+        SubjectType = FactSubjects.Product,
+        SubjectKey = product,
+        Product = product,
+        Release = release,
+        Reference = reference,
+        EvidenceState = EvidenceState.Declared,
+        ObservedAt = at,
+        AttributesJson = JsonSerializer.Serialize(new Dictionary<string, string?> { ["supplier"] = "Example Vendor", ["response"] = response, ["function"] = function }.Where(a => a.Value is not null).ToDictionary()),
+    });
+
+    private static object Letter(Lab lab, string key, string product, string? release, string kind, DateTimeOffset at, string? reference, DateOnly? promised = null) =>
+        lab.Known(new SupplierStatement { NativeKey = key, Supplier = "Example Vendor", Product = product, Release = release, StatementKind = kind, CommittedDate = promised, Reference = reference, EvidenceState = EvidenceState.Claimed, ObservedAt = at });
+
+    /// <summary>One delivery of the file that holds this record, as the source records keep it.</summary>
+    private static object Delivered(Lab lab, string key, string response, DateTimeOffset at) => new SourceRecordRevision
+    {
+        SourceInstanceId = lab.Source.Id,
+        RecordKind = RecordKinds.EvidenceFact,
+        NativeKey = key,
+        SourceRevision = at.ToString("O"),
+        RevisionMethod = "test",
+        ContentDigest = key + at.ToString("O"),
+        RowLocator = "row",
+        Retained = "extract",
+        IngestedAt = at,
+        ObservedAt = at,
+        ExtractJson = Canonical.Serialize(new EvidenceFactRecord { NativeKey = key, SourceRevision = "1", RevisionMethod = "test", ContentDigest = key, RowLocator = "row", ObservedAt = at, FactKind = FactKinds.SupplierResponse, SubjectType = FactSubjects.Product, SubjectKey = "x", EvidenceState = EvidenceState.Declared, Attributes = new Dictionary<string, string> { ["response"] = response } }),
+    };
+
+    /// <summary>A computer on the path of the service, with this software on it.</summary>
+    private static IEnumerable<object> Running(Lab lab, string name, params (string Product, string Release)[] software)
+    {
+        var asset = lab.Known(new Asset { NativeKey = name, Name = name, SystemId = lab.System.Id });
+        return [asset, lab.Known(new ServiceSegment { NativeKey = name, ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = name, TargetAssetId = asset.Id, TargetAssetNativeKey = name, TargetTransport = "tcp" }),
+            .. software.Select(s => lab.Known(new Deployment { NativeKey = name + s, AssetId = asset.Id, AssetNativeKey = name, Product = s.Product, Release = s.Release, EvidenceState = EvidenceState.Installed }))];
+    }
+
+    [Fact]
+    public async Task The_certificate_register_never_says_that_an_address_has_none_because_the_register_is_cut()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        Endpoint At(string host) => new() { AssetId = server.Id, Hostname = host, Port = 443, Transport = "tcp", FirstKnownAt = Ago(50) };
+        object Step(Endpoint to) => lab.Known(new ServiceSegment { NativeKey = to.Hostname!, ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = to.Hostname!, TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = to.Id, TargetTransport = "tcp" });
+        var (pay, shop, bare, print) = (At("pay.example.test"), At("shop.example.test"), At("bare.example.test"), At("print.example.test"));
+        // The last of all in the order of their fingerprints.
+        var (scanned, inTraffic) = (new string('f', 64), new string('f', 63) + "e");
+        await lab.AddAsync(
+        [
+            server, pay, shop, bare, print, Step(pay), Step(shop), Step(bare), Step(print),
+            .. Enumerable.Range(0, RegisterQueries.MaxRows).Select(i => lab.Certificate(Sha(i), "issued", Now.AddDays(90))),
+            lab.Certificate(scanned, "pay", Now.AddDays(90)), .. lab.Seen(scanned, "PAY.example.test", Ago(1)),
+            lab.Certificate(inTraffic, "shop", Now.AddDays(90)), .. Said(lab, "traffic", inTraffic, "shop.example.test", Ago(1)),
+            // Only the fingerprint is known, so there is no certificate to put in the register.
+            .. lab.Seen(new string('e', 64), "print.example.test", Ago(1)),
+        ]);
+        var register = await lab.RunAsync((sp, _) => sp.GetRequiredService<RegisterQueries>().CertificatesAsync(default));
+        Assert.Equal(["bare.example.test:443", "print.example.test:443"], register.Addresses.Select(a => a.Address));
+        // It is cut, and says so. What is cut are certificates that nobody saw anywhere.
+        Assert.True(register.Cut);
+        Assert.Equal(["pay", "shop"], register.Holders.Where(h => h.Address is not null).Select(h => h.Subject).Order());
+    }
+
+    [Fact]
+    public async Task The_renewals_a_year_count_every_public_certificate_also_when_the_list_is_cut()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        Certificate Issued(int n, string issuer, int left, int days)
+        {
+            var c = lab.Certificate(Sha(n), $"host-{n}.example.test", Now.AddDays(left));
+            (c.IssuerCommonName, c.NotBefore) = (issuer, c.NotAfter!.Value.AddDays(-days));
+            return c;
+        }
+        await lab.AddAsync(
+        [
+            .. Enumerable.Range(0, InventoryQueries.MaxRows + 1).Select(i => Issued(i, "Corp Issuing CA", 30, 90)), Issued(800_000, "Corp Issuing CA", 900, 2000), lab.Certificate(Sha(800_001), "Corp Issuing CA", Now.AddDays(1000)),
+            .. Enumerable.Range(900_000, 3).SelectMany(i => (object[])[Issued(i, "ISRG Root X1", 200, 365), .. lab.Seen(Sha(i), $"host-{i}.example.test", Ago(1))]),
+            // Replaced, so its successor is what renews.
+            Issued(900_010, "ISRG Root X1", 200, 365), .. lab.Seen(Sha(900_010), "host-900000.example.test", Ago(9)),
+        ]);
+        await SignedInAsync(lab, async (analyst, code) =>
+        {
+            var all = await analyst.GetAsync(code, "/api/v1/certificates");
+            Assert.True(all.GetProperty("cut").GetBoolean());
+            var ahead = all.GetProperty("publicLifetimes");
+            Assert.Equal((3, 3, 24), (ahead.GetProperty("certificates").GetInt32(), ahead.GetProperty("longer").GetInt32(), ahead.GetProperty("renewalsPerYear")[2].GetInt32()));
+            Assert.Equal(3, Assert.Single(ahead.GetProperty("owners").EnumerateArray()).GetProperty("certificates").GetInt32());
+        });
+    }
+
+    /// <summary>Asks as an analyst of this site, whose role goes again afterwards.</summary>
+    private async Task SignedInAsync(Lab lab, Func<CoveClient, string, Task> ask)
+    {
+        var code = await lab.RunAsync(async (_, db) =>
+        {
+            db.RoleBindings.Add(new RoleBinding { SiteId = lab.Site, SubjectKind = "user", Subject = "demo:ana.west", DisplayName = "Synthetic analyst", Role = Roles.Analyst, CreatedAt = Now });
+            await db.SaveChangesAsync();
+            return (await db.Sites.FirstAsync(s => s.Id == lab.Site)).Code;
+        });
+        try { await ask(await fx.SignInAsync("demo:ana.west"), code); }
+        finally { await lab.RunAsync((_, db) => db.RoleBindings.Where(r => r.SiteId == lab.Site).ExecuteDeleteAsync()); }
+    }
+
+    private sealed record Ending(string Name, double? DaysLeft, double? IssuedForDays, string Seen, string? Step);
+
+    /// <summary>The console's own test reads the same list, so the page and COVE AI cannot drift apart: src/Cove.Web/src/lib/certificates.test.ts.</summary>
+    [Fact]
+    public async Task The_assistant_counts_certificates_in_the_steps_of_the_certificates_page()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var cases = JsonSerializer.Deserialize<List<Ending>>(File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures", "certificates", "time-left.json")), JsonSerializerOptions.Web)!;
+        List<object> rows = [];
+        foreach (var (c, i) in cases.Select((c, i) => (c, i)))
+        {
+            var certificate = lab.Certificate(Sha(750_000 + i), c.Name, default);
+            // Half a day keeps the count of whole days the same while the test runs.
+            certificate.NotAfter = c.DaysLeft is { } left ? Now.AddDays(left + 0.5) : null;
+            certificate.NotBefore = c.IssuedForDays is { } days ? certificate.NotAfter!.Value.AddDays(-days) : null;
+            rows.Add(certificate);
+            if (c.Seen != "no") rows.AddRange(Said(lab, c.Seen == "exportedAfterItsEnd" ? "export" : "scan", certificate.Sha256, c.Name + ".example.test", c.Seen == "before" ? certificate.NotAfter!.Value.AddDays(-4) : Ago(0.1)));
+        }
+        await lab.AddAsync([.. rows]);
+        var facts = await lab.RunAsync(async (sp, db) => await sp.GetRequiredService<AssistantContext>().BuildAsync(new Access
+        {
+            Subject = "test",
+            DisplayName = "Test",
+            Kind = "user",
+            Provider = "cove",
+            Groups = [],
+            Sites = [],
+            ActiveSite = await db.Sites.FirstAsync(s => s.Id == lab.Site),
+            Roles = [Roles.Analyst],
+        }, true, new QueryWindow(null, null, Now), default));
+        using var json = JsonDocument.Parse(facts.Json);
+        var counts = json.RootElement.GetProperty("counts").GetProperty("certificates");
+        int Expected(string? step) => cases.Count(c => c.Step == step);
+        Assert.Equal((cases.Count, Expected("expired"), Expected("month"), Expected("quarter"), Expected("year"), Expected("later"), Expected("renews"), Expected(null)),
+            (N("total"), N("expired"), N("expireWithin30Days"), N("expireIn31To90Days"), N("expireIn91DaysToAYear"), N("expireLater"), N("renewThemselves"), N("noEndDate")));
+        // Nobody has to renew those, so they do not stand among the ones that end soonest.
+        var soonest = json.RootElement.GetProperty("lists").GetProperty("certificatesBySoonestEnd").GetRawText();
+        Assert.All(cases, c => Assert.Equal(c.Step is "expired" or "month" or "quarter" or "year", soonest.Contains($"\"{c.Name}\"", StringComparison.Ordinal)));
+        int N(string name) => counts.TryGetProperty(name, out var n) ? n.GetInt32() : -1;
+    }
+
     [Fact]
     public async Task The_list_of_build_dependencies_says_when_it_is_cut()
     {

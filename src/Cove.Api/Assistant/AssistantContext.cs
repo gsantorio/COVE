@@ -132,23 +132,24 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
             var every = await inventory.CertificatesAsync(null, null, null, ct);
             // A certificate that a newer one has replaced is history, not something that has expired on a server.
             var certificates = every.Where(c => !c.Replaced).ToList();
-            int Within(int from, int to) => certificates.Count(c => c.DaysToExpiry >= from && c.DaysToExpiry < to);
+            int Left(string? step) => certificates.Count(c => CertificateTimeLeft.Of(c) == step);
             // The same steps as the Certificates page.
             counts["certificates"] = new
             {
                 total = certificates.Count,
-                expired = certificates.Count(c => c.DaysToExpiry < 0),
-                expireWithin30Days = Within(0, 30),
-                expireIn30To90Days = Within(30, 90),
-                expireIn90DaysToAYear = Within(90, 365),
-                expireLater = certificates.Count(c => c.DaysToExpiry >= 365),
-                noEndDate = certificates.Count(c => c.DaysToExpiry is null),
+                expired = Left(CertificateTimeLeft.Expired),
+                expireWithin30Days = Left(CertificateTimeLeft.Month),
+                expireIn31To90Days = Left(CertificateTimeLeft.Quarter),
+                expireIn91DaysToAYear = Left(CertificateTimeLeft.Year),
+                expireLater = Left(CertificateTimeLeft.Later),
+                renewThemselves = Left(CertificateTimeLeft.Renews),
+                noEndDate = Left(null),
                 replacedByANewerOneAndNotCounted = every.Count - certificates.Count,
                 onlyThoseClosestToTheirEndDateAreCounted = every.Count >= InventoryQueries.MaxRows,
             };
             if (names)
             {
-                rows["certificatesBySoonestEnd"] = [.. certificates.Where(c => c.DaysToExpiry < 365).Select(c => new { subject = Plain(c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault()) ?? "no name", daysLeft = c.DaysToExpiry })];
+                rows["certificatesBySoonestEnd"] = [.. certificates.Where(c => CertificateTimeLeft.Of(c) is not (null or CertificateTimeLeft.Later or CertificateTimeLeft.Renews)).Select(c => new { subject = Plain(c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault()) ?? "no name", daysLeft = c.DaysToExpiry })];
                 rows["destinationsNotQuantumSafe"] = [.. traffic.Destinations.Where(d => d.NotQuantumSafe + d.NotEncrypted > 0).OrderByDescending(d => d.NotQuantumSafe + d.NotEncrypted)
                     .Select(d => new { destination = Plain(d.Name), outsideService = d.Outside, d.Connections, d.NotQuantumSafe, d.NotEncrypted })];
             }

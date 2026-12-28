@@ -203,7 +203,9 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
                                select new { e.Id, e.Hostname, e.Port, Device = a.Name }).ToListAsync(ct);
         var deviceOf = endpoints.ToDictionary(e => e.Id, e => e.Device);
         var devicesAt = endpoints.Where(e => e.Hostname != null).ToLookup(e => (e.Hostname!.ToLowerInvariant(), e.Port), e => e.Device);
-        var certificates = await db.Certificates.AsNoTracking().Where(c => c.RetiredAt == null).OrderBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
+        // A register that is cut loses the certificates that nothing names at a place, not the others.
+        var current = db.Certificates.AsNoTracking().Where(c => c.RetiredAt == null);
+        var certificates = await current.OrderBy(c => !db.CertificateUses.Any(u => u.Sha256 == c.Sha256) && !db.FlowRevisions.Any(r => r.CertificateSha256 == c.Sha256)).ThenBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
         var stated = await (from u in db.CertificateUses.AsNoTracking()
                             where u.RetiredAt == null
                             join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
@@ -222,7 +224,9 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
         var uses = all.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
 
         var holders = new List<CertificateHolder>();
-        var held = new HashSet<(string, int)>();
+        // From every certificate on record: one that did not fit in the register is known all the same.
+        var onRecord = (await current.Select(c => c.Sha256).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var held = all.Where(u => u.Hostname is not null && u.Port is not null && onRecord.Contains(u.Sha256)).Select(u => (u.Hostname!.ToLowerInvariant(), u.Port!.Value)).ToHashSet();
         foreach (var c in certificates)
         {
             CertificateHolder Row(Guid? service, string? role, string? device, string? address, DateTimeOffset? last, bool? declared) =>
@@ -230,7 +234,6 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
             var places = uses[c.Sha256].SelectMany(u =>
             {
                 (string, int)? at = u.Hostname is { } host && u.Port is { } port ? (host.ToLowerInvariant(), port) : null;
-                if (at is { } known) held.Add(known);
                 List<Guid> systems = u.ServiceId is { } s ? [s] : u.EndpointId is { } e && byEndpoint.Contains(e) ? [.. byEndpoint[e]] : at is { } a ? [.. byAddress[a]] : [];
                 // Several devices can answer for one name. Each of them holds the certificate.
                 List<string> devices = u.EndpointId is { } x && deviceOf.TryGetValue(x, out var one) ? [one] : at is { } b ? [.. devicesAt[b].Distinct(StringComparer.Ordinal)] : [];
@@ -243,7 +246,7 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
         var without = endpoints.Where(e => e.Hostname != null && !held.Contains((e.Hostname.ToLowerInvariant(), e.Port)))
             .SelectMany(e => byEndpoint[e.Id].Select(s => new AddressWithoutCertificate(s, At(e.Hostname, e.Port), e.Device))).Distinct()
             .OrderBy(a => a.Address, StringComparer.Ordinal).ThenBy(a => a.Device, StringComparer.Ordinal).ThenBy(a => a.ServiceId).ToList();
-        return new([.. holders.OrderBy(h => h.Subject, StringComparer.Ordinal).ThenBy(h => h.Sha256, StringComparer.Ordinal).ThenBy(h => h.Address, StringComparer.Ordinal).ThenBy(h => h.Device, StringComparer.Ordinal).ThenBy(h => h.Role, StringComparer.Ordinal).ThenBy(h => h.ServiceId).Take(MaxRows)],
+        return new([.. holders.Take(MaxRows).OrderBy(h => h.Subject, StringComparer.Ordinal).ThenBy(h => h.Sha256, StringComparer.Ordinal).ThenBy(h => h.Address, StringComparer.Ordinal).ThenBy(h => h.Device, StringComparer.Ordinal).ThenBy(h => h.Role, StringComparer.Ordinal).ThenBy(h => h.ServiceId)],
             without, certificates.Count >= MaxRows || holders.Count > MaxRows);
     }
 }

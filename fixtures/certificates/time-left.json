@@ -1,0 +1,19 @@
+[
+  { "name": "long-expired", "daysLeft": -400, "issuedForDays": 365, "seen": "before", "step": "expired" },
+  { "name": "expired-yesterday", "daysLeft": -1, "issuedForDays": 365, "seen": "no", "step": "expired" },
+  { "name": "ends-today", "daysLeft": 0, "issuedForDays": 365, "seen": "no", "step": "month" },
+  { "name": "day-30", "daysLeft": 30, "issuedForDays": 365, "seen": "no", "step": "month" },
+  { "name": "day-31", "daysLeft": 31, "issuedForDays": 365, "seen": "no", "step": "quarter" },
+  { "name": "day-90", "daysLeft": 90, "issuedForDays": 365, "seen": "no", "step": "quarter" },
+  { "name": "day-91", "daysLeft": 91, "issuedForDays": 365, "seen": "no", "step": "year" },
+  { "name": "day-364", "daysLeft": 364, "issuedForDays": 730, "seen": "no", "step": "year" },
+  { "name": "day-365", "daysLeft": 365, "issuedForDays": 730, "seen": "no", "step": "later" },
+  { "name": "week-long", "daysLeft": 3, "issuedForDays": 7, "seen": "before", "step": "renews" },
+  { "name": "ten-days-long", "daysLeft": 9, "issuedForDays": 10, "seen": "no", "step": "renews" },
+  { "name": "eleven-days-long", "daysLeft": 9, "issuedForDays": 11, "seen": "no", "step": "month" },
+  { "name": "week-long-over", "daysLeft": -2, "issuedForDays": 7, "seen": "before", "step": "renews" },
+  { "name": "week-long-stuck", "daysLeft": -2, "issuedForDays": 7, "seen": "afterItsEnd", "step": "expired" },
+  { "name": "week-long-over-and-exported", "daysLeft": -2, "issuedForDays": 7, "seen": "exportedAfterItsEnd", "step": "renews" },
+  { "name": "start-not-known", "daysLeft": 5, "issuedForDays": null, "seen": "no", "step": "month" },
+  { "name": "end-not-known", "daysLeft": null, "issuedForDays": null, "seen": "no", "step": null }
+]
