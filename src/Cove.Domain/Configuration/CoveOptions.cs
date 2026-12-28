@@ -44,8 +44,9 @@ public sealed class DatabaseOptions
 
 public sealed class EvidenceStoreOptions
 {
-    /// <summary>"Directory" (single host) or "S3".</summary>
+    /// <summary>"Directory" (single host), "S3", or "Database" (rows in COVE's own database, so that every machine sees them).</summary>
     public string Kind { get; set; } = "Directory";
+    /// <summary>With the kind Database only the command <c>files-to-database</c> reads it: the folder that the files were in before.</summary>
     public string? DirectoryPath { get; set; }
     public string? S3Endpoint { get; set; }
     public string? S3Bucket { get; set; }
@@ -65,9 +66,9 @@ public sealed class IdentityOptions
     public string? ClientId { get; set; }
     public string? ClientSecretFile { get; set; }
     public string? Audience { get; set; }
-    /// <summary>Directory holding the shared data-protection key ring for browser sessions across replicas.</summary>
     /// <summary>Where the key ring is kept: "Path" (a directory every replica mounts) or "Database" (a table every replica reads).</summary>
     public string SessionKeyRing { get; set; } = "Path";
+    /// <summary>The directory for "Path". With "Database" only the command <c>files-to-database</c> reads it: where the key ring was before.</summary>
     public string? SessionKeyRingPath { get; set; }
     /// <summary>
     /// For an installation that answers on http://127.0.0.1 only: cookies are then sent over plain HTTP too, because not every browser keeps a

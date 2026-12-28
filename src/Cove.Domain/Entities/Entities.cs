@@ -514,6 +514,31 @@ public sealed class ProtectionKey : Entity
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>
+/// An upload waiting to be read, or a finished report, when these are kept in the database (Cove:EvidenceStore:Kind=Database). Its ID is the reference
+/// that the import or the report holds. Digest and length are written last: without them the file is not complete and nobody can open it.
+/// </summary>
+public sealed class StoredFile : Entity, ISiteScoped
+{
+    public const string Staged = "staged";
+    public const string Report = "report";
+    public Guid SiteId { get; set; }
+    /// <summary>staged or report.</summary>
+    public required string Area { get; set; }
+    public string? Sha256 { get; set; }
+    public long? Length { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>One piece of a <see cref="StoredFile"/>, so that no file has to be in memory as a whole. Numbered from 0; all but the last have the same size.</summary>
+public sealed class StoredFilePiece : ISiteScoped
+{
+    public Guid SiteId { get; set; }
+    public Guid FileId { get; set; }
+    public int Number { get; set; }
+    public required byte[] Content { get; set; }
+}
+
 public sealed class IdempotencyRecord : Entity, ISiteScoped
 {
     public Guid SiteId { get; set; }

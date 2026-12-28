@@ -30,10 +30,12 @@ public static class CoveDataExtensions
         services.AddSingleton<IOutgoingHttp>(sp => sp.GetRequiredService<Tls.OutgoingTrust>());
         services.TryAddSingleton(sp => S3Client.FromFiles(options.EvidenceStore.S3Endpoint!, options.EvidenceStore.S3Bucket!, options.EvidenceStore.S3AccessKeyFile, options.EvidenceStore.S3SecretKeyFile, options.EvidenceStore.S3Region,
             sp.GetRequiredService<IOutgoingHttp>().Handler(h => (h.AllowAutoRedirect, h.PooledConnectionLifetime) = (false, TimeSpan.FromMinutes(5)))));
+        services.AddSingleton<DatabaseFiles>();
         services.AddSingleton<IEvidenceStore>(sp => options.EvidenceStore.Kind switch
         {
             "Directory" => new DirectoryEvidenceStore(options.EvidenceStore.DirectoryPath!),
             "S3" => new S3EvidenceStore(sp.GetRequiredService<S3Client>()),
+            "Database" => new DatabaseEvidenceStore(sp.GetRequiredService<DatabaseFiles>()),
             _ => throw new NotSupportedException("Unknown evidence store kind."),
         });
         services.TryAddSingleton<IAdapterRegistry, AdapterRegistry>();

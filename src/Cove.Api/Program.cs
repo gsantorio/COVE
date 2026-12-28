@@ -185,6 +185,7 @@ if (command == "grant") return await GrantCommand.RunAsync(app.Services, args, C
 if (command == "setup-code") return await RootCommands.SetupCodeAsync(app.Services, args, CancellationToken.None);
 if (command == "reset-root") return await RootCommands.ResetRootAsync(app.Services, args, CancellationToken.None);
 if (command == "tls-reset") return await TlsResetCommand.RunAsync(app.Services, args, CancellationToken.None);
+if (command == "files-to-database") return await FilesToDatabaseCommand.RunAsync(app.Services, options, args, CancellationToken.None);
 if (command == "requeue") return await RequeueCommand.RunAsync(app.Services, args, CancellationToken.None);
 
 app.Use(async (http, next) =>

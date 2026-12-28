@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using Cove.Data.Storage;
 using Cove.Domain.Configuration;
+using Cove.Domain.Entities;
 
 namespace Cove.Reporting;
 
@@ -20,9 +22,13 @@ public sealed class DirectoryReportStore(string root) : IReportStore
     private readonly string _root = Path.Combine(Path.GetFullPath(root), "reports");
 
     /// <summary>Opens the report store that goes with the configured evidence store.</summary>
-    public static IReportStore Open(CoveOptions options, IServiceProvider services) => options.EvidenceStore.Kind == "Directory"
-        ? new DirectoryReportStore(options.EvidenceStore.DirectoryPath!)
-        : new S3ReportStore((Cove.Data.Storage.S3Client)services.GetService(typeof(Cove.Data.Storage.S3Client))!);
+    public static IReportStore Open(CoveOptions options, IServiceProvider services) => options.EvidenceStore.Kind switch
+    {
+        "Directory" => new DirectoryReportStore(options.EvidenceStore.DirectoryPath!),
+        "S3" => new S3ReportStore((S3Client)services.GetService(typeof(S3Client))!),
+        "Database" => new DatabaseReportStore((DatabaseFiles)services.GetService(typeof(DatabaseFiles))!),
+        _ => throw new NotSupportedException("Unknown evidence store kind."),
+    };
 
     public async Task<StoredReport> SaveAsync(Guid siteId, byte[] content, CancellationToken ct)
     {
@@ -70,7 +76,7 @@ public sealed class DirectoryReportStore(string root) : IReportStore
 }
 
 /// <summary>Finished reports in the private bucket under <c>reports/{site id}/{random id}</c>, so no report lives on one node.</summary>
-public sealed class S3ReportStore(Cove.Data.Storage.S3Client client) : IReportStore
+public sealed class S3ReportStore(S3Client client) : IReportStore
 {
     public async Task<StoredReport> SaveAsync(Guid siteId, byte[] content, CancellationToken ct)
     {
@@ -97,4 +103,26 @@ public sealed class S3ReportStore(Cove.Data.Storage.S3Client client) : IReportSt
         if (reference.Length != 32 || !reference.All(char.IsAsciiHexDigitLower)) throw new ArgumentException("Invalid report reference.", nameof(reference));
         return $"reports/{siteId:N}/{reference}";
     }
+}
+
+/// <summary>Finished reports as rows of COVE's own database, so every machine has them. See <see cref="DatabaseFiles"/>.</summary>
+public sealed class DatabaseReportStore(DatabaseFiles files) : IReportStore
+{
+    public async Task<StoredReport> SaveAsync(Guid siteId, byte[] content, CancellationToken ct)
+    {
+        using var stream = new MemoryStream(content, writable: false);
+        var saved = await files.SaveAsync(siteId, StoredFile.Report, Guid.CreateVersion7().ToString("N"), stream, long.MaxValue, ct);
+        return new StoredReport(saved.Reference, saved.Sha256, saved.Length);
+    }
+
+    public async Task<byte[]?> ReadAsync(Guid siteId, string reference, CancellationToken ct)
+    {
+        if (await files.FindAsync(siteId, StoredFile.Report, reference, ct) is not { } file) return null;
+        var content = new byte[file.Length];
+        await using var stream = files.Open(siteId, file);
+        await stream.ReadExactlyAsync(content, ct);
+        return content;
+    }
+
+    public Task DeleteAsync(Guid siteId, string reference, CancellationToken ct) => files.DeleteAsync(siteId, StoredFile.Report, reference, ct);
 }

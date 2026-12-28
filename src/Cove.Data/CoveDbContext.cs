@@ -37,6 +37,8 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<StoredFilePiece> StoredFilePieces => Set<StoredFilePiece>();
     public DbSet<ProtectionKey> ProtectionKeys => Set<ProtectionKey>();
     public DbSet<Account> Accounts => Set<Account>();
     /// <summary>All that can be read of an account while a site is in scope.</summary>
@@ -242,6 +244,17 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.Property(x => x.ResourceId).HasMaxLength(64);
             e.HasIndex(x => new { x.SiteId, x.Caller, x.Operation, x.Key }).IsUnique();
             e.HasIndex(x => x.ExpiresAt);
+        });
+
+        b.Entity<StoredFile>(e =>
+        {
+            e.Property(x => x.Area).HasMaxLength(16);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+        });
+        b.Entity<StoredFilePiece>(e =>
+        {
+            e.HasKey(x => new { x.SiteId, x.FileId, x.Number });
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(x => new { x.SiteId, x.FileId }).HasPrincipalKey(x => new { x.SiteId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Account>(e =>
