@@ -172,7 +172,8 @@ case "${1:-}" in
     rm -rf "$PGDATA.new"; mkdir -p "$(dirname "$PGDATA")"; slot_away
     # The slot makes the main database keep what this copy has not received yet, from the first moment on.
     if ! pg_basebackup -w -d "$conninfo" -D "$PGDATA.new" -X stream -C -S "$slot" -c fast; then rm -rf "$PGDATA.new"; slot_away; exit 1; fi
-    : > "$PGDATA.new/standby.signal"
+    # Without this file it would open as a second main database. So it is on the disk before the copy gets its place.
+    : > "$PGDATA.new/standby.signal"; sync
     if [ -e "$PGDATA" ]; then kept="$PGDATA.kept-$(date -u +%Y%m%dT%H%M%SZ)"; mv "$PGDATA" "$kept"; fi
     mv "$PGDATA.new" "$PGDATA"; rm -f "$keep/followed"
     sync; echo "copied $(du -sh "$PGDATA" | cut -f1) from $peer" ;;

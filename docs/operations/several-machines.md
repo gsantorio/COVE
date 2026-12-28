@@ -82,7 +82,7 @@ Without questions, use an answers file with `MODE=join`, `JOIN_FILE`, `JOIN_CODE
 
 Use the port the installer printed if it is not 443.
 
-With TCP pass-through, some balancers hide where a connection comes from. COVE then sees the balancer's address for everyone. It counts sign-in attempts for each address, so many people who sign in with a password in the same minute can be asked to wait. Keep the source address if your balancer can.
+With TCP pass-through, some balancers hide where a connection comes from. COVE then sees the balancer's address for everyone. It allows 60 sign-in calls a minute from one address, over all machines. So 60 calls from anyone, also a stranger, then block password sign-in for everyone for that minute. Set up the balancer so that each person's own address reaches COVE.
 
 **DNS alone** also works: give the common name one address record for each machine, with a short lifetime. DNS does not notice a machine that fails. Some people then see an error until you take its address out and their computers forget it.
 

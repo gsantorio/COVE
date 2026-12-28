@@ -297,7 +297,10 @@ holder() {
   at "$B" sh -c "cd $DIR && docker compose stop db" >/dev/null 2>&1; becomes "A misses it" 30 no follows "$A"
   sql 'CREATE TABLE filler AS SELECT md5(i::text) FROM generate_series(1, 3000000) i' >/dev/null; sql CHECKPOINT >/dev/null; sql 'DROP TABLE filler' >/dev/null
   refuses "db status on A says that it needs a new copy" "it needs a new copy. On $B: ./cove db rejoin" "$A" db status
-  cove "$B" start >/dev/null </dev/null; does "cove db rejoin on B" "now the standby of $A" "$B" db rejoin
+  # As if the machine had stopped in the middle of an earlier copy: a folder that could open as a main database, not in its place yet.
+  at "$B" sh -c "cd $DIR && docker compose run --rm -T --no-deps --entrypoint /bin/bash db -c 'mv \$PGDATA \$PGDATA.new && rm \$PGDATA.new/standby.signal'" >/dev/null 2>&1 </dev/null
+  cove "$B" start >/dev/null </dev/null; same "an unfinished copy does not open" "closed empty" "$(cove "$B" db role 30 </dev/null)"
+  does "cove db rejoin on B" "now the standby of $A" "$B" db rejoin
   becomes "it follows again" 30 yes follows "$A"
   report="$(report_made)" || bad "no report"; digest="$(report_digest "$report")"; sleep 6
   at "$A" sh -c "cd $DIR && docker compose kill db" >/dev/null 2>&1
