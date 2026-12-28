@@ -53,6 +53,8 @@ Cove__EvidenceStore__S3Bucket: {{ $v.evidenceStore.s3.bucket | quote }}
 Cove__EvidenceStore__S3Region: {{ $v.evidenceStore.s3.region | quote }}
 Cove__EvidenceStore__S3AccessKeyFile: /run/secrets/cove/s3-access-key
 Cove__EvidenceStore__S3SecretKeyFile: /run/secrets/cove/s3-secret-key
+{{- else if eq $v.evidenceStore.kind "database" }}
+Cove__EvidenceStore__Kind: Database
 {{- else }}
 Cove__EvidenceStore__Kind: Directory
 Cove__EvidenceStore__DirectoryPath: /var/lib/cove/evidence

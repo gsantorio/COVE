@@ -97,6 +97,9 @@ public sealed class Installation : IAsyncDisposable
         return made;
     }
 
+    /// <summary>Another setting for the hosts and commands started from now on. Empty: not set.</summary>
+    public void Change(string key, string value) => _settings[key] = value;
+
     /// <summary>One more replica on the same database.</summary>
     public WebApplicationFactory<Program> StartHost()
     {

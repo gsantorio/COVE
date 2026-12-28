@@ -27,7 +27,7 @@ public sealed class GaugeSampler(IServiceScopeFactory scopes, CoveMetrics metric
 {
     /// <summary>
     /// Marker the backup tool writes to the evidence store root (the bucket root with S3) after a backup has completed:
-    /// <c>{"completedAt":"2026-12-22T02:00:00Z"}</c>. Other properties are ignored.
+    /// <c>{"completedAt":"2026-12-22T02:00:00Z"}</c>. Other properties are ignored. With files in the database it is <see cref="InstanceState.LastBackupAt"/>.
     /// </summary>
     public const string BackupMarker = ".cove-last-backup.json";
     /// <summary>Topic of a job and the queue label it is counted under.</summary>
@@ -211,6 +211,13 @@ public sealed class GaugeSampler(IServiceScopeFactory scopes, CoveMetrics metric
         using var timeout = new CancellationTokenSource(Limit);
         try
         {
+            if (options.EvidenceStore.Kind == "Database")
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var last = await scope.ServiceProvider.GetRequiredService<CoveDbContext>().InstanceState.Select(s => s.LastBackupAt).SingleAsync(timeout.Token);
+                if (last is { } completed && Believable(completed, clock.GetUtcNow())) to.Max("cove_backup_age_seconds", Age(clock.GetUtcNow(), completed)!.Value);
+                return;
+            }
             await using var marker = await OpenMarkerAsync(timeout.Token);
             if (marker is null) return;
             // One byte more than allowed is enough to know that it is too long.
@@ -218,7 +225,7 @@ public sealed class GaugeSampler(IServiceScopeFactory scopes, CoveMetrics metric
             var length = await marker.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, timeout.Token);
             if (length <= MaxMarkerBytes && BackupCompletedAt(buffer.AsMemory(0, length), clock.GetUtcNow()) is { } at) to.Max("cove_backup_age_seconds", Age(clock.GetUtcNow(), at)!.Value);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException) { log.LogWarning("The backup marker could not be read: {Error}", ex.GetType().Name); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or OperationCanceledException or System.Data.Common.DbException or InvalidOperationException) { log.LogWarning("The backup marker could not be read: {Error}", ex.GetType().Name); }
     }
 
     private async Task<Stream?> OpenMarkerAsync(CancellationToken ct)
@@ -230,6 +237,8 @@ public sealed class GaugeSampler(IServiceScopeFactory scopes, CoveMetrics metric
         return File.Exists(path) ? File.OpenRead(path) : null;
     }
 
+    private static bool Believable(DateTimeOffset completed, DateTimeOffset now) => completed <= now.AddMinutes(5);
+
     /// <summary>The time in the marker, or null when it cannot be trusted: not JSON, not UTC, or in the future.</summary>
     public static DateTimeOffset? BackupCompletedAt(ReadOnlyMemory<byte> marker, DateTimeOffset now)
     {
@@ -239,7 +248,7 @@ public sealed class GaugeSampler(IServiceScopeFactory scopes, CoveMetrics metric
             if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("completedAt", out var value) || value.ValueKind != JsonValueKind.String) return null;
             var text = value.GetString()!;
             if (!text.EndsWith('Z') || !value.TryGetDateTimeOffset(out var at)) return null;
-            return at > now.AddMinutes(5) ? null : at;
+            return Believable(at, now) ? at : null;
         }
         catch (JsonException) { return null; }
     }

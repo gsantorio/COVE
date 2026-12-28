@@ -60,7 +60,7 @@ identity:
   keyRingClaim: ""          # existing PersistentVolumeClaim, only for keyRing: path
 
 evidenceStore:
-  kind: s3                  # s3 or directory
+  kind: s3                  # s3, directory or database; database needs none of the settings below
   s3:
     endpoint: ""            # https://objects.example.test; https is required in Production and Pilot
     bucket: ""              # must exist already; COVE never creates it

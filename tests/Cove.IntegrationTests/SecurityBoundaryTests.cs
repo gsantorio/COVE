@@ -225,7 +225,7 @@ public sealed class SecurityBoundaryTests(CoveFixture fx)
                 SELECT count(*)::int, count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey) AND a.attname = 'SiteId'))::int
                 FROM pg_constraint k WHERE k.contype = 'f' AND k.confdeltype = 'c'
                 """, adminConn))
-            await using (var reader = await keys.ExecuteReaderAsync()) { await reader.ReadAsync(); Assert.Equal((5, 0), (reader.GetInt32(0), reader.GetInt32(1))); }
+            await using (var reader = await keys.ExecuteReaderAsync()) { await reader.ReadAsync(); Assert.Equal((6, 0), (reader.GetInt32(0), reader.GetInt32(1))); }
 
             // The application's login is outside no policy: not a superuser, no BYPASSRLS, owner of nothing.
             await using var login = new NpgsqlCommand("SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR EXISTS (SELECT 1 FROM pg_class WHERE relowner = r.oid) FROM pg_roles r WHERE rolname = 'cove_service'", adminConn);
