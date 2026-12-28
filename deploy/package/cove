@@ -54,7 +54,7 @@ own_database() { # what : stops when the database is the site's own, or a tool i
 }
 
 # --- Several machines (docs/operations/several-machines.md). A node is a machine that runs COVE. ---
-access() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh access "$@"; }   # applies nodes/machines
+access() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh access; }   # applies nodes/machines
 several_only() {
   first_only "'cove node'"
   [ "$NODE" = first ] || die "this is an installation of one machine. To let others join, run './install.sh --reconfigure' from the package and choose 'the first of several'."
@@ -208,12 +208,8 @@ case "${1:-}" in
     own_database "a backup"; shift; tools/backup.sh "$@" ;;
   restore)
     own_database "a restore"; shift
-    [ "$NODE" = first ] || exec tools/restore.sh "$@"
-    # The database is exchanged under a running COVE, so the other machines stay out until it is in place.
-    trap 'access || echo "cove: the other machines are still shut out. Let them in again: ./cove compose exec db bash /run/cove/dbshare.sh access" >&2' EXIT
-    access --only-own || die "the other machines could not be shut out of the database. Nothing was changed."
-    tools/restore.sh "$@"
-    [ ! -s nodes/machines ] || echo "On each other machine, run ./cove restart once the backup is in place. Until then it may refuse people who sign in." ;;
+    [ ! -s nodes/machines ] || echo "Stop COVE on the other machines first (./cove stop), and start it there when the restore is done (./cove start)."
+    tools/restore.sh "$@" ;;
   node)
     several_only
     case "${2:-}" in

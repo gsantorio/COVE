@@ -2,8 +2,7 @@
 # Runs inside the package's PostgreSQL when it serves several machines (compose.several.yaml).
 #
 #   dbshare.sh start postgres ...     writes who may connect, then starts PostgreSQL with TLS
-#   dbshare.sh access [--only-own]    writes it again and applies it at once; machines that lost their place are cut off.
-#                                     --only-own lets in nobody but this machine's own containers, until the next 'access'
+#   dbshare.sh access                 writes it again and applies it at once; machines that lost their place are cut off
 #
 # Who may connect (pg_hba.conf), and nothing else:
 #   - the administrator 'postgres', from inside this container
@@ -34,10 +33,9 @@ rules() {
   echo "local all postgres peer"
   echo "host all all 127.0.0.1/32 scram-sha-256"
   while read -r address; do echo "host all all $address scram-sha-256"; done <<< "$own"
-  [ "${1:-}" != --only-own ] || return 0
   for address in $(machines); do echo "hostssl cove cove_service $address/32 scram-sha-256"; done
 }
-write_rules() { rules "${1:-}" > "$out/hba.new"; mv "$out/hba.new" "$out/hba"; }
+write_rules() { rules > "$out/hba.new"; mv "$out/hba.new" "$out/hba"; }
 sql() { psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 case "${1:-}" in
@@ -49,11 +47,11 @@ case "${1:-}" in
     exec docker-entrypoint.sh "$@" -c "hba_file=$out/hba" -c ssl=on -c "ssl_cert_file=$out/crt" -c "ssl_key_file=$out/key" \
       -c ssl_min_protocol_version=TLSv1.3 -c "max_connections=${COVE_DB_MAX_CONNECTIONS:-400}" ;;
   access)
-    umask 077; write_rules "${2:-}"
+    umask 077; write_rules
     [ "$(sql -c "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL")" = 0 ] || { echo "dbshare: PostgreSQL does not accept the new rules" >&2; exit 1; }
     sql -c 'SELECT pg_reload_conf()' >/dev/null
     sleep 1   # the server reads the rules a moment later; a machine that is cut off before that would come right back
-    allowed=""; [ "${2:-}" = --only-own ] || allowed="$(machines | paste -sd, -)"
+    allowed="$(machines | paste -sd, -)"
     own="$(own_networks | paste -sd, -)"
     sql -v "allowed={$allowed}" -v "own={$own}" >/dev/null <<'SQL'
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity

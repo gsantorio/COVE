@@ -412,6 +412,7 @@ ask_all() {
     fi
     if [ "$NODE" = first ]; then
       DB_LISTEN_PORT="$(setting DATABASE_LISTEN_PORT "$(was COVE_DB_LISTEN_PORT 5432)" v_port)"; DB_HOSTS="$NODE_ADDRESS"
+      [ "$NODE_ADDRESS" != "$(was COVE_NODE_ADDRESS "")" ] || DB_HOSTS="$(was COVE_DB_HOSTS "$NODE_ADDRESS")"
     elif [ "$NODE" = joined ]; then
       DB_HOSTS="$(from_first COVE_DB_HOSTS)" DB_PORT="$(from_first COVE_DB_PORT)" DB_NAME="$(from_first COVE_DB_NAME)" DB_USER="$(from_first COVE_DB_USER)"
     fi

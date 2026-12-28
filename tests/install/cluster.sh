@@ -214,8 +214,9 @@ JOIN_CODE_FILE=$4"
   where sh -c 'openssl ecparam -name secp384r1 -genkey -noout -out /root/backup-key.pem 2>/dev/null && openssl pkey -in /root/backup-key.pem -pubout -out /root/backup-key.pub'
   out="$(where $DIR/cove backup --out /root/backup-1 --key /root/backup-key.pem 2>&1)" && grep -q '^backup: ok' <<<"$out" && ok "cove backup" || bad "cove backup: $(tail -4 <<<"$out")"
   ask "$A"; import_made plant-three >/dev/null 2>&1 || bad "the import after the backup"
-  out="$(where $DIR/cove restore --in /root/backup-1 --public-key /root/backup-key.pub --yes 2>&1)" && grep -q '^restore: ok' <<<"$out" && ok "cove restore, with B connected before it" || bad "cove restore: $(tail -4 <<<"$out")"
-  at "$B" $DIR/cove restart >/dev/null 2>&1; becomes "B is ready on the restored database" 90 200 ready_at "$B"
+  at "$B" $DIR/cove stop >/dev/null 2>&1
+  out="$(where $DIR/cove restore --in /root/backup-1 --public-key /root/backup-key.pub --yes 2>&1)" && grep -q '^restore: ok' <<<"$out" && ok "cove restore" || bad "cove restore: $(tail -4 <<<"$out")"
+  at "$B" $DIR/cove start >/dev/null 2>&1; becomes "B is ready on the restored database" 90 200 ready_at "$B"
   ask "$B"; call GET /auth/session; same "the session goes on, on B" 200 "$STATUS"; same "B shows what the backup held" 2 "$(imports_seen)"
   same "the report from before downloads from B" "$digest" "$(report_digest "$report")"
 
