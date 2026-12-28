@@ -54,7 +54,7 @@ describe('the server certificate', () => {
     await waitFor(() => expect(calls(`${OWN}/requests`)).toHaveLength(1));
     expect(await calls(`${OWN}/requests`)[0]?.request.json()).toMatchObject({
       names: ['cove.example.test', '10.20.0.8'],
-      keyType: 'ecdsa-p256',
+      keyType: 'ecdsa-p384',
       organization: null,
     });
 

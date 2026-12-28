@@ -124,7 +124,7 @@ Off by default. To turn it on, set these for the **worker** (and the API, so the
 
 What is sent, per site, as one message of at most 50 items:
 
-- each certificate that matches a certificate alert, once per alert and certificate. A certificate that expired more than 30 days ago counts only if it was seen in use, or if a certificate authority's export declares a place for it. The message then says "Declared at" and not "Seen at";
+- each certificate that matches a certificate alert, once per alert and certificate. A certificate that expired more than 30 days ago counts only if it was seen in use, or if a certificate authority's export declares a place for it. The message then says "Declared at" and not "Seen at". One that [stops being trusted](p256-authorities.md) before it ends is said once more, counted to that day;
 - each source that is failing, accepted nothing, was stopped or is out of date, once a day while it stays that way;
 - each diver that has gone silent, once a day while it stays silent.
 

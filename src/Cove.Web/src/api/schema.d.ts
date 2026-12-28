@@ -1957,7 +1957,7 @@ export interface paths {
         /** @description Requires `certificates.read`. Each alert with the certificates that match it now. `sentOut` is true when the operator has set an address that firing alerts are also sent to; the address is not returned. */
         get: operations["listCertificateAlerts"];
         put?: never;
-        /** @description Requires `policy.write`. The alert fires for a certificate once it is within `daysBefore` days of expiry, or past it. */
+        /** @description Requires `policy.write`. The alert fires for a certificate once it is within `daysBefore` days of expiry, or past it. The day on which a program stops trusting an authority above it counts like an expiry when it comes first. */
         post: operations["createCertificateAlert"];
         delete?: never;
         options?: never;
@@ -5036,6 +5036,45 @@ export interface components {
             issuer?: components["schemas"]["CertificateIssuer"] | null;
             /** @description The most days its successor may last, when that is less than this one was issued for. Only for a server's own certificate from a public authority. This certificate stays valid. */
             renewalLimitDays?: number | null;
+            /** @description The authority whose own announcement sets that limit, such as Let's Encrypt. Null when it is the rule for every public authority. */
+            renewalLimitBy?: string | null;
+            chainDistrust?: components["schemas"]["ChainDistrust"] | null;
+        };
+        /** @description Whether programs such as browsers stop trusting the certificate, because an authority above it has an ECDSA P-256 key. Null for an authority itself. */
+        ChainDistrust: {
+            /**
+             * @description affected: a public chain with such an authority. unknown: the chain on record does not say. A private authority is notAffected once its root is on record or marked as your own.
+             * @enum {string}
+             */
+            answer: "affected" | "notAffected" | "unknown";
+            /**
+             * Format: date
+             * @description The first day a program stops trusting it. Only when affected.
+             */
+            date: string | null;
+            /** @description Whole days until then; negative once it has passed. */
+            days: number | null;
+            /** @description With affected: the certificate would last past that day. With unknown: it lasts past the first of the announced days. */
+            beforeEnd: boolean;
+            /** @description The programs that act on this certificate. */
+            programs: ("windows" | "chrome" | "edge" | "firefox" | "apple")[];
+            /** @description What the answer rests on. */
+            basis: string;
+        };
+        /** @description What each root program announced about authorities with an ECDSA P-256 key, and where that was read. */
+        RootPrograms: {
+            /** Format: date */
+            readOn: string;
+            programs: {
+                /** @enum {string} */
+                id: "windows" | "chrome" | "edge" | "firefox" | "apple";
+                name: string;
+                /** Format: date */
+                date: string;
+                says: string;
+                title: string;
+                url: string;
+            }[];
         };
         /** @description Who runs the authority above a certificate, from the chain on record and a list of public roots that ships with the release. */
         CertificateIssuer: {
@@ -5077,6 +5116,19 @@ export interface components {
                 certificates: number;
                 renewalsPerYear: number[];
             }[] | null;
+            /** @description Authorities among these that shorten their own certificates before the rules do. The renewals count it. */
+            issuerLimits?: {
+                issuer: string;
+                title: string;
+                url: string;
+                /** Format: date */
+                readOn: string;
+                steps: {
+                    /** Format: date */
+                    from: string;
+                    days: number;
+                }[];
+            }[];
         };
         /** @description Certificate authorities still valid after the site's threat date whose key is not known to be quantum-safe. An authority stood above a server's certificate in a chain, or another certificate names it as its issuer by fingerprint. */
         OutlivingAuthorities: {
@@ -6501,6 +6553,13 @@ export interface components {
                 daysToExpiry: number;
                 /** @description Where a source saw the certificate presented, as host:port. */
                 addresses: string[];
+                /**
+                 * Format: date
+                 * @description Set when the alert fires for this day and not only for the end: a program stops trusting an authority above the certificate.
+                 */
+                stopsBeingTrustedOn?: string | null;
+                /** @description Whole days until that day; negative once it has passed. */
+                daysToDistrust?: number | null;
             }[];
         };
         DiverInstall: {
@@ -10361,6 +10420,7 @@ export interface operations {
                         outlivingAuthorities?: components["schemas"]["OutlivingAuthorities"] | null;
                         /** @description Only with the whole list (no search, expiry filter or goal). Counts the certificates in items. */
                         publicLifetimes?: components["schemas"]["PublicLifetimes"] | null;
+                        rootPrograms?: components["schemas"]["RootPrograms"];
                     };
                 };
             };

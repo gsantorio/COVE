@@ -14,6 +14,7 @@ import {
 import { Address, Addresses } from '../components/address';
 import { CertificateTimeline } from '../components/certificateTimeline';
 import { CertificateYears } from '../components/certificateYears';
+import { ChainAnswer, ChainDistrust } from '../components/chainDistrust';
 import { Card } from '../components/charts';
 import { ROLES } from '../components/data';
 import { ConfirmButton, Form, Refusal, TextField, UrlFilters } from '../components/forms';
@@ -24,9 +25,11 @@ import { can, eitherRole, rolesWith } from '../lib/access';
 import {
   addressesOf,
   adviceOn,
+  BY_CHAIN,
   BY_ISSUER,
   certificateTally,
   declaredOnly,
+  distrustText,
   countByIssuer,
   firingOnce,
   inUse,
@@ -37,6 +40,7 @@ import {
   nameOf,
   partsApart,
   quantumState,
+  stopsEarly,
   TIME_LEFT,
   timeLeftOf,
 } from '../lib/certificates';
@@ -79,7 +83,7 @@ function Alerts({ alerts, sentOut }: { alerts: readonly Alert[]; sentOut: boolea
     >
       {alerts.length === 0 ? (
         <p className="text-muted">
-          No alerts set. An alert warns before a certificate expires.
+          No alerts set. An alert warns before a certificate expires or stops being trusted.
           {!mayEdit && ` A ${eitherRole(rolesWith('policy.write', 'detail.read'))} can add one.`}
         </p>
       ) : (
@@ -122,7 +126,7 @@ function Alerts({ alerts, sentOut }: { alerts: readonly Alert[]; sentOut: boolea
                 <span className="font-semibold">
                   <Address text={nameOf(hit.subject, [], hit.addresses)} />
                 </span>{' '}
-                {expiryText(hit.daysToExpiry)}
+                {hit.stopsBeingTrustedOn ? distrustText({ date: hit.stopsBeingTrustedOn, days: hit.daysToDistrust }) : expiryText(hit.daysToExpiry)}
                 <span className="text-muted">
                   {hit.addresses.length > 0 && (
                     <>
@@ -327,24 +331,38 @@ function Issuers({ certificates, selected }: { certificates: readonly Schemas['C
 }
 
 /** What is known of the next certificate, the one thing to do, and what that rests on. */
-function NextStep({ certificate, name }: { certificate: Schemas['Certificate']; name: string }) {
+function NextStep({
+  certificate,
+  name,
+  programs,
+}: {
+  certificate: Schemas['Certificate'];
+  name: string;
+  programs: Schemas['RootPrograms'] | undefined;
+}) {
   const advice = adviceOn(certificate);
   const limit = certificate.renewalLimitDays;
-  if (!advice && limit == null) return null;
+  const chain = certificate.chainDistrust;
+  if (!advice && limit == null && !chain) return null;
   return (
     <details className="pt-1 text-sm font-normal">
       <summary>
-        When you renew<span className="sr-only"> for {name}</span>
+        {stopsEarly(certificate) ? 'Replace it early' : 'When you renew'}
+        <span className="sr-only"> for {name}</span>
       </summary>
       <div className="space-y-1.5 pt-1">
+        <ChainAnswer certificate={certificate} programs={programs} />
         {limit != null && (
           <p>
             Issued for {plural(Math.ceil(issuedFor(certificate) ?? 0), 'day')}. The next one may last at most{' '}
-            {plural(limit, 'day')}.{!advice && ' Automate renewal.'}
+            {plural(limit, 'day')}
+            {certificate.renewalLimitBy && `, the limit ${certificate.renewalLimitBy} announced for its own`}.{!advice && ' Automate renewal.'}
           </p>
         )}
         {advice && <p>{advice}</p>}
-        {certificate.issuer && <p className="text-muted">{certificate.issuer.basis}</p>}
+        {certificate.issuer && !chain?.basis.startsWith(certificate.issuer.basis) && (
+          <p className="text-muted">{certificate.issuer.basis}</p>
+        )}
       </div>
     </details>
   );
@@ -387,6 +405,8 @@ export function Certificates() {
   const [params] = useUrlState();
   const left = TIME_LEFT.find((bucket) => bucket.id === params.get('left'));
   const issued = BY_ISSUER.find((group) => group.id === params.get('issuer'));
+  const chained = BY_CHAIN.find((group) => group.id === params.get('chain'));
+  const chosen = left ?? issued ?? chained;
   const search = params.get('contains') ?? '';
   const certificates = useQuery(certificatesQuery(site, {}));
   const goal = useGoalLeft('certificates');
@@ -426,6 +446,7 @@ export function Certificates() {
       ({ certificate, addresses, owners }) =>
         (!left || timeLeftOf(certificate) === left.id) &&
         (!issued || (!isIssuing(certificate) && issued.has(certificate))) &&
+        (!chained || chained.has(certificate)) &&
         contains(
           search,
           certificate.subjectCommonName,
@@ -466,6 +487,12 @@ export function Certificates() {
               <span className="text-muted">Time left says when to renew, not whether it is quantum-safe.</span>
             </p>
             <Issuers certificates={certificates.data.items} selected={issued?.id} />
+            <ChainDistrust
+              certificates={certificates.data.items}
+              programs={certificates.data.rootPrograms}
+              selected={chained?.id}
+              search={search}
+            />
             {certificates.data.publicLifetimes && certificates.data.publicLifetimes.certificates > 0 && (
               <RenewalsAhead lifetimes={certificates.data.publicLifetimes} />
             )}
@@ -476,11 +503,11 @@ export function Certificates() {
           )}
           <section aria-labelledby="list" className="section">
             <h2 id="list">
-              {[left?.name, issued?.name].filter(Boolean).join(' · ') || 'All certificates'}
-              {(left ?? issued ?? (search || goal.limits)) &&
+              {[left?.name, issued?.name, chained?.name].filter(Boolean).join(' · ') || 'All certificates'}
+              {(chosen ?? (search || goal.limits)) &&
                 !ofGoal.isError &&
                 ` · ${formatCount(rows.length)} of ${plural(tally.total, 'certificate')}`}
-              {(left ?? issued) && (
+              {chosen && (
                 <Link to={scoped('/certificates', { contains: search })} className="ml-3 text-sm font-normal">
                   Show all
                 </Link>
@@ -496,7 +523,7 @@ export function Certificates() {
             <GoalLeft
               goal={goal}
               everything="Show every certificate"
-              shown={left || issued || search || ofGoal.isError ? undefined : rows.length}
+              shown={chosen || search || ofGoal.isError ? undefined : rows.length}
             />
             {ofGoal.isError ? (
               <ErrorNotice
@@ -504,7 +531,7 @@ export function Certificates() {
                 subject="the certificates of the goal"
                 onRetry={() => void ofGoal.refetch()}
               />
-            ) : rows.length === 0 && goal.left && ((!left && !issued && !search) || goal.left.items.length === 0) ? (
+            ) : rows.length === 0 && goal.left && ((!chosen && !search) || goal.left.items.length === 0) ? (
               <NothingToOpen left={goal.left} />
             ) : rows.length === 0 ? (
               <Notice title="No certificate matches">Change or clear the search.</Notice>
@@ -554,7 +581,7 @@ export function Certificates() {
                                   : 'Plan a quantum-safe successor.'}
                               </span>
                             )}
-                            <NextStep certificate={certificate} name={name} />
+                            <NextStep certificate={certificate} name={name} programs={certificates.data.rootPrograms} />
                           </td>
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-3`}>
                             {seen.length > 0 && (
@@ -601,6 +628,11 @@ export function Certificates() {
                             className={`${BLOCK.cell} @max-4xl:order-2 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-baseline @max-4xl:gap-x-3 @4xl:whitespace-nowrap`}
                           >
                             {formatDayOf(certificate.notAfter)}
+                            {stopsEarly(certificate) && certificate.chainDistrust && (
+                              <span className="block @4xl:pt-0.5">
+                                <Badge tone="warn">{standalone(distrustText(certificate.chainDistrust))}</Badge>
+                              </span>
+                            )}
                             {/* A date far away is not a status, and neither is the last day of one that renews itself. */}
                             {days != null &&
                               (timeLeftOf(certificate) === 'renews' || days > 90 ? (
@@ -627,7 +659,7 @@ export function Certificates() {
               </TableRegion>
             )}
           </section>
-          {replaced.length > 0 && !left && !issued && !search && !goal.limits && (
+          {replaced.length > 0 && !chosen && !search && !goal.limits && (
             <section aria-labelledby="replaced" className="section text-muted">
               <h2 id="replaced">Replaced · {formatCount(replaced.length)}</h2>
               <p className="text-sm">

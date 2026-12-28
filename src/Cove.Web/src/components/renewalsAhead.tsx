@@ -4,7 +4,7 @@ import { DataTable, type Column } from './data';
 
 /** What the falling limit on public TLS certificates means in work: renewals a year for each owner. Folded, as it is planning and no alarm. */
 export function RenewalsAhead({ lifetimes }: { lifetimes: Schemas['PublicLifetimes'] }) {
-  const { source, steps, owners, certificates, renewalsPerYear } = lifetimes;
+  const { source, steps, issuerLimits, owners, certificates, renewalsPerYear } = lifetimes;
   const rows = [
     ...(owners ?? []).map((owner) => ({ ...owner, name: owner.name ?? 'No owner on record' })),
     ...(owners?.length === 1 ? [] : [{ name: 'All', certificates, renewalsPerYear }]),
@@ -32,6 +32,15 @@ export function RenewalsAhead({ lifetimes }: { lifetimes: Schemas['PublicLifetim
           </a>
           , read {formatDayOf(source.readOn)}
         </p>
+        {issuerLimits?.map(({ issuer, title, url, readOn, steps: own }) => (
+          <p key={issuer} className="text-sm text-muted">
+            Counted with {issuer}’s own shorter limits: {own.map(({ from, days }) => `${plural(days, 'day')} from ${formatDayOf(from)}`).join(', ')}.{' '}
+            <a className="link" href={url} target="_blank" rel="noreferrer">
+              {title}
+            </a>
+            , read {formatDayOf(readOn)}
+          </p>
+        ))}
       </div>
     </details>
   );

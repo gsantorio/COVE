@@ -53,6 +53,7 @@ The demo uses only fictional data under `example.test` and shows an unmistakable
 | [Connections and divers](docs/operations/divers-and-notifications.md) | Getting information in, and certificate alerts |
 | [What it takes](docs/operations/what-it-takes.md) | How a server becomes quantum-safe: a setting, an upgrade or a replacement |
 | [Changing cryptography](docs/operations/changing-cryptography.md) | What each system needs to change, and what the validation of its cryptographic modules is worth |
+| [Certificates that stop being trusted before they end](docs/operations/p256-authorities.md) | What browsers, Windows and Apple announced about P-256 authorities, and how a certificate is judged |
 | [Knowing when something is wrong](docs/operations/monitoring.md) | Alerts, health addresses, what COVE does not measure |
 | [The database](docs/operations/database.md) | What COVE needs from a PostgreSQL you run yourself |
 | [Backup and restore](docs/operations/backup-restore.md) | Backups are not encrypted and not scheduled by COVE |

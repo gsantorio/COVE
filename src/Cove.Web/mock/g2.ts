@@ -937,6 +937,18 @@ const NO_CHAIN: S['CertificateIssuer'] = {
   basis: 'Only the name of its issuer is on record, not the chain above it.',
 };
 
+/** As the server says it: the sample's own authorities are on record with their root, the public ones are judged by their chain. */
+const CLEAR: S['ChainDistrust'] = {
+  ...{ answer: 'notAffected', date: null, days: null, beforeEnd: false, programs: [] },
+  basis: `${OWN.basis} The announced dates are about public authorities.`,
+};
+const CLEAR_PUBLIC: S['ChainDistrust'] = {
+  ...CLEAR,
+  basis:
+    'No authority in the chain on record has a 256-bit elliptic curve key, and Example Public Root is a public root without one.',
+};
+const CHAIN_UNKNOWN: S['ChainDistrust'] = { ...CLEAR, answer: 'unknown', beforeEnd: true, basis: NO_CHAIN.basis };
+
 const certificate = (id: number, name: string, changes: Partial<S['Certificate']>): S['Certificate'] => ({
   id: uuid(id),
   sha256: String(id).padStart(4, '0').repeat(16),
@@ -962,6 +974,8 @@ const certificate = (id: number, name: string, changes: Partial<S['Certificate']
   replaced: false,
   issuer: OWN,
   renewalLimitDays: null,
+  renewalLimitBy: null,
+  chainDistrust: CLEAR,
   ...changes,
 });
 
@@ -984,6 +998,7 @@ const CERTIFICATES: S['Certificate'][] = [
   certificate(1201, 'payroll.example.test', {
     issuerCommonName: 'Example Public TLS CA 1',
     issuer: PUBLIC,
+    chainDistrust: CLEAR_PUBLIC,
     renewalLimitDays: 200,
     observedUses: 1,
     binding: 'Seen in use at 1 place.',
@@ -1005,6 +1020,7 @@ const CERTIFICATES: S['Certificate'][] = [
   certificate(1202, 'future-payroll.example.test', {
     issuerCommonName: 'Example Partner CA',
     issuer: NO_CHAIN,
+    chainDistrust: CHAIN_UNKNOWN,
     subjectKeyAlgorithm: 'ML-DSA-65',
     subjectKeyBits: null,
     subjectKeyClassification: 'postQuantum',
@@ -1026,6 +1042,7 @@ const CERTIFICATES: S['Certificate'][] = [
     ...presented('serverLeaf', 0, 'timekeeping.example.test'),
     issuerCommonName: 'Example Public TLS CA 1',
     issuer: PUBLIC,
+    chainDistrust: CLEAR_PUBLIC,
     notBefore: '2026-11-01T00:00:00Z',
     notAfter: '2027-01-30T00:00:00Z',
     daysToExpiry: 60,
@@ -1034,6 +1051,7 @@ const CERTIFICATES: S['Certificate'][] = [
     ...presented('serverLeaf', 0, 'timekeeping.example.test'),
     issuerCommonName: 'Example Test Post-Quantum CA',
     issuer: NO_CHAIN,
+    chainDistrust: CHAIN_UNKNOWN,
     subjectKeyAlgorithm: 'ML-DSA-65',
     subjectKeyBits: null,
     subjectKeyClassification: 'postQuantum',
@@ -1042,7 +1060,26 @@ const CERTIFICATES: S['Certificate'][] = [
     daysToExpiry: 212,
     notAfter: '2027-07-02T00:00:00Z',
   }),
+  // Its public authority has a P-256 key, so it stops being trusted before it ends.
+  certificate(1208, 'intranet.example.test', {
+    ...presented('serverLeaf', 0, 'intranet.example.test'),
+    issuerCommonName: 'Example Public ECC CA 2',
+    issuer: PUBLIC,
+    renewalLimitDays: 100,
+    notBefore: '2026-06-01T00:00:00Z',
+    notAfter: '2027-06-01T00:00:00Z',
+    daysToExpiry: 181,
+    subjectKeyAlgorithm: 'id-ecPublicKey',
+    subjectKeyBits: 384,
+    signatureAlgorithm: 'ecdsa-with-SHA256',
+    chainDistrust: {
+      ...{ answer: 'affected', date: '2027-03-15', days: 102, beforeEnd: true },
+      programs: ['chrome', 'edge', 'firefox', 'apple'],
+      basis: 'Example Public ECC CA 2, an authority in its chain, has a 256-bit elliptic curve key.',
+    },
+  }),
   certificate(1205, 'Example Test Issuing CA', {
+    chainDistrust: null,
     issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
@@ -1051,6 +1088,7 @@ const CERTIFICATES: S['Certificate'][] = [
   }),
   // The kind of authority that is still trusted when a threat date such as 2035 comes.
   certificate(1206, 'Example Test Root CA', {
+    chainDistrust: null,
     issuer: { ...OWN, isAuthority: true },
     subjectAlternativeNames: [],
     issuerCommonName: 'Example Test Root CA',
@@ -1060,7 +1098,47 @@ const CERTIFICATES: S['Certificate'][] = [
   }),
 ];
 
-/** The steps as the server ships them, and the renewals of the two public certificates above. */
+const losesTrust = (row: S['Certificate'], alert: S['CertificateAlert']) =>
+  row.chainDistrust?.answer === 'affected' && row.chainDistrust.beforeEnd && (row.chainDistrust.days ?? Infinity) <= alert.daysBefore;
+
+/** As the server ships them. */
+const ROOT_PROGRAMS: S['RootPrograms'] = {
+  readOn: '2026-12-27',
+  programs: [
+    {
+      ...{ id: 'windows', name: 'Windows', date: '2027-02-23' },
+      says: 'Microsoft will remove trust in the ECDSA P-256 root certificates of its program. It names roots only.',
+      title: 'Microsoft Trusted Root Program, December 4, 2026',
+      url: 'https://raw.githubusercontent.com/TrustedRootProgram/Program-Requirements/main/Announcements.md',
+    },
+    {
+      ...{ id: 'chrome', name: 'Chrome', date: '2027-03-15' },
+      says: 'Site certificates under a root of the Chrome Root Store are blocked if any authority in the chain has a P-256 key, whenever they were issued. Private authorities trusted locally are not affected. The date could move earlier.',
+      title: 'Chrome Root Program, CCADB list',
+      url: 'https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o',
+    },
+    {
+      ...{ id: 'edge', name: 'Edge', date: '2027-03-15' },
+      says: 'By this date, site certificates that chain to an authority with a P-256 key get a full-page warning, also in apps with WebView2. The post does not mention private authorities.',
+      title: 'Microsoft Edge Blog, December 4, 2026',
+      url: 'https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/',
+    },
+    {
+      ...{ id: 'firefox', name: 'Firefox', date: '2027-03-15' },
+      says: 'Intermediate and root certificates with a P-256 key are no longer trusted in public chains, for TLS.',
+      title: 'Mozilla, dev-security-policy, December 10, 2026',
+      url: 'https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/Hz2eddjL68c',
+    },
+    {
+      ...{ id: 'apple', name: 'Apple', date: '2027-03-15' },
+      says: 'Every authority certificate in Apple’s program with a P-256 key is blocked, for every purpose, email included.',
+      title: 'Apple Root Program policy 2.1, section 1.7.1',
+      url: 'https://raw.githubusercontent.com/apple/apple-root-program/main/policy.md',
+    },
+  ],
+};
+
+/** The steps as the server ships them, and the renewals of the three public certificates above. */
 const publicLifetimes = (owners: boolean): S['PublicLifetimes'] => ({
   source: {
     title: 'CA/Browser Forum, Baseline Requirements 2.3.2, section 6.3.2',
@@ -1072,9 +1150,10 @@ const publicLifetimes = (owners: boolean): S['PublicLifetimes'] => ({
     { from: '2027-03-15', days: 100 },
     { from: '2029-03-15', days: 47 },
   ],
-  ...{ certificates: 2, longer: 1, renewalsPerYear: [7, 9, 16] },
+  ...{ certificates: 3, longer: 2, renewalsPerYear: [9, 13, 24], issuerLimits: [] },
   owners: owners
     ? [
+        { name: 'Ines Marchetti', certificates: 1, renewalsPerYear: [2, 4, 8] },
         { name: 'Dana Whitfield', certificates: 1, renewalsPerYear: [2, 4, 8] },
         { name: null, certificates: 1, renewalsPerYear: [5, 5, 8] },
       ]
@@ -1554,6 +1633,7 @@ export function createG2(more = false) {
             state.west && !params.has('search') && within === null && !params.has('goal')
               ? publicLifetimes(can(me, 'aggregates.read'))
               : null,
+          rootPrograms: ROOT_PROGRAMS,
         });
       }
       case 'crypto-uses':
@@ -1911,8 +1991,7 @@ export function createG2(more = false) {
           (state.west ? CERTIFICATES : [])
             .filter(
               (row) =>
-                row.daysToExpiry !== null &&
-                row.daysToExpiry <= alert.daysBefore &&
+                ((row.daysToExpiry !== null && row.daysToExpiry <= alert.daysBefore) || losesTrust(row, alert)) &&
                 (!alert.subjectContains ||
                   (row.subjectCommonName ?? '').toLowerCase().includes(alert.subjectContains.toLowerCase())),
             )
@@ -1921,6 +2000,8 @@ export function createG2(more = false) {
               subject: row.subjectCommonName,
               notAfter: row.notAfter,
               daysToExpiry: row.daysToExpiry ?? 0,
+              stopsBeingTrustedOn: losesTrust(row, alert) ? (row.chainDistrust?.date ?? null) : null,
+              daysToDistrust: losesTrust(row, alert) ? (row.chainDistrust?.days ?? null) : null,
               addresses: row.uses.flatMap((use) => (use.hostname && use.port ? [`${use.hostname}:${use.port}`] : [])),
             }));
         if (!write)

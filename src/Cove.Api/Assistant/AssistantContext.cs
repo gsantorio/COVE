@@ -4,6 +4,7 @@ using Cove.Api.Auth;
 using Cove.Connectors.CodeScan;
 using Cove.Connectors.CycloneDx;
 using Cove.Data;
+using Cove.Data.Certificates;
 using Cove.Data.Planning;
 using Cove.Data.Policy;
 using Cove.Data.Queries;
@@ -143,6 +144,8 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 expireIn90DaysToAYear = Within(90, 365),
                 expireLater = certificates.Count(c => c.DaysToExpiry >= 365),
                 noEndDate = certificates.Count(c => c.DaysToExpiry is null),
+                stopBeingTrustedBeforeTheyEndForAP256Authority = certificates.Count(c => c.ChainDistrust is { StopsEarly: true }),
+                thatIsNotKnownBecauseTheChainIsNot = certificates.Count(c => c.ChainDistrust is { Answer: ChainDistrustDto.Unknown, BeforeEnd: true }),
                 replacedByANewerOneAndNotCounted = every.Count - certificates.Count,
                 onlyThoseClosestToTheirEndDateAreCounted = every.Count >= InventoryQueries.MaxRows,
             };

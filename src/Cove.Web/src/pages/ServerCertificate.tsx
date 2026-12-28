@@ -506,9 +506,14 @@ function StoredDetail({
 
 /* --- Requests ----------------------------------------------------------------------------------------------------- */
 
+/**
+ * P-384 first, read on 2026-12-27. Chrome: "We strongly encourage website operators to migrate their own server's keys away from ECDSA P-256"
+ * (https://blog.google/security/keeping-https-connections-safe-in-chrome/). Edge: "Move the key in your site's own certificate off ECDSA P-256."
+ * (https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/)
+ */
 const KEY_TYPES = [
-  { value: 'ecdsa-p256', text: 'ECDSA P-256 (recommended)' },
-  { value: 'ecdsa-p384', text: 'ECDSA P-384' },
+  { value: 'ecdsa-p384', text: 'ECDSA P-384 (recommended)' },
+  { value: 'ecdsa-p256', text: 'ECDSA P-256' },
   { value: 'rsa-3072', text: 'RSA 3072' },
 ] as const;
 
@@ -534,7 +539,7 @@ function NewRequest({ suggested, onMade }: { suggested: string[]; onMade: (id: s
           make.mutate(
             {
               names: (values('names') ?? '').split(/[\s,;]+/).filter(Boolean),
-              keyType: KEY_TYPES.find(({ value }) => value === values('keyType'))?.value ?? 'ecdsa-p256',
+              keyType: KEY_TYPES.find(({ value }) => value === values('keyType'))?.value ?? 'ecdsa-p384',
               organization: values('organization') ?? null,
               unit: values('unit') ?? null,
               locality: values('locality') ?? null,
@@ -548,6 +553,7 @@ function NewRequest({ suggested, onMade }: { suggested: string[]; onMade: (id: s
       >
         <Names suggested={suggested} />
         <SelectField name="keyType" text="Key type" required options={KEY_TYPES} />
+        <p className="basis-full text-sm text-muted">Chrome and Edge advise against P-256 keys for servers.</p>
         <details className="basis-full">
           <summary>Your organization</summary>
           <p className="pt-1 text-muted">Only if your authority asks for it. Browsers do not show it.</p>

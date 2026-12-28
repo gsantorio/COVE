@@ -5,7 +5,11 @@ using Cove.Data.Tls;
 namespace Cove.Data.Certificates;
 
 /// <param name="Tls">Whether the program trusts it for web servers today. Some are kept for e-mail only.</param>
-public sealed record PublicRoot(string Name, string Organization, string Sha256, bool Tls);
+/// <param name="Key">Its public key as the source writes it, such as "EC secp384r1" or "RSA 4096 bits".</param>
+public sealed record PublicRoot(string Name, string Organization, string Sha256, string Key, bool Tls)
+{
+    public AuthorityKey PublicKey { get; } = Key.StartsWith("EC ", StringComparison.Ordinal) ? new("EC", null, Key[3..]) : new("RSA", null);
+}
 
 /// <summary>The roots of a public trust program, shipped with a release: Certificates/public-roots.json, which names its source and the day it was read.</summary>
 public static class PublicRoots
@@ -40,6 +44,10 @@ public sealed record CertificateIssuerDto(string Kind, bool Certain, string Basi
 
     /// <summary>In use, from a public authority and for a server: it counts among the renewals to come.</summary>
     [JsonIgnore] public bool Renewed { get; init; }
+    /// <summary>For an authority that is not public: its root is on record, or someone marked it as the organization's own. False while the chain stops short.</summary>
+    [JsonIgnore] public bool TopKnown { get; init; }
+    /// <summary>The organization of the public root it leads to.</summary>
+    [JsonIgnore] public string? Organization { get; init; }
 
     [JsonIgnore]
     public string Words => (Kind, Certain) switch
@@ -55,6 +63,9 @@ public sealed record CertificateIssuerDto(string Kind, bool Certain, string Basi
 /// <summary>What a certificate says about who stands above it.</summary>
 public sealed record ChainLink(string Sha256, string? Subject, string? Issuer, string? IssuerSha256)
 {
+    public AuthorityKey? Key { get; init; }
+    /// <summary>The method its issuer signed it with.</summary>
+    public string? SignatureAlgorithm { get; init; }
     public bool SelfIssued => Subject is not null && string.Equals(Subject, Issuer, StringComparison.OrdinalIgnoreCase) && (IssuerSha256 is null || string.Equals(IssuerSha256, Sha256, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -65,7 +76,7 @@ public sealed record ChainLink(string Sha256, string? Subject, string? Issuer, s
 /// </summary>
 /// <param name="above">Every certificate that another one names as its issuer.</param>
 /// <param name="added">The authorities an administrator added as the organization's own.</param>
-public sealed class CertificateIssuers(IReadOnlyList<ChainLink> above, IReadOnlyList<AddedAuthority> added)
+public sealed partial class CertificateIssuers(IReadOnlyList<ChainLink> above, IReadOnlyList<AddedAuthority> added)
 {
     private readonly Dictionary<string, ChainLink> _byPrint = above.DistinctBy(a => a.Sha256, StringComparer.OrdinalIgnoreCase).ToDictionary(a => a.Sha256, StringComparer.OrdinalIgnoreCase);
     private readonly ILookup<string, ChainLink> _byName = above.Where(a => a.Subject is not null).ToLookup(a => a.Subject!, StringComparer.OrdinalIgnoreCase);
@@ -76,11 +87,11 @@ public sealed class CertificateIssuers(IReadOnlyList<ChainLink> above, IReadOnly
     {
         var chain = Chain(certificate);
         var authority = _byPrint.ContainsKey(certificate.Sha256) || (certificate.SelfIssued && PublicRoots.ByPrint.ContainsKey(certificate.Sha256));
-        (CertificateIssuerDto, bool) Is(string kind, bool certain, string basis, bool forServers = false) => (new(kind, certain, basis, authority), forServers);
+        (CertificateIssuerDto, bool) Is(string kind, bool certain, string basis, PublicRoot? root = null, bool topKnown = true) => (new(kind, certain, basis, authority) { Organization = root?.Organization, TopKnown = topKnown }, root?.Tls ?? false);
 
         // By fingerprint, all the way up: no other certificate can have it.
         if (chain.Where(c => c.Certain).Select(c => PublicRoots.ByPrint.GetValueOrDefault(c.Link.Sha256)).FirstOrDefault(r => r is not null) is { } proven)
-            return Is(CertificateIssuerDto.Public, true, $"Its chain leads to {proven.Name}, a public root of {proven.Organization}.", proven.Tls);
+            return Is(CertificateIssuerDto.Public, true, $"Its chain leads to {proven.Name}, a public root of {proven.Organization}.", proven);
         if (ownService) return Is(CertificateIssuerDto.Own, true, "Your own certificate service issued it.");
         if (chain.Where(c => c.Certain).SelectMany(c => added.Where(a => Same(a.Sha256, c.Link.Sha256))).FirstOrDefault() is { } marked)
             return Is(CertificateIssuerDto.Own, true, $"Its chain leads to {marked.Name}, which an administrator added as an authority of your own.");
@@ -92,14 +103,14 @@ public sealed class CertificateIssuers(IReadOnlyList<ChainLink> above, IReadOnly
         if (names.Select(n => PublicRoots.ByName.GetValueOrDefault(n)).FirstOrDefault(r => r is not null) is { } like)
             return chain.Any(c => c.Link.SelfIssued && Same(c.Link.Subject, like.Name) && !PublicRoots.ByPrint.ContainsKey(c.Link.Sha256))
                 ? Is(CertificateIssuerDto.Unknown, false, $"Its chain names {like.Name} like a public root, but the root on record is another certificate.")
-                : Is(CertificateIssuerDto.Public, false, $"Its chain names {like.Name}, a public root of {like.Organization}.", like.Tls);
+                : Is(CertificateIssuerDto.Public, false, $"Its chain names {like.Name}, a public root of {like.Organization}.", like);
 
         if (chain.Count == 1 && !certificate.SelfIssued)
             return Is(CertificateIssuerDto.Unknown, false, certificate.Issuer is null ? "No issuer is on record." : "Only the name of its issuer is on record, not the chain above it.");
         var top = chain[^1].Link;
         return Is(CertificateIssuerDto.Own, false, certificate.SelfIssued && chain.Count == 1
             ? "It names itself as its issuer and is not on the list of public roots."
-            : $"Its chain leads to {(top.SelfIssued ? top.Subject : top.Issuer) ?? top.Subject ?? "an authority without a name"}, which is not on the list of public roots.");
+            : $"Its chain leads to {(top.SelfIssued ? top.Subject : top.Issuer) ?? top.Subject ?? "an authority without a name"}, which is not on the list of public roots.", topKnown: top.SelfIssued);
     }
 
     /// <summary>The certificate and everything on record above it, nearest first. Certain while each step went by fingerprint.</summary>
