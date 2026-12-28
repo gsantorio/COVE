@@ -124,7 +124,7 @@ Off by default. To turn it on, set these for the **worker** (and the API, so the
 
 What is sent, per site, as one message of at most 50 items:
 
-- each certificate that matches a certificate alert, once per alert and certificate. A certificate that expired more than 30 days ago counts only if it was seen in use, or if a certificate authority's export declares a place for it. The message then says "Declared at" and not "Seen at". One that [stops being trusted](p256-authorities.md) before it ends is said once more, counted to that day;
+- each certificate that matches a certificate alert, once per alert and certificate. A certificate that expired more than 30 days ago counts only if it was seen in use, or if a certificate authority's export declares a place for it. The message then says "Declared at" and not "Seen at". One that [stops being trusted](p256-authorities.md) before it ends is said once more, counted to that day. One that was [replaced](#when-a-certificate-counts-as-replaced) is not said;
 - each source that is failing, accepted nothing, was stopped or is out of date, once a day while it stays that way;
 - each diver that has gone silent, once a day while it stays silent.
 
@@ -133,3 +133,12 @@ The body is `{ "source": "COVE", "site", "siteName", "sentAt", "text", "items": 
 The address comes from the deployment's settings. Nobody using the console or sending an import can set or change it, and the API never returns it. COVE does not follow redirects from it. A send that fails is tried again on the next pass. Each item sent is written to the audit trail as "Sent an alert to the operator's address".
 
 COVE does not send email and does not create tickets. A receiver of your own can do either.
+
+## When a certificate counts as replaced
+
+A certificate stays in use at an address until a scan or traffic shows another one there more than **eight days** after this one was seen there last. Then its alert stops, and the counts on Certificates and Home and in the reports leave it out. It must be replaced at every address where it was seen. When it is seen again, it is in use again.
+
+- **Why not at once.** One address can present two certificates in turn: RSA and ECDSA side by side, or several machines behind one name during a rollout. Traffic shows both within minutes, and a scan every few hours shows both within a few runs. A file that a person uploads every week can show one this week and the other the next. Eight days cover that, with one day for a late upload.
+- **What it costs.** After a renewal, the old certificate still counts, and its alert can still fire, until the first sighting after those eight days.
+- **What counts as a sighting.** Scans and traffic. An authority's export states a place and saw nothing, so it replaces nothing. The time runs between sightings: where nobody looked since, nothing is replaced.
+- **What it does not cover.** Uploads more than eight days apart can still call one of two certificates replaced, until it is seen again.

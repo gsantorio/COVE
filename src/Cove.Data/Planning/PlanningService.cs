@@ -86,7 +86,8 @@ public sealed partial class PlanningService(CoveDbContext db, ISiteContext site,
 
     /// <summary>
     /// Records when to ask a supplier again. The date is the site's own plan and no part of what the supplier said. A letter that came
-    /// both ways, in the context file and in the owner template, is one statement, so both of its rows get the date.
+    /// both ways, in the context file and in the owner template, is one statement, so both of its rows get the date. What the same letter says
+    /// about another release is another statement, with a date of its own.
     /// </summary>
     public async Task SetFollowUpAsync(Guid statementId, FollowUpChange change, CancellationToken ct)
     {
@@ -96,17 +97,20 @@ public sealed partial class PlanningService(CoveDbContext db, ISiteContext site,
         if (shown.FollowUpDate != change.Was) throw WorkflowException.Conflict("stale_version", "The follow-up date changed after you read it. Read it again and retry.");
         if (shown.FollowUpDate == change.FollowUpDate) return;
 
-        bool Same(Guid id, string? product, string? reference) => id == statementId || (reference is not null && product is not null && ServiceConstraints.SameLetter(product, reference) == ServiceConstraints.SameLetter(shown.Product, shown.Reference));
+        bool Same(Guid id, string? product, string? release, string? reference) => id == statementId || (reference is not null && product is not null
+            && ServiceConstraints.SameLetter(product, reference) == ServiceConstraints.SameLetter(shown.Product, shown.Reference) && ServiceConstraints.SameRelease(release, shown.Release));
         var letter = shown.Reference;
-        foreach (var fact in (await db.EvidenceFacts.Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && (f.Id == statementId || (letter != null && f.Reference == letter))).ToListAsync(ct)).Where(f => Same(f.Id, f.Product, f.Reference)))
+        var facts = (await db.EvidenceFacts.Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && (f.Id == statementId || (letter != null && f.Reference == letter))).ToListAsync(ct)).Where(f => Same(f.Id, f.Product, f.Release, f.Reference)).ToList();
+        foreach (var fact in facts)
         {
             var said = JsonSerializer.Deserialize<SortedDictionary<string, string>>(fact.AttributesJson, Canonical.Json) ?? [];
             if (change.FollowUpDate is { } day) said[SupplierFollowUp.Attribute] = D(day);
             else said.Remove(SupplierFollowUp.Attribute);
             fact.AttributesJson = JsonSerializer.Serialize(said, Canonical.Json);
         }
-        foreach (var statement in (await db.SupplierStatements.Where(s => s.RetiredAt == null && (s.Id == statementId || (letter != null && s.Reference == letter))).ToListAsync(ct)).Where(s => Same(s.Id, s.Product, s.Reference)))
-            statement.FollowUpDate = change.FollowUpDate;
+        foreach (var statement in (await db.SupplierStatements.Where(s => s.RetiredAt == null && (s.Id == statementId || (letter != null && s.Reference == letter))).ToListAsync(ct)).Where(s => Same(s.Id, s.Product, s.Release, s.Reference)))
+            // A row that names no release would lend the date to the letter's other releases, so there the fact alone keeps it.
+            statement.FollowUpDate = facts.Count > 0 && statement.Release is null && shown.Release is not null ? null : change.FollowUpDate;
         var (before, after) = (shown.FollowUpDate is { } b ? D(b) : null, change.FollowUpDate is { } a ? D(a) : null);
         Audit("supplier.followUpSet", "supplier", statementId.ToString(), new { shown.Supplier, product = shown.Name, previousDate = before ?? "not set", newDate = after ?? "not set" });
         Log("supplier", shown.Name, "followUpDate", before, after, null);

@@ -152,6 +152,8 @@ public sealed class AuditRegisterTests
     public void The_protocol_register_says_purpose_and_place_and_counts_the_gaps()
     {
         var sections = AuditRegisters.Protocols(Protocols());
+        // Its figure can differ from the one on Home for older connections, so the table says why.
+        Assert.EndsWith("Home and Systems keep the verdict of the day a connection arrived, so for older connections the two can differ.", sections.Single(s => s.Key == "inUse").Note, StringComparison.Ordinal);
         var used = Table(sections, "inUse");
         Assert.Equal(("Payroll", "Pay staff on time (Clients to gateway)", "TLS_AES_128_GCM_SHA256", "payroll.example.test:443", "Yes"), (Cell(used, 0, "system"), Cell(used, 0, "purpose"), Cell(used, 0, "cipherSuite"), Cell(used, 0, "where"), Cell(used, 0, "quantumSafe")));
         // Nothing reported is not "no".

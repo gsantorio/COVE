@@ -5156,7 +5156,7 @@ export interface components {
             notAfter: string | null;
             /** @description Whole days from now; negative once expired. */
             daysToExpiry: number | null;
-            /** @description True once every place it was seen has since been seen without it: a newer certificate took its place. Never true for one that was seen nowhere. */
+            /** @description True once other certificates were seen at every place it was seen, more than eight days after it was seen there last. Until then it counts as in use, because one address can present two certificates in turn. False again when it is seen there again. Never true for one that was seen nowhere. */
             replaced: boolean;
             subjectKeyAlgorithm: string | null;
             subjectKeyBits: number | null;

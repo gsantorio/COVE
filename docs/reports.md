@@ -100,6 +100,7 @@ Each of these reports starts with what is missing, such as "Missing for 12 of 40
 
 - The `inventory` table of `federalInventory` holds no system name and no address, because the memo asks for identifiers only. Do not submit the tables `systems`, `modules` and `notJudged`: they hold names. `systems` says which reference is which system.
 - A reference such as `S-4F0C21A97B` is made from the ID of the system's service in the inventory, or of the system itself when it has no service. It stays the same from one report to the next, also when other systems are added or removed.
+- `protocolRegister` judges the key exchange of a connection with the list of methods of today, as the page Cryptographic uses does. Home, Systems and policies keep the verdict of the day it arrived. After an update of the list, such as when a draft is withdrawn, the figures of one period can differ until the older connections leave it.
 - `certificateRegister` holds certificates seen by scans and in traffic. The column "Known from" says "Declared, not seen in use" where only an authority's export names the place.
 - A key length is empty when no evidence states it. It never comes from the hash in an algorithm's name.
 - The owner template `designation` carries the items no scan can see: `fismaId`, `fips199`, `hvaId`, `softwareType`, `softwareVendor`, `hosting`, `cloudProvider`, `dataTypes`, `criticalFunction` and `mission`.

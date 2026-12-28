@@ -125,7 +125,7 @@ public sealed class ReadSideTests(CoveFixture fx)
             lab.Certificate(soon, "soon.example.test", Now.AddDays(5.5)),
             // Expired long ago and still on a server.
             lab.Certificate(forgotten, "forgotten.example.test", Ago(300)), .. lab.Seen(forgotten, "forgotten.example.test", Ago(1)),
-            lab.Certificate(replaced, "renewed.example.test", Now.AddDays(2)), .. lab.Seen(replaced, "renewed.example.test", Ago(9)), .. lab.Seen(next, "renewed.example.test", Ago(1)),
+            lab.Certificate(replaced, "renewed.example.test", Now.AddDays(2)), .. lab.Seen(replaced, "renewed.example.test", Ago(12)), .. lab.Seen(next, "renewed.example.test", Ago(1)),
             new CertificateAlert { Name = "Month", DaysBefore = 30, CreatedBy = "test", CreatedAt = Ago(1) },
         ]);
         var (firing, notices, listed) = await lab.RunAsync(async (sp, _) => (
@@ -220,19 +220,24 @@ public sealed class ReadSideTests(CoveFixture fx)
     /// </summary>
     private static readonly (string Case, string Says, string Replaced, string? Presented)[] InUse =
     [
-        ("one-scan-after-another", "scan A 9, scan B 1", "A", "B"),
-        ("only-exported-since", "scan A 5, export B 1", "", "A"),
-        ("only-exported", "export A 9, export B 1", "", null),
-        ("exported-then-scanned", "export A 9, scan B 1", "", "B"),
-        ("exported-after-it-left", "scan A 9, scan B 5, export A 1", "A", "B"),
-        ("only-traffic", "traffic A 9, traffic B 1", "A", "B"),
-        ("traffic-after-scan", "scan A 9, traffic B 1", "A", "B"),
-        ("scan-after-traffic", "traffic A 9, scan B 1", "A", "B"),
-        ("back-by-scan", "scan A 9, scan B 5, scan A 1", "B", "A"),
-        ("back-by-traffic", "scan A 9, scan B 5, traffic A 1", "B", "A"),
-        ("exported-and-in-traffic", "export A 1, traffic A 2, scan B 5", "B", "A"),
-        ("one-look", "scan A 1.006, scan B 1", "", "B"), // under nine minutes apart
-        ("two-looks", "scan A 1.008, scan B 1", "A", "B"), // over eleven
+        ("one-scan-after-another", "scan A 12, scan B 1", "A", "B"),
+        ("only-exported-since", "scan A 12, export B 1", "", "A"),
+        ("only-exported", "export A 12, export B 1", "", null),
+        ("exported-then-scanned", "export A 12, scan B 1", "", "B"),
+        ("exported-after-it-left", "scan A 12, scan B 3, export A 1", "A", "B"),
+        ("only-traffic", "traffic A 12, traffic B 1", "A", "B"),
+        ("traffic-after-scan", "scan A 12, traffic B 1", "A", "B"),
+        ("scan-after-traffic", "traffic A 12, scan B 1", "A", "B"),
+        ("back-by-scan", "scan A 19, scan B 12, scan A 1", "B", "A"),
+        ("back-by-traffic", "scan A 19, scan B 12, traffic A 1", "B", "A"),
+        ("exported-and-in-traffic", "export A 1, traffic A 2, scan B 12", "B", "A"),
+        ("one-look", "scan A 1.001, scan B 1", "", "B"), // a scan that returns both in one run
+        ("two-in-turn-in-traffic", "traffic A 4, traffic B 3, traffic A 2, traffic B 1", "", "B"),
+        ("two-in-turn-by-scan", "scan A 1.5, scan B 1.25, scan A 1.125, scan B 1", "", "B"),
+        ("two-in-turn-by-weekly-upload", "scan A 15, scan B 8, scan A 1", "", "A"),
+        ("renewed-this-week", "scan A 8.9, scan B 1", "", "B"), // within the margin of eight days
+        ("renewed-before", "scan A 9.1, scan B 1", "A", "B"),
+        ("nobody-looked-since", "scan A 40, scan B 39", "", "B"),
     ];
 
     [Fact]
@@ -273,17 +278,17 @@ public sealed class ReadSideTests(CoveFixture fx)
         var lab = await Lab.CreateAsync(fx);
         string[] names = ["next", "still scanned elsewhere", "only exported elsewhere", "gone everywhere", "authority", "leaf"];
         var sha = names.Select((name, i) => (name, Print: Sha(730_000 + i))).ToDictionary(x => x.name, x => x.Print);
-        var chain = lab.Seen(sha["authority"], "chain.example.test", Ago(9));
+        var chain = lab.Seen(sha["authority"], "chain.example.test", Ago(12));
         ((CertificateUse)chain[1]).Role = "intermediate";
         await lab.AddAsync(
         [
             .. names.Select(name => lab.Certificate(sha[name], name, Now.AddDays(60))),
-            .. lab.Seen(sha["still scanned elsewhere"], "a.example.test", Ago(9)), .. lab.Seen(sha["still scanned elsewhere"], "b.example.test", Ago(9)), .. lab.Seen(sha["next"], "a.example.test", Ago(1)),
+            .. lab.Seen(sha["still scanned elsewhere"], "a.example.test", Ago(12)), .. lab.Seen(sha["still scanned elsewhere"], "b.example.test", Ago(12)), .. lab.Seen(sha["next"], "a.example.test", Ago(1)),
             // Nobody looked at the second place, so nobody knows that it left.
-            .. lab.Seen(sha["only exported elsewhere"], "a.example.test", Ago(9)), .. Said(lab, "export", sha["only exported elsewhere"], "never-scanned.example.test", Ago(8)),
-            .. lab.Seen(sha["gone everywhere"], "a.example.test", Ago(9)), .. Said(lab, "traffic", sha["gone everywhere"], "c.example.test", Ago(9)), .. Said(lab, "traffic", sha["next"], "c.example.test", Ago(1)),
+            .. lab.Seen(sha["only exported elsewhere"], "a.example.test", Ago(12)), .. Said(lab, "export", sha["only exported elsewhere"], "never-scanned.example.test", Ago(8)),
+            .. lab.Seen(sha["gone everywhere"], "a.example.test", Ago(12)), .. Said(lab, "traffic", sha["gone everywhere"], "c.example.test", Ago(12)), .. Said(lab, "traffic", sha["next"], "c.example.test", Ago(1)),
             // Traffic names the server's own certificate alone. It does not say that the authority above it is gone.
-            .. chain, .. lab.Seen(sha["leaf"], "chain.example.test", Ago(9)), .. Said(lab, "traffic", sha["leaf"], "chain.example.test", Ago(1)),
+            .. chain, .. lab.Seen(sha["leaf"], "chain.example.test", Ago(12)), .. Said(lab, "traffic", sha["leaf"], "chain.example.test", Ago(1)),
         ]);
         var held = await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default));
         Assert.Equal(["gone everywhere"], held.Where(c => c.Replaced).Select(c => c.SubjectCommonName));
@@ -467,14 +472,14 @@ public sealed class ReadSideTests(CoveFixture fx)
             .. Enumerable.Range(0, InventoryQueries.MaxRows + 1).Select(i => Issued(i, "Corp Issuing CA", 30, 90)), Issued(800_000, "Corp Issuing CA", 900, 2000), lab.Certificate(Sha(800_001), "Corp Issuing CA", Now.AddDays(1000)),
             .. Enumerable.Range(900_000, 3).SelectMany(i => (object[])[Issued(i, "ISRG Root X1", 200, 365), .. lab.Seen(Sha(i), $"host-{i}.example.test", Ago(1))]),
             // Replaced, so its successor is what renews.
-            Issued(900_010, "ISRG Root X1", 200, 365), .. lab.Seen(Sha(900_010), "host-900000.example.test", Ago(9)),
+            Issued(900_010, "ISRG Root X1", 200, 365), .. lab.Seen(Sha(900_010), "host-900000.example.test", Ago(12)),
         ]);
         await SignedInAsync(lab, async (analyst, code) =>
         {
             var all = await analyst.GetAsync(code, "/api/v1/certificates");
             Assert.True(all.GetProperty("cut").GetBoolean());
             var ahead = all.GetProperty("publicLifetimes");
-            // The issuer is Let's Encrypt, whose own limit at the last step is 45 days: 9 renewals a year each.
+            // Let's Encrypt goes to 45 days before the last step for all, so nine renewals a year each and not eight.
             Assert.Equal((3, 3, 27), (ahead.GetProperty("certificates").GetInt32(), ahead.GetProperty("longer").GetInt32(), ahead.GetProperty("renewalsPerYear")[2].GetInt32()));
             Assert.Equal(3, Assert.Single(ahead.GetProperty("owners").EnumerateArray()).GetProperty("certificates").GetInt32());
         });

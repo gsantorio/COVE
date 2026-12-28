@@ -20,7 +20,9 @@ public static partial class AlgorithmRegistry
 
     /// <summary>
     /// The class that counts. A post-quantum algorithm that is broken, or a draft that a standard has replaced, is not quantum-safe: it counts
-    /// as classical does. Every number and every verdict in one word goes through here, so no two pages can disagree.
+    /// as classical does. Every number and every verdict in one word goes through here.
+    /// A connection keeps the answer of the day it arrived: Home, Systems and policies read that one. The cryptographic uses and the register of
+    /// protocols ask again with the list of today, so after a change of the list the two can differ for older connections, and both say so.
     /// </summary>
     public static string Verdict(string classification, bool weak) => weak && IsPqSelection(classification) ? CryptoClass.Classical : classification;
 

@@ -586,6 +586,10 @@ function CryptoUses() {
           ) : (
             <>
               <Total count={items.length} one="distinct use" />
+              <p className="text-sm text-muted">
+                Judged with the current list of methods. Home and Systems keep the verdict of the day a connection
+                arrived, so older connections can differ.
+              </p>
               <DataTable
                 name="Cryptographic uses table"
                 columns={CRYPTO_COLUMNS}

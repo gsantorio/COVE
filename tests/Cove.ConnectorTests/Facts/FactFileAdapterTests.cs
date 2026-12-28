@@ -404,7 +404,7 @@ public class TunnelTemplateTests
     [InlineData("usesPresharedKey", "correct horse")]
     [InlineData("postQuantumPresharedKey", "correct horse")]
     [InlineData("tunnelName", "0123456789abcdef0123456789abcdef")]
-    [InlineData("keyExchange", "UExBTlRFRFBMQU5URURQTEFOVEVE==")]
+    [InlineData("keyExchange", "AAAABBBBAAAABBBBAAAABBBBAAAA==")]
     [InlineData("integrity", "0123456789abcdef0123456789abcdef")]
     public async Task A_key_typed_into_another_column_refuses_the_row_and_is_not_repeated(string attribute, string value)
     {

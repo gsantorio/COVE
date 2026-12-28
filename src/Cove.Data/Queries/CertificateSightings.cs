@@ -17,11 +17,23 @@ internal sealed class CertificateSighting
 internal sealed record SeenCertificate(string Hostname, int Port, string Sha256, DateTimeOffset? At);
 
 /// <summary>
-/// The one rule of which certificate is in use at a place, a host and port: the one that a source saw there last, in a scan or in traffic.
+/// The one rule of which certificates are in use at a place, a host and port: every one that a source saw there, in a scan or in traffic, until
+/// others were seen there without it for longer than <see cref="Alternation"/>. Where a page names one certificate, it is the one seen last.
 /// An export that names a certificate there saw nothing. It neither shows that the certificate is there nor that another one left.
 /// </summary>
 internal static class CertificateSightings
 {
+    /// <summary>
+    /// How long a certificate stays in use at a place after its last sighting there while another one is seen. One address can present two in turn:
+    /// an RSA and an ECDSA certificate side by side, or several machines behind one name during a rollout. The slowest source sets the
+    /// length. Traffic shows both within minutes and a scan within a few runs, some hours apart; a file that a person uploads once a week shows one
+    /// certificate a week, so the other one is seven days old by then. The eighth day is for an upload that comes late.
+    /// The price: a renewed certificate counts, and its alert goes on, for up to eight days or until the first sighting after them. A missing
+    /// alert for a certificate still in use costs more. The time runs between sightings and not to today: where nobody looks, nothing is replaced.
+    /// shortcut: uploads that are further apart, or that find the same one of two twice in a row, still call the other one replaced until it is seen again.
+    /// </summary>
+    public static readonly TimeSpan Alternation = TimeSpan.FromDays(8);
+
     /// <summary>Whether a source saw the certificate there, and did not only state it.</summary>
     public static bool IsSeen(string evidenceState) => evidenceState is EvidenceState.Observed or EvidenceState.Tested;
 
