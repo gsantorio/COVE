@@ -474,7 +474,8 @@ public sealed class ReadSideTests(CoveFixture fx)
             var all = await analyst.GetAsync(code, "/api/v1/certificates");
             Assert.True(all.GetProperty("cut").GetBoolean());
             var ahead = all.GetProperty("publicLifetimes");
-            Assert.Equal((3, 3, 24), (ahead.GetProperty("certificates").GetInt32(), ahead.GetProperty("longer").GetInt32(), ahead.GetProperty("renewalsPerYear")[2].GetInt32()));
+            // The issuer is Let's Encrypt, whose own limit at the last step is 45 days: 9 renewals a year each.
+            Assert.Equal((3, 3, 27), (ahead.GetProperty("certificates").GetInt32(), ahead.GetProperty("longer").GetInt32(), ahead.GetProperty("renewalsPerYear")[2].GetInt32()));
             Assert.Equal(3, Assert.Single(ahead.GetProperty("owners").EnumerateArray()).GetProperty("certificates").GetInt32());
         });
     }

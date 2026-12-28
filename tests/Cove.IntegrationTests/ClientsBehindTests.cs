@@ -170,7 +170,9 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         await ConnectAsync("behind-inventory", "cmdb.snapshot");
         await SendAsync("behind-inventory", Cmdb(), complete: true);
         await ConnectAsync("behind-cloudtrail", "aws.cloudtrail");
-        var fixture = File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures/cloudtrail/cloudtrail.json"));
+        // An account number of this test's own: the key lists of another test name the fixture's, in key ARNs, where it belongs.
+        const string Account = "777788889999";
+        var fixture = File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures/cloudtrail/cloudtrail.json")).Replace("111122223333", Account, StringComparison.Ordinal);
         var run = await SendAsync("behind-cloudtrail", fixture, expect: "partial");
         // Eight calls: one repeated within its hour, one that a service of AWS made.
         Assert.Equal((6, 1, 1), (Number(run.GetProperty("counts"), "accepted"), Number(run.GetProperty("counts"), "duplicate"), Number(run.GetProperty("counts"), "rejected")));
@@ -196,20 +198,22 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         await using (var command = new Npgsql.NpgsqlCommand("SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')", connection))
         await using (var reader = await command.ExecuteReaderAsync())
             while (await reader.ReadAsync()) tables.Add(reader.GetString(0));
-        async Task<long> HoldingAsync(string text)
+        // The tables that hold the text, so that a failure names where it is.
+        async Task<List<string>> HoldingAsync(string text)
         {
-            var total = 0L;
+            var holding = new List<string>();
             foreach (var table in tables)
             {
                 await using var command = new Npgsql.NpgsqlCommand($"SELECT count(*) FROM {table} t WHERE t::text ILIKE @text", connection);
                 command.Parameters.AddWithValue("text", $"%{text}%");
-                total += (long)(await command.ExecuteScalarAsync())!;
+                if ((long)(await command.ExecuteScalarAsync())! > 0) holding.Add(table);
             }
-            return total;
+            return holding;
         }
-        Assert.True(await HoldingAsync("kms.us-west-2.amazonaws.com") > 0);
-        Assert.Equal(0, await HoldingAsync("PLANTED"));
-        Assert.Equal(0, await HoldingAsync("111122223333"));
+        Assert.NotEmpty(await HoldingAsync("kms.us-west-2.amazonaws.com"));
+        Assert.Empty(await HoldingAsync("PLANTED"));
+        Assert.Contains(Account, fixture, StringComparison.Ordinal);
+        Assert.Empty(await HoldingAsync(Account));
         Assert.DoesNotContain(Directory.GetFiles(fx.Options.EvidenceStore.DirectoryPath!, "*", SearchOption.AllDirectories), path => File.ReadAllText(path).Contains("PLANTED", StringComparison.Ordinal));
     }
 }
