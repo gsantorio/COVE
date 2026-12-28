@@ -68,9 +68,35 @@ describe('the suppliers that hold up work', () => {
     expect(row).toHaveTextContent('Date has passed');
     expect(row).toHaveTextContent('Will not support it');
     expect(row).toHaveTextContent('Was due Nov 15');
+    expect(screen.getByText('Overdue for an answer: Late Ltd.')).toBeVisible();
     // One service, however many of its products wait for this supplier.
     expect(within(row).getAllByRole('link', { name: 'Shop' })).toHaveLength(1);
     expect(screen.getByText('2 more statements name a product that no service on record uses.')).toBeVisible();
+  });
+
+  it('names who is overdue for an answer, and lets the plan set the day to ask again', async () => {
+    const { user, requests } = renderApp('/boms?site=west');
+    const row = await rowOf('Example Gateway Vendor');
+    expect(screen.queryByText(/^Overdue for an answer/)).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Set when to ask Example Gateway Vendor again' }));
+    const panel = await screen.findByRole('dialog');
+    const day = within(panel).getByLabelText(/^Ask about .* again on/);
+    await user.clear(day);
+    await user.type(day, '2026-11-30');
+    await user.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect(await within(panel).findByText('Choose today or a later day')).toBeVisible();
+    await user.clear(day);
+    await user.type(day, '2027-04-02');
+    await user.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect(await within(panel).findByText('Saved: Apr 2, 2027.')).toBeVisible();
+    expect(requests.filter(({ url }) => url.endsWith('/follow-up'))).toHaveLength(1);
+    expect(await rowOf('Example Gateway Vendor')).toHaveTextContent('Apr 2, 2027');
+  });
+
+  it('gives a reader without the right to the plan no button to it', async () => {
+    renderApp('/boms?site=west', { user: 'reviewer.west' });
+    await rowOf('Example Gateway Vendor');
+    expect(screen.queryByRole('button', { name: /^Set when to ask/ })).not.toBeInTheDocument();
   });
 
   it('claims nothing where nothing is on record', async () => {

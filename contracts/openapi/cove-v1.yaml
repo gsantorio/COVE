@@ -829,6 +829,21 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/SuppliersWaiting' } } } }
         '403': { $ref: '#/components/responses/Problem' }
+  /suppliers/{id}/follow-up:
+    put:
+      tags: [inventory]
+      operationId: setSupplierFollowUp
+      description: "Requires `plan.write` and `detail.read` (analyst, serviceOwner, dataSteward). Sets or takes away the day to ask a supplier again; `id` is the statement in `/suppliers` or `/suppliers/waiting`. The date is this site's plan, not part of what the supplier said. It stands when the same statement is delivered again, until the file brings another answer or another date. Audited with the old and the new date. 404; 409 `stale_version`; 422 `invalid_date`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FollowUpChange' } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/SuppliersWaiting' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /crypto-uses:
     get:
       tags: [inventory]
@@ -4071,6 +4086,12 @@ components:
         total: { type: integer }
         withoutService: { type: integer, description: "Statements that would hold work up, about products that no service on record uses. They are not in `items`." }
         purchaseClause: { type: string, description: "A starting point for a purchase clause, the same for every site. Not legal advice." }
+    FollowUpChange:
+      type: object
+      required: [followUpDate, was]
+      properties:
+        followUpDate: { type: [string, 'null'], format: date, description: "Today or later. Null takes the date away." }
+        was: { type: [string, 'null'], format: date, description: "The date you read. 409 when it is another one by now." }
     SupplierWait:
       type: object
       required: [supplier, latestDate, products, request]

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Cove.Data.Policy;
 using Cove.Domain.Entities;
+using Cove.Domain.Normalized;
 using Cove.Domain.Planning;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +24,9 @@ public sealed record GoalDraft(string? Name, string? Measure, Guid? ProfileId, s
 /// <param name="Date">A year ("2035") or a day ("2035-06-30"). Null takes the date away.</param>
 /// <param name="Version">The version last read, 0 when no date was ever set.</param>
 public sealed record ThreatDateChange(string? Date, string? Basis, int? Version);
+/// <param name="FollowUpDate">Null takes the date away.</param>
+/// <param name="Was">The date the person saw, so that a change by somebody else is not lost.</param>
+public sealed record FollowUpChange(DateOnly? FollowUpDate, DateOnly? Was);
 public sealed record UpgradeCreate(string Key, string Title, string? Product, string? TargetRelease, string? OwnerName);
 public sealed record ConsumerRequest(Guid ServiceId, DateTimeOffset? WindowStart, DateTimeOffset? WindowEnd, string? OwnerName, string? Note);
 public sealed record BudgetLineCreate(string Key, string Period, string Category, string Description, decimal? Hours, decimal? Rate, decimal? Amount, string Currency, Guid? MilestoneId, Guid? UpgradeId, Guid? ServiceId, string? Basis);
@@ -78,6 +83,35 @@ public sealed partial class PlanningService(CoveDbContext db, ISiteContext site,
     // ---------- Threat date (FR-22) ----------
 
     private const int LastThreatYear = 2100;
+
+    /// <summary>
+    /// Records when to ask a supplier again. The date is the site's own plan and no part of what the supplier said. A letter that came
+    /// both ways, in the context file and in the owner template, is one statement, so both of its rows get the date.
+    /// </summary>
+    public async Task SetFollowUpAsync(Guid statementId, FollowUpChange change, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var shown = (await ServiceConstraints.StatementsAsync(db, today, ct)).Find(s => s.Id == statementId && s.Kind == FactKinds.SupplierResponse) ?? throw WorkflowException.NotFound("Supplier statement");
+        if (change.FollowUpDate < today) throw WorkflowException.Invalid("invalid_date", "The follow-up date must be today or later.");
+        if (shown.FollowUpDate != change.Was) throw WorkflowException.Conflict("stale_version", "The follow-up date changed after you read it. Read it again and retry.");
+        if (shown.FollowUpDate == change.FollowUpDate) return;
+
+        bool Same(Guid id, string? product, string? reference) => id == statementId || (reference is not null && product is not null && ServiceConstraints.SameLetter(product, reference) == ServiceConstraints.SameLetter(shown.Product, shown.Reference));
+        var letter = shown.Reference;
+        foreach (var fact in (await db.EvidenceFacts.Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && (f.Id == statementId || (letter != null && f.Reference == letter))).ToListAsync(ct)).Where(f => Same(f.Id, f.Product, f.Reference)))
+        {
+            var said = JsonSerializer.Deserialize<SortedDictionary<string, string>>(fact.AttributesJson, Canonical.Json) ?? [];
+            if (change.FollowUpDate is { } day) said[SupplierFollowUp.Attribute] = D(day);
+            else said.Remove(SupplierFollowUp.Attribute);
+            fact.AttributesJson = JsonSerializer.Serialize(said, Canonical.Json);
+        }
+        foreach (var statement in (await db.SupplierStatements.Where(s => s.RetiredAt == null && (s.Id == statementId || (letter != null && s.Reference == letter))).ToListAsync(ct)).Where(s => Same(s.Id, s.Product, s.Reference)))
+            statement.FollowUpDate = change.FollowUpDate;
+        var (before, after) = (shown.FollowUpDate is { } b ? D(b) : null, change.FollowUpDate is { } a ? D(a) : null);
+        Audit("supplier.followUpSet", "supplier", statementId.ToString(), new { shown.Supplier, product = shown.Name, previousDate = before ?? "not set", newDate = after ?? "not set" });
+        Log("supplier", shown.Name, "followUpDate", before, after, null);
+        await db.SaveChangesAsync(ct);
+    }
 
     /// <summary>Records what the site assumes from now on. The earlier dates stay, so a past view can show the one that applied then.</summary>
     public async Task SetThreatDateAsync(ThreatDateChange change, CancellationToken ct)

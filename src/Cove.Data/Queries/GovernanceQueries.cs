@@ -25,7 +25,7 @@ public sealed class GovernanceQueries(CoveDbContext db, ISiteContext site)
         ["exports"] = ["report.", "bom.", "cbom.", "plan.", "traffic."],
         ["sources"] = ["connector.", "diver.", "import.", "offline.", "assistant.", "codeScan.", "codeHost.", "codeUploadKey."],
         ["decisions"] = ["workItem.", "exception.", "scopeExclusion.", "policy.", "match.", "asset.", "snapshot."],
-        ["planning"] = ["obligation.", "responsibility.", "priority.", "milestone.", "goal.", "upgrade.", "budget.", "notices.", "threatDate."],
+        ["planning"] = ["obligation.", "responsibility.", "priority.", "milestone.", "goal.", "upgrade.", "budget.", "notices.", "threatDate.", "supplier."],
         ["alerts"] = ["certificate_alert."],
         ["retention"] = ["retention."],
     };

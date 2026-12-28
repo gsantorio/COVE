@@ -1396,6 +1396,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suppliers/{id}/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Requires `plan.write` and `detail.read` (analyst, serviceOwner, dataSteward). Sets or takes away the day to ask a supplier again; `id` is the statement in `/suppliers` or `/suppliers/waiting`. The date is this site's plan, not part of what the supplier said. It stands when the same statement is delivered again, until the file brings another answer or another date. Audited with the old and the new date. 404; 409 `stale_version`; 422 `invalid_date`. */
+        put: operations["setSupplierFollowUp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/crypto-uses": {
         parameters: {
             query?: never;
@@ -5572,6 +5589,18 @@ export interface components {
             withoutService: number;
             /** @description A starting point for a purchase clause, the same for every site. Not legal advice. */
             purchaseClause: string;
+        };
+        FollowUpChange: {
+            /**
+             * Format: date
+             * @description Today or later. Null takes the date away.
+             */
+            followUpDate: string | null;
+            /**
+             * Format: date
+             * @description The date you read. 409 when it is another one by now.
+             */
+            was: string | null;
         };
         SupplierWait: {
             supplier: string;
@@ -10351,6 +10380,39 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+        };
+    };
+    setSupplierFollowUp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpChange"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppliersWaiting"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     listCryptoUses: {
