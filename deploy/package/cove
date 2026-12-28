@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Day-to-day commands for this COVE installation. Run './cove' to list them.
 set -euo pipefail
+START="$PWD"   # a file named on the command line is meant from here
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 DIR="$PWD"
 [ -f .env ] || { echo "cove: this folder holds no installation (no .env). Run install.sh from the package." >&2; exit 1; }
 PATH="$DIR/bin:$PATH"
 setting() { sed -n "s/^$1=//p" .env | head -1 | sed "s/^'\(.*\)'$/\1/"; }
 MODE="$(setting COVE_MODE)"
+ADDRESS="$(setting COVE_NODE_ADDRESS)"
+NODE="$(setting COVE_NODE)"   # first (of several machines), joined, or nothing for an installation of one machine
+# shellcheck disable=SC2034 # read by tools/lib/node.sh
+APP_IMAGE="$(setting COVE_APP_IMAGE)"
 die() { echo "cove: $*" >&2; exit 1; }
 health() { local port; port="$(setting COVE_HEALTH_PORT)"; printf '127.0.0.1:%s' "${port:-$(setting COVE_HTTP_PORT)}"; }
 app() { docker compose exec -T api dotnet /app/api/Cove.Api.dll "$@"; }
@@ -38,17 +43,111 @@ provider_says() { # reason code -> what to do, in plain words
     *) echo "COVE could not check it. Look for 'Sign-in at' in: ./cove logs api" ;;
   esac
 }
+first_only() { # what : stops on a machine that joined
+  [ "$NODE" != joined ] || die "$1 belongs on the first machine, which holds the database ($(setting COVE_DB_HOSTS)). Run it there."
+}
 own_database() { # what : stops when the database is the site's own, or a tool is missing
   local t
+  first_only "$1"
   [ "$(setting COVE_DATABASE)" != external ] || die "COVE uses your own PostgreSQL here, so $1 is done with your own tools: docs/operations/backup-restore.md, 'With your own PostgreSQL'."
   for t in jq openssl tar sha256sum; do command -v "$t" >/dev/null || die "$t is needed for $1 and was not found."; done
+}
+
+# --- Several machines (docs/operations/several-machines.md). A node is a machine that runs COVE. ---
+access() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh access; }   # applies nodes/machines
+several_only() {
+  first_only "'cove node'"
+  [ "$NODE" = first ] || die "this is an installation of one machine. To let others join, run './install.sh --reconfigure' from the package and choose 'the first of several'."
+  # shellcheck source=deploy/package/tools/lib/node.sh
+  source tools/lib/node.sh
+}
+invited() { grep -qF "$1 " nodes/machines; }   # every line starts with an address; -F: its dots are dots
+carry() { # folder, name -> the file as one line of the join file
+  local content; content="$(base64 -w0 "$1/$2")" && [ -n "$content" ] || { echo "cove: $DIR/$1/$2 cannot be read or is empty." >&2; return 1; }
+  echo "FILE $1 $2 $content"
+}
+join_content() { # address -> what the machine there needs, and no more: never the administrator's or the migrator's password
+  local key f
+  echo "VERSION=$(setting COVE_VERSION)"
+  echo "ADDRESS=$1"
+  echo "EXPIRES=$(($(date +%s) + 86400))"
+  for key in COVE_HOST_NAME COVE_HTTPS_PORT COVE_DB_HOSTS COVE_TLS COVE_OIDC_AUTHORITY COVE_OIDC_CLIENT_ID COVE_OIDC_AUDIENCE; do echo "$key=$(setting $key)"; done
+  echo "COVE_DB_PORT=$(setting COVE_DB_LISTEN_PORT)"
+  echo "COVE_DB_NAME=cove"
+  echo "COVE_DB_USER=cove_service"
+  carry secrets cove_db_password && carry nodes ca.crt || return 1
+  if [ "$(setting COVE_TLS)" = site ]; then carry secrets tls_certificate && carry secrets tls_key || return 1; fi
+  if [ -s secrets/oidc_client_secret ]; then carry secrets oidc_client_secret || return 1; fi
+  for f in trusted-ca/* connection-keys/*; do
+    [ -s "$f" ] || continue
+    if ! [[ "${f##*/}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then echo "cove: WARNING: $f is not in the join file, because of its name. Copy it by hand." >&2; continue; fi
+    carry "${f%%/*}" "${f##*/}" || return 1
+  done
+}
+node_invite() {
+  local address="" out="" code
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --address) address="${2:-}"; shift 2 || die "--address needs an address." ;;
+      --out) out="${2:-}"; shift 2 || die "--out needs a file." ;;
+      *) die "usage: ./cove node invite --address ADDRESS [--out FILE]" ;;
+    esac
+  done
+  [ -n "$address" ] || die "usage: ./cove node invite --address ADDRESS [--out FILE]. ADDRESS is the new machine's own, for example 192.0.2.12."
+  is_ipv4 "$address" || die "$address is not an IPv4 address of a machine, for example 192.0.2.12."
+  [ "$address" != "$(setting COVE_NODE_ADDRESS)" ] || die "$address is this machine."
+  [ -n "$out" ] || out="cove-join-$address.join"
+  case "$out" in /*) ;; *) out="$START/$out" ;; esac
+  [ ! -e "$out" ] || die "$out exists already. Remove it, or name another file with --out."
+  [ -n "$(docker compose ps -q --status running db)" ] || die "the database is not running. Start COVE first: ./cove start"
+  code="$(join_code)" || die "the system gave no random numbers."
+  ( umask 077; set -o noclobber; join_content "$address" | join_seal "$(join_code_clean "$code")" "$(setting COVE_VERSION)" > "$out" ) \
+    || { rm -f "$out"; die "could not write $out."; }
+  if ! invited "$address"; then echo "$address $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> nodes/machines; fi
+  if ! access; then
+    rm -f "$out"; die "the database did not take the new address. Nothing was handed out. See './cove logs db', then try again."
+  fi
+  cat <<TEXT
+The join file for $address: $out
+The code that opens it:     $code
+
+This code is shown only now, and is kept nowhere. Carry it by another way than the file.
+On $address, in the unpacked package of COVE $(setting COVE_VERSION):
+
+  ./install.sh --join $(basename "$out")
+
+The file can be used until $(date -u -d '+24 hours' '+%Y-%m-%d %H:%M' 2>/dev/null || echo 'this time tomorrow') UTC. From now on the database accepts connections from $address.
+If that machine will not join after all: ./cove node remove --address $address
+TEXT
+}
+node_list() {
+  local address since connected count
+  if ! connected="$(docker compose exec -T db psql -X -q -A -t -U postgres -d postgres -c "SELECT host(client_addr) FROM pg_stat_activity WHERE usename = 'cove_service' AND client_addr IS NOT NULL" 2>/dev/null)"; then die "the database does not answer. See './cove status'."; fi
+  printf '%-16s  %-21s  %s\n' ADDRESS INVITED NOW
+  printf '%-16s  %-21s  %s\n' "$(setting COVE_NODE_ADDRESS)" "-" "this machine, with the database"
+  while read -r address since; do
+    [ -n "$address" ] || continue
+    count="$(grep -cxF "$address" <<< "$connected" || true)"
+    printf '%-16s  %-21s  %s\n' "$address" "$since" "$([ "$count" -gt 0 ] && echo "connected ($count connections)" || echo "not connected")"
+  done < nodes/machines
+}
+node_remove() {
+  local address="${2:-}"
+  [ "${1:-}" = --address ] && [ -n "$address" ] || die "usage: ./cove node remove --address ADDRESS"
+  invited "$address" || die "$address is not an invited machine. './cove node list' shows them."
+  # Written in place: the database container has this folder, and the file keeps its mode.
+  awk -v a="$address" '$1 != a' nodes/machines > nodes/machines.new && mv nodes/machines.new nodes/machines
+  chmod 644 nodes/machines
+  access || die "$address is off the list, but the database did not take the change yet. Restart it now: ./cove compose restart db"
+  echo "The database no longer accepts $address, and its open connections are closed."
+  echo "Take that machine out of your load balancer or DNS. Then remove COVE there: $DIR/cove uninstall"
 }
 
 own_accounts() { [ "$MODE" != sample ] || die "this installation holds the sample data and uses its built-in accounts."; }
 
 usage() {
   cat <<USAGE
-COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE)
+COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) echo ", the first of several machines" ;; joined) echo ", joined: the database is on $(setting COVE_DB_HOSTS)" ;; esac))
 
   ./cove status              what is running, and whether COVE answers
   ./cove start | stop | restart
@@ -61,12 +160,17 @@ COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE)
   ./cove sample-data         load the made-up sample again (sample mode only)
   ./cove backup --out DIR --key KEY.pem    database and files with one cutoff (docs/operations/backup-restore.md)
   ./cove restore --in DIR --public-key KEY.pub    put a backup in place of what is here now
+  ./cove node invite --address A [--out FILE]   let another machine join: a join file and its code
+  ./cove node list           the machines that may use this database, and which are connected now
+  ./cove node remove --address A                take a machine out again
   ./cove support             collect versions, states and recent logs into one file to send with a question
   ./cove uninstall [--delete-data]
   ./cove compose ...         any other docker compose command for this installation
 
 To update COVE or change its settings, run install.sh from a package (add --reconfigure to change settings).
 USAGE
+  [ "$NODE" != joined ] || echo "
+This machine joined. backup, restore, setup-code and node belong on the first machine."
 }
 
 case "${1:-}" in
@@ -93,6 +197,7 @@ case "${1:-}" in
   grant)
     own_accounts; shift; app grant "$@" ;;
   setup-code | reset-root | tls-reset)
+    [ "$1" != setup-code ] || first_only "the setup code"
     own_accounts; app "$@" ;;
   requeue)
     shift; app requeue "$@" ;;
@@ -102,7 +207,17 @@ case "${1:-}" in
   backup)
     own_database "a backup"; shift; tools/backup.sh "$@" ;;
   restore)
-    own_database "a restore"; shift; tools/restore.sh "$@" ;;
+    own_database "a restore"; shift
+    [ ! -s nodes/machines ] || echo "Stop COVE on the other machines first (./cove stop), and start it there when the restore is done (./cove start)."
+    tools/restore.sh "$@" ;;
+  node)
+    several_only
+    case "${2:-}" in
+      invite) shift 2; node_invite "$@" ;;
+      list) node_list ;;
+      remove) shift 2; node_remove "$@" ;;
+      *) die "usage: ./cove node invite --address A [--out FILE] | list | remove --address A" ;;
+    esac ;;
   answers) ready "$(health)" 2>/dev/null ;;   # for scripts: exit 0 when COVE answers
   support)
     out="${2:-$DIR/cove-support-$(date -u +%Y%m%dT%H%M%SZ).tar.gz}"; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -121,6 +236,15 @@ case "${1:-}" in
     echo "It holds settings, container states and recent logs. COVE keeps passwords and keys out of its logs, but the"
     echo "logs can name your machines and sites. Read the files before you send them to anyone." ;;
   uninstall)
+    if [ "$NODE" = joined ]; then
+      [ -z "${2:-}" ] || die "a machine that joined holds no records, so there is no data to delete here. './cove uninstall' removes this machine and nothing else."
+      docker compose down -v --remove-orphans
+      cd /; rm -rf "$DIR"
+      echo "COVE is gone from this machine, with its copy of the settings and passwords. All records are on the first machine, untouched."
+      echo "Take this machine out of your load balancer or DNS, and on the first machine run: ./cove node remove --address $ADDRESS"
+      exit 0
+    fi
+    if [ "${2:-}" = --delete-data ] && [ -s nodes/machines ]; then echo "Other machines use this database. They stop working too: ./cove node list"; fi
     if [ "${2:-}" = --delete-data ]; then
       printf 'This deletes every record, report and setting of this installation. Type delete to go on: '
       IFS= read -r reply; [ "$reply" = delete ] || die "nothing was changed."

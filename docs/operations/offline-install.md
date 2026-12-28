@@ -1,6 +1,6 @@
 # Installing COVE without internet
 
-One command installs COVE on one Linux machine from a package that carries everything it needs. Nothing is downloaded.
+One command installs COVE on a Linux machine from a package that carries everything it needs. More machines can join later: see [COVE on several machines](several-machines.md). Nothing is downloaded.
 
 An installed COVE calls nothing on the internet by itself. It calls only what someone sets up in it: sign-in providers, sources, an address for alerts, [COVE AI](cove-ai.md) and [code hosts](code-hosts-and-pipelines.md). In a closed network, leave out what is outside it. A GitLab or GitHub Enterprise Server inside the network works.
 
@@ -8,6 +8,8 @@ An installed COVE calls nothing on the internet by itself. It calls only what so
 
 - **On a machine with no network at all**, with `install` on Docker 25 and Docker 29, and `sample` on Docker 29: install, first launch with the setup code, sign out and in with the password, run the installer again, back up, remove everything, install again, and restore the backup. Accounts, passwords and even an open session came back with it. `install` was tested on the machine alone and, over HTTPS with the certificate COVE makes, for other computers.
 - **Updating 0.2.0 in place**, for `sample`, for `empty` (on its own machine only, and open to others) and for `production`. Every table kept its rows, and passwords and settings stayed. A backup of 0.2.0 was restored into the updated installation (`sample` and `empty`).
+- **Updating 0.8.0 in place**, and making it the first of several machines in the same run. The import, a report, the administrator's password and an open session were there afterwards, and a backup of 0.8.0 was restored into it.
+- **Several machines**, simulated on one host with Docker 25 and Docker 29: see [COVE on several machines](several-machines.md).
 - **In a browser, with a test identity provider** (Keycloak): the Setup page, sign out and in, adding the provider in the console, giving a group a role, and signing in through it. Also a provider from the answers file: in a fresh installation, added later with `--reconfigure`, with a PostgreSQL of the site's own over an encrypted connection, and after the update of a 0.2.0 `production`.
 - **The server certificate:** one from a test authority, chosen in the console, came back after a backup and a restore into a fresh installation. `./cove tls-reset` went back to the installer's.
 - The installer stops at a folder of COVE 0.1.0 and changes nothing in it. The check of the package accepts the right public key, and refuses another key and a changed file.
@@ -51,7 +53,8 @@ The questions:
 
 | Question | Answer |
 |---|---|
-| Which one? | `sample` for a look around with made-up data, `install` for your own use |
+| Which one? | `sample` for a look around with made-up data, `install` for your own use, `join` to add this machine to a COVE that already runs |
+| One machine or several? | Only for `install`. Enter for one machine. `several` if [more machines](several-machines.md) will join; then the installer also asks for this machine's own address |
 | Name or address | Only for `install`. Enter keeps COVE to this machine. Give a name or an address to let other computers in |
 | Certificate file | Only if other computers may come in. Enter lets COVE make one itself |
 
@@ -65,6 +68,10 @@ The installer checks the package's files and the machine, loads the images, crea
 Each run of `./cove setup-code` prints a new code, and only the newest one works, once. It is in no file and no log. If you lost it before you used it, `/opt/cove/cove setup-code` gives another. Keep the root administrator's password safe; if it is lost, `/opt/cove/cove reset-root` on this machine gives a new temporary one. Use that command too if someone who knows the username keeps guessing: then a sign-in from a new browser can be held up, but the temporary password still works.
 
 To check a signed package against the release's public key first, carry the key by another route than the package and run `./install.sh verify --public-key cove-0.9.0-release-public-key.pem`. It must print `signature: ok` and `checksums: ok`. `./install.sh check` checks the machine and the package and changes nothing.
+
+## Several machines
+
+COVE can run on two or more machines at one common address, to share the load or to have a spare. The first machine holds the database, and the others join it with a file and a code. You bring the load balancer or DNS. [COVE on several machines](several-machines.md) has the steps and the limits. An installation of one machine can become the first of several later, with `./install.sh --reconfigure`.
 
 ## The two ways to run
 
@@ -158,6 +165,7 @@ Everything lives in one folder, `/opt/cove` unless you chose another. `./cove` t
 | `./cove requeue ...` | Run imports or reports again that COVE set aside after five failed attempts. See `docs/runbooks/growing-queues.md` |
 | `./cove backup --out DIR --key KEY.pem` | A backup of the database, the files and the key ring, signed with your key. See [Backup and restore](backup-restore.md) |
 | `./cove restore --in DIR --public-key KEY.pub` | Put a backup in place of what is here now. It asks first |
+| `./cove node invite`, `node list`, `node remove` | Let other machines join, see them, shut one out. See [COVE on several machines](several-machines.md) |
 | `./cove support` | One file with versions, states and recent logs, to send with a question. Read it first: logs can name your machines |
 | `./cove uninstall` | Remove the containers. Data and settings stay; `./install.sh` brings COVE back |
 | `./cove uninstall --delete-data` | Remove everything, after you type `delete` |
@@ -235,7 +243,7 @@ The installer prints the last lines of whichever part failed. The full output is
 | "The setup code is wrong" | It was typed wrong, used already, or a newer one was asked for | `./cove setup-code` gives a new one |
 | The installer ends with `NOT WORKING YET`, or sign-in returns to COVE with a reason | COVE cannot reach or does not trust the identity provider, or the issuer address is wrong | The message says which. The provider's name must resolve through DNS inside Docker; a line in `/etc/hosts` is not enough. A private certificate authority goes into [`trusted-ca/`](#certificates-of-your-own-authority). Then wait half a minute, because COVE does not ask a failing provider more often. `./cove status` checks again |
 | "neither your account (…) nor a group you are in has a role" | Nobody was granted a role, or the group value differs | The message shows the account ID. See [Sign-in and first access](sign-in.md) |
-| Containers cannot read their files; Docker uses SELinux | Files lack the container label | `chcon -R -t container_file_t /opt/cove/secrets /opt/cove/trusted-ca /opt/cove/connection-keys /opt/cove/dbsetup.sh`, then `./cove start`. Not tested |
+| Containers cannot read their files; Docker uses SELinux | Files lack the container label | `chcon -R -t container_file_t /opt/cove/secrets /opt/cove/trusted-ca /opt/cove/connection-keys /opt/cove/nodes /opt/cove/dbsetup.sh /opt/cove/dbshare.sh`, then `./cove start`. Not tested |
 
 ## What is on the machine
 
@@ -245,10 +253,11 @@ The installer prints the last lines of whichever part failed. The full output is
 | `/opt/cove/secrets/` | Passwords created by the installer, the certificate and its key, and the client secret of a provider from the answers file. Only the owner can open the folder |
 | `/opt/cove/trusted-ca/` | Certificate authority files COVE trusts in addition to the usual ones |
 | `/opt/cove/connection-keys/` | Keys that connections and COVE AI name by reference: one file for each key |
+| `/opt/cove/nodes/` | Only with several machines: the database's certificate and its authority and, on the first one, the list of invited machines |
 | Docker volumes `<name>_cove-db`, `_cove-evidence`, `_cove-keys` | The database with the queue of waiting work, uploaded files and reports, and the key ring that protects sessions and the secrets kept in the database |
 | Ports | On this machine only: one HTTP port on `127.0.0.1`, 8080 or the next free one. For other computers: one HTTPS port, 443 or 8443, and one more on `127.0.0.1` for health checks, 8080 or the next free one |
 
-The database answers only inside Docker's own network. Nothing but the ports above is opened.
+The database answers only inside Docker's own network. Nothing but the ports above is opened. The first of several machines also opens port 5432 on its own address, for the machines you invite.
 
 ## Building the package
 
@@ -258,12 +267,12 @@ For whoever makes a release, on a machine with internet, from a clean checkout o
 tools/offline-bundle.sh build <dir> --sign-key <release-private-key.pem>
 ```
 
-It writes the package, a `SHA256SUMS` for it, its signature, and the public key. The key is the releaser's own (ECDSA P-384; the signature is classical, not quantum-safe) and is never stored in the repository or the package. Without `--sign-key` the package says it is unsigned. `tests/install/offline.sh <package.tar>` installs a package on a machine with no network and checks the result.
+It writes the package, a `SHA256SUMS` for it, its signature, and the public key. The key is the releaser's own (ECDSA P-384; the signature is classical, not quantum-safe) and is never stored in the repository or the package. Without `--sign-key` the package says it is unsigned. `tests/install/offline.sh <package.tar>` installs a package on a machine with no network and checks the result; `tests/install/cluster.sh <package.tar>` does the same with several.
 
 ## Not covered
 
 - **Docker itself**, the operating system and their updates.
-- **High availability.** One machine is one point of failure. For more, use Kubernetes.
+- **High availability.** One machine is one point of failure. [Several machines](several-machines.md) share the load and go on when one that joined fails, but the first one holds the database and nothing takes over for it by itself. With a PostgreSQL cluster of your own, use [Kubernetes](kubernetes.md).
 - **Scheduled backups and their encryption.** See [Backup and restore](backup-restore.md).
 - **Image scanning and your transfer procedure** into the closed network.
 - **Evidence from other closed networks** arrives as signed data packages: see `docs/offline-packages.md`.
