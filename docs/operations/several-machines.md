@@ -97,7 +97,7 @@ On the first machine:
 
 `backup`, `restore`, `setup-code` and `node` belong on the first machine. `status`, `logs`, `stop`, `start` and `restart` work on each machine, for that machine.
 
-**A backup** on the first machine holds everything, whichever machine did the work. Before **a restore**, run `./cove stop` on every other machine, and `./cove start` there when it is done.
+**A backup** is taken on the machine with the database, which is the first one. It holds everything, whichever machine did the work. **A restore** stops COVE only on the machine it runs on, the first one. So run `./cove stop` on every other machine before it, and `./cove start` there when it is done.
 
 **How many machines.** Each one can open up to 80 connections to the database, and the database accepts 400. For more than four machines, add for example `COVE_DB_MAX_CONNECTIONS=800` to `.env` on the first one, run `./cove start`, and watch its memory. The database is one server for all, so more machines help with many people, imports and reports, and not with a slow database.
 
