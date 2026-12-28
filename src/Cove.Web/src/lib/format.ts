@@ -269,5 +269,6 @@ export const formatMoney = (amount: number, currency: string): string =>
   `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export function releaseLabel(key: string): string {
+  if (key === 'notShown') return 'Not shown to your role';
   return key === 'unknown' ? 'Unknown release' : key.replace('|', ' ');
 }

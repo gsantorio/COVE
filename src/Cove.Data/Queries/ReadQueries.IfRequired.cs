@@ -70,7 +70,7 @@ public sealed partial class ReadQueries
     private async Task<List<ServerRequirementDto>> RequirementsAsync(QueryWindow w, IReadOnlyCollection<Seen> seen, IReadOnlyDictionary<Guid, EndpointCapabilityDto> tested, Func<string?, int?, bool> named, bool detail, CancellationToken ct)
     {
         // What the same programs on the same machines did anywhere on this site. The program of a connection seen at its server is the server's, so it does not count.
-        var asked = seen.Where(s => !s.Safe && s.Client is not null && (s.RealProgram ?? s.Release) is not null).ToList();
+        var asked = seen.Where(s => !s.Safe && s.Client is not null && (s.RealProgram ?? s.RealRelease) is not null).ToList();
         var assets = asked.Select(s => s.Asset).OfType<Guid>().Distinct().ToList();
         var computers = asked.Where(s => s.Asset is null).Select(s => s.Computer).OfType<string>().Distinct().ToList();
         var addresses = asked.Where(s => s.Asset is null && s.Computer is null).Select(s => s.Address).OfType<string>().Distinct().ToList();
@@ -93,14 +93,14 @@ public sealed partial class ReadQueries
             // A test that found quantum-safe key exchange was TLS 1.3 at that moment, and so was a connection of that version.
             var since = server.Key.Ssh ? null : server.Where(s => s.Safe || s.Version == "TLS 1.3").Select(s => s.First)
                 .Concat(test?.Evidence.Where(e => e.ResultKind == Cove.Domain.Normalized.ScanResultKinds.PqcOffered).Select(e => e.ObservedAt) ?? []).Min();
-            var clients = server.Where(s => s.Client is not null).GroupBy(s => new Ability(s.Client, s.RealProgram, s.Release, s.Ssh)).ToList();
+            var clients = server.Where(s => s.Client is not null).GroupBy(s => new Ability(s.Client, s.RealProgram, s.RealRelease, s.Ssh)).ToList();
             var unnamed = server.Where(s => s.Client is null).Sum(s => s.N);
             RequirementDto Judged(bool version)
             {
                 var judged = clients.Select(c => (Client: c, Said: IfRequired.Judge(version, [.. c.Select(s => new IfRequired.Connection(s.Safe, s.Version, s.Latest))],
                     (c.Key.Program ?? c.Key.Release) is not null, (version ? tls13 : safe).Contains(c.Key), since))).ToList();
                 int Count(string verdict) => judged.Count(j => j.Said.Verdict == verdict);
-                var groups = judged.GroupBy(j => (j.Said, Program: detail ? j.Client.Key.Program : null, j.Client.Key.Release))
+                var groups = judged.GroupBy(j => (j.Said, Program: detail ? j.Client.Key.Program : null, j.Client.First().Release))
                     .Select(g => new RequirementClientsDto(g.Key.Said.Verdict, g.Key.Said.Reason, g.Key.Program, g.Key.Release, g.Count(), !detail ? [] :
                         [.. g.Select(j => j.Client.OrderByDescending(s => s.Latest).First()).Select(s => new SeenMachineDto(s.Asset, s.Name, s.Address, s.Latest)).OrderBy(m => m.Name ?? m.Address, StringComparer.OrdinalIgnoreCase).Take(MaxClientMachines)]))
                     .OrderBy(g => RequirementVerdict.Rank(g.Verdict)).ThenByDescending(g => g.Clients).ThenBy(g => g.Release ?? g.Program, StringComparer.Ordinal).ThenBy(g => g.Reason, StringComparer.Ordinal).ToList();

@@ -33,6 +33,7 @@ public sealed partial class ReadQueries
         public string? Version { get; init; }
         /// <summary>The program also when the reader may not see it. To judge by, never to send.</summary>
         public string? RealProgram { get; init; }
+        public string? RealRelease { get; init; }
         /// <summary>The computer that reported its own connection, where inventory does not know it.</summary>
         public string? Computer { get; init; }
         public bool Safe => Kind == Protection.QuantumSafe;
@@ -86,8 +87,8 @@ public sealed partial class ReadQueries
             var exchange = AlgorithmRegistry.ClassifyKeyExchange(k.SelectedGroup, k.SelectedGroupId, k.CipherSuiteName);
             return new Seen(at.Host?.ToLowerInvariant(), at.Port, k.EndpointId, k.Protocol == AlgorithmRegistry.Ssh, AlgorithmRegistry.IsTls(k.Protocol) ? "TLS" : k.Protocol,
                 k.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase), asset?.ToString() ?? computer?.ToLowerInvariant() ?? k.SourceAddress, asset, asset is { } a ? names.GetValueOrDefault(a) : computer,
-                k.SourceAddress, detail ? program : null, k.ClientRelease, exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest)
-            { First = r.First, Version = AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), RealProgram = program, Computer = computer };
+                k.SourceAddress, detail ? program : null, detail ? k.ClientRelease : ClientRelease.For(k.ClientRelease, program), exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest)
+            { First = r.First, Version = AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), RealProgram = program, RealRelease = k.ClientRelease, Computer = computer };
         }).ToList();
         // The address that clients connect to is on the Systems page of every role. Any other is mostly the name of a machine.
         bool Named(string? host, int? port) => detail || (host is not null && port is { } at && shown.Contains((host, at)));

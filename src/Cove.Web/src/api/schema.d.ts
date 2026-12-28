@@ -832,7 +832,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only. */
+        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only, and a release that names the program is null like the program. */
         get: operations["getServiceClients"];
         put?: never;
         post?: never;
@@ -4422,7 +4422,7 @@ export interface components {
             };
         };
         ClientRelease: {
-            /** @description "product|release" for the clientRelease filter; "unknown" when no release is known. */
+            /** @description "product|release" for the clientRelease filter; "unknown" when no release is known, "notShown" when it names a program and the caller has no `detail.read`. */
             key: string;
             product: string | null;
             release: string | null;
@@ -4792,9 +4792,9 @@ export interface components {
             classical: number;
             keyExchangeBefore: string | null;
             keyExchangeNow: string | null;
-            /** @description "product|release" at the last quantum-safe connection. */
+            /** @description "product|release" at the last quantum-safe connection. Null when none is on record, or when it names the program and the caller has no `detail.read`. */
             releaseBefore: string | null;
-            /** @description "product|release" at the newest connection. */
+            /** @description "product|release" at the newest connection. Null as in `releaseBefore`. */
             releaseNow: string | null;
         };
         /** @enum {string} */

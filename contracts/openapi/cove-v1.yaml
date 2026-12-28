@@ -435,7 +435,7 @@ paths:
     get:
       tags: [services]
       operationId: getServiceClients
-      description: "Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only."
+      description: "Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only, and a release that names the program is null like the program."
       parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Site' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/AsOf' }]
       responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceClients' } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
   /services/{id}/dependencies:
@@ -3355,7 +3355,7 @@ components:
         keyEstablishment: { $ref: '#/components/schemas/KeySelectionCounts' }
         confirmed: { $ref: '#/components/schemas/ConfirmedCounts' }
         authentication: { type: object, required: [status, reason, observed], properties: { status: { type: string, enum: [unknown, observed] }, reason: { type: string }, observed: { type: integer } } }
-    ClientRelease: { type: object, required: [key, product, release, flows, hybrid, postQuantum, classical, unknown], properties: { key: { type: string, description: '"product|release" for the clientRelease filter; "unknown" when no release is known.' }, product: { type: [string, 'null'] }, release: { type: [string, 'null'] }, flows: { type: integer }, hybrid: { type: integer }, postQuantum: { type: integer }, classical: { type: integer }, unknown: { type: integer } } }
+    ClientRelease: { type: object, required: [key, product, release, flows, hybrid, postQuantum, classical, unknown], properties: { key: { type: string, description: '"product|release" for the clientRelease filter; "unknown" when no release is known, "notShown" when it names a program and the caller has no `detail.read`.' }, product: { type: [string, 'null'] }, release: { type: [string, 'null'] }, flows: { type: integer }, hybrid: { type: integer }, postQuantum: { type: integer }, classical: { type: integer }, unknown: { type: integer } } }
     EvidenceGap: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, segmentId: { type: [string, 'null'], format: uuid } } }
     ServiceDetail:
       type: object
@@ -3573,8 +3573,8 @@ components:
         classical: { type: integer, description: Its connections since then. }
         keyExchangeBefore: { type: [string, 'null'] }
         keyExchangeNow: { type: [string, 'null'] }
-        releaseBefore: { type: [string, 'null'], description: '"product|release" at the last quantum-safe connection.' }
-        releaseNow: { type: [string, 'null'], description: '"product|release" at the newest connection.' }
+        releaseBefore: { type: [string, 'null'], description: '"product|release" at the last quantum-safe connection. Null when none is on record, or when it names the program and the caller has no `detail.read`.' }
+        releaseNow: { type: [string, 'null'], description: '"product|release" at the newest connection. Null as in `releaseBefore`.' }
     ChangeKind: { type: string, enum: [systems, serverAddresses, worseServers, outsideDestinations, programs, certificates, quietConnections, quietDivers] }
     ChangeGroup:
       type: object

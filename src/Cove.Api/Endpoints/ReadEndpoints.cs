@@ -72,8 +72,9 @@ public static class ReadEndpoints
         {
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
-            var dto = await q.ServiceAsync(id, w.Value!, Common.Bounded(http.Request.Query["clientRelease"], 400), ct);
-            return dto is null ? Problems.NotFound(http) : Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto.WithoutMachines());
+            var detail = http.Access().Has(Permissions.ReadDetail);
+            var dto = await q.ServiceAsync(id, w.Value!, Common.Bounded(http.Request.Query["clientRelease"], 400), detail, ct);
+            return dto is null ? Problems.NotFound(http) : Results.Ok(detail ? dto : dto.WithoutMachines());
         }).Require(Permissions.ReadAggregates);
 
         api.MapGet("/services/{id:guid}/clients", async (Guid id, HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>

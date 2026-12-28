@@ -244,6 +244,59 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task A_program_that_names_itself_is_hidden_from_roles_without_details_on_every_page()
+    {
+        const string Own = "ledger-sync";
+        static object Call(int n, string address, string agent, string group) => new
+        {
+            eventVersion = "1.11",
+            eventTime = $"2026-12-08T{n:00}:05:00Z",
+            eventSource = "kms.amazonaws.com",
+            eventName = "Read",
+            awsRegion = "us-west-2",
+            sourceIPAddress = address,
+            userAgent = agent,
+            eventID = $"own-words-{n}",
+            eventType = "AwsApiCall",
+            eventCategory = "Management",
+            tlsDetails = new { tlsVersion = "TLSv1.3", cipherSuite = "TLS_AES_128_GCM_SHA256", clientProvidedHostHeader = "kms.us-west-2.amazonaws.com", keyExchange = group },
+        };
+        var made = await _admin.SendAsync(HttpMethod.Post, "west", "/api/v1/connectors", JsonContent.Create(new { code = "own-words", name = "own-words", adapterKind = "aws.cloudtrail", authoritative = false }));
+        Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        var source = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        try
+        {
+            await _all.ImportFileAsync("west", "own-words", "/upload/trail.json", false, "succeeded", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+            {
+                Records = new[] { Call(1, "198.51.100.93", Own + "/1.2", "X25519MLKEM768"), Call(2, "198.51.100.93", Own + "/1.2", "x25519"), Call(3, "198.51.100.94", Own + "/1.2", "X25519MLKEM768") },
+            })));
+            var ana = await fx.SignInAsync("demo:ana.west");
+            var service = await ServiceAsync(ana, "west", "amazonaws.com", Day);
+            string[] pages = [$"/api/v1/services/{service}?{Day}", $"/api/v1/services/{service}/clients?{Day}", $"/api/v1/fell-back?serviceId={service}&{Day}"];
+            foreach (var page in pages)
+            {
+                Assert.Contains(Own, (await ana.GetAsync("west", page)).GetRawText(), StringComparison.Ordinal);
+                foreach (var user in (string[])["demo:exec.west", "demo:admin", "demo:ops"])
+                    Assert.DoesNotContain(Own, (await (await fx.SignInAsync(user)).GetAsync("west", page)).GetRawText(), StringComparison.OrdinalIgnoreCase);
+            }
+            var viewer = await fx.SignInAsync("demo:exec.west");
+            Assert.DoesNotContain(Own, (await viewer.GetAsync("west", $"/api/v1/where?algorithm=X25519&{Day}")).GetRawText(), StringComparison.OrdinalIgnoreCase);
+            // The connections still count, under a name that says they are hidden and not unknown, and asking for the release by name confirms nothing.
+            var hidden = Assert.Single(List(await viewer.GetAsync("west", pages[0]), "clientReleases"));
+            Assert.Equal(("notShown", 3), (Text(hidden, "key"), Number(hidden, "flows")));
+            int Total(JsonElement of) => Number(of.GetProperty("keySelection"), "total");
+            Assert.Equal(3, Total(await ana.GetAsync("west", pages[0] + "&clientRelease=" + Uri.EscapeDataString(Own + "|1.2"))));
+            Assert.Equal(0, Total(await viewer.GetAsync("west", pages[0] + "&clientRelease=" + Uri.EscapeDataString(Own + "|1.2"))));
+            Assert.Equal(3, Total(await viewer.GetAsync("west", pages[0] + "&clientRelease=notShown")));
+        }
+        finally
+        {
+            var preview = await _admin.GetAsync("west", $"/api/v1/connectors/{source}/removal");
+            await _admin.SendAsync(HttpMethod.Post, "west", $"/api/v1/connectors/{source}/removal", JsonContent.Create(new { name = preview.GetProperty("name").GetString(), version = preview.GetProperty("version").GetString() }));
+        }
+    }
+
     [Theory]
     [InlineData("""["X25519MLKEM768","X25519"]""", """["secp256r1"]""", "alsoClassical", "Also accepts X25519.")]
     [InlineData("""["X25519MLKEM768"]""", """["X25519","secp256r1"]""", "notKnown", "Refused X25519, secp256r1 in TLS 1.3. Not tested:")]
