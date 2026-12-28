@@ -47,7 +47,7 @@ A process compares its version with the database, at most every 5 seconds.
 
 The log names the older side once. When both fit again, the process goes on by itself; it needs no restart. Requests that still arrive are not refused, so let your balancer follow `/health/ready`.
 
-To run an earlier version on a newer database on purpose, set `Cove__Database__AcceptNewerSchema=true` on that machine. Do it only when the release notes allow it, and remove it afterwards.
+To run an earlier version on a newer database on purpose, set `Cove__Database__AcceptNewerSchema=true` on that machine. Do it only when the release notes allow it, and remove it afterwards. The Helm chart sets it by default (`database.acceptNewerSchema`), so the pods of the earlier image keep serving during a rolling upgrade; the offline package does not.
 
 ## Which processes run
 

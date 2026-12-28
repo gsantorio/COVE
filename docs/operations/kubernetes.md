@@ -179,7 +179,7 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 3. Take the chart of the new release, change `image.tag` or `image.digest`, and run `helm upgrade ... --wait`. The job migrates first. If it fails, the old pods stay in place.
 4. New API pods become ready only when no migration is pending. Old pods are replaced one at a time.
 
-**Old pods and a newer database.** An image from this version on is not ready once the database is newer than itself, unless `Cove__Database__AcceptNewerSchema` is `true`. The chart has no value for this setting yet. So when a release brings a migration, the console is unavailable from the end of the job until the first new pod is ready. Plan the upgrade for a quiet time. Images from before this version keep serving.
+**Old pods and a newer database.** By itself, an image from 0.9.0 on is not ready once the database is newer than it is. The chart switches that check off (`database.acceptNewerSchema: true`, which sets `Cove__Database__AcceptNewerSchema`), so the pods of the earlier image keep serving after the job until the rolling update replaces them, as before 0.9.0. Set it to `false` if an earlier image must never serve on a newer database; the console is then unavailable from the end of the job until the first new pod is ready. A pod that is newer than the database is never ready, whatever this value says.
 
 **From 0.2.0 to 0.3.0:** keep your values. The provider in `identity.*` goes on working, and nothing changes at the provider. Use the chart of 0.3.0 together with the image of 0.3.0: the image of 0.2.0 does not start without `identity.authority`. Afterwards an administrator can create the root administrator with a setup code. It was run on the test cluster with sample data, not with an identity provider.
 
@@ -187,7 +187,7 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 
 If an update of the database takes too long or your site wants to review it first, a database administrator can apply `migrations/cove-idempotent.sql` of the [offline package](offline-install.md) as `cove_migrator`. It skips what is already there. Then run `helm upgrade`: the job finds nothing left to do. This was not rehearsed.
 
-To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. If a migration ran in between and the previous image has the version check, its pods become ready only with `Cove__Database__AcceptNewerSchema=true` (`kubectl -n cove set env deployment -l app.kubernetes.io/instance=cove Cove__Database__AcceptNewerSchema=true`; not tested on a cluster). This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
+To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. With `database.acceptNewerSchema: true` (the default) its pods become ready on the newer schema; with `false` they do not. This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
 
 Check settings as well as the image when rolling back: an older image may not know a newer one. In particular, an image from before the database key ring needs `identity.keyRing: path` in Production. Changing the key ring signs everyone out.
 

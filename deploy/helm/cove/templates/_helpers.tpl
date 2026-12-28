@@ -46,6 +46,9 @@ Host={{ $d.host }};Port={{ int64 $d.port }};Database={{ $d.name }};Username={{ .
 Cove__Environment: {{ $v.environment | quote }}
 Cove__Database__ConnectionString: {{ include "cove.connectionString" (dict "root" . "user" $v.database.user) | quote }}
 Cove__Database__PasswordFile: /run/secrets/cove/database-password
+{{- if $v.database.acceptNewerSchema }}
+Cove__Database__AcceptNewerSchema: "true"
+{{- end }}
 {{- if eq $v.evidenceStore.kind "s3" }}
 Cove__EvidenceStore__Kind: S3
 Cove__EvidenceStore__S3Endpoint: {{ $v.evidenceStore.s3.endpoint | quote }}
