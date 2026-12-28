@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { reloadAppearance } from './lib/appearance';
 import { renderApp } from './test/render';
 
 const narrow = () =>
@@ -115,6 +116,44 @@ it('marks the foot of the list of pages while more of it lies below, and not at 
   pages.scrollTop = 100;
   fireEvent.scroll(pages);
   expect(pages).not.toHaveAttribute('data-more');
+});
+
+it('folds the menu beside the page to its pictures, keeps every name, and remembers it in this browser', async () => {
+  const { user } = renderApp('/about');
+  const pages = await screen.findByRole('navigation', { name: 'Main' });
+  await user.click(screen.getByRole('button', { name: 'Collapse menu' }));
+  expect(pages.closest('[data-menu]')).toHaveAttribute('data-menu', 'icons');
+  // A name that is no longer drawn is still what the link is called.
+  for (const name of ['Home', 'Systems', 'About']) expect(screen.getByRole('link', { name })).toBeVisible();
+  expect(within(pages).getByText('Systems')).toHaveClass('sr-only');
+  // The mark alone is still the logo.
+  expect(within(pages.parentElement as HTMLElement).getByRole('img', { name: 'COVE' })).toBeVisible();
+  // Folded, the name stands beside what the keyboard is on, and Escape puts it away.
+  const systems = screen.getByRole('link', { name: 'Systems' });
+  systems.focus();
+  await waitFor(() => expect(screen.getAllByText('Systems')).toHaveLength(2));
+  await user.keyboard('{Escape}');
+  expect(screen.getAllByText('Systems')).toHaveLength(1);
+
+  cleanup();
+  reloadAppearance();
+  renderApp('/about');
+  await user.click(await screen.findByRole('button', { name: 'Expand menu' }));
+  expect(screen.getByRole('button', { name: 'Collapse menu' })).toBeVisible();
+  expect(within(screen.getByRole('navigation', { name: 'Main' })).getByText('Systems')).not.toHaveClass('sr-only');
+  expect(window.localStorage.getItem('cove.menu')).toBeNull();
+});
+
+it('always names the pages in the phone menu, whatever was chosen on a wide screen', async () => {
+  window.localStorage.setItem('cove.menu', 'icons');
+  reloadAppearance();
+  narrow();
+  const { user } = renderApp('/about');
+  await user.click(await screen.findByRole('button', { name: 'Menu' }));
+  expect(within(screen.getByRole('navigation', { name: 'Main' })).getByText('Systems')).not.toHaveClass('sr-only');
+  expect(document.querySelector('[data-menu]')).toBeNull();
+  window.localStorage.removeItem('cove.menu');
+  reloadAppearance();
 });
 
 it('uses three corner sizes, all of them named', () => {

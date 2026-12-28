@@ -83,6 +83,11 @@ Each menu entry has a picture a person already knows from other software, so the
 
 Choose a new entry's picture the same way: the object a person would draw for the word, not a diagram of the feature.
 
+
+### Where the menu stands
+
+From 64rem up the menu is a column at the left edge of the window, from top to bottom, however wide the window is. The page keeps its width and stands in the middle of what the menu leaves, so on a very wide monitor the space is shared left and right of the page and never left of the menu. The button beside the logo folds the menu to its pictures (`--rail-w` goes from 16rem to 4.5rem). Folded, every entry keeps its name for a screen reader, the name shows beside the entry on hover and on keyboard focus, a line stands where a group's title was, and the logo is the mark alone. The choice suits a screen and not a person, so it stays in the browser (`cove.menu`) and is not sent to the account. The phone's drop-down menu always names its pages.
+
 ### The shared parts
 
 Use these before you make a new one.
