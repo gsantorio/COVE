@@ -53,7 +53,7 @@ public sealed class AuditRegisterTests(CoveFixture fx)
         var draft = await SendAsync(jordan, HttpMethod.Post, "west", adopt, null, HttpStatusCode.Created);
         Assert.Equal(("draft", "European Commission", "2025-01-17", false), (Text(draft, "status"), Text(draft, "authority"), Text(draft, "effectiveFrom"), draft.GetProperty("fictional").GetBoolean()));
         Assert.Contains("https://eur-lex.europa.eu/", Text(draft, "description"), StringComparison.Ordinal);
-        Assert.Contains("read 2026-12-27", Text(draft, "description"), StringComparison.Ordinal);
+        Assert.Contains("read December 27, 2026", Text(draft, "description"), StringComparison.Ordinal);
         Assert.Equal("already_exists", Text(await SendAsync(jordan, HttpMethod.Post, "west", adopt, null, HttpStatusCode.Conflict), "code"));
         Assert.Equal(0, (await eli.GetAsync("east", "/api/v1/obligations")).GetProperty("items").GetArrayLength());
     }
