@@ -15,6 +15,8 @@ fixtures/tenable/check.sh
 fixtures/cyclonedx/check.sh
 fixtures/adcs/check.sh
 fixtures/sccm/check.sh
+fixtures/osquery/check.sh
+fixtures/defender/check.sh
 fixtures/facts/check.sh
 fixtures/vpn/check.sh
 fixtures/identity/check.sh

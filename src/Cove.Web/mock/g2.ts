@@ -810,6 +810,7 @@ function createState(site: MockSite) {
         connector(1113, extraSource('west-facts', 'Owner templates', 'cove.facts'), { permittedEvidenceStates: ['declared', 'claimed', 'tested'] }),
         connector(1114, extraSource('west-adcs', 'AD CS export', 'adcs.export')),
         connector(1115, extraSource('west-sccm', 'Configuration Manager export', 'sccm.inventory-export')),
+        connector(1116, extraSource('west-defender', 'Defender export', 'defender.vulnerability-export')),
         connector(
           1112,
           {
@@ -1134,6 +1135,27 @@ const ROOT_PROGRAMS: S['RootPrograms'] = {
       says: 'Every authority certificate in Apple’s program with a P-256 key is blocked, for every purpose, email included.',
       title: 'Apple Root Program policy 2.1, section 1.7.1',
       url: 'https://raw.githubusercontent.com/apple/apple-root-program/main/policy.md',
+    },
+  ],
+};
+
+/** What osquery found in a store: one that the list has, and one that nobody has seen in use. */
+const ON_MACHINES: S['InstalledCertificates'] = {
+  total: 2,
+  items: [
+    {
+      ...{ certificateId: null, sha1: 'ab'.repeat(20), subjectCommonName: 'batch.example.test', issuerCommonName: 'Example Issuing CA 2' },
+      ...{ serialNumber: 'a41', notBefore: '2026-01-15T00:00:00Z', notAfter: '2027-01-15T00:00:00Z', daysToExpiry: 44 },
+      ...{ keyAlgorithm: 'RSA', keySize: '2048', keyClassification: 'classical' },
+      ...{ signatureAlgorithm: 'sha256WithRSAEncryption', signatureClassification: 'classical', evidenceState: 'installed' },
+      ...{ machines: 4, on: ['app-041.example.test', 'app-042.example.test', 'app-043.example.test', 'app-044.example.test'], sources: ['osquery'] },
+    },
+    {
+      ...{ certificateId: CERTIFICATES[0]?.id ?? null, sha1: 'cd'.repeat(20), subjectCommonName: 'payroll.example.test', issuerCommonName: 'Example Public TLS CA 1' },
+      ...{ serialNumber: 'b42', notBefore: null, notAfter: CERTIFICATES[0]?.notAfter ?? null, daysToExpiry: CERTIFICATES[0]?.daysToExpiry ?? null },
+      ...{ keyAlgorithm: 'RSA', keySize: '2048', keyClassification: 'classical' },
+      ...{ signatureAlgorithm: 'sha256WithRSAEncryption', signatureClassification: 'classical', evidenceState: 'installed' },
+      ...{ machines: 1, on: ['app-041.example.test'], sources: ['osquery'] },
     },
   ],
 };
@@ -1698,6 +1720,10 @@ export function createG2(more = false) {
               ? publicLifetimes(can(me, 'aggregates.read'))
               : null,
           rootPrograms: ROOT_PROGRAMS,
+          onMachines:
+            state.west && !params.has('search') && within === null && !params.has('goal') && can(me, 'detail.read')
+              ? ON_MACHINES
+              : null,
         });
       }
       case 'crypto-uses':

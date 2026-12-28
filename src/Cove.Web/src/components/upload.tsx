@@ -3,7 +3,7 @@ import { api, ApiProblem, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { siteHeader } from '../api/queries';
 import { applicationOf } from './applications';
-import { CsvFields, csvManifest, takesCsv } from './csvOptions';
+import { CsvFields, csvManifest, asksAbout } from './csvOptions';
 import { Refusal } from './forms';
 import { IdentityFields, identityManifest, isIdentity } from './identityOptions';
 import { ImportProgress } from './ImportProgress';
@@ -58,7 +58,7 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
   const commit = useSiteMutation((id: string, site) =>
     unwrap(api.POST('/imports/{id}/commit', { params: { path: { id }, header: siteHeader(site) } })),
   );
-  const csvFile = source !== undefined && takesCsv(source.adapterKind) && /\.csv$/i.test(file?.name ?? '');
+  const csvFile = source !== undefined && asksAbout(source.adapterKind, file?.name);
   const reset = () => {
     preview.reset();
     commit.reset();
@@ -93,7 +93,7 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
           }
           const entered = new FormData(event.currentTarget);
           const more = csvFile
-            ? csvManifest(source.adapterKind, entered)
+            ? csvManifest(source.adapterKind, file.name, entered)
             : isIdentity(source.adapterKind)
               ? identityManifest(entered, file)
               : undefined;

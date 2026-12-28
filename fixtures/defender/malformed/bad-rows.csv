@@ -1,0 +1,4 @@
+﻿DeviceName,Thumbprint,SerialNumber,SignatureAlgorithm,KeySize,IssueDate,ExpirationDate,SubjectType
+,86F7E437FAA5A7FCE15D1DDCB9EAEAEA377667B8,01,,,,,
+srv-056.example.test,1.23E+40,01,,,,,
+srv-056.example.test,E9D71F5EE7C92D6DC9E92FFDAD17B8BD49418F98,0A56,sha256RSA,2048,,12/1/2027 4:30,EndEntity

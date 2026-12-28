@@ -5220,6 +5220,39 @@ export interface components {
                 url: string;
             }[];
         };
+        InstalledCertificates: {
+            /** @description All of them. At most 500 are in items, soonest to end first. */
+            total: number;
+            items: components["schemas"]["InstalledCertificate"][];
+        };
+        /** @description Installed is not in use. The tools give a SHA-1 fingerprint and no SHA-256, so it is no row of the certificate list. */
+        InstalledCertificate: {
+            /**
+             * Format: uuid
+             * @description The certificate of the list with the same serial number and end date. Null when the list does not have it.
+             */
+            certificateId: string | null;
+            sha1: string;
+            subjectCommonName: string | null;
+            issuerCommonName: string | null;
+            serialNumber: string | null;
+            /** Format: date-time */
+            notBefore: string | null;
+            /** Format: date-time */
+            notAfter: string | null;
+            daysToExpiry: number | null;
+            keyAlgorithm: string | null;
+            /** @description Bits, or the name of the curve. */
+            keySize: string | null;
+            keyClassification: components["schemas"]["CryptoClass"];
+            signatureAlgorithm: string | null;
+            signatureClassification: components["schemas"]["CryptoClass"];
+            evidenceState: components["schemas"]["EvidenceState"];
+            machines: number;
+            /** @description Names of the machines, at most 50. */
+            on: string[];
+            sources: string[];
+        };
         /** @description Who runs the authority above a certificate, from the chain on record and a list of public roots that ships with the release. */
         CertificateIssuer: {
             /**
@@ -10831,6 +10864,8 @@ export interface operations {
                         outlivingAuthorities?: components["schemas"]["OutlivingAuthorities"] | null;
                         /** @description Only with the whole list (no search, expiry filter or goal). Counts the certificates in items. */
                         publicLifetimes?: components["schemas"]["PublicLifetimes"] | null;
+                        /** @description Certificates that osquery or Defender found in a store on a machine. Only with the whole list (no search, expiry filter or goal) and with `detail.read`. */
+                        onMachines?: components["schemas"]["InstalledCertificates"] | null;
                         rootPrograms?: components["schemas"]["RootPrograms"];
                     };
                 };

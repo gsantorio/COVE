@@ -1,0 +1,4 @@
+[
+  {"addresses":"192.0.2.45","hostname":"app-045.example.test","name":"Ubuntu","source_table":"os_version","unix_time":"1796099400","version":"24.04"},
+  {"line":"-----BEGIN PRIVATE KEY-----PLANTED-PLANTED-11","path":"/etc/example.pem"}
+]

@@ -105,6 +105,8 @@ These have no one-call route. Send the file to be checked, wait for `previewed`,
 | `x509.certificate-bundle` | PEM or DER |
 | `strongswan.swanctl` | Text, as in [vpn.md](vpn.md) |
 | `cloud.key-list` | JSON, as in [key-lists.md](key-lists.md) |
+| `osquery.results` | JSON or log lines, see [osquery.md](osquery.md) |
+| `defender.vulnerability-export` | JSON or CSV, with the option `exportedAt`, see [defender.md](defender.md) |
 | `cmdb.snapshot` | JSON, or one CSV file per table with the options in [cmdb.md](cmdb.md) |
 
     file=ssl.log   # or certificates.pem, or cmdb.json

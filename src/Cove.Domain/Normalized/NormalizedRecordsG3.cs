@@ -86,7 +86,7 @@ public static class FactKinds
     public static readonly IReadOnlyList<string> IdentityAttributes = ["origin", "name", "items"];
 
     /// <summary>What a connector may state: the attributes of an owner template or of an export of another product, or those of a sign-in file.</summary>
-    public static IReadOnlyList<string>? Permitted(string kind) => kind == IdentitySignatures ? IdentityAttributes : All.GetValueOrDefault(kind);
+    public static IReadOnlyList<string>? Permitted(string kind) => kind == IdentitySignatures ? IdentityAttributes : kind == InstalledCertificate ? InstalledCertificateAttributes : All.GetValueOrDefault(kind);
 
     /// <summary>A key as its key service lists it: what it is and never the key. Subject: key, or the system its tag names. No owner template has it.</summary>
     public const string CryptographicKey = "cryptographicKey";
@@ -125,6 +125,14 @@ public static class FactKinds
 
     /// <summary>Every kind there can be, with its attributes.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> All = Attributes.Concat(Imported).ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A certificate that a tool found in a store on a machine. Subject: certificate, by the SHA-1 fingerprint the tool gives. Only an import
+    /// makes one, so it is no template and not in <see cref="Attributes"/>.
+    /// </summary>
+    public const string InstalledCertificate = "installedCertificate";
+    private static readonly IReadOnlyList<string> InstalledCertificateAttributes =
+        ["machine", "subjectCommonName", "issuerCommonName", "serialNumber", "notBefore", "notAfter", "keyAlgorithm", "keySize", "signatureAlgorithm"];
 
     public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);
 

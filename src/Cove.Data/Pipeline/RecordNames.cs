@@ -28,6 +28,7 @@ public static class RecordNames
             SupplierStatementRecord r => $"{r.Supplier}: {Join(r.Product, r.Release)}",
             EvidenceFactRecord { FactKind: FactKinds.VpnTunnel } r => $"{r.SubjectKey}: {r.Attributes.GetValueOrDefault("tunnelName")}",
             EvidenceFactRecord { FactKind: FactKinds.CryptographicKey } r => r.Attributes.GetValueOrDefault("keyName"),
+            EvidenceFactRecord { FactKind: FactKinds.InstalledCertificate } r => $"{r.Attributes.GetValueOrDefault("subjectCommonName") ?? "Certificate " + r.SubjectKey} on {r.Attributes["machine"]}",
             EvidenceFactRecord r => r.Product is { } product && product != r.SubjectKey ? $"{r.SubjectKey}: {Join(product, r.Release)}" : r.SubjectKey,
             EndpointReportRecord r => r.Computer,
             CaptureHealthRecord r => r.Computer,

@@ -38,6 +38,12 @@ public sealed record CertificateDto(Guid Id, string Sha256, string? SubjectCommo
     /// <summary>Whether browsers, Windows and Apple stop trusting it for an authority above it. Null for an authority.</summary>
     public ChainDistrustDto? ChainDistrust { get; init; }
 }
+/// <param name="CertificateId">The certificate of the list that this is, by serial number and end date. Null when no source with a SHA-256 fingerprint has it.</param>
+/// <param name="On">The machines, by name. At most 50 are listed.</param>
+public sealed record InstalledCertificateDto(Guid? CertificateId, string Sha1, string? SubjectCommonName, string? IssuerCommonName, string? SerialNumber, DateTimeOffset? NotBefore, DateTimeOffset? NotAfter,
+    int? DaysToExpiry, string? KeyAlgorithm, string? KeySize, string KeyClassification, string? SignatureAlgorithm, string SignatureClassification, string EvidenceState, int Machines, IReadOnlyList<string> On, IReadOnlyList<string> Sources);
+/// <param name="Total">All of them. At most 500 are listed, soonest to end first.</param>
+public sealed record InstalledCertificatesDto(int Total, IReadOnlyList<InstalledCertificateDto> Items);
 public sealed record BomSummaryDto(Guid Id, string? SerialNumber, int? DocumentVersion, string SpecVersion, string? RootName, string? RootVersion, string? SupplierName, string? ArtifactDigest,
     int ComponentCount, int DependencyCount, int CryptoAssets, IReadOnlyList<string> UnresolvedReferences, bool HadSignature, string MatchMethod, string? DeployedOn, string EvidenceState,
     DateTimeOffset? CreatedAt, DateTimeOffset KnownAt, string Source, Guid? EvidenceId);
@@ -93,7 +99,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             [.. aliasesOf[(a.Id, "hostname")].Order(StringComparer.Ordinal)],
             [.. aliasesOf[(a.Id, "address")].Order(StringComparer.Ordinal)],
             [.. endpoints[a.Id].Select(e => $"{e.Hostname}:{e.Port}/{e.Transport}").Order(StringComparer.Ordinal)],
-            [.. software[a.Id].Select(d => d.Product + " " + (d.Release ?? "unknown release") + " (installed)").Order(StringComparer.Ordinal)],
+            [.. software[a.Id].Select(d => d.Product + " " + (d.Release ?? "unknown release") + " (installed)").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
             sources.GetValueOrDefault(a.SourceInstanceId, ""), a.UpdatedAt, a.RetiredAt, merges.TryGetValue(a.Id, out var kept) ? kept : null, a.NativeKey.StartsWith(Pipeline.TrafficDiscovery.Prefix, StringComparison.Ordinal))
         { SeenBy = SeenBy(sources, a.SourceInstanceId, holders[a.Id]) })];
     }
@@ -136,6 +142,43 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var certificates = await q.OrderBy(c => c.NotAfter == null).ThenBy(c => Math.Abs((c.NotAfter!.Value - now).TotalSeconds)).ThenBy(c => c.Sha256).Take(MaxRows).ToListAsync(ct);
         return await DescribedAsync([.. certificates.OrderBy(c => c.NotAfter == null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha256, StringComparer.Ordinal)], now, ct);
     }
+
+    /// <summary>
+    /// Certificates that a tool found in a store on a machine. The tools give a SHA-1 fingerprint and no SHA-256, which is what the list goes by,
+    /// so one is recognized there by its serial number and end date and never added to it. Installed is not in use.
+    /// </summary>
+    public async Task<InstalledCertificatesDto> InstalledAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var facts = await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.InstalledCertificate)
+            .OrderBy(f => f.ObservedAt).ThenBy(f => f.Id).Select(f => new { f.SubjectKey, f.AttributesJson, f.SourceInstanceId }).ToListAsync(ct);
+        if (facts.Count == 0) return new(0, []);
+        // shortcut: every certificate with a serial number is read to find the few that are installed; a column for the SHA-1 fingerprint would replace this.
+        var listed = (await db.Certificates.AsNoTracking().Where(c => c.SerialNumber != null && c.NotAfter != null).Select(c => new { c.Id, c.SerialNumber, c.NotAfter, c.IssuerCommonName }).ToListAsync(ct))
+            .ToLookup(c => (Serial(c.SerialNumber!), c.NotAfter!.Value.ToUnixTimeSeconds()));
+        var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var found = facts.GroupBy(f => f.SubjectKey, StringComparer.Ordinal).Select(g =>
+        {
+            var rows = g.Select(f => JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json)!).ToList();
+            // One tool may state what another leaves out. The newest statement counts.
+            string? Said(string name) => rows.Select(r => r.GetValueOrDefault(name)).LastOrDefault(v => v is not null);
+            DateTimeOffset? Day(string name) => DateTimeOffset.TryParse(Said(name), System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : null;
+            var (serial, issuer, notAfter) = (Said("serialNumber"), Said("issuerCommonName"), Day("notAfter"));
+            var same = serial is null || notAfter is null ? [] : listed[(Serial(serial), notAfter.Value.ToUnixTimeSeconds())]
+                .Where(c => issuer is null || c.IssuerCommonName is null || string.Equals(issuer, c.IssuerCommonName, StringComparison.OrdinalIgnoreCase)).ToList();
+            var (algorithm, size, signature) = (Said("keyAlgorithm"), Said("keySize"), Said("signatureAlgorithm"));
+            var key = AlgorithmRegistry.ClassifySignature(algorithm, int.TryParse(size, out var bits) ? bits : null);
+            var machines = rows.Select(r => r["machine"]).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            return new InstalledCertificateDto(same.Count == 1 ? same[0].Id : null, g.Key, Said("subjectCommonName"), issuer, serial, Day("notBefore"), notAfter,
+                notAfter is { } end ? (int)Math.Floor((end - now).TotalDays) : null, algorithm is null ? null : key.Family ?? algorithm, size, key.Classification, signature,
+                AlgorithmRegistry.ClassifySignature(signature).Classification, EvidenceState.Installed, machines.Count, [.. machines.Take(50)],
+                [.. g.Select(f => sources.GetValueOrDefault(f.SourceInstanceId)).OfType<string>().Distinct().Order(StringComparer.OrdinalIgnoreCase)]);
+        }).OrderBy(c => c.NotAfter == null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha1, StringComparer.Ordinal).ToList();
+        return new(found.Count, [.. found.Take(500)]);
+    }
+
+    /// <summary>A serial number as digits alone: sources differ in colons, letter case and zeros in front.</summary>
+    private static string Serial(string text) => string.Concat(text.Where(char.IsAsciiHexDigit)).ToLowerInvariant().TrimStart('0');
 
     /// <summary>How long ago a certificate that nobody has seen in use may have expired and still be worth an alert.</summary>
     public const int ExpiredUnseenDays = 30;

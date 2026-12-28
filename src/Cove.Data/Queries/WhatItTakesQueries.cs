@@ -25,10 +25,13 @@ public sealed class WhatItTakesQueries(CoveDbContext db, TimeProvider clock)
         var places = await db.Endpoints.AsNoTracking().Where(e => ids.Contains(e.Id) || (e.SupersededById != null && ids.Contains(e.SupersededById.Value)))
             .Select(e => new { e.Id, e.SupersededById, e.AssetId }).ToListAsync(ct);
         var direct = places.Select(p => p.AssetId).Distinct().ToList();
+        // An address only a scan found stays with the scan's own row. Where an inventory's row stands for that machine, it knows the software.
+        direct = await db.Assets.AsNoTracking().Where(a => direct.Contains(a.Id)).Select(a => a.SupersededById ?? a.Id).Union(db.Assets.Where(a => direct.Contains(a.Id)).Select(a => a.Id)).ToListAsync(ct);
         var machines = await db.Assets.AsNoTracking().Where(a => direct.Contains(a.Id) || (a.SupersededById != null && direct.Contains(a.SupersededById.Value)))
             .Select(a => new { a.Id, a.SupersededById, a.OperatingSystem, a.SourceInstanceId, a.RetiredAt }).ToListAsync(ct);
         var assets = machines.Select(m => m.Id).ToList();
-        var machinesOf = machines.SelectMany(m => new[] { m.Id, m.SupersededById ?? m.Id }.Distinct().Select(id => (id, m.Id))).ToLookup(x => x.id, x => x.Item2);
+        var rowsOf = machines.ToLookup(m => m.SupersededById ?? m.Id, m => m.Id);
+        var machinesOf = machines.SelectMany(m => rowsOf[m.SupersededById ?? m.Id].Select(row => (m.Id, Row: row))).ToLookup(x => x.Id, x => x.Row);
         var assetsOf = places.SelectMany(p => new[] { p.Id, p.SupersededById ?? p.Id }.Distinct().Select(id => (id, p.AssetId))).ToLookup(x => x.id, x => x.AssetId);
 
         // A row that was replaced by another connection's is retired too, but what it says still describes the machine.

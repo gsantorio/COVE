@@ -118,6 +118,19 @@ describe('an authority with a P-256 key above a certificate', () => {
 });
 
 describe('the Certificates page', () => {
+  it('says where a certificate is installed, and keeps those nobody saw in use out of the counts', async () => {
+    renderApp('/certificates?site=west');
+    const section = await screen.findByRole('region', { name: 'Installed only · 1' });
+    expect(section).toHaveTextContent('batch.example.test');
+    expect(section).toHaveTextContent('and 1 more');
+    expect(section).toHaveTextContent('Key: RSA, 2048-bit');
+    const table = screen.getByRole('region', { name: 'Certificates' });
+    expect(within(table).queryByText('batch.example.test')).not.toBeInTheDocument();
+    const row = within(table).getAllByRole('row').filter((one) => one.textContent.includes('Installed on'));
+    expect(row).toHaveLength(1);
+    expect(row[0]).toHaveTextContent('payroll.example.test');
+  });
+
   it('filters by the count, and shows a longer certificate without an alarm', async () => {
     const { user } = renderApp('/certificates?site=west');
     await user.click(await screen.findByRole('link', { name: '2 public certificates must be shorter when renewed' }));

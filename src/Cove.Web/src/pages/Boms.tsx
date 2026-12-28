@@ -295,7 +295,7 @@ function StatementList() {
   );
 }
 
-const UPLOADS = ['cyclonedx.json', 'cove.context', 'cove.facts', 'adcs.export', 'sccm.inventory-export'];
+const UPLOADS = ['cyclonedx.json', 'cove.context', 'cove.facts', 'adcs.export', 'sccm.inventory-export', 'osquery.results', 'defender.vulnerability-export'];
 
 export const Upload = () => (
   <Gate title="Suppliers">

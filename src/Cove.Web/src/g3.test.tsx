@@ -582,6 +582,22 @@ describe('upload of templates and exports', () => {
     expect(screen.queryByLabelText(/^Template written at/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['software.csv', 'csv'],
+    ['software.json', 'json'],
+  ])('asks when %s was exported from Defender, which no form of it says', async (file, format) => {
+    const manifests = captureManifest();
+    const { user } = renderApp('/boms/upload?site=west', {
+      user: 'operator.both',
+      override: (_, url) => (url.pathname === '/api/v1/imports/preview' ? problemResponse(422, 'invalid_manifest') : undefined),
+    });
+    await upload(user, /defender\.vulnerability-export/, file);
+    await user.type(screen.getByLabelText(/^Exported at/), '2026-12-01 18:00');
+    await user.click(screen.getByRole('button', { name: 'Check this file' }));
+    await waitFor(() => expect(manifests).toHaveLength(1));
+    expect(manifests[0]).toMatchObject({ format, options: { exportedAt: '2026-12-01T18:00:00Z' } });
+  });
+
   it('records the inventory classes that were not collected', async () => {
     const manifests = captureManifest();
     const { user } = renderApp('/boms/upload?site=west', {

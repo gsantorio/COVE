@@ -1,0 +1,11 @@
+// Advanced hunting in the Microsoft Defender portal: the certificates in the machine store of each Windows device, without authorities.
+// Table columns: https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicetvmcertificateinfo-table
+// It needs Defender Vulnerability Management, and the names of the devices come from DeviceInfo.
+let devices = DeviceInfo
+    | where Timestamp > ago(7d)
+    | summarize arg_max(Timestamp, DeviceName) by DeviceId
+    | project DeviceId, DeviceName;
+DeviceTvmCertificateInfo
+| where SubjectType != "CA"
+| join kind=inner devices on DeviceId
+| project DeviceName, Thumbprint, SerialNumber, SignatureAlgorithm, KeySize, IssueDate, ExpirationDate, SubjectType

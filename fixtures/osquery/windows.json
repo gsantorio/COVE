@@ -1,0 +1,13 @@
+[
+  {"addresses":"192.0.2.42","hostname":"win-042.example.test","name":"Microsoft Windows Server 2019 Standard","source_table":"os_version","unix_time":"1796099400","version":"10.0.17763"},
+  {"addresses":"192.0.2.42","hostname":"win-042.example.test","name":"OpenSSL 3.0.13 (64-bit)","source_table":"programs","unix_time":"1796099400","version":"3.0.13"},
+  {"addresses":"192.0.2.42","hostname":"win-042.example.test","name":"OpenSSL 3.5.1 (64-bit)","source_table":"programs","unix_time":"1796099400","version":"3.5.1"},
+  {"addresses":"192.0.2.42","hostname":"win-042.example.test","name":"Windows 11 Installation Assistant","source_table":"programs","unix_time":"1796099400","version":"1.4.19041.5003"},
+  {"addresses":"192.0.2.42","hostname":"win-042.example.test","name":"Example Editor","source_table":"programs","unix_time":"1796099400","version":"8.1"}
+]
+[
+  {"ca":"0","common_name":"win-042.example.test","hostname":"win-042.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1827635400","not_valid_before":"1796099400","serial":"00:0B:42","sha1":"2339b53de7c7eca2963cca42714c41f716667e37","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","unix_time":"1796099400"},
+  {"ca":"1","common_name":"Example Issuing CA 2","hostname":"win-042.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1922330400","not_valid_before":"1890794400","serial":"01","sha1":"aa25d2065d4b24683d66f60b0ba9d5c6e7283dc9","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","unix_time":"1796099400"},
+  {"ca":"0","common_name":"PLANTED-PLANTED-01","hostname":"win-042.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1827635400","not_valid_before":"1796099400","serial":"0C","sha1":"bd43efeceda04712cbe71ef93e5084e7af10139e","sid":"PLANTED-PLANTED-03","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","store_location":"Users","unix_time":"1796099400","username":"PLANTED-PLANTED-02"},
+  {"ca":"0","common_name":"someone@example.test","hostname":"win-042.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1827635400","not_valid_before":"1796099400","path":"PLANTED-PLANTED-04","serial":"0D","sha1":"fcf9eb7ccab176bd74dcc78078816c6ad1dcbb43","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","unix_time":"1796099400"}
+]
