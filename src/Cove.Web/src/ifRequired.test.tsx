@@ -18,7 +18,7 @@ describe('what a stricter server would do', () => {
     expect(row).toHaveTextContent('1 would lose the connection, 2 cannot be judged, 6 would keep it');
     await userEvent.click(row.querySelector('summary') as HTMLElement);
     expect(row).toHaveTextContent('OpenJDK 17.0.9 in java.exe on 1 machine. Used an older TLS version, although the server accepts TLS 1.3.');
-    expect(row).toHaveTextContent('Not seen with quantum-safe key exchange. It may still support it.');
+    expect(row).toHaveTextContent('Not seen with quantum-safe key exchange.');
     expect(within(row).getByText('batch-pay-02')).toBeVisible();
     expect(own).toHaveTextContent('If this server required TLS 1.3: 1 would lose the connection, 0 cannot be judged, 8 would keep it');
   });

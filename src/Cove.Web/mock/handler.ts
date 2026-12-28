@@ -318,7 +318,7 @@ function requirements(service: MockService, inWindow: MockFlow[], details: boole
               : { verdict: 'notKnown', reason: `Used ${what} ${utcDay(lastOf(own.filter(meets)))}, not since.` }
             : own.every(({ version }) => version === '1.2')
               ? { verdict: 'lose', reason: 'Used an older TLS version, although the server accepts TLS 1.3.' }
-              : { verdict: 'notKnown', reason: 'Not seen with quantum-safe key exchange. It may still support it.' };
+              : { verdict: 'notKnown', reason: 'Not seen with quantum-safe key exchange.' };
       const clients = [...Map.groupBy(flows, ({ client }) => `${client.computer} ${client.process} ${client.release}`).values()].map(
         (own) => ({ own, ...judge(own) }),
       );

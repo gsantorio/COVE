@@ -79,7 +79,7 @@ public static class IfRequired
         if (here.All(c => c.Older))
             return could ? new(RequirementVerdict.Lose, "Used an older TLS version, although the server accepts TLS 1.3.")
                 : new(RequirementVerdict.NotKnown, "Used an older TLS version. It is not known whether the server accepted TLS 1.3 then.");
-        return new(RequirementVerdict.NotKnown, tls13 ? "The TLS version of some connections was not recorded." : "Not seen with quantum-safe key exchange. It may still support it.");
+        return new(RequirementVerdict.NotKnown, tls13 ? "The TLS version of some connections was not recorded." : "Not seen with quantum-safe key exchange.");
     }
 
     /// <summary>The day in the reason, or the first and the last one of several clients. With the year when it is not the one of <paramref name="now"/>.</summary>
