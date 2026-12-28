@@ -95,7 +95,7 @@ function Program({ program: group, hidden }: { program: Schemas['ClientProgram']
   const scoped = useScopedLink();
   const location = useLocation();
   const { program, release, machines, seen, notQuantumSafe, keyExchanges, step } = group;
-  const name = release ? releaseLabel(release) : (program ?? (hidden ? 'Program not shown to your role' : 'Program not known'));
+  const name = release ? releaseLabel(release) : (program ?? (hidden ? 'Program not known, or not shown to your role' : 'Program not known'));
   const first = seen.slice(0, SHOWN);
   const rest = seen.slice(SHOWN);
   return (

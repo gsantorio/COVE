@@ -270,12 +270,12 @@ public sealed class WhereTests(CoveFixture fx)
         Assert.Equal((WhereStatus.Looked, 0), (Of(await AskAsync(site, "3DES"), WhereGroup.Traffic).Status, Of(await AskAsync(site, "3DES"), WhereGroup.Traffic).Count));
     }
 
-    private static void AddFlow(CoveDbContext db, Guid source, DateTimeOffset at, string protocol, string? suite = "TLS_AES_128_GCM_SHA256", string? certificate = null)
+    private static void AddFlow(CoveDbContext db, Guid source, DateTimeOffset at, string protocol, string? suite = "TLS_AES_128_GCM_SHA256", string? certificate = null, string? version = null)
     {
         var key = Guid.NewGuid().ToString("N");
         var raw = new SourceRecordRevision { SourceInstanceId = source, RecordKind = "flow", NativeKey = key, SourceRevision = "1", RevisionMethod = "test", ContentDigest = key, RowLocator = "row", Retained = "extract", ExtractJson = "{}", IngestedAt = at };
         var flow = new Flow { SourceInstanceId = source, Lineage = "test", RunId = "run", FlowKey = key, NativeKey = key, Computer = "pc", MatchStatus = MatchStatus.Unresolved, Classification = CryptoClass.Classical, RevisionCount = 1, FirstIngestedAt = at, MatchedAt = at, ObservedAt = at };
-        db.AddRange(raw, flow, new FlowRevision { FlowId = flow.Id, SourceRevisionId = raw.Id, IngestedAt = at, ObservedAt = at, Classification = CryptoClass.Classical, Protocol = protocol, SelectedGroup = suite is null ? null : "x25519", CipherSuiteName = suite, CertificateSha256 = certificate, HandshakeCompletion = HandshakeCompletion.EndpointConfirmed, PeerVerification = "unknown", ObservedRole = ObservedRole.Client, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Packet });
+        db.AddRange(raw, flow, new FlowRevision { FlowId = flow.Id, SourceRevisionId = raw.Id, IngestedAt = at, ObservedAt = at, Classification = CryptoClass.Classical, Protocol = protocol, ProtocolVersion = version, SelectedGroup = suite is null ? null : "x25519", CipherSuiteName = suite, CertificateSha256 = certificate, HandshakeCompletion = HandshakeCompletion.EndpointConfirmed, PeerVerification = "unknown", ObservedRole = ObservedRole.Client, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Packet });
     }
 
     [Fact]
@@ -324,6 +324,40 @@ public sealed class WhereTests(CoveFixture fx)
         Assert.All(traffic, t => Assert.InRange(t.Read["FlowRevisions"], 1, 3));
         // The file is one pass over the same questions, with more items.
         Assert.Equal(commands, (await ReadAsync(10_000)).Commands);
+    }
+
+    [Fact]
+    public async Task What_only_a_chain_a_tunnel_a_connection_or_a_list_of_software_shows_is_found()
+    {
+        var site = await NewSiteAsync();
+        await InSiteAsync(site, async (_, db) =>
+        {
+            var source = new SourceInstance { Code = "s", Name = "s", AdapterKind = "cove.facts", PermittedEvidenceStates = "declared", CreatedAt = Now.AddDays(-50) };
+            db.Add(source);
+            // Two authorities that servers sent above their own certificate. A test tool sends the curve too, a scan only the size.
+            void Authority(string name, char sha, string? curve)
+            {
+                var print = new string(sha, 64);
+                db.AddRange(new Certificate { Sha256 = print, SubjectCommonName = name, IssuerCommonName = "Example Root", SubjectKeyAlgorithm = "id-ecPublicKey", SubjectKeyBits = 256, SignatureAlgorithm = "sha384WithRSAEncryption", NotAfter = Now.AddYears(5), Origin = "observed", EvidenceState = EvidenceState.Observed, SourceInstanceId = source.Id, FirstKnownAt = Now.AddDays(-1), UpdatedAt = Now },
+                    new CertificateUse { Sha256 = print, Role = "intermediate", ChainPosition = 1, Hostname = "www.example.test", Port = 443, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Scanner, ObservedAt = Now.AddDays(-1), SourceInstanceId = source.Id, SourceRevisionId = Guid.NewGuid() });
+                if (curve is null) return;
+                var record = new CertificateRecord { NativeKey = "certificate/" + print, SourceRevision = "1", RevisionMethod = "digest", ContentDigest = print, RowLocator = "row", Sha256 = print, SubjectKeyAlgorithm = "id-ecPublicKey", SubjectKeyBits = 256, SubjectKeyParameters = curve, Origin = "observed", EvidenceState = EvidenceState.Observed };
+                db.Add(new SourceRecordRevision { SourceInstanceId = source.Id, RecordKind = RecordKinds.Certificate, NativeKey = record.NativeKey, SourceRevision = "1", RevisionMethod = "digest", ContentDigest = print, RowLocator = "row", Retained = "extract", ExtractJson = Canonical.Serialize(record), IngestedAt = Now });
+            }
+            Authority("Example CA with its curve", 'a', "secp256r1");
+            Authority("Example CA with its size", 'b', null);
+            EvidenceFact Fact(string kind, object attributes, string? product = null, string? release = null) => new() { NativeKey = Guid.NewGuid().ToString("N"), FactKind = kind, SubjectType = FactSubjects.System, SubjectKey = "Ledger", Product = product, Release = release, AttributesJson = JsonSerializer.Serialize(attributes), EvidenceState = EvidenceState.Declared, SourceInstanceId = source.Id, FirstKnownAt = Now.AddDays(-1), UpdatedAt = Now };
+            db.AddRange(Fact(FactKinds.VpnTunnel, new { tunnelName = "By number", keyExchange = "group19" }), Fact(FactKinds.VpnTunnel, new { tunnelName = "By name", keyExchange = "ecp256" }), Fact(FactKinds.VpnTunnel, new { tunnelName = "Another curve", keyExchange = "group20" }),
+                Fact(FactKinds.SoftwareInstall, new { }, "OpenSSL", "3.5.4"));
+            AddFlow(db, source.Id, Now.AddDays(-1), "TLS", version: "1.2");
+            AddFlow(db, source.Id, Now.AddDays(-1), "TLS", version: "1.3");
+            return await db.SaveChangesAsync();
+        });
+        var curve = await AskAsync(site, "P-256");
+        Assert.Equal([("Example CA with its curve", true), ("Example CA with its size", false)], Of(curve, WhereGroup.Certificates).Items.Select(i => (i.Name, i.Stated)));
+        Assert.Equal(["By name", "By number"], Of(curve, WhereGroup.Tunnels).Items.Where(i => i.Stated).Select(i => i.Name));
+        Assert.Equal((1, 0), (Of(await AskAsync(site, "TLS 1.2"), WhereGroup.Traffic).Count, Of(await AskAsync(site, "TLS 1.2"), WhereGroup.Traffic).NotStated));
+        Assert.Equal(["OpenSSL 3.5.4"], Of(await AskAsync(site, "OpenSSL"), WhereGroup.Software).Items.Select(i => i.Name));
     }
 
     [Fact]

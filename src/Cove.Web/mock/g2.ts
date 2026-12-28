@@ -2,7 +2,7 @@
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { CRITICAL, NOW, PAYROLL, RELAY, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
+import { CRITICAL, EXTRA_SOURCES, NOW, PAYROLL, RELAY, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
 import { certificateMatch, matchOf } from './match.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
 import { OPERATING_SYSTEMS, TAKES_READ_ON, takesFor } from './takes.ts';
@@ -894,18 +894,13 @@ function createState(site: MockSite) {
     diverNames: {} as Record<string, S['DiverPublicName'][]>,
     certificateAlerts: [] as S['CertificateAlert'][],
     connectors: [
-      ...site.sources.filter(({ code }) => code !== RELAY.code).map((source, index) => connector(1100 + index, source)),
+      ...site.sources.filter((source) => source !== RELAY && !EXTRA_SOURCES.includes(source)).map((source, index) => connector(1100 + index, source)),
       ...only([
-        connector(1110, extraSource('cbom', 'CycloneDX files', 'cyclonedx.json'), {
-          permittedEvidenceStates: ['declared'],
-        }),
-        connector(1111, extraSource('context', 'Context files', 'cove.context'), {
-          permittedEvidenceStates: ['claimed', 'declared'],
-        }),
-        connector(1113, extraSource('west-facts', 'Owner templates', 'cove.facts'), { permittedEvidenceStates: ['declared', 'claimed', 'tested'] }),
-        connector(1114, extraSource('west-adcs', 'AD CS export', 'adcs.export')),
-        connector(1115, extraSource('west-sccm', 'Configuration Manager export', 'sccm.inventory-export')),
-        connector(1116, extraSource('west-defender', 'Defender export', 'defender.vulnerability-export')),
+        ...EXTRA_SOURCES.map((source, index) =>
+          connector([1110, 1111, 1113, 1114, 1115, 1116][index] ?? 0, source, {
+            permittedEvidenceStates: { cbom: ['declared'], context: ['claimed', 'declared'], 'west-facts': ['declared', 'claimed', 'tested'] }[source.code] ?? ['observed'],
+          }),
+        ),
         connector(
           1112,
           RELAY,
@@ -996,6 +991,7 @@ const ASSETS: S['Asset'][] = [
   asset(303, 'web-time-01', 'Timekeeping', { endpoints: ['timekeeping.example.test:443'] }),
   asset(304, 'batch-pay-01', 'Payroll', { clientGroup: 'payroll-clients', software: ['OpenJDK 17.0.9'] }),
   asset(305, 'ws-011', null, { operatingSystem: 'Windows 11 Enterprise', assetClass: 'Workstation', clientGroup: 'payroll-clients', software: ['Payroll Client 4.2.0 (installed)'] }),
+  asset(306, 'web-hr-01', 'HR Portal', { operatingSystem: OPERATING_SYSTEMS['web-hr-01'] ?? null, hostnames: ['hr-portal.example.test'], endpoints: ['hr-portal.example.test:443', 'hr-portal.example.test:22'], software: ['OpenSSL 3.5.4 (installed)'] }),
   asset(311, 'kiosk-04a', null, { assetClass: 'Workstation' }),
   asset(312, 'kiosk-04b', null, { assetClass: 'Workstation' }),
   asset(313, 'old-payroll-gw', 'Payroll', { retiredAt: '2026-06-01T00:00:00Z' }),
@@ -1190,6 +1186,21 @@ const CERTIFICATES: S['Certificate'][] = [
     subjectKeyBits: 4096,
     daysToExpiry: 6970,
     notAfter: '2046-01-01T00:00:00Z',
+  }),
+];
+
+/** The authority that the intranet server sends with its certificate. For the sandbox: the tests count the small set above. */
+const MORE_CERTIFICATES: S['Certificate'][] = [
+  certificate(1209, 'Example Public ECC CA 2', {
+    ...presented('intermediate', 1, 'intranet.example.test'),
+    chainDistrust: null,
+    issuer: { ...PUBLIC, isAuthority: true },
+    issuerCommonName: 'Example Public Root',
+    subjectAlternativeNames: [],
+    subjectKeyAlgorithm: 'id-ecPublicKey',
+    subjectKeyBits: 256,
+    daysToExpiry: 1490,
+    notAfter: '2031-01-01T00:00:00Z',
   }),
 ];
 
@@ -1790,7 +1801,7 @@ export function createG2(more = false) {
         );
       case 'certificates': {
         const within = params.get('expiringWithinDays');
-        const items = (state.west ? CERTIFICATES : []).filter(
+        const items = (state.west ? [...CERTIFICATES, ...(state.full ? MORE_CERTIFICATES : [])] : []).filter(
           (row) =>
             (contains(row.subjectCommonName) || contains(row.issuerCommonName) || contains(row.sha256)) &&
             (!params.get('uses') || certificateMatch(params.get('uses') ?? '', row) !== 'no') &&

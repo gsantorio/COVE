@@ -180,7 +180,7 @@ export const APPLICATIONS: Application[] = [
         type: 'files',
         adapterKind: 'tls.test-tools',
         title: 'Send the result file',
-        text: 'For servers that a diver cannot reach, or that you test with one of these tools already. You run the tool and upload its JSON file.',
+        text: 'For servers the network scan does not test, such as those on IPv6, public ones on ports other than 443 and Remote Desktop, or that you test with one of these tools already. You run the tool and upload its JSON file.',
         guide: {
           who: 'Whoever may test the servers.',
           needs: [
@@ -1246,7 +1246,7 @@ export function sourceCode(name: string, application: string) {
 }
 
 /**
- * What no connection covers yet, said plainly, with the smallest way to bring it in today. Every way named here was
+ * What no connection covers yet, or the part that none covers, said plainly, with the smallest way to bring it in today. Every way named here was
  * checked against what the owner templates and file adapters accept.
  */
 export const NOT_COVERED: { group: string; items: { name: string; gap: string; today?: string }[] }[] = [
@@ -1286,25 +1286,14 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
           'Scan the range of the servers behind it as well. Certificate files: upload the certificates installed on the device.',
       },
       {
-        name: 'Remote Desktop and SQL Server',
-        gap: 'Both start TLS in their own way, which the network scan does not speak. It names the open port on the machine and claims nothing about it.',
-        today: 'Certificate files: upload the public certificate each one presents.',
+        name: 'SQL Server',
+        gap: 'It starts TLS in its own way, which no connection tests. The network scan names the open port and claims nothing about it.',
+        today: 'Certificate files: upload the public certificate it presents.',
       },
       {
-        name: 'Several sites behind one address',
-        gap: 'The network scan asks for the one name the network gives an address. Other sites that share the address behind a load balancer are not tested.',
+        name: 'Several internal sites behind one address',
+        gap: 'A test of an internal address asks for one name. Other sites that share the address behind a load balancer are not tested.',
         today: 'Zeek, where a sensor sees that traffic: it records the name each client asked for.',
-      },
-      {
-        name: 'IPv6, and public servers on other ports',
-        gap: 'The network scan takes private IPv4 ranges, and public host names on port 443 only. A public mail server, a public address without a name and anything on IPv6 are not tested.',
-        today:
-          'Network scan, Public names, for each public site on port 443. Zeek, where a sensor sees the other traffic, or Certificate files for the certificates of those servers.',
-      },
-      {
-        name: 'DNSSEC',
-        gap: 'Nothing looks up how your domain names are signed.',
-        today: 'Sign-in and domain files: upload the DNSKEY and DS records of each domain.',
       },
     ],
   },
@@ -1312,26 +1301,26 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
     group: 'Data, keys and identity',
     items: [
       {
-        name: 'Databases',
-        gap: 'No connection reads database settings. The network scan tests the TLS that PostgreSQL and MySQL offer to clients, but nothing about the stored data.',
+        name: 'Settings of databases',
+        gap: 'No connection reads how a database encrypts what it stores.',
         today:
           'Owner template “How stored data and backups are encrypted, and where the keys are” for the stored data and its keys. Certificate files for the certificate another database presents.',
       },
       {
-        name: 'Kerberos and sign-in tokens',
+        name: 'Kerberos, and what signed a given token',
         gap: 'No connection shows how Kerberos tickets are encrypted, or what signed a given token.',
         today:
           'Sign-in and domain files: upload what your sign-in service publishes. Owner template “What signs sign-ins, software, firmware and updates” with the purpose identity for the rest.',
       },
       {
-        name: 'Code and firmware signing',
+        name: 'Signatures on software and firmware',
         gap: 'No connection checks signatures on software or firmware.',
         today:
           'Owner template “What signs sign-ins, software, firmware and updates” with the purpose software, firmware or update. A CycloneDX file can list the algorithms a product declares.',
       },
       {
         name: 'Keys in hardware security modules and other key services',
-        gap: 'Key lists of AWS, Azure and Google Cloud can be uploaded. No connection reads a hardware security module or another key service.',
+        gap: 'No connection reads a hardware security module, or a key service other than those of AWS, Azure and Google Cloud.',
         today:
           'Owner template “How stored data and backups are encrypted, and where the keys are”: the name of the key, the module that holds it and the algorithm. Never the key.',
       },

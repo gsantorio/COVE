@@ -2,12 +2,12 @@ import { NOT_COVERED } from './applications';
 
 const NOT_COVERED_COUNT = NOT_COVERED.reduce((sum, { items }) => sum + items.length, 0);
 
-/** What no connection reads yet, so nobody takes silence for safety. Closed, with its count always in view. */
+/** What no connection reads yet, or only in part, so nobody takes silence for safety. Closed, with its count always in view. */
 export function NotCovered() {
   return (
     <details>
       <summary>
-        Not covered yet <span className="font-normal text-muted">· {NOT_COVERED_COUNT} things no connection can see</span>
+        Not covered yet <span className="font-normal text-muted">· {NOT_COVERED_COUNT} things, or parts of them</span>
       </summary>
       <p className="mt-2 max-w-3xl text-muted">A good result on other pages says nothing about these.</p>
       {NOT_COVERED.map(({ group, items }) => (

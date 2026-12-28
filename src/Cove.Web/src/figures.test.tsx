@@ -167,6 +167,22 @@ describe('the breakdown', () => {
   });
 });
 
+describe('links on All figures', () => {
+  it.each(['viewer.west', 'operator.both'])('open nothing that refuses %s', async (user) => {
+    renderApp('/figures?site=west', { user, everyAnswer: true });
+    const traffic = await region(TRAFFIC);
+    const confirmed = await region(CONFIRMED);
+    expect(within(traffic).getByText('10')).toBeVisible();
+    expect(within(confirmed).getByText('9')).toBeVisible();
+    expect(within(traffic).queryByRole('link')).toBeNull();
+    expect(within(confirmed).queryByRole('link')).toBeNull();
+    await within(await region('Do we have enough evidence on each system?')).findAllByRole('link');
+    const paths = [...document.querySelectorAll('main a')].map((link) => (link.getAttribute('href') ?? '').split('?')[0]);
+    // Lists that open for these roles and say what they leave out.
+    for (const path of paths) expect(path).toMatch(/^\/(inventory\/(systems|endpoints|exposure)|services\/[^/]+|integrations)$/);
+  });
+});
+
 describe('the words of All figures', () => {
   it('says why a service is listed in the words of Home and Systems', async () => {
     renderApp(

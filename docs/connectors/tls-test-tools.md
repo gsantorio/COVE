@@ -19,6 +19,10 @@ Test only servers you may test.
 
     sslyze --json_out=results.json www.example.test:443
 
+For Remote Desktop, which the network scan does not speak, sslyze has `--starttls=rdp`:
+
+    sslyze --starttls=rdp --json_out=results.json host.example.test:3389
+
 Prefer `--jsonfile-pretty` to `--jsonfile`: the flat file states neither the version of the tool, nor its command, nor the time of the test. Without the command, "none found" settles nothing, because the tool may have run with `--ssl-native`. For the time, the console sends the day the file was last saved, which changes when the file is edited, and the result says so. A script states it as `testedAt` in the `options` of the manifest.
 
 Do not use `--severity`. It leaves lines out, and a line that is missing settles nothing.
@@ -64,5 +68,6 @@ All read on 2026-12-27, unless a row names another day.
 | testssl.sh 3.2.0 to 3.2.5: which release writes that it found no group, how several certificates are numbered, and the warning about `--ssl-native`. Read on 2026-12-28 | https://github.com/testssl/testssl.sh, `testssl.sh` at each tag |
 | testssl.sh: options and the form of the files | https://github.com/testssl/testssl.sh, `doc/testssl.1.md` |
 | testssl.sh: a result the project itself compares with | https://github.com/testssl/testssl.sh, `t/baseline_data/default_testssl.csvfile` |
+| sslyze 7.0.0: the protocols of `--starttls`. Read on 2026-12-28 | Same address, `sslyze/cli/command_line_parser.py` and `sslyze/connection_helpers/opportunistic_tls_helpers.py` |
 | testssl.sh 3.0.9 has no `FS_KEMs` | The script of that version, same address |
 | sslyze 7.0.0 and 6.3.1: models of the results, and an example file | https://github.com/nabla-c0d3/sslyze, `sslyze/json`, `sslyze/plugins`, `tests/json_tests/sslyze_output.json` |

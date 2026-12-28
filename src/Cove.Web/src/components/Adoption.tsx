@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { Schemas } from '../api/client';
+import { can } from '../lib/access';
 import { formatCount } from '../lib/format';
+import { useScope } from '../lib/scope';
 import { CountBar, denominatorText, partsOf, RateLine, rateShare } from './crypto';
 import { FigureRow, Mark } from './data';
 
@@ -11,9 +13,11 @@ export type RowFilter = {
 };
 export type FilterLink = (filter: RowFilter) => string;
 
-/** A number that opens the rows behind it. The accessible name says what will be shown. */
-export function CountLink({ count, name, to }: { count: number; name: string; to: string }) {
+/** A number that opens the connections behind it, for a role that may open them. The accessible name says what will be shown. */
+function CountLink({ count, name, to }: { count: number; name: string; to: string }) {
   const { state } = useLocation() as { state: unknown };
+  const { me } = useScope();
+  if (!can(me, 'detail.read')) return <strong className="tabular-nums">{formatCount(count)}</strong>;
   return (
     <Link
       to={to}

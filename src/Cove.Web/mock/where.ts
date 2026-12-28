@@ -3,7 +3,7 @@
 import type { components } from '../src/api/schema.d.ts';
 import { can } from '../src/lib/access.ts';
 import type { G2Context } from './g2.ts';
-import { certificateMatch, matchOf, subjectOf } from './match.ts';
+import { best, certificateMatch, matchOf, subjectOf, usedAs } from './match.ts';
 
 type S = components['schemas'];
 type Key = S['WhereGroupKey'];
@@ -43,14 +43,12 @@ const UNABLE: Record<S['WhereUsed']['subject']['kind'], Key[]> = {
 export function createWhere(ask: Ask) {
   /** Undefined means the route belongs to someone else. */
   return async (context: G2Context): Promise<Response | undefined> => {
-    const { user, site, segments, params, window, flows, json, fail } = context;
+    const { user, segments, params, window, flows, json, fail } = context;
     if (segments[0] !== 'where') return undefined;
     if (!can(user, 'aggregates.read')) return fail(403, 'forbidden', 'Forbidden.');
     const asked = params.get('algorithm')?.trim() ?? '';
     if (asked.length < 2 || asked.length > 100) return fail(422, 'invalid_question', 'Name what to look for.');
     const subject = subjectOf(asked);
-    const systems = new Map(site.services.map(({ name, owner }) => [name, owner?.name ?? null]));
-    const on = (name: string | null | undefined) => (name ? [{ name, owner: systems.get(name) ?? null }] : []);
 
     /** What another page answers to somebody who sees everything. The permission is judged here. */
     const read = async <T>(route: string, query = ''): Promise<T> => {
@@ -64,6 +62,8 @@ export function createWhere(ask: Ask) {
       return (await answer?.json()) as T;
     };
     const list = async <T>(route: string, query?: string) => (await read<{ items: T[] }>(route, query)).items;
+    const systems = new Map((await read<S['Coverage']>('coverage')).systems.map(({ name, owner }) => [name, owner?.name ?? null]));
+    const on = (name: string | null | undefined) => (name ? [{ name, owner: systems.get(name) ?? null }] : []);
 
     /** Every record of a group, with whether it is a hit. No record at all means nothing was looked at. */
     const records: Record<Key, () => Promise<Hit[]>> = {
@@ -71,33 +71,47 @@ export function createWhere(ask: Ask) {
         (await read<S['Capability']>('capability')).endpoints
           .filter(({ status }) => status !== 'untested')
           .flatMap((row): Hit[] => {
-            const names = [...row.offeredGroups.map((name) => `Key exchange ${name}`), ...(row.authentication?.signature ? [`Signature ${row.authentication.signature}`] : [])];
-            const used = names.filter((name) => matchOf(asked, name.split(' ').at(-1)) === 'named');
+            const uses = [
+              ...[...row.offeredGroups, ...(row.classical?.accepted ?? [])].map((name) => ({ as: 'Key exchange', name })),
+              ...[row.authentication?.signature ?? [], ...row.evidence.flatMap(({ hostKeys }) => hostKeys ?? [])].flat().map((name) => ({ as: 'Signature', name })),
+              ...row.evidence.flatMap(({ ciphers }) => ciphers ?? []).map((name) => ({ as: 'Encryption', name })),
+              ...row.evidence.flatMap(({ macs }) => macs ?? []).map((name) => ({ as: 'Hash', name })),
+            ];
+            const found = best(asked, uses);
             // A test that never offered it says nothing about it. A handshake always shows the signature.
             const tried = [...row.offeredGroups, ...(row.classical?.accepted ?? []), ...(row.classical?.refused ?? [])];
-            const told = used.length > 0 || tried.some((name) => matchOf(asked, name) !== 'no') || (/DSA|RSA/.test(subject.name) && Boolean(row.authentication?.signature));
+            const reports = { keyExchange: '', signature: 'Signature', encryption: 'Encryption', hash: 'Hash' }[usedAs(subject.name)];
+            const told = found.match !== 'no' || tried.some((name) => matchOf(asked, name) !== 'no') || (subject.kind === 'algorithm' && uses.some(({ as }) => as === reports));
             return [
               {
-                ...{ name: `${row.hostname}:${row.port}`, uses: used, match: used.length > 0 ? 'named' : 'no', told },
+                ...{ name: `${row.hostname}:${row.port}`, ...found, told },
                 ...{ evidenceState: 'offered', lastSeen: row.lastTestedAt ?? null, systems: on(row.systemName) },
               },
             ];
           }),
-      traffic: () =>
-        Promise.resolve(
-          [...Map.groupBy(flows, (flow) => `${flow.matched.serviceName}|${matchOf(asked, flow.selectedGroup)}`).values()].flatMap((own): Hit[] => {
+      traffic: () => {
+        const protocol = subject.kind === 'protocol';
+        const judged = flows.map((flow) => {
+          const used = protocol ? `${flow.protocol} ${flow.version}` : flow.selectedGroup;
+          const plain = flow.protection === 'none' || flow.protection === 'notEncrypted';
+          return { flow, match: matchOf(asked, used), told: plain || (protocol ? Boolean(flow.version) : usedAs(subject.name) === 'keyExchange' && Boolean(flow.selectedGroup)) };
+        });
+        return Promise.resolve(
+          [...Map.groupBy(judged, ({ flow, match, told }) => `${flow.matched.serviceName}|${match}|${told}`).values()].flatMap((own): Hit[] => {
             const [first] = own;
             if (!first) return [];
+            const system = first.flow.matched.serviceName;
             return [
               {
-                ...{ name: first.matched.serviceName ?? 'Not linked to a system', count: own.length, match: matchOf(asked, first.selectedGroup) },
-                uses: [...new Set(own.map((flow) => `Key exchange ${flow.selectedGroup}`))],
-                ...{ evidenceState: 'observed', lastSeen: own.map((flow) => flow.observedAt).sort().at(-1) ?? null },
-                systems: on(first.matched.serviceName),
+                ...{ name: system ?? 'Not linked to a system', count: own.length, match: first.match, told: first.told },
+                uses: protocol ? [subject.name] : [...new Set(own.map(({ flow }) => `Key exchange ${flow.selectedGroup}`))],
+                ...{ evidenceState: 'observed', lastSeen: own.map(({ flow }) => flow.observedAt).sort().at(-1) ?? null },
+                systems: on(system),
               },
             ];
           }),
-        ),
+        );
+      },
       certificates: async () => {
         const { endpoints } = await read<S['Capability']>('capability');
         return (await list<S['Certificate']>('certificates')).map((row): Hit => {
@@ -159,19 +173,38 @@ export function createWhere(ask: Ask) {
         }),
       tunnels: async () =>
         (await list<S['Tunnel']>('tunnels')).map((row): Hit => {
-          const stated = subject.kind === 'protocol' ? [`IKEv${row.ikeVersion}`] : [...row.keyExchange, ...row.additionalKeyExchanges, row.authentication ?? '', row.integrity ?? ''];
-          const uses = stated.filter((name) => matchOf(asked, name) === 'named');
-          return { name: row.name, detail: row.subject, uses, match: uses.length > 0 ? 'named' : 'no', evidenceState: row.evidenceState, lastSeen: row.observedAt, systems: on(row.systemName) };
+          const named = (as: string, ...stated: (string | null)[]) => stated.flatMap((name) => (name ? [{ as, name }] : []));
+          const found =
+            subject.kind === 'protocol'
+              ? { match: matchOf(asked, `IKEv${row.ikeVersion}`), uses: [subject.name] }
+              : best(asked, [
+                  ...named('Key exchange', ...row.keyExchange, ...row.additionalKeyExchanges),
+                  ...named('Signature', row.authentication),
+                  ...named('Encryption', row.encryption),
+                  ...named('Hash', row.integrity),
+                ]);
+          return { name: row.name, detail: row.subject, ...found, evidenceState: row.evidenceState, lastSeen: row.observedAt, systems: on(row.systemName) };
         }),
       identity: async () =>
         (await list<S['IdentitySource']>('identity-signatures')).map((row): Hit => {
           const uses = row.uses.map(({ name }) => name).filter((name) => matchOf(asked, name) === 'named');
           return { name: row.name, uses, count: uses.length, match: uses.length > 0 ? 'named' : 'no', evidenceState: row.evidenceState, lastSeen: row.savedAt, systems: on(row.system?.name) };
         }),
-      software: async () =>
-        (await list<S['Lifecycle']>('lifecycle')).map((row): Hit => ({
-          ...{ name: [row.product, row.release].filter(Boolean).join(' '), match: matchOf(asked, row.product), evidenceState: 'installed' },
-        })),
+      software: async () => {
+        const assets = new Map((await list<S['Asset']>('assets')).map((row) => [row.id, row.systemName]));
+        const all = await list<S['InstalledSoftware']>('installed-software');
+        return [...Map.groupBy(all, (row) => `${row.product} ${row.release}|${row.evidenceState}`).values()].flatMap((own): Hit[] => {
+          const [first] = own;
+          if (!first) return [];
+          const names = new Set(own.map(({ assetId }) => assets.get(assetId ?? '')));
+          return [
+            {
+              ...{ name: [first.product, first.release].filter(Boolean).join(' '), match: matchOf(asked, first.product), count: own.length },
+              ...{ evidenceState: first.evidenceState, systems: [...names].flatMap(on) },
+            },
+          ];
+        });
+      },
     };
 
     const most = params.get('group') || segments[1] === 'export' ? 500 : 5;
@@ -198,13 +231,14 @@ export function createWhere(ask: Ask) {
         empty('noSource', NO_SOURCE[key]);
         continue;
       }
-      const untold = all.filter(({ told }) => told === false).length;
-      const gap =
-        untold === 0
-          ? null
-          : untold === all.length
-            ? `No server test tried ${subject.name}.`
-            : `${untold} of ${all.length} server addresses with a test were not tested for ${subject.name}.`;
+      const many = (of: Hit[]) => of.reduce((total, { count }) => total + (count ?? 1), 0);
+      const untold = many(all.filter(({ told }) => told === false));
+      const reports = subject.kind === 'protocol' ? 'protocol version' : { keyExchange: 'key exchange', signature: 'signature', encryption: 'encryption', hash: 'hash' }[usedAs(subject.name)];
+      const [none, others] =
+        key === 'servers'
+          ? [`No server test tried ${subject.name}.`, `server addresses with a test were not tested for ${subject.name}.`]
+          : [`No connection in this time window reports its ${reports}.`, `connections do not report their ${reports}.`];
+      const gap = untold === 0 ? null : untold === many(all) ? none : `${untold} of ${many(all)} ${others}`;
       if (gap && all.every(({ match }) => match === 'no')) {
         empty('cannotTell', gap);
         continue;

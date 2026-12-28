@@ -204,7 +204,10 @@ export function Applications() {
         </Notice>
       ) : (
         <section aria-labelledby="connected" className="section">
-          <h2 id="connected">Connected</h2>
+          <h2 id="connected">
+            Connected{' '}
+            <span className="font-normal text-muted">· {plural(connectors.data.items.length, 'source')}</span>
+          </h2>
           {list(connected, 'Connected applications')}
         </section>
       )}

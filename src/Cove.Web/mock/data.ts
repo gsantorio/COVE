@@ -809,6 +809,16 @@ export const RELAY: S['SourceStatus'] = {
   lastRunCounts: { total: 4, accepted: 4, rejected: 0, duplicate: 0, unresolved: 0 },
 };
 
+/** The other connections of the sandbox. Connections lists them, and All figures counts the same ones. */
+export const EXTRA_SOURCES: S['SourceStatus'][] = [
+  ['cbom', 'CycloneDX files', 'cyclonedx.json'],
+  ['context', 'Context files', 'cove.context'],
+  ['west-facts', 'Owner templates', 'cove.facts'],
+  ['west-adcs', 'AD CS export', 'adcs.export'],
+  ['west-sccm', 'Configuration Manager export', 'sccm.inventory-export'],
+  ['west-defender', 'Defender export', 'defender.vulnerability-export'],
+].map(([code = '', name = '', adapterKind = '']) => ({ ...RELAY, code, name, adapterKind, status: 'fresh', verification: 'fixture', lastFailure: null }));
+
 /** A site with those connections, and with the import that brought them counting them too. */
 export function withOutgoing(site: MockSite): MockSite {
   if (site !== WEST) return site;
@@ -823,7 +833,7 @@ export function withOutgoing(site: MockSite): MockSite {
     full: true,
     flows: [...site.flows, ...OUTGOING],
     // Connections does not list the one that never delivered as a problem, so the sandbox leaves it out.
-    sources: [...site.sources.filter(({ code }) => code !== 'custom'), RELAY].map((source) =>
+    sources: [...site.sources.filter(({ code }) => code !== 'custom'), RELAY, ...EXTRA_SOURCES].map((source) =>
       source.code === cipherazzi.code && source.lastRunCounts ? { ...source, lastRunCounts: more(source.lastRunCounts) } : source,
     ),
     imports: site.imports.map((run) => (run.source.code === cipherazzi.code ? { ...run, counts: more(run.counts) } : run)),
