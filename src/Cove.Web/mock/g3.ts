@@ -1291,6 +1291,7 @@ export function createG3() {
           key: entry.key,
           title: entry.title,
           description: [
+            ...('notice' in entry ? [entry.notice] : []),
             `${entry.when ? `${entry.when}. ` : ''}${entry.summary}`,
             `Applies to: ${entry.appliesTo}.`,
             `Shown by: ${entry.proof.map(({ text }) => text).join('; ')}.`,

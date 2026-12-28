@@ -7486,6 +7486,8 @@ export interface components {
              * @description The day the sources were read.
              */
             readOn: string;
+            /** @description A change the publisher has announced and not yet published, with both days. */
+            notice?: string | null;
         };
         ObligationDraft: {
             key: string;

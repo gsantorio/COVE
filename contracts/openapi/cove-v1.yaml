@@ -5646,6 +5646,7 @@ components:
           type: array
           items: { type: object, required: [title, url], properties: { title: { type: string }, url: { type: string } } }
         readOn: { type: string, format: date, description: "The day the sources were read." }
+        notice: { type: [string, 'null'], description: "A change the publisher has announced and not yet published, with both days." }
     ObligationDraft:
       type: object
       required: [key, title]

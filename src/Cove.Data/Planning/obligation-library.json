@@ -161,9 +161,14 @@
         {
           "title": "NIST IR 8547",
           "url": "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf"
+        },
+        {
+          "title": "NIST statement of December 3, 2026",
+          "url": "https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security"
         }
       ],
-      "readOn": "2026-12-27"
+      "readOn": "2026-12-27",
+      "notice": "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026."
     },
     {
       "key": "nist-ir-8547-2035",
@@ -188,9 +193,14 @@
         {
           "title": "NIST IR 8547",
           "url": "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf"
+        },
+        {
+          "title": "NIST statement of December 3, 2026",
+          "url": "https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security"
         }
       ],
-      "readOn": "2026-12-27"
+      "readOn": "2026-12-27",
+      "notice": "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026."
     },
     {
       "key": "uk-ncsc-2028",
@@ -723,6 +733,303 @@
         {
           "title": "Mozilla, dev-security-policy, December 10, 2026",
           "url": "https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/Hz2eddjL68c"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "in-rbi-baseline-cbom",
+      "title": "List the cryptography of critical systems (CBOM)",
+      "issuer": "Reserve Bank of India, Expert Committee on Q-SAFE",
+      "force": "recommendation",
+      "appliesTo": "Entities of the Indian financial sector",
+      "date": "2027-12-31",
+      "when": null,
+      "summary": "A committee’s recommendation to the RBI, not an RBI rule. A first CBOM of the critical systems by this day, then the other systems. It follows the minimum elements of CERT-In.",
+      "proof": [
+        {
+          "text": "CBOMs",
+          "path": "/cboms"
+        }
+      ],
+      "sources": [
+        {
+          "title": "RBI, Report of the Expert Committee on Q-SAFE, December 2026",
+          "url": "https://www.rbi.org.in/SCRIPTS/PublicationReportDetails.aspx?ID=1330"
+        },
+        {
+          "title": "CERT-In, Technical Guidelines on SBOM, QBOM and CBOM, AIBOM and HBOM, version 2.0",
+          "url": "https://www.cert-in.org.in/PDF/TechnicalGuidelines-on-SBOM,QBOM&CBOM,AIBOM_and_HBOM_ver2.0.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "in-rbi-vendor-cbom",
+      "title": "Require a CBOM from vendors",
+      "issuer": "Reserve Bank of India, Expert Committee on Q-SAFE",
+      "force": "recommendation",
+      "appliesTo": "Entities of the Indian financial sector",
+      "date": null,
+      "when": "From fiscal year 2027-28",
+      "summary": "A committee’s recommendation to the RBI, not an RBI rule. Start asking vendors for a CBOM in fiscal year 2026-27, and require one step by step from 2027-28.",
+      "proof": [
+        {
+          "text": "Suppliers",
+          "path": "/boms/suppliers"
+        },
+        {
+          "text": "CBOMs",
+          "path": "/cboms"
+        }
+      ],
+      "sources": [
+        {
+          "title": "RBI, Report of the Expert Committee on Q-SAFE, December 2026",
+          "url": "https://www.rbi.org.in/SCRIPTS/PublicationReportDetails.aspx?ID=1330"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "in-rbi-priority-2028",
+      "title": "Move high-priority systems to post-quantum cryptography",
+      "issuer": "Reserve Bank of India, Expert Committee on Q-SAFE",
+      "force": "recommendation",
+      "appliesTo": "Entities of the Indian financial sector",
+      "date": null,
+      "when": "By December 2028",
+      "summary": "A committee’s recommendation to the RBI, not an RBI rule. The report calls its dates indicative and says they may need review.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "RBI, Report of the Expert Committee on Q-SAFE, December 2026",
+          "url": "https://www.rbi.org.in/SCRIPTS/PublicationReportDetails.aspx?ID=1330"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "in-rbi-full-2029",
+      "title": "Finish the move to post-quantum cryptography",
+      "issuer": "Reserve Bank of India, Expert Committee on Q-SAFE",
+      "force": "recommendation",
+      "appliesTo": "Entities of the Indian financial sector",
+      "date": null,
+      "when": "By December 2029",
+      "summary": "A committee’s recommendation to the RBI, not an RBI rule. Post-quantum cryptography alone, or combined with a classical method where that suits. The report calls its dates indicative and says they may need review.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "RBI, Report of the Expert Committee on Q-SAFE, December 2026",
+          "url": "https://www.rbi.org.in/SCRIPTS/PublicationReportDetails.aspx?ID=1330"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "in-cert-in-cbom",
+      "title": "Ask for and keep CBOMs with the minimum elements",
+      "issuer": "Indian Computer Emergency Response Team (CERT-In)",
+      "force": "recommendation",
+      "appliesTo": "Government, public sector and essential services in India, and their suppliers",
+      "date": null,
+      "when": "Published July 9, 2025",
+      "summary": "Technical guidelines. Section 8.4 calls it a recommendation and words it as “shall”: require a CBOM in purchases and developments, and keep it up to date. Table 9 lists the minimum elements. The guidelines name no date to meet it.",
+      "proof": [
+        {
+          "text": "CBOMs",
+          "path": "/cboms"
+        }
+      ],
+      "sources": [
+        {
+          "title": "CERT-In, Technical Guidelines on SBOM, QBOM and CBOM, AIBOM and HBOM, version 2.0",
+          "url": "https://www.cert-in.org.in/PDF/TechnicalGuidelines-on-SBOM,QBOM&CBOM,AIBOM_and_HBOM_ver2.0.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "jp-cryptrec-pqc",
+      "title": "Choose post-quantum algorithms from the CRYPTREC list",
+      "issuer": "Digital Agency, MIC and METI, Japan (CRYPTREC)",
+      "force": "recommendation",
+      "appliesTo": "Purchases for Japan’s electronic government",
+      "date": "2026-12-25",
+      "when": null,
+      "summary": "A list to refer to, not a date to finish. Since this edition it has its own table for post-quantum cryptography, with ML-KEM-768 and 1024, ML-DSA-44, 65 and 87, and SLH-DSA at the 192 and 256-bit levels. It recommends security category 3 or higher. Read in Japanese.",
+      "proof": [
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        },
+        {
+          "text": "Certificates",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "CRYPTREC LS-0001-2026",
+          "url": "https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "g7-ceg-critical",
+      "title": "Move the most critical financial systems first",
+      "issuer": "G7 Cyber Expert Group",
+      "force": "recommendation",
+      "appliesTo": "The financial sector in G7 countries",
+      "date": null,
+      "when": "In 2030 to 2032",
+      "summary": "The roadmap says it sets no guidance and no regulatory expectation. The years are its example of a target for the most critical systems.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "G7 Cyber Expert Group, roadmap for post-quantum cryptography in the financial sector, January 2026",
+          "url": "https://home.treasury.gov/system/files/136/G7-CEG-Quantum-Roadmap.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "g7-ceg-2035",
+      "title": "Finish the move of the financial sector",
+      "issuer": "G7 Cyber Expert Group",
+      "force": "recommendation",
+      "appliesTo": "The financial sector in G7 countries",
+      "date": null,
+      "when": "By 2035",
+      "summary": "The roadmap says it sets no guidance and no regulatory expectation. It calls 2035 an overall target that can change with the risk.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "G7 Cyber Expert Group, roadmap for post-quantum cryptography in the financial sector, January 2026",
+          "url": "https://home.treasury.gov/system/files/136/G7-CEG-Quantum-Roadmap.pdf"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "au-asd-2026",
+      "title": "Have a refined plan for the move to post-quantum cryptography",
+      "issuer": "Australian Signals Directorate, as APRA states it",
+      "force": "recommendation",
+      "appliesTo": "Organizations in Australia, including those that APRA supervises",
+      "date": "2026-12-31",
+      "when": null,
+      "summary": "A recommendation. APRA, the regulator of banks, insurers and pension funds, expects them to make timely progress. The dates are read from APRA. The Directorate’s own page could not be opened.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Migration plan (report)",
+          "path": "/reports"
+        }
+      ],
+      "sources": [
+        {
+          "title": "APRA, System Risk Outlook, November 2026",
+          "url": "https://www.apra.gov.au/news-and-publications/apras-system-risk-outlook-november-2026"
+        },
+        {
+          "title": "APRA Corporate Plan 2026-27",
+          "url": "https://www.apra.gov.au/apra-corporate-plan-2026-27/our-strategic-objectives"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "au-asd-2028",
+      "title": "Start moving critical systems and data",
+      "issuer": "Australian Signals Directorate, as APRA states it",
+      "force": "recommendation",
+      "appliesTo": "Organizations in Australia, including those that APRA supervises",
+      "date": "2028-12-31",
+      "when": null,
+      "summary": "A recommendation: begin with critical systems and data by the end of 2028. The dates are read from APRA. The Directorate’s own page could not be opened.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "APRA, System Risk Outlook, November 2026",
+          "url": "https://www.apra.gov.au/news-and-publications/apras-system-risk-outlook-november-2026"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "au-asd-2030",
+      "title": "Finish the move to post-quantum cryptography",
+      "issuer": "Australian Signals Directorate, as APRA states it",
+      "force": "recommendation",
+      "appliesTo": "Organizations in Australia, including those that APRA supervises",
+      "date": "2030-12-31",
+      "when": null,
+      "summary": "A recommendation: complete it by the end of 2030. The dates are read from APRA. The Directorate’s own page could not be opened.",
+      "proof": [
+        {
+          "text": "Plan: milestones",
+          "path": "/plan"
+        },
+        {
+          "text": "Systems: key exchange",
+          "path": "/systems"
+        }
+      ],
+      "sources": [
+        {
+          "title": "APRA, System Risk Outlook, November 2026",
+          "url": "https://www.apra.gov.au/news-and-publications/apras-system-risk-outlook-november-2026"
         }
       ],
       "readOn": "2026-12-27"
