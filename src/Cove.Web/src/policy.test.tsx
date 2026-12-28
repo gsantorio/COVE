@@ -33,7 +33,7 @@ describe('policy templates', () => {
     expect(cnsa).toHaveTextContent('No rule has a deadline, because the NSA’s dates were not checked');
     const nist = screen.getByRole('article', { name: /^NIST IR 8547/ });
     expect(nist).toHaveTextContent('Key exchange uses ML-KEM, alone or combined, by Dec 31, 2035');
-    expect(nist).toHaveTextContent('NIST announced on December 3, 2026 that it will revise this timeline; not yet published');
+    expect(nist).toHaveTextContent('NIST announced on December 3, 2026 that it will soon release a revised deprecation timeline; not yet published');
     expect(nist).not.toHaveTextContent('Not verified');
     // More than one starting point names it.
     for (const link of screen.getAllByRole('link', { name: /Transition to Post-Quantum/, hidden: true }))

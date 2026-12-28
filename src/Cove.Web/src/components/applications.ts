@@ -184,7 +184,7 @@ export const APPLICATIONS: Application[] = [
         guide: {
           who: 'Whoever may test the servers.',
           needs: [
-            'testssl.sh 3.2 or newer, or sslyze 7 or newer. sslyze 6 does not test for quantum-safe groups, so its servers show as not tested.',
+            'testssl.sh 3.2.3 or newer, or sslyze 7 or newer. sslyze 6 does not test for quantum-safe groups, so its servers show as not tested.',
             'Permission to test each server.',
           ],
           steps: [
@@ -429,7 +429,7 @@ export const APPLICATIONS: Application[] = [
           needs: [
             'A trail that delivers log files to an S3 bucket, and read access to that bucket.',
             'The AWS command line and jq.',
-            'AWS names the key exchange for some of its services only: AWS KMS, Amazon S3 and AWS Payment Cryptography, as of December 2026. For the others the result is unknown, unless the connection was too old to be quantum-safe.',
+            'AWS names the key exchange for some of its services only, among them AWS KMS, Amazon S3 and AWS Payment Cryptography (read December 2026). For the others the result is unknown, unless the connection was too old to be quantum-safe.',
           ],
           steps: [
             {
@@ -784,7 +784,7 @@ export const APPLICATIONS: Application[] = [
               "gcloud kms keyrings list --location=LOCATION --format='value(name)' | ForEach-Object { gcloud kms keys list --keyring=$_ --location=LOCATION --format=json } | Set-Content -Encoding utf8 google-keys-LOCATION.json",
           },
           'Do this again for every location and project you use.',
-          'To tie a key to a system, give it the label cove-system with the name of the system. Google allows only lowercase letters, digits, dashes and underscores there. For another name, use keyReference in the owner template “How stored data and backups are encrypted, and where the keys are”.',
+          'To tie a key to a system, give it the label cove-system with the name of the system. Google allows only lowercase letters, digits, dashes, underscores and international characters there. For another name, use keyReference in the owner template “How stored data and backups are encrypted, and where the keys are”.',
         ],
         ['The gcloud command line, signed in to an account that may list key rings and keys.'],
       ),

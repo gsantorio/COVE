@@ -83,7 +83,7 @@
   ],
   "notCovered": [
     "The NCSC names a day only for 2031: January 1. For “by 2035” it names none, and using the last day of 2035 is our choice. Read like 2031, it could mean January 1, 2035. Set that day to be on the safe side.",
-    "For your most important systems, set the deadlines to January 1, 2031 before you activate. The NCSC stressed this date on December 2, 2026 and kept its other dates.",
+    "For your most important systems, set the deadlines to January 1, 2031 before you activate. The NCSC stressed this date on December 2, 2026. Its timelines page still gives the other dates.",
     "No source limits how long a certificate may stay valid. The two certificate rules are our reading of the date for 2035, not a rule of the NCSC.",
     "Classical key exchange and signatures are shown as findings from the first day, with the date to have them replaced. That is a list of work, not a statement that they are forbidden today.",
     "Methods that combine ML-KEM or ML-DSA with a classical one are accepted. The NCSC sees them as an interim step.",

@@ -78,7 +78,7 @@
     }
   ],
   "notCovered": [
-    "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026.",
+    "NIST announced on December 3, 2026 that it will soon release a revised deprecation timeline; not yet published as of December 27, 2026.",
     "The rules use the later date, 2035. NIST writes “after 2035” and names no day; December 31, 2035 is our reading. If the earlier federal dates or a rule of your own apply, change the deadlines before you activate.",
     "No source limits how long a certificate may stay valid. The two certificate rules are our reading of the date for 2035, not a rule of NIST.",
     "Classical key exchange and signatures are shown as findings from the first day, with 2035 as the date to have them replaced. That is a list of work, not a statement that they are forbidden today.",

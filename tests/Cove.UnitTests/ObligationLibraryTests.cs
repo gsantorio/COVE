@@ -37,7 +37,7 @@ public sealed class ObligationLibraryTests
     [Fact]
     public void What_rests_on_a_timeline_that_will_change_says_so_and_guesses_no_new_date()
     {
-        const string said = "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026.";
+        const string said = "NIST announced on December 3, 2026 that it will soon release a revised deprecation timeline; not yet published as of December 27, 2026.";
         foreach (var i in ObligationLibrary.Current.Items)
         {
             var rests = i.Sources.Any(s => s.Title == "NIST IR 8547");
@@ -63,6 +63,15 @@ public sealed class ObligationLibraryTests
         Assert.Equal(count, entries.Count);
         Assert.All(entries, i => Assert.Equal("recommendation", i.Force));
         Assert.All(entries, i => Assert.Contains(words, i.Summary, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_date_that_the_G7_group_only_reports_is_not_given_as_its_own()
+    {
+        var entry = ObligationLibrary.Current.Items.Single(i => i.Key == "g7-ceg-2035");
+        Assert.Contains("other guidance", entry.Title, StringComparison.Ordinal);
+        Assert.Contains("guidance in several jurisdictions often points to 2035", entry.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("By 2035", ObligationLibrary.DraftOf(entry).Description, StringComparison.Ordinal);
     }
 
     [Fact]
