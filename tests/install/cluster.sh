@@ -114,7 +114,7 @@ several() {
 
   echo "== the join file"
   watch_ps "$A"
-  local out join code_b plain; out="$(where $DIR/cove node invite --address "$B" --out /root/b.join 2>&1)" || bad "node invite: $out"
+  local out code_b plain; out="$(where $DIR/cove node invite --address "$B" --out /root/b.join 2>&1)" || bad "node invite: $out"
   unwatch_ps "$A"
   code_b="$(code_of "$out")"; same "the code has 25 characters" 29 "${#code_b}"
   hidden "$A" "the code" "$code_b"
