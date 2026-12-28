@@ -1,0 +1,4 @@
+[
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"Red Hat Enterprise Linux","source_table":"os_version","unix_time":"1796099400","version":"9.4 (Plow)"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"openssl-libs","source_table":"rpm_packages","unix_time":"1796099401","version":"3.0.7"},
+  {"addresses":"192.0.2.41 2001:db8::41

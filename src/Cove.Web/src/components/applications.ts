@@ -618,6 +618,88 @@ export const APPLICATIONS: Application[] = [
     ],
   },
   {
+    id: 'osquery',
+    name: 'osquery',
+    brings: 'What each machine runs and the certificates on it',
+    icon: 'Server',
+    group: 'inventory',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'osquery.results',
+        title: 'Receive query results',
+        text: 'Upload what osquery answers about a machine.',
+        guide: {
+          who: 'An administrator of the machines, or of the tool that runs osquery on them.',
+          needs: ['osquery on each machine. It needs no service: the command osqueryi is enough.'],
+          downloads: [
+            { file: 'osquery-linux.txt', as: 'osquery-linux.sql', text: 'Queries for Linux' },
+            { file: 'osquery-windows.txt', as: 'osquery-windows.sql', text: 'Queries for Windows' },
+          ],
+          steps: [
+            {
+              text: 'Run the queries on the machine and save the answer.',
+              linux: 'osqueryi --json < osquery-linux.sql > server01.json',
+              windows:
+                'Get-Content -Raw .\\osquery-windows.sql | & "$env:ProgramFiles\\osquery\\osqueryi.exe" --json | Out-File -Encoding utf8 server01.json',
+            },
+            {
+              text: 'With many machines, join the files into one.',
+              linux: 'cat server*.json > machines.json',
+            },
+            'A results log of osqueryd works too, if hostIdentifier is the machine’s full name. Take snapshot queries of os_version, deb_packages, rpm_packages, programs and certificates.',
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            AGAIN,
+          ],
+          reads:
+            'Machine names and addresses, the operating system, the versions of software that decides about key exchange, and certificates that are not authorities. Other rows, paths, user names and certificates in a user’s own store are left out. A file with a private key is refused whole.',
+          proven: 'samples',
+          provenNote: 'The Linux queries ran on one real machine. Those for Windows have been tried with sample files only.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'defender',
+    name: 'Microsoft Defender',
+    brings: 'What each device runs and the certificates on it',
+    icon: 'Server',
+    group: 'inventory',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'defender.vulnerability-export',
+        title: 'Receive vulnerability management exports',
+        text: 'Upload the software and certificates Defender lists.',
+        guide: {
+          who: 'A security administrator who may use advanced hunting in the Microsoft Defender portal.',
+          needs: [
+            'Defender Vulnerability Management. The certificates need its add-on or standalone plan, and come from Windows devices only.',
+            'Excel, to save the result as CSV.',
+          ],
+          downloads: [
+            { file: 'defender-software.txt', as: 'defender-software.kql', text: 'Query for software' },
+            { file: 'defender-certificates.txt', as: 'defender-certificates.kql', text: 'Query for certificates' },
+          ],
+          steps: [
+            'In the Defender portal, open Advanced hunting, paste one of the queries and run it. Compare its software names with your own list; it has not been run against a real tenant.',
+            'Select Export. The result is an Excel workbook. Save it as “CSV UTF-8”, and check that long numbers were not shortened.',
+            'The JSON of the APIs SoftwareInventoryByMachine and certificateAssessmentByMachine works too, one file for each page.',
+            'Connect here and give the connection a name.',
+            'Open the connection, choose the file and say when it was exported.',
+            AGAIN,
+          ],
+          reads:
+            'Device names, the operating system, the versions of software that decides about key exchange, and certificates that are not authorities. Paths, groups, other software and certificates in a user’s own store are left out. A file with a private key is refused whole.',
+          proven: 'samples',
+        },
+      },
+    ],
+  },
+  {
     id: 'cmdb',
     name: 'ServiceNow CMDB',
     brings: 'Who owns each system and how much it matters',

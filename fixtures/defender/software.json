@@ -1,0 +1,63 @@
+{
+  "@odata.context": "https://api.security.microsoft.com/api/$metadata#Collection(example)",
+  "value": [
+    {
+      "deviceId": "14022dc90746f7498092bd917ad92477826141b3",
+      "rbacGroupName": "PLANTED-PLANTED-01",
+      "deviceName": "srv-054.example.test",
+      "osPlatform": "WindowsServer2022",
+      "softwareVendor": "microsoft",
+      "softwareName": "windows_server_2022",
+      "softwareVersion": "10.0.20348.2849",
+      "numberOfWeaknesses": 3,
+      "diskPaths": [
+        "C:\\Users\\PLANTED-PLANTED-02\\windows_server_2022"
+      ],
+      "registryPaths": [
+        "PLANTED-PLANTED-03"
+      ],
+      "softwareFirstSeenTimestamp": "2026-10-30 11:07:15",
+      "endOfSupportStatus": "None",
+      "endOfSupportDate": null
+    },
+    {
+      "deviceId": "14022dc90746f7498092bd917ad92477826141b3",
+      "rbacGroupName": "PLANTED-PLANTED-01",
+      "deviceName": "srv-054.example.test",
+      "osPlatform": "WindowsServer2022",
+      "softwareVendor": "openssl",
+      "softwareName": "openssl",
+      "softwareVersion": "3.5.4.0",
+      "numberOfWeaknesses": 3,
+      "diskPaths": [
+        "C:\\Users\\PLANTED-PLANTED-02\\openssl"
+      ],
+      "registryPaths": [
+        "PLANTED-PLANTED-03"
+      ],
+      "softwareFirstSeenTimestamp": "2026-10-30 11:07:15",
+      "endOfSupportStatus": "None",
+      "endOfSupportDate": null
+    },
+    {
+      "deviceId": "14022dc90746f7498092bd917ad92477826141b3",
+      "rbacGroupName": "PLANTED-PLANTED-01",
+      "deviceName": "srv-054.example.test",
+      "osPlatform": "WindowsServer2022",
+      "softwareVendor": "microsoft",
+      "softwareName": ".net_framework",
+      "softwareVersion": "4.8",
+      "numberOfWeaknesses": 3,
+      "diskPaths": [
+        "C:\\Users\\PLANTED-PLANTED-02\\.net_framework"
+      ],
+      "registryPaths": [
+        "PLANTED-PLANTED-03"
+      ],
+      "softwareFirstSeenTimestamp": "2026-10-30 11:07:15",
+      "endOfSupportStatus": "None",
+      "endOfSupportDate": null
+    }
+  ],
+  "@odata.nextLink": "https://api.security.microsoft.com/api/machines/SoftwareInventoryByMachine?$skiptoken=PLANTED-PLANTED-04"
+}

@@ -94,6 +94,17 @@ public static class FactKinds
         [RoleAssignment] = ["role", "team"],
     };
 
+    /// <summary>
+    /// A certificate that a tool found in a store on a machine. Subject: certificate, by the SHA-1 fingerprint the tool gives. Only an import
+    /// makes one, so it is no template and not in <see cref="Attributes"/>.
+    /// </summary>
+    public const string InstalledCertificate = "installedCertificate";
+    private static readonly IReadOnlyList<string> InstalledCertificateAttributes =
+        ["machine", "subjectCommonName", "issuerCommonName", "serialNumber", "notBefore", "notAfter", "keyAlgorithm", "keySize", "signatureAlgorithm"];
+
+    /// <summary>The attributes a kind may carry, collected kinds included. Null for a kind that does not exist.</summary>
+    public static IReadOnlyList<string>? Allowed(string kind) => kind == InstalledCertificate ? InstalledCertificateAttributes : Attributes.GetValueOrDefault(kind);
+
     public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);
 
     /// <summary>Attribute names that look like they hold a secret. A template or export carrying one is refused whole.</summary>

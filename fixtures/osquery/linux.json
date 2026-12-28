@@ -1,0 +1,11 @@
+[
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"Red Hat Enterprise Linux","source_table":"os_version","unix_time":"1796099400","version":"9.4 (Plow)"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"openssl-libs","source_table":"rpm_packages","unix_time":"1796099401","version":"3.0.7"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"openssh-server","source_table":"rpm_packages","unix_time":"1796099401","version":"8.7p1"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"java-17-openjdk-headless","source_table":"rpm_packages","unix_time":"1796099401","version":"17.0.12.0.7"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"java-21-openjdk-headless","source_table":"rpm_packages","unix_time":"1796099401","version":"21.0.5.0.10"},
+  {"addresses":"192.0.2.41 2001:db8::41","hostname":"app-041.example.test","name":"bash","source_table":"rpm_packages","unix_time":"1796099401","version":"5.1.8"}
+]
+[
+  {"ca":"0","common_name":"app-041.example.test","hostname":"app-041.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1827635400","not_valid_before":"1796099400","serial":"0A41","sha1":"8082f7e05e3faa4851d8f547fd5188c972b6eda2","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","unix_time":"1796099400"}
+]

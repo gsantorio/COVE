@@ -769,7 +769,7 @@ paths:
         - { name: expiringWithinDays, in: query, schema: { type: integer, minimum: 0, maximum: 36500 } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." }, publicLifetimes: { oneOf: [{ $ref: '#/components/schemas/PublicLifetimes' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal). Counts the certificates in items." } } } } } }
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." }, publicLifetimes: { oneOf: [{ $ref: '#/components/schemas/PublicLifetimes' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal). Counts the certificates in items." }, onMachines: { oneOf: [{ $ref: '#/components/schemas/InstalledCertificates' }, { type: 'null' }], description: "Certificates that osquery or Defender found in a store on a machine. Only with the whole list (no search, expiry filter or goal) and with `detail.read`." } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /boms:
@@ -3687,6 +3687,34 @@ components:
         signatureWeaknessReason: { type: [string, 'null'], description: "Set when the signature is a problem today, without any quantum computer." }
         issuer: { oneOf: [{ $ref: '#/components/schemas/CertificateIssuer' }, { type: 'null' }] }
         renewalLimitDays: { type: [integer, 'null'], description: "The most days its successor may last, when that is less than this one was issued for. Only for a server's own certificate from a public authority. This certificate stays valid." }
+    InstalledCertificates:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, description: "All of them. At most 500 are in items, soonest to end first." }
+        items: { type: array, items: { $ref: '#/components/schemas/InstalledCertificate' } }
+    InstalledCertificate:
+      type: object
+      description: "Installed is not in use. The tools give a SHA-1 fingerprint and no SHA-256, so it is no row of the certificate list."
+      required: [certificateId, sha1, subjectCommonName, issuerCommonName, serialNumber, notBefore, notAfter, daysToExpiry, keyAlgorithm, keySize, keyClassification, signatureAlgorithm, signatureClassification, evidenceState, machines, on, sources]
+      properties:
+        certificateId: { type: [string, 'null'], format: uuid, description: "The certificate of the list with the same serial number and end date. Null when the list does not have it." }
+        sha1: { type: string }
+        subjectCommonName: { type: [string, 'null'] }
+        issuerCommonName: { type: [string, 'null'] }
+        serialNumber: { type: [string, 'null'] }
+        notBefore: { type: [string, 'null'], format: date-time }
+        notAfter: { type: [string, 'null'], format: date-time }
+        daysToExpiry: { type: [integer, 'null'] }
+        keyAlgorithm: { type: [string, 'null'] }
+        keySize: { type: [string, 'null'], description: "Bits, or the name of the curve." }
+        keyClassification: { $ref: '#/components/schemas/CryptoClass' }
+        signatureAlgorithm: { type: [string, 'null'] }
+        signatureClassification: { $ref: '#/components/schemas/CryptoClass' }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        machines: { type: integer }
+        on: { type: array, items: { type: string }, description: "Names of the machines, at most 50." }
+        sources: { type: array, items: { type: string } }
     CertificateIssuer:
       type: object
       description: "Who runs the authority above a certificate, from the chain on record and a list of public roots that ships with the release."

@@ -15,6 +15,8 @@ fixtures/tenable/check.sh
 fixtures/cyclonedx/check.sh
 fixtures/adcs/check.sh
 fixtures/sccm/check.sh
+fixtures/osquery/check.sh
+fixtures/defender/check.sh
 fixtures/facts/check.sh
 echo "== alert rules";        python3 deploy/observability/check_alerts.py
 echo "== secret scan";        tools/secret-scan.sh

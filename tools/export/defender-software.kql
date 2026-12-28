@@ -1,0 +1,16 @@
+// Advanced hunting in the Microsoft Defender portal: the system of each device, and the software that decides about key exchange.
+// Table columns: https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicetvmsoftwareinventory-table
+let systems = DeviceInfo
+    | where Timestamp > ago(7d) and isnotempty(OSPlatform)
+    | summarize arg_max(Timestamp, OSDistribution) by DeviceId
+    | project DeviceId, OSDistribution;
+let inventory = DeviceTvmSoftwareInventory
+    | project DeviceId, DeviceName, OSPlatform, OSVersion, SoftwareName, SoftwareVersion;
+let named = inventory
+    | where SoftwareName matches regex @"(?i)^(openssl|openssh|libressl|nginx|haproxy|http_server|jre|jdk|openjdk|node\.js|caddy|traefik|envoy|windows_)";
+let every = inventory
+    | distinct DeviceId, DeviceName, OSPlatform, OSVersion
+    | extend SoftwareName = "", SoftwareVersion = "";
+union named, every
+| join kind=leftouter systems on DeviceId
+| project DeviceName, OSPlatform, OSVersion, OSDistribution, SoftwareName, SoftwareVersion

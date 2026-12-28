@@ -3,7 +3,7 @@ import { api, ApiProblem, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { siteHeader } from '../api/queries';
 import { applicationOf } from './applications';
-import { CsvFields, csvManifest, takesCsv } from './csvOptions';
+import { CsvFields, csvManifest, asksAbout } from './csvOptions';
 import { Refusal } from './forms';
 import { ImportProgress } from './ImportProgress';
 import { ActionButton, Notice } from './ui';
@@ -57,7 +57,7 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
   const commit = useSiteMutation((id: string, site) =>
     unwrap(api.POST('/imports/{id}/commit', { params: { path: { id }, header: siteHeader(site) } })),
   );
-  const csvFile = source !== undefined && takesCsv(source.adapterKind) && /\.csv$/i.test(file?.name ?? '');
+  const csvFile = source !== undefined && asksAbout(source.adapterKind, file?.name);
   const reset = () => {
     preview.reset();
     commit.reset();
@@ -90,7 +90,7 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
             setProblem('Choose a file first');
             return;
           }
-          const csv = csvFile ? csvManifest(source.adapterKind, new FormData(event.currentTarget)) : undefined;
+          const csv = csvFile ? csvManifest(source.adapterKind, file.name, new FormData(event.currentTarget)) : undefined;
           if (typeof csv === 'string') {
             setProblem(csv);
             return;

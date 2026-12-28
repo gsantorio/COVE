@@ -19,7 +19,8 @@ public static class WorkEndpoints
     public sealed record ListDto<T>(IReadOnlyList<T> Items, int Total, bool Cut);
     /// <param name="OutlivingAuthorities">Only with the whole list, for readers of details, when a threat date is set.</param>
     /// <param name="PublicLifetimes">Only with the whole list. Owners only for those who may see them.</param>
-    public sealed record CertificateListDto(IReadOnlyList<CertificateDto> Items, int Total, bool Cut, OutlivingAuthoritiesDto? OutlivingAuthorities, PublicLifetimesDto? PublicLifetimes);
+    /// <param name="OnMachines">Only with the whole list, for readers of details: it names machines.</param>
+    public sealed record CertificateListDto(IReadOnlyList<CertificateDto> Items, int Total, bool Cut, OutlivingAuthoritiesDto? OutlivingAuthorities, PublicLifetimesDto? PublicLifetimes, InstalledCertificatesDto? OnMachines);
     public sealed record EvaluateBody(DateTimeOffset From, DateTimeOffset To, DateTimeOffset? AsOf, string? SnapshotId, bool Simulate);
     public sealed record PolicyDraftBody(string ProfileKey, string? Name, string? Description, string? OwnerName, string? Reference, bool Fictional, JsonElement Rules, string? Reasoning);
     public sealed record PolicyActionBody(string? Version, DateTimeOffset? EffectiveFrom, string? Reason);
@@ -110,7 +111,8 @@ public static class WorkEndpoints
             // The long list is cut at those that end last, which is where authorities stand, so they come beside the whole list.
             var whole = search is not { Length: > 0 } && within is null && among is null;
             return Results.Ok(new CertificateListDto(list.Items, list.Total, list.Cut, whole && http.Access().Has(Permissions.ReadDetail) ? await authorities.OutlivingAsync(ct) : null,
-                whole ? await lifetimes.OfAsync(list.Items, http.Access().Has(Permissions.ReadAggregates), ct) : null));
+                whole ? await lifetimes.OfAsync(list.Items, http.Access().Has(Permissions.ReadAggregates), ct) : null,
+                whole && http.Access().Has(Permissions.ReadDetail) ? await q.InstalledAsync(ct) : null));
         }).Require(Permissions.ReadCertificates);
         api.MapGet("/boms", async (InventoryQueries q, CancellationToken ct) => Results.Ok(List(await q.BomsAsync(null, ct), 1000))).Require(Permissions.ReadDetail);
         api.MapGet("/boms/{id:guid}", async (Guid id, HttpContext http, InventoryQueries q, CancellationToken ct) =>

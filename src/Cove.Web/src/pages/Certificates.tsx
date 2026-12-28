@@ -288,6 +288,59 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
   );
 }
 
+/** Certificates in a store of a machine that the list does not have. The tools give no SHA-256, which is what the list goes by. */
+function OnMachines({ certificates, total }: { certificates: readonly Schemas['InstalledCertificate'][]; total: number }) {
+  return (
+    <section aria-labelledby="on-machines" className="section">
+      <h2 id="on-machines">Installed only · {formatCount(certificates.length)}</h2>
+      <p className="text-sm text-muted">
+        Found in a store on a machine. No scan or log shows them in use, so the counts above leave them out.
+      </p>
+      <ul className="border-t border-line">
+        {certificates.map((certificate) => (
+          <li
+            key={certificate.sha1}
+            className="flex flex-wrap items-baseline justify-between gap-x-6 border-b border-line py-2"
+          >
+            <span className="min-w-0">
+              <span className="font-semibold">
+                {certificate.subjectCommonName ? (
+                  <Address text={certificate.subjectCommonName} />
+                ) : (
+                  `Serial number ${certificate.serialNumber ?? 'unknown'}`
+                )}
+              </span>
+              <span className="block text-sm text-muted">
+                On <Machines of={certificate} /> · Issued by {certificate.issuerCommonName ?? 'unknown'} · Key:{' '}
+                {installedKey(certificate)}
+              </span>
+            </span>
+            <span>{certificate.notAfter ? `Ends ${formatDayOf(certificate.notAfter)}` : 'End not known'}</span>
+          </li>
+        ))}
+      </ul>
+      {total > 500 && <p className="text-sm text-muted">Only the 500 that end first are checked here.</p>}
+    </section>
+  );
+}
+
+const installedKey = ({ keyAlgorithm, keySize, keyClassification }: Schemas['InstalledCertificate']) =>
+  keyName({
+    subjectKeyAlgorithm: keyAlgorithm,
+    subjectKeyBits: keySize !== null && /^\d+$/.test(keySize) ? Number(keySize) : null,
+    subjectKeyClassification: keyClassification,
+  }).replace(/^Unknown$/, 'not known');
+
+/** Three by name, and how many more. */
+const Machines = ({ of: { on, machines } }: { of: Schemas['InstalledCertificate'] }) => (
+  <>
+    <span className="font-mono">
+      <Addresses of={on.slice(0, 3)} />
+    </span>
+    {machines > 3 && ` and ${formatCount(machines - 3)} more`}
+  </>
+);
+
 /** Who issued the servers' own certificates. Each count opens its certificates in the list. */
 function Issuers({ certificates, selected }: { certificates: readonly Schemas['Certificate'][]; selected?: string }) {
   const scoped = useScopedLink();
@@ -415,6 +468,12 @@ export function Certificates() {
   const cut = certificates.data?.cut ?? false;
   const outliving = certificates.data?.outlivingAuthorities;
   const outlives = new Set(outliving?.items.map(({ id }) => id));
+  const onMachines = certificates.data?.onMachines;
+  const installed = new Map(onMachines?.items.map((item) => [item.certificateId, item]));
+  const installedOnly = onMachines?.items.filter(({ certificateId }) => certificateId === null) ?? [];
+  const machines = installedOnly.length > 0 && onMachines && (
+    <OnMachines certificates={installedOnly} total={onMachines.total} />
+  );
   const tally = certificateTally(certificates.data?.items ?? []);
   const replaced = (certificates.data?.items ?? []).filter((certificate) => certificate.replaced);
   const rows = listed
@@ -452,7 +511,12 @@ export function Certificates() {
           onRetry={() => void certificates.refetch()}
         />
       ) : certificates.data.items.length === 0 ? (
-        <Notice title="No certificates seen yet">A network scan records the certificate each server presents.</Notice>
+        <div className="space-y-10">
+          <Notice title="No certificates seen yet">
+            A network scan records the certificate each server presents.
+          </Notice>
+          {machines}
+        </div>
       ) : (
         <div className="space-y-10">
           <Card title="Time left" aside={left ? undefined : 'Select a stretch of time to filter the list'}>
@@ -529,6 +593,7 @@ export function Certificates() {
                         addresses,
                       );
                       const declared = declaredOnly(certificate);
+                      const inStore = installed.get(certificate.id);
                       const seen = addresses.filter((address) => !declared.has(address));
                       return (
                         <tr
@@ -575,6 +640,11 @@ export function Certificates() {
                             )}
                             {seen.length === 0 && (
                               <span className="block text-sm text-muted">Not seen in use</span>
+                            )}
+                            {inStore && (
+                              <span className="block text-sm text-muted">
+                                Installed on <Machines of={inStore} />
+                              </span>
                             )}
                           </td>
                           {seesOwners && (
@@ -627,6 +697,7 @@ export function Certificates() {
               </TableRegion>
             )}
           </section>
+          {!left && !issued && !search && !goal.limits && machines}
           {replaced.length > 0 && !left && !issued && !search && !goal.limits && (
             <section aria-labelledby="replaced" className="section text-muted">
               <h2 id="replaced">Replaced · {formatCount(replaced.length)}</h2>

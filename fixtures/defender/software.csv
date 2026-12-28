@@ -1,0 +1,11 @@
+﻿DeviceName,OSPlatform,OSVersion,OSDistribution,SoftwareName,SoftwareVersion
+srv-051.example.test,WindowsServer2019,10.0,,,
+srv-051.example.test,WindowsServer2019,10.0,,openssl,3.0.13.0
+srv-051.example.test,WindowsServer2019,10.0,,openssl,1.1.1.23
+srv-051.example.test,WindowsServer2019,10.0,,http_server,2.4.62.0
+srv-051.example.test,WindowsServer2019,10.0,,example_editor,8.1
+srv-052.example.test,Linux,22.4,Ubuntu,,
+srv-052.example.test,Linux,22.4,Ubuntu,openssl,3.0.2-0ubuntu1.18
+ws-053.example.test,Windows11,10.0,,,
+ws-053.example.test,Windows11,10.0,,windows_11,10.0.26100.2454
+ws-053.example.test,Windows11,10.0,,windows_10_update_assistant,1.4

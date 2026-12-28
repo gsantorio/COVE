@@ -1,0 +1,8 @@
+[
+  {"addresses":"192.0.2.44","hostname":"app-044.example.test","name":"Debian GNU/Linux","source_table":"os_version","unix_time":"1796099400","version":"12 (bookworm)"},
+  {"addresses":"192.0.2.44","name":"Debian GNU/Linux","source_table":"os_version","unix_time":"1796099400","version":"12 (bookworm)"},
+  {"addresses":"192.0.2.44","hostname":"app-044.example.test","name":"Debian GNU/Linux","source_table":"os_version","version":"12 (bookworm)"},
+  {"addresses":"192.0.2.44","hostname":"4C4C4544-0044-4810-8031-B4C04F564433","name":"Debian GNU/Linux","source_table":"os_version","unix_time":"1796099400","version":"12 (bookworm)"},
+  {"addresses":"192.0.2.44","hostname":"localhost","name":"Debian GNU/Linux","source_table":"os_version","unix_time":"1796099400","version":"12 (bookworm)"},
+  {"ca":"0","common_name":"app-044.example.test","hostname":"app-044.example.test","issuer2":"C = US, O = Example, CN = Example Issuing CA 2","key_algorithm":"rsaEncryption","key_strength":"2048","not_valid_after":"1827635400","not_valid_before":"1796099400","serial":"0E","signing_algorithm":"sha256WithRSAEncryption","source_table":"certificates","unix_time":"1796099400"}
+]

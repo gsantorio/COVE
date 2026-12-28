@@ -28,6 +28,8 @@ Any of these fills in the unknowns:
 
 - a CMDB snapshot with the operating system or deployments of each machine
 - a Configuration Manager export with operating systems and installed software
+- [osquery results](../connectors/osquery.md): operating system and packages of a machine
+- [a Microsoft Defender export](../connectors/defender.md): the same for each device
 - an evidence file (`cove.facts`) with `softwareInstall` rows
 
 Give operating systems their exact release ("9.7", not "9"). See [Connections and divers](divers-and-notifications.md).

@@ -95,7 +95,8 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
 
     public async Task<List<FactDto>> FactsAsync(FactFilter filter, int limit, CancellationToken ct)
     {
-        var q = db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null);
+        // What tools found in certificate stores belongs to the certificates page, not among what owners stated.
+        var q = db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind != FactKinds.InstalledCertificate);
         if (filter.Kind is { } kind) q = q.Where(f => f.FactKind == kind);
         if (filter.SubjectType is { } type) q = q.Where(f => f.SubjectType == type);
         if (filter.SubjectKey is { } key) q = q.Where(f => f.SubjectKey == key);

@@ -26,6 +26,7 @@ public static class RecordNames
             BomDocumentRecord r => Join(r.RootName, r.RootVersion),
             BomComponentRecord r => Join(r.Name, r.Version),
             SupplierStatementRecord r => $"{r.Supplier}: {Join(r.Product, r.Release)}",
+            EvidenceFactRecord { FactKind: FactKinds.InstalledCertificate } r => $"{r.Attributes.GetValueOrDefault("subjectCommonName") ?? "Certificate " + r.SubjectKey} on {r.Attributes["machine"]}",
             EvidenceFactRecord r => r.Product is { } product && product != r.SubjectKey ? $"{r.SubjectKey}: {Join(product, r.Release)}" : r.SubjectKey,
             EndpointReportRecord r => r.Computer,
             CaptureHealthRecord r => r.Computer,

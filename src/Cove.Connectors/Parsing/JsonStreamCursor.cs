@@ -8,14 +8,15 @@ namespace Cove.Connectors.Parsing;
 /// Walks one JSON document as it arrives. Structure is read token by token; only a single array item or
 /// scalar is materialized at a time, bounded by <see cref="AdapterLimits.MaxLineBytes"/>.
 /// </summary>
-public sealed class JsonStreamCursor(BoundedByteSource source, AdapterLimits limits)
+/// <param name="severalDocuments">Documents may follow each other in one file, as in a log with one object on each line.</param>
+public sealed class JsonStreamCursor(BoundedByteSource source, AdapterLimits limits, bool severalDocuments = false)
 {
     private byte[] _buffer = new byte[16 * 1024];
     private int _start;
     private int _end;
     private bool _eof;
     // The reader's own depth guard is kept above ours so that ours decides, and reports the limit as a limit.
-    private JsonReaderState _state = new(new JsonReaderOptions { MaxDepth = limits.MaxJsonDepth + 8 });
+    private JsonReaderState _state = new(new JsonReaderOptions { MaxDepth = limits.MaxJsonDepth + 8, AllowMultipleValues = severalDocuments });
 
     /// <summary>Consumes the next token, which must be of the expected type.</summary>
     public async ValueTask ExpectAsync(JsonTokenType expected, CancellationToken cancellationToken)
@@ -46,6 +47,29 @@ public sealed class JsonStreamCursor(BoundedByteSource source, AdapterLimits lim
         {
             if (TryReadValue(out var value)) return value;
             await FillAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The first byte of the next document, or null at the end of the file.</summary>
+    public async ValueTask<byte?> PeekAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var text = _buffer.AsSpan(_start, _end - _start).IndexOfAnyExcept(" \t\r\n"u8);
+            if (text >= 0)
+            {
+                _start += text;
+                // Files of several Windows machines joined into one bring a byte order mark each.
+                if (_buffer[_start] != 0xEF) return _buffer[_start];
+                while (_end - _start < 3) await FillAsync(cancellationToken).ConfigureAwait(false);
+                if (!_buffer.AsSpan(_start, 3).SequenceEqual(System.Text.Encoding.UTF8.Preamble)) return _buffer[_start];
+                _start += 3;
+                continue;
+            }
+            _start = _end = 0;
+            if (_eof) return null;
+            _end = await source.ReadAsync(_buffer, cancellationToken).ConfigureAwait(false);
+            _eof = _end == 0;
         }
     }
 
