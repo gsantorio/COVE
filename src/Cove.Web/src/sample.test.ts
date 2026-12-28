@@ -113,6 +113,25 @@ describe('the sample tells one story about a system', () => {
   });
 });
 
+describe('the sample tells one story about what fell back', () => {
+  it('agrees with Systems and with the newest connections', async () => {
+    const { serverList, clientList } = await get<S['FellBack']>(`/fell-back?${DAY}`);
+    const { endpoints } = await get<S['Capability']>(`/capability?${DAY}`);
+    expect(serverList.length + clientList.length).toBeGreaterThan(1);
+    for (const row of serverList) {
+      const server = endpoints.find(({ endpointId }) => endpointId === row.endpointId);
+      expect(server).toMatchObject({ hostname: row.hostname, port: row.port, status: 'negative', lastTestedAt: row.lastTestedAt });
+    }
+    const seen = await items<S['ObservationSummary']>(`/observations?${DAY}&limit=200`);
+    for (const row of clientList) {
+      const own = seen.filter(({ client }) => client.name === row.client);
+      expect(own.map(({ protection }) => protection)).toEqual(own.map(() => 'notQuantumSafe'));
+      expect(own.map(({ observedAt }) => observedAt)).toContain(row.lastClassicalAt);
+      expect(own[0]?.client.release).toBe(row.releaseNow?.replace('|', ' '));
+    }
+  });
+});
+
 describe('the sample tells one story about a certificate', () => {
   const isSeen = ({ uses }: S['Certificate']) => uses.some(({ evidenceState }) => evidenceState !== 'declared');
 

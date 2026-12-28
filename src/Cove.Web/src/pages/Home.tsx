@@ -23,6 +23,7 @@ import { SinceYesterday } from '../components/changes';
 import { Card } from '../components/charts';
 import { Mark } from '../components/data';
 import { Dial } from '../components/dial';
+import { FellBackLine } from '../components/FellBack';
 import { ServerTrend } from '../components/serverTrend';
 import { ATTENTION, SOURCE_STATE } from '../components/sourceDetail';
 import { TrafficFigures, useTraffic } from '../components/traffic';
@@ -335,7 +336,12 @@ function Summary() {
         />
       )}
 
-      {!first && aggregates && <SinceYesterday />}
+      {!first && aggregates && (
+        <div className="space-y-2">
+          <SinceYesterday />
+          <FellBackLine />
+        </div>
+      )}
 
       {((!first && !history.isPending) || held.length > 0) && (
         <div className="grid gap-x-12 gap-y-10 @4xl:grid-cols-2 @4xl:[&>:only-child]:col-span-2">

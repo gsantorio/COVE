@@ -925,6 +925,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fell-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `aggregates.read`. What was quantum-safe and is not now: server addresses by their tests of the year before the end of the window, and pairs of client and server by their connections of the 90 days before it. The start of the window does not shorten either. A server is listed when an earlier test was better than the newest usable one; a pair when all its connections after the last quantum-safe one are classical. A pair that used both in the same period is only counted, in `mixed`. Traffic that belongs to no service is left out, and so is OpenSSH's log, which names one kind only. The cause is not known and not stated. Without `detail.read`, machines, programs, outside services and addresses that only machines use are not named. 404 when the site has no such service. */
+        get: operations["getFellBack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -4683,6 +4700,102 @@ export interface components {
             outside: boolean;
             traffic: components["schemas"]["TrafficCounts"];
             certificates: components["schemas"]["PresentedCertificate"][];
+        };
+        FellBack: {
+            window: components["schemas"]["Window"];
+            /**
+             * Format: date-time
+             * @description No earlier test was read.
+             */
+            testsFrom: string;
+            /**
+             * Format: date-time
+             * @description No earlier connection was read.
+             */
+            connectionsFrom: string;
+            /** @description Server addresses that fell back. */
+            servers: number;
+            /** @description The newest 50 of them. */
+            serverList: components["schemas"]["FellBackServer"][];
+            /** @description Pairs of client and server that fell back. */
+            clients: number;
+            /** @description The newest 50 of them. */
+            clientList: components["schemas"]["FellBackClient"][];
+            /** @description Pairs that used both kinds in the same period. They are not in the list. */
+            mixed: number;
+            /** @description Addresses that were quantum-safe when last tested, with no usable test since. They did not fall back. */
+            notTested: number;
+            /** @description The newest 50 of them. */
+            notTestedList: components["schemas"]["FellBackServer"][];
+            /** @description The caller has no `detail.read`, so names are left out. Null then means hidden, not unknown. */
+            detailHidden: boolean;
+        };
+        FellBackServer: {
+            /** Format: uuid */
+            endpointId: string;
+            hostname: string | null;
+            port: number;
+            systemName: string | null;
+            /**
+             * @description weaker: still quantum-safe, but no longer with ML-KEM.
+             * @enum {string}
+             */
+            now: "notQuantumSafe" | "weaker" | "notTested";
+            /**
+             * Format: date-time
+             * @description The last test that was better than now.
+             */
+            lastQuantumSafeAt: string;
+            /** @description The quantum-safe methods that test found. */
+            offered: string[];
+            /**
+             * Format: date-time
+             * @description The first test after it. Null when none followed.
+             */
+            since: string | null;
+            /** Format: date-time */
+            lastTestedAt: string;
+            /** @description Every method the newest usable test found on offer. Empty when it named none. */
+            offers: string[];
+        };
+        FellBackClient: {
+            /** Format: uuid */
+            serviceId: string;
+            serviceName: string | null;
+            /** @description The server. */
+            hostname: string | null;
+            port: number | null;
+            /**
+             * Format: uuid
+             * @description The client in the inventory.
+             */
+            assetId: string | null;
+            /** @description The name of the client machine. */
+            client: string | null;
+            /** @description The address the client connected from, when a log knows nothing better. More than one machine can use it over time. */
+            address: string | null;
+            program: string | null;
+            /** Format: date-time */
+            firstQuantumSafeAt: string;
+            /** Format: date-time */
+            lastQuantumSafeAt: string;
+            /** @description Its quantum-safe connections since `connectionsFrom`. */
+            quantumSafe: number;
+            /**
+             * Format: date-time
+             * @description The first classical connection after the last quantum-safe one.
+             */
+            classicalSince: string;
+            /** Format: date-time */
+            lastClassicalAt: string;
+            /** @description Its connections since then. */
+            classical: number;
+            keyExchangeBefore: string | null;
+            keyExchangeNow: string | null;
+            /** @description "product|release" at the last quantum-safe connection. */
+            releaseBefore: string | null;
+            /** @description "product|release" at the newest connection. */
+            releaseNow: string | null;
         };
         /** @enum {string} */
         ChangeKind: "systems" | "serverAddresses" | "worseServers" | "outsideDestinations" | "programs" | "certificates" | "quietConnections" | "quietDivers";
@@ -10271,6 +10384,41 @@ export interface operations {
                     "application/json": components["schemas"]["Changes"];
                 };
             };
+            422: components["responses"]["Problem"];
+        };
+    };
+    getFellBack: {
+        parameters: {
+            query?: {
+                /** @description Inclusive UTC start of the observation window. */
+                from?: components["parameters"]["From"];
+                /** @description Exclusive UTC end of the observation window. */
+                to?: components["parameters"]["To"];
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+                /** @description Only what concerns this service. */
+                serviceId?: string;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FellBack"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

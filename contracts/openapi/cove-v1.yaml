@@ -519,6 +519,22 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Changes' } } } }
         '422': { $ref: '#/components/responses/Problem' }
+  /fell-back:
+    get:
+      tags: [readiness]
+      operationId: getFellBack
+      description: "Requires `aggregates.read`. What was quantum-safe and is not now: server addresses by their tests of the year before the end of the window, and pairs of client and server by their connections of the 90 days before it. The start of the window does not shorten either. A server is listed when an earlier test was better than the newest usable one; a pair when all its connections after the last quantum-safe one are classical. A pair that used both in the same period is only counted, in `mixed`. Traffic that belongs to no service is left out, and so is OpenSSH's log, which names one kind only. The cause is not known and not stated. Without `detail.read`, machines, programs, outside services and addresses that only machines use are not named. 404 when the site has no such service."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { $ref: '#/components/parameters/AsOf' }
+        - { name: serviceId, in: query, description: Only what concerns this service., schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/FellBack' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /events:
     get:
       tags: [findings]
@@ -3508,6 +3524,57 @@ components:
         outside: { type: boolean, description: True for an outside service found in traffic. }
         traffic: { $ref: '#/components/schemas/TrafficCounts' }
         certificates: { type: array, items: { $ref: '#/components/schemas/PresentedCertificate' } }
+    FellBack:
+      type: object
+      required: [window, testsFrom, connectionsFrom, servers, serverList, clients, clientList, mixed, notTested, notTestedList, detailHidden]
+      properties:
+        window: { $ref: '#/components/schemas/Window' }
+        testsFrom: { type: string, format: date-time, description: No earlier test was read. }
+        connectionsFrom: { type: string, format: date-time, description: No earlier connection was read. }
+        servers: { type: integer, description: Server addresses that fell back. }
+        serverList: { type: array, description: The newest 50 of them., items: { $ref: '#/components/schemas/FellBackServer' } }
+        clients: { type: integer, description: Pairs of client and server that fell back. }
+        clientList: { type: array, description: The newest 50 of them., items: { $ref: '#/components/schemas/FellBackClient' } }
+        mixed: { type: integer, description: Pairs that used both kinds in the same period. They are not in the list. }
+        notTested: { type: integer, description: 'Addresses that were quantum-safe when last tested, with no usable test since. They did not fall back.' }
+        notTestedList: { type: array, description: The newest 50 of them., items: { $ref: '#/components/schemas/FellBackServer' } }
+        detailHidden: { type: boolean, description: "The caller has no `detail.read`, so names are left out. Null then means hidden, not unknown." }
+    FellBackServer:
+      type: object
+      required: [endpointId, hostname, port, systemName, now, lastQuantumSafeAt, offered, since, lastTestedAt, offers]
+      properties:
+        endpointId: { type: string, format: uuid }
+        hostname: { type: [string, 'null'] }
+        port: { type: integer }
+        systemName: { type: [string, 'null'] }
+        now: { type: string, enum: [notQuantumSafe, weaker, notTested], description: "weaker: still quantum-safe, but no longer with ML-KEM." }
+        lastQuantumSafeAt: { type: string, format: date-time, description: The last test that was better than now. }
+        offered: { type: array, description: The quantum-safe methods that test found., items: { type: string } }
+        since: { type: [string, 'null'], format: date-time, description: The first test after it. Null when none followed. }
+        lastTestedAt: { type: string, format: date-time }
+        offers: { type: array, description: Every method the newest usable test found on offer. Empty when it named none., items: { type: string } }
+    FellBackClient:
+      type: object
+      required: [serviceId, serviceName, hostname, port, assetId, client, address, program, firstQuantumSafeAt, lastQuantumSafeAt, quantumSafe, classicalSince, lastClassicalAt, classical, keyExchangeBefore, keyExchangeNow, releaseBefore, releaseNow]
+      properties:
+        serviceId: { type: string, format: uuid }
+        serviceName: { type: [string, 'null'] }
+        hostname: { type: [string, 'null'], description: The server. }
+        port: { type: [integer, 'null'] }
+        assetId: { type: [string, 'null'], format: uuid, description: The client in the inventory. }
+        client: { type: [string, 'null'], description: The name of the client machine. }
+        address: { type: [string, 'null'], description: 'The address the client connected from, when a log knows nothing better. More than one machine can use it over time.' }
+        program: { type: [string, 'null'] }
+        firstQuantumSafeAt: { type: string, format: date-time }
+        lastQuantumSafeAt: { type: string, format: date-time }
+        quantumSafe: { type: integer, description: Its quantum-safe connections since `connectionsFrom`. }
+        classicalSince: { type: string, format: date-time, description: The first classical connection after the last quantum-safe one. }
+        lastClassicalAt: { type: string, format: date-time }
+        classical: { type: integer, description: Its connections since then. }
+        keyExchangeBefore: { type: [string, 'null'] }
+        keyExchangeNow: { type: [string, 'null'] }
+        releaseBefore: { type: [string, 'null'], description: '"product|release" at the last quantum-safe connection.' }
+        releaseNow: { type: [string, 'null'], description: '"product|release" at the newest connection.' }
     ChangeKind: { type: string, enum: [systems, serverAddresses, worseServers, outsideDestinations, programs, certificates, quietConnections, quietDivers] }
     ChangeGroup:
       type: object

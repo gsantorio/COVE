@@ -147,6 +147,15 @@ public static class ReadEndpoints
             return Results.Ok(await q.ChangesAsync(from, end, w.Value.AsOf, access.Has(Permissions.ReadDetail), access.Has(Permissions.ReadConnectors), ct));
         }).Require(Permissions.ReadAggregates);
 
+        api.MapGet("/fell-back", async (HttpContext http, FellBackQueries q, TimeProvider clock, CancellationToken ct) =>
+        {
+            var w = Common.Window(http, clock);
+            if (w.Error is not null) return w.Error;
+            if (!Common.TryId(http, "serviceId", out var service, out var refused)) return refused!;
+            var dto = await q.ReadAsync(service, w.Value!, http.Access().Has(Permissions.ReadDetail), ct);
+            return dto is null ? Problems.NotFound(http) : Results.Ok(dto);
+        }).Require(Permissions.ReadAggregates);
+
         // For a SIEM or a data lake, which comes and asks. Nothing is sent anywhere.
         api.MapGet("/events", async (HttpContext http, EventQueries q, Cursors cursors, CoveDbContext db, ISiteContext site, TimeProvider clock, CancellationToken ct) =>
         {

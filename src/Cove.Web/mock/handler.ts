@@ -6,6 +6,7 @@ import { createAssistant } from './assistant.ts';
 import { createCboms } from './cboms.ts';
 import { createCode } from './code.ts';
 import { OUTSIDE_ID, SITES, TODAY, USERS, withOutgoing, type MockFlow, type MockService, type MockSite, type MockUser } from './data.ts';
+import { fellBack } from './fellBack.ts';
 import { createG2, machinesOf, SYSTEM_NAMES, systemId } from './g2.ts';
 import { createG3 } from './g3.ts';
 import { createGoals } from './goals.ts';
@@ -732,6 +733,11 @@ export function createMock(
           ],
           notShown: detail ? [] : ['outsideDestinations', 'programs', 'certificates'],
         } satisfies S['Changes']);
+      }
+      case 'fell-back': {
+        const serviceId = params.get('serviceId');
+        if (serviceId && !site.services.some((service) => service.id === serviceId)) return notFound();
+        return json(fellBack(window, site.ref.code === 'west', can(user, 'detail.read'), serviceId));
       }
       case 'events': {
         if (!can(user, 'detail.read') || !can(user, 'findings.read') || !user.export) return problem(403, 'forbidden', 'Forbidden');

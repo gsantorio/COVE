@@ -6,6 +6,7 @@ import { Address } from '../components/address';
 import { AgilityPanel } from '../components/agility';
 import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
 import { ClientsBehind } from '../components/ClientsBehind';
+import { FellBackHere } from '../components/FellBack';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
 import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
@@ -125,6 +126,7 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         <FreshnessBanner freshness={data.freshness} asOf={data.window.asOf} />
       </div>
 
+      <FellBackHere serviceId={data.id} />
       <ClientsBehind serviceId={data.id} />
       <IfRequired serviceId={data.id} />
 
