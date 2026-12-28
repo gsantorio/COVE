@@ -57,11 +57,7 @@ public sealed partial class ReadQueries
 
         // Whoever logged a connection without being its client knows an address. Inventory names it where exactly one machine has it.
         var addresses = rows.Where(r => r.Key.ClientAssetId == null && r.Key.SourceAddress != null).Select(r => r.Key.SourceAddress!.ToLowerInvariant()).Distinct().ToList();
-        var owners = (await (from a in db.AssetAliases.AsNoTracking()
-                             where addresses.Contains(a.Value) && a.ValidTo == null && a.Status != "rejected"
-                             join x in db.Assets.AsNoTracking() on a.AssetId equals x.Id
-                             where x.RetiredAt == null || x.SupersededById != null
-                             select new { a.Value, Id = x.SupersededById ?? x.Id }).Distinct().ToListAsync(ct)).ToLookup(a => a.Value, a => a.Id);
+        var owners = await OwnersOfAsync(db, addresses, ct);
         var assetIds = rows.Where(r => r.Key.ClientAssetId != null).Select(r => r.Key.ClientAssetId!.Value).Concat(owners.SelectMany(g => g)).Distinct().ToList();
         var names = await db.Assets.AsNoTracking().Where(a => assetIds.Contains(a.Id)).Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
 
@@ -110,4 +106,12 @@ public sealed partial class ReadQueries
         var ordered = servers.OrderByDescending(s => s.Machines).ThenByDescending(s => s.NotQuantumSafe).ThenBy(s => s.Hostname, StringComparer.Ordinal).ThenBy(s => s.Port).ToList();
         return new(window, [.. ordered.Take(MaxClientServers)], Math.Max(0, ordered.Count - MaxClientServers), !detail);
     }
+
+    /// <summary>The machines that inventory gives each of these addresses, by address in lower case.</summary>
+    internal static async Task<ILookup<string, Guid>> OwnersOfAsync(CoveDbContext db, IReadOnlyCollection<string> addresses, CancellationToken ct) =>
+        (await (from a in db.AssetAliases.AsNoTracking()
+                where addresses.Contains(a.Value) && a.ValidTo == null && a.Status != "rejected"
+                join x in db.Assets.AsNoTracking() on a.AssetId equals x.Id
+                where x.RetiredAt == null || x.SupersededById != null
+                select new { a.Value, Id = x.SupersededById ?? x.Id }).Distinct().ToListAsync(ct)).ToLookup(a => a.Value, a => a.Id);
 }

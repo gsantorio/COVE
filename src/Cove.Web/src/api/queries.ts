@@ -225,6 +225,19 @@ export const changesQuery = (scope: Scope) =>
       unwrap(api.GET('/changes', { params: { header: siteHeader(scope.site), query: windowQuery(scope) }, signal })),
   });
 
+/** What was quantum-safe and is not now, in the whole site or at one service. */
+export const fellBackQuery = (scope: Scope, serviceId?: string) =>
+  queryOptions({
+    queryKey: ['site', scope.site, 'fell-back', windowQuery(scope), ...(serviceId ? [serviceId] : [])],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/fell-back', {
+          params: { header: siteHeader(scope.site), query: { ...windowQuery(scope), serviceId } },
+          signal,
+        }),
+      ),
+  });
+
 export const observationQuery = (scope: Scope, id: string) =>
   queryOptions({
     queryKey: ['site', scope.site, 'observation', id, scope.asOf],

@@ -353,7 +353,7 @@ public sealed class SecurityBoundaryTests(CoveFixture fx)
         var ana = await fx.SignInAsync("demo:ana.west");
         var reader = await fx.SignInAsync(user);
         var services = (await ana.GetAsync(null, "/api/v1/services?" + W)).GetProperty("items").EnumerateArray().Select(s => s.GetProperty("id").GetString()!).ToList();
-        string[] routes = ["/api/v1/services", "/api/v1/capability", "/api/v1/coverage", "/api/v1/readiness", "/api/v1/certificates", "/api/v1/traffic-groups", "/api/v1/changes",
+        string[] routes = ["/api/v1/services", "/api/v1/capability", "/api/v1/coverage", "/api/v1/readiness", "/api/v1/certificates", "/api/v1/traffic-groups", "/api/v1/changes", "/api/v1/fell-back",
             .. services.Select(id => "/api/v1/services/" + id), .. services.Select(id => $"/api/v1/services/{id}/dependencies"), .. services.Select(id => $"/api/v1/services/{id}/clients")];
         var names = await MachinesOfWestAsync();
         Assert.All(["gw-payroll-01", "app-payroll-01", "app-hr-01"], name => Assert.Contains(name, names));
