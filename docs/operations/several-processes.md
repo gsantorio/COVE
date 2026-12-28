@@ -12,7 +12,7 @@ All of them use the same database, the same key ring (in the database) and the s
 | Starting scheduled imports | A source starts once for each due time | The start and the job are one transaction | `G2EvidenceTests.Two_workers_racing_for_a_due_source_start_one_run` |
 | Starting scheduled reports | As above | As above | `G3ReportTests.A_due_schedule_yields_exactly_one_job_when_workers_race` |
 | Alerts to the webhook | One worker at a time looks after a site. The next one sees what was sent | See [Alerts](#alerts) | `SeveralProcessesTests` |
-| Removing old data | One worker at a time, and each deletion checks again what is still there | The next pass goes on. At worst the file of an old upload stays behind | `RetentionTests.Workers_that_purge_at_the_same_time_delete_and_record_each_thing_once` |
+| Removing old data | One worker at a time, and each deletion checks again what is still there | The next pass goes on. The file of an old upload can stay behind; in the database it goes after a day, in a folder or bucket it stays | `RetentionTests.Workers_that_purge_at_the_same_time_delete_and_record_each_thing_once` |
 | Daily figures | One row for each day | The next pass writes it | `CapabilityHistoryTests.Workers_that_record_at_the_same_time_leave_one_row_and_none_fails` |
 | COVE's own certificate, trusted authorities | Every process reads them again every 3 seconds | Nothing is half-done: a change is one transaction | `ServerCertificateFaultTests` |
 
@@ -24,10 +24,15 @@ All of them use the same database, the same key ring (in the database) and the s
 | The first key of the ring | One process makes it while the others wait | `SeveralProcessesTests` |
 | Setup codes, two-step codes, recovery codes | The database accepts each once | `AccountTests` |
 | Waits after wrong passwords and codes | In the database, for each username, account and browser | `SignInSafetyTests` |
-| Sign-in attempts from one address in a minute | Counted in the database, over all machines | `SeveralProcessesTests` |
+| Sign-in attempts from one address in a minute | Counted in the database, over all machines. See [Addresses](#addresses) | `SeveralProcessesTests` |
 | Settings of sign-in providers | Their version is read from the database at each use | `ProviderTests` |
 | Other limits: requests, ingest, uploads, tests of a connection, questions to the assistant | **Counted by each process.** With three machines, up to three times as many get through. They protect a machine from overload. Guessing does not get easier: their callers are signed in or hold a random key | None |
 | Metrics | Each process has its own. Add them up in your monitoring system | None |
+
+## Addresses
+
+- **Let each person keep their own address.** Behind a balancer that hides it, everyone shares one: 60 calls a minute from anyone then block sign-in with a password for everyone, on all machines. Pass TCP through in a way that keeps the sender's address.
+- The table `SignInWaits` holds an address as a SHA-256 value, not in the clear. That is no protection against someone who can read the table or a backup: trying every IPv4 address finds it within hours. A row goes about a day after its last use.
 
 ## Alerts
 
@@ -65,13 +70,16 @@ Run it as the database administrator. No site can read the table. `Cove__Machine
 List both in the connection string: `Host=192.0.2.11:5432,192.0.2.12:5432`. Each process then asks both every 5 seconds which one is the main database.
 
 - **When you promote the standby**, every process moves to it by itself. In the test, people could sign in again 5 to 16 seconds after the promote, and sessions from before stayed valid. A job whose worker was lost started again when its lease ended; the two jobs that were running were done 55 seconds after the promote.
-- **When the former main database comes back**, it accepts writes, and it may be first in the list. PostgreSQL starts a new timeline at each takeover. A process uses the database with the highest timeline and never returns to one behind the highest it has seen.
+- **When the former main database comes back**, it accepts writes, and it may be first in the list. PostgreSQL starts a new timeline at each takeover. A process starts with the database on the highest timeline, and later moves only to a higher one. So it never returns to the former one, and never goes to a copy that was started without `standby.signal`.
+- **When a host turns out to be another installation**, for example a backup restored into a new server, a running process does not use it and logs an error once. To change to it on purpose, list only that host and restart COVE.
+- **When a process starts and finds two different installations that accept writes**, it uses neither, logs an error and is not ready: what is written to the wrong one cannot be merged back. Take the wrong one out of the connection string and restart COVE.
 
 Limits:
 
 - COVE does not promote a standby. A person does, or your own tool.
 - What the main database had confirmed but not yet passed on is lost when it fails, unless replication is synchronous. A job may then run again.
 - A process that can reach only the former main database, and never saw the new one, cannot know that it is the wrong one. **Keep the former main database switched off** until it is set up again as a standby.
+- The same holds for a process that starts while the main database is silent and only a wrong one answers: it uses the wrong one until it is restarted.
 - Writes that were on their way to the former main database when it went silent can still be completed there when it returns. They are not in the new one.
 
 The test uses two PostgreSQL 18 containers on one machine. One case stops the main database, the other freezes it. A real network between two machines was not tested.

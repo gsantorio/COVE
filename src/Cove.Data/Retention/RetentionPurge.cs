@@ -43,6 +43,22 @@ public sealed class RetentionPurge(CoveDbContext db, ISiteContext site, IEvidenc
         return db.IdempotencyRecords.Where(i => i.SiteId == siteId && i.ExpiresAt < now).ExecuteDeleteAsync(ct);
     }
 
+    /// <summary>
+    /// Files in the database that no record names, a day after they were begun: an upload whose process ended, or a file that could not be removed after its
+    /// import or its record's retention let go of it. A finished import removes its file whatever is held, so no setting and no hold applies here either.
+    /// One statement, so that a file which passes from a check to its import is seen with one of the two.
+    /// </summary>
+    public Task<int> LeftoverFilesAsync(CancellationToken ct)
+    {
+        var before = clock.GetUtcNow().AddDays(-1);
+        var siteId = site.SiteId ?? throw new InvalidOperationException("No site in scope.");
+        return db.Database.ExecuteSqlAsync($"""
+            DELETE FROM "StoredFiles" f WHERE f."SiteId" = {siteId} AND f."CreatedAt" < {before}
+                AND NOT EXISTS (SELECT 1 FROM "ImportRuns" r WHERE r."SiteId" = {siteId} AND r."StagedObjectRef" = replace(f."Id"::text, '-', ''))
+                AND NOT EXISTS (SELECT 1 FROM "ReportJobs" j WHERE j."SiteId" = {siteId} AND j."ObjectRef" = replace(f."Id"::text, '-', ''))
+            """, ct);
+    }
+
     private sealed record Batch(int Deleted, IReadOnlyList<string> Files, bool Recorded = false);
 
     private async Task<int> RepeatAsync(string dataClass, int days, Func<DateTimeOffset, IReadOnlyList<LegalHold>, CancellationToken, Task<Batch>> delete, CancellationToken ct)

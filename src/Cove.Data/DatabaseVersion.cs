@@ -24,7 +24,8 @@ public enum DatabaseFit
 public sealed class DatabaseVersion(IServiceScopeFactory scopes, CoveOptions options, ILogger<DatabaseVersion> log) : IDisposable
 {
     public static readonly TimeSpan Recheck = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    /// <summary>For one question to the database. Shorter than the 5 seconds of a health probe, so that a probe learns the answer and the next one finds it here.</summary>
+    internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(4);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile Tuple<DatabaseFit, long>? _last;
 
@@ -70,22 +71,47 @@ public sealed class DatabaseVersion(IServiceScopeFactory scopes, CoveOptions opt
         }
     }
 
+    /// <summary>Whether the database answers at this moment.</summary>
+    public async Task<bool> AnswersAsync(CancellationToken ct)
+    {
+        try { return await scopes.AskAsync(Limit, (db, token) => db.Database.CanConnectAsync(token), ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return false; }
+    }
+
     private DatabaseFit? Fresh() => _last is { } last && Stopwatch.GetElapsedTime(last.Item2) < Recheck ? last.Item1 : null;
 
     private async Task<DatabaseFit> ReadAsync(CancellationToken ct)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Limit);
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>().Database;
-            var applied = (await db.GetAppliedMigrationsAsync(limit.Token)).ToHashSet(StringComparer.Ordinal);
-            var known = db.GetMigrations().ToList();
-            return !known.TrueForAll(applied.Contains) ? DatabaseFit.DatabaseOlder : applied.Count > known.Count ? DatabaseFit.DatabaseNewer : DatabaseFit.Fits;
+            return await scopes.AskAsync(Limit, async (db, token) =>
+            {
+                var applied = (await db.Database.GetAppliedMigrationsAsync(token)).ToHashSet(StringComparer.Ordinal);
+                var known = db.Database.GetMigrations().ToList();
+                return !known.TrueForAll(applied.Contains) ? DatabaseFit.DatabaseOlder : applied.Count > known.Count ? DatabaseFit.DatabaseNewer : DatabaseFit.Fits;
+            }, ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested && e is not OutOfMemoryException) { return DatabaseFit.Unknown; }
     }
 
     public void Dispose() => _gate.Dispose();
+}
+
+internal static class DatabaseQuestion
+{
+    /// <summary>
+    /// Asks the database and goes on without an answer after the limit. Cancelling alone is not enough: on a silent connection Npgsql first tries to tell the
+    /// server, which takes as long as its connect timeout. What was left behind has its own scope and ends by itself.
+    /// </summary>
+    public static Task<T> AskAsync<T>(this IServiceScopeFactory scopes, TimeSpan limit, Func<CoveDbContext, CancellationToken, Task<T>> ask, CancellationToken ct)
+    {
+        return Ask().WaitAsync(limit, ct);
+
+        async Task<T> Ask()
+        {
+            using var over = new CancellationTokenSource(limit); // not linked to ct: whoever waits on ct would wait for the callbacks of Npgsql as well
+            await using var scope = scopes.CreateAsyncScope();
+            return await ask(scope.ServiceProvider.GetRequiredService<CoveDbContext>(), over.Token);
+        }
+    }
 }
