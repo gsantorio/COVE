@@ -88,20 +88,37 @@ function Answer({ asked }: { asked: string }) {
   );
 }
 
+const isRefused = ({ status }: Group) => status === 'noPermission';
+/** A title inside a sentence. "VPN tunnels" keeps its capitals. */
+const inSentence = (title: string) => (/^[A-Z][a-z]/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
+
 function Groups({ answer: { subject, groups }, asked }: { answer: S['WhereUsed']; asked: string }) {
   const looked = groups.filter(({ status }) => status === 'looked');
   const found = looked.filter(({ places }) => places > 0);
   const nothing = looked.filter(({ places }) => places === 0);
   const certain = found.filter(({ count }) => count > 0).length;
+  // Records that never say it are the same for everybody. Of the others, only what the role opens can answer.
+  const answerable = groups.filter(({ status }) => status !== 'cannotTell');
+  const refused = answerable.filter(isRefused).length;
   return (
     <>
       <section aria-labelledby="answer" className="space-y-3">
         <h2 id="answer" className="[overflow-wrap:anywhere]">
           {certain > 0
-            ? `${subject.name} is in ${certain} of the ${looked.length} kinds of record looked at`
-            : `${subject.name} was not found in what was looked at`}
+            ? `${subject.name} is in ${looked.length === 1 ? 'the one kind' : `${certain} of the ${looked.length} kinds`} of record looked at`
+            : found.length > 0
+              ? `${subject.name} may be in use: no record says so for certain`
+              : looked.length > 0
+                ? `${subject.name} was not found in what was looked at`
+                : `${subject.name}: not known. ${
+                    refused === 0
+                      ? 'No record here can answer this.'
+                      : refused === answerable.length
+                        ? 'Your role opens none of the records that could answer this.'
+                        : 'No record that your role opens can answer this.'
+                  }`}
         </h2>
-        {certain === 0 && <p>That does not show it is not used. See what was not looked at.</p>}
+        {looked.length > 0 && found.length === 0 && <p>That does not show it is not used. See what was not looked at.</p>}
         {subject.aliases.length > 0 && (
           <p className="text-sm text-muted">Also counts {subject.aliases.join(', ')}.</p>
         )}
@@ -176,13 +193,14 @@ function Found({ group, subject, asked }: { group: Group; subject: S['WhereUsed'
           {group.count > 0 && group.notStated > 0 && '. '}
           {group.notStated > 0 && `${formatCount(group.notStated)}${group.count > 0 ? ' more' : ''} may use it: the record does not say which one.`}
         </p>
+        {group.reason && <p className="text-sm text-muted">{group.reason}</p>}
         <p className="text-sm text-muted">
           {group.systems > 0 ? `${plural(group.systems, 'system')}. ` : 'No known system. '}
           {group.namesHidden
             ? 'Your role shows the numbers, not the names.'
             : group.owners.length > 0
               ? `Owners: ${owners}${more > 0 ? ` and ${formatCount(more)} more` : ''}.`
-              : 'No owner recorded.'}
+              : group.systems > 0 && 'No owner on record.'}
           {group.systems > 0 && group.notPlaced > 0 && ` ${plural(group.notPlaced, 'place')} not linked to a system.`}
           {group.cut && ' More is on record than was read, so the numbers are too low.'}
         </p>
@@ -255,7 +273,7 @@ const columnsOf = (key: Key, linkOf: (item: Item) => string | undefined): Column
               {key !== 'traffic' && name}
               <span className={key === 'traffic' ? undefined : 'text-xs text-muted'}>
                 {key !== 'traffic' && ' · '}
-                {owner ?? 'No owner recorded'}
+                {owner ?? 'No owner on record'}
               </span>
             </div>
           )).concat(systems.length > 3 ? [<div key="more" className="text-xs text-muted">and {systems.length - 3} more</div>] : []),
@@ -272,8 +290,9 @@ const columnsOf = (key: Key, linkOf: (item: Item) => string | undefined): Column
 /** Silence is not an answer: what was looked at without a hit, and everything that was not looked at. */
 function NotLookedAt({ groups, nothing }: { groups: Group[]; nothing: Group[] }) {
   const capability = useQuery(capabilityQuery(useScope()));
-  const untested = capability.data?.untested ?? 0;
-  const skipped = groups.filter(({ status }) => status !== 'looked');
+  const refused = groups.filter(isRefused);
+  const untested = refused.some(({ key }) => key === 'servers') ? 0 : (capability.data?.untested ?? 0);
+  const skipped = groups.filter((group) => group.status !== 'looked' && !isRefused(group));
   return (
     <>
       {nothing.length > 0 && (
@@ -292,6 +311,12 @@ function NotLookedAt({ groups, nothing }: { groups: Group[]; nothing: Group[] })
               <dd>{reason}</dd>
             </div>
           ))}
+          {refused.length > 0 && (
+            <div className="grid gap-x-6 gap-y-1 border-b border-line py-2 lg:grid-cols-[1fr_2fr]">
+              <dt className="font-semibold">Not open to your role</dt>
+              <dd className="first-letter:uppercase">{refused.map(({ key }) => inSentence(GROUPS[key].title)).join(', ')}.</dd>
+            </div>
+          )}
           {untested > 0 && (
             <div className="grid gap-x-6 gap-y-1 border-b border-line py-2 lg:grid-cols-[1fr_2fr]">
               <dt className="font-semibold">Servers without a test</dt>

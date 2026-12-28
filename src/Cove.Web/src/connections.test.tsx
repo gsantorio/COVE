@@ -477,7 +477,7 @@ describe('the rest of the page', () => {
     const { user } = renderApp('/integrations?site=west', { user: 'operator.both' });
     // Closed, but its name and how much is in it are always in view.
     const door = await screen.findByText('Not covered yet');
-    expect(door.closest('summary')).toHaveTextContent(`${NOT_COVERED.flatMap(({ items }) => items).length} things no connection can see`);
+    expect(door.closest('summary')).toHaveTextContent(`${NOT_COVERED.flatMap(({ items }) => items).length} things, or parts of them`);
     await user.click(door);
     expect(screen.getByText('VPN gateways other than strongSwan, SSL VPN and SD-WAN')).toBeVisible();
     const today = NOT_COVERED.flatMap(({ items }) => items.flatMap((item) => item.today ?? []));

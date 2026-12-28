@@ -297,3 +297,64 @@ describe('the sample has one today', () => {
       }
   });
 });
+
+describe('where something is used, against the pages it speaks for', () => {
+  const where = async (asked: string) => {
+    const { groups } = await get<S['WhereUsed']>(`/where?algorithm=${encodeURIComponent(asked)}&${DAY}`);
+    return (key: S['WhereGroupKey']) => groups.find((group) => group.key === key);
+  };
+  const names = (group: S['WhereGroup'] | undefined) => group?.items.map(({ name }) => name) ?? [];
+
+  it('finds P-256 on the servers, the tunnels and the authority that name it', async () => {
+    const of = await where('P-256');
+    const { endpoints } = await get<S['Capability']>(`/capability?${DAY}`);
+    const accept = endpoints.filter(({ classical }) => classical?.accepted.includes('secp256r1')).map(({ hostname, port }) => `${hostname}:${port}`);
+    expect(accept).toContain('payroll.example.test:443');
+    expect(names(of('servers'))).toEqual(accept);
+    const tunnels = (await items<S['Tunnel']>('/tunnels')).filter(({ keyExchange }) => keyExchange.includes('group19')).map(({ name }) => name);
+    expect(tunnels).toEqual(['Branch office east']);
+    expect(of('tunnels')?.items.filter(({ stated }) => stated).map(({ name }) => name)).toEqual(tunnels);
+    // The page Certificates names this authority. Its size is on record and its curve is not, so it is not counted as certain.
+    const listed = await items<S['Certificate']>('/certificates');
+    const basis = listed.find(({ chainDistrust }) => chainDistrust?.answer === 'affected')?.chainDistrust?.basis ?? '';
+    const authorities = names(of('certificates')).filter((name) => basis.startsWith(name));
+    expect(authorities).toHaveLength(1);
+    expect(listed.map(({ subjectCommonName }) => subjectCommonName)).toContain(authorities[0]);
+  });
+
+  it('finds TLS 1.2 in the connections that used it', async () => {
+    const seen = (await items<S['ObservationSummary']>(`/observations?${DAY}&limit=200`)).filter(({ version }) => version === '1.2');
+    expect(seen.length).toBeGreaterThan(0);
+    expect((await where('TLS 1.2'))('traffic')?.count).toBe(seen.length);
+  });
+
+  it('finds OpenSSL where Systems and the list of software have it', async () => {
+    const { endpoints } = await get<S['Capability']>(`/capability?${DAY}`);
+    const runs = endpoints.flatMap(({ systemName, takes }) =>
+      (takes?.basis ?? []).filter(({ product, where: at }) => product === 'OpenSSL' && at === 'installed').map(({ found }) => ({ found, systemName })),
+    );
+    expect(runs.length).toBeGreaterThan(0);
+    const software = (await where('OpenSSL'))('software');
+    expect(new Set(software?.items.map(({ name, systems }) => `${name} on ${systems[0]?.name}`))).toEqual(new Set(runs.map(({ found, systemName }) => `${found} on ${systemName}`)));
+    expect((await items<S['Lifecycle']>('/lifecycle')).map(({ product, release }) => `${product} ${release}`)).toContain(names(software)[0]);
+  });
+
+  it('gives a system the owner it has on Systems', async () => {
+    const { systems } = await get<S['Coverage']>(`/coverage?${DAY}`);
+    const of = await where('RSA');
+    const said = (['servers', 'certificates', 'code', 'tunnels'] as const).flatMap((key) => (of(key)?.items ?? []).flatMap((item) => item.systems));
+    expect(said.map(({ name }) => name)).toContain('Service Desk');
+    agree([
+      ...said.map((row): [string, string, string | null | undefined] => [row.name, 'Where it is used', row.owner]),
+      ...systems.filter(({ name }) => said.some((row) => row.name === name)).map((row): [string, string, string | null | undefined] => [row.name, 'Systems', row.owner?.name]),
+    ]);
+  });
+
+  it('counts the same sources on All figures and on Connections', async () => {
+    const { freshness } = await get<S['Readiness']>(`/readiness?${DAY}`);
+    const admin = createMock({ user: 'admin.both', everyAnswer: true });
+    const answer = await admin.handle(new Request('http://localhost/api/v1/connectors', { headers: { 'X-Cove-Site': 'west' } }));
+    const listed = ((await answer.json()) as { items: S['Connector'][] }).items;
+    expect(freshness.sources.map(({ code }) => code).sort()).toEqual(listed.map(({ code }) => code).sort());
+  });
+});
