@@ -123,7 +123,7 @@ public sealed class PromoteTests(CoveFixture fx, ITestOutputHelper output) : IAs
         Assert.Equal(0, await Commands.MigrateAsync(new CoveOptions { Database = { ConnectionString = pair.ConnectionString, PasswordFile = pair.PasswordFile, MigratorConnectionString = migrator.ConnectionString, ProvisionApplicationLogin = true } }, default));
         await AskAsync<int>(_mainPort, "CREATE TABLE \"Marks\" (\"Id\" uuid, \"What\" text, PRIMARY KEY (\"Id\", \"What\")); GRANT ALL ON \"Marks\" TO PUBLIC; SELECT 1");
 
-        await using var cove = await Installation.StartAsync(fx, extra: new() { ["Cove__Database__ConnectionString"] = pair.ConnectionString, ["Cove__Identity__SessionKeyRing"] = "Database" });
+        await using var cove = await Installation.StartAsync(fx, extra: new() { ["Cove__Database__ConnectionString"] = pair.ConnectionString, ["Cove__Identity__SessionKeyRing"] = "Database", ["Cove__EvidenceStore__Kind"] = "Database" }); // as several machines run it
         var root = await cove.SetUpAsync();
         var second = cove.StartHost();
         var other = await cove.SignInAsync(Installation.RootName, host: second);
@@ -210,7 +210,12 @@ public sealed class PromoteTests(CoveFixture fx, ITestOutputHelper output) : IAs
         await _standby.PauseAsync();
         await Task.Delay(MainDatabase.Every * 2.5);
         foreach (var host in new[] { cove.Factory, second, third })
+        {
+            // Said soon, also with nothing behind it: a balancer that waits a few seconds hears "not ready" and not silence.
+            var asked = Stopwatch.GetTimestamp();
             Assert.Equal(HttpStatusCode.ServiceUnavailable, (await cove.Open(host).Http.GetAsync("/health/ready")).StatusCode);
+            Assert.True(Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(8), $"/health/ready took {Stopwatch.GetElapsedTime(asked).TotalSeconds:0.0} s to say that it is not ready");
+        }
         Assert.Equal(marks, await AskAsync<long>(_mainPort, Marks));
         await _standby.UnpauseAsync();
         await enough.CancelAsync();

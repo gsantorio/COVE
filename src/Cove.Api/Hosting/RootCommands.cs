@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Api.Hosting;
 
 /// <summary>
-/// <c>setup-code</c> and <c>reset-root</c>: the way in for whoever runs the server. Whoever may run commands there already holds the database password, so they
-/// ask for no sign-in. What they print is secret and goes to standard output alone, once; the log of these two commands goes to standard error.
+/// <c>setup-code</c>, <c>reset-root</c> and <c>end-sessions</c>: the way in, and the way to shut everyone out, for whoever runs the server. Whoever may run commands there already holds the database password, so they
+/// ask for no sign-in. What the first two print is secret and goes to standard output alone, once; their log goes to standard error.
 /// </summary>
 public static class RootCommands
 {
@@ -81,6 +81,26 @@ public static class RootCommands
         // The password alone on standard output, so that a script can read it.
         await Console.Error.WriteLineAsync($"reset-root: the username is \"{root.Username}\". The temporary password below works for {AccountRules.TemporaryPassword.Days} days; COVE asks for a new one at the first sign-in. Two-step sign-in is off, and root is signed out everywhere.");
         Console.Out.WriteLine(password);
+        return 0;
+    }
+
+    /// <summary>
+    /// For when a machine that ran COVE, or a copy of its database, is in the wrong hands: whoever holds the key ring and an account's session stamp can make
+    /// a session of that account without the database. Every account gets a new stamp, so every session ends on every machine, real and made up alike,
+    /// and everyone signs in again. Passwords, two-step sign-in and the key ring stay as they are.
+    /// </summary>
+    public static async Task<int> EndSessionsAsync(IServiceProvider services, string[] args, CancellationToken ct)
+    {
+        if (args.Length > 1) return Refuse("end-sessions", "This command takes no options.");
+        await using var scope = services.CreateAsyncScope();
+        var (db, context, now) = Open(scope, "command:end-sessions");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // A stamp of its own for each account, made by the database.
+        var ended = await db.Accounts.ExecuteUpdateAsync(s => s.SetProperty(a => a.SessionStamp, a => Guid.NewGuid()), ct);
+        db.AuditEvents.Add(Audit.Event(context, now, "session.all_ended", "account", null, null, new { accounts = ended }));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        Console.Out.WriteLine($"end-sessions: every session is ended ({ended} account(s)). Everyone signs in again.");
         return 0;
     }
 
