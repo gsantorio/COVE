@@ -259,19 +259,27 @@ public sealed partial class TlsScanAdapter : IFileAdapter
             }
             );
             yield return (locator, () => Result(reader, scan, address, name, port, locator, listed ? answeredFrom : null));
-            if (reader.Object("certificate") is { } certificate)
+            // A scan sees the one certificate the server gave it. A test tool asks for every kind and can find several.
+            var said = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var shown in scan.Tool is null ? [reader] : reader.Objects("certificates", MaxEndpoints))
             {
-                yield return ($"{locator}.certificate", () => Certificate(certificate, reader, $"{locator}.certificate", scan.Tool is not null));
-                yield return ($"{locator}.certificate", () => Use(certificate, reader, address, name, port, $"{locator}.certificate"));
-            }
-            // The rest of the chain the server sent: the authorities that signed its certificate. They live far longer
-            // than a server certificate, which is why they matter first when signatures have to change.
-            var links = reader.Objects("chain", MaxChain);
-            for (var c = 0; c < links.Count; c++)
-            {
-                var (link, position, where) = (links[c], c + 1, $"{locator}.chain[{c}]");
-                yield return (where, () => Certificate(link, reader, where, scan.Tool is not null));
-                yield return (where, () => Use(link, reader, address, name, port, where, position));
+                if (shown.Object("certificate") is { } certificate)
+                {
+                    said.Add(certificate.Text("sha256") ?? "");
+                    yield return ($"{locator}.certificate", () => Certificate(certificate, reader, $"{locator}.certificate", scan.Tool is not null));
+                    yield return ($"{locator}.certificate", () => Use(certificate, reader, address, name, port, $"{locator}.certificate"));
+                }
+                // The rest of the chain the server sent: the authorities that signed its certificate. They live far longer
+                // than a server certificate, which is why they matter first when signatures have to change.
+                var links = shown.Objects("chain", MaxChain);
+                for (var c = 0; c < links.Count; c++)
+                {
+                    var (link, position, where) = (links[c], c + 1, $"{locator}.chain[{c}]");
+                    // Two certificates of one server often share their authorities.
+                    if (scan.Tool is not null && !said.Add(link.Text("sha256") ?? "")) continue;
+                    yield return (where, () => Certificate(link, reader, where, scan.Tool is not null));
+                    yield return (where, () => Use(link, reader, address, name, port, where, position));
+                }
             }
         }
 

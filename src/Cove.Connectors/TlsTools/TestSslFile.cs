@@ -44,7 +44,7 @@ internal static partial class TestSslFile
             if (version is not ['3', '.', '2' or '3', ..] || version.Length > 3 && char.IsAsciiDigit(version[3])) throw new AdapterDocumentException(ErrorCodes.UnsupportedSchema, "This file is from another version of testssl.sh. Versions 3.2 and 3.3 are read.");
             var command = Text(root, "Invocation") ?? "";
             if (command.Contains("--basicauth", StringComparison.OrdinalIgnoreCase)) throw new AdapterDocumentException(ErrorCodes.ProhibitedContent, TlsToolAdapter.PasswordMessage);
-            native = command.Contains("--ssl-native", StringComparison.Ordinal);
+            native = command.Contains("--ssl-native", StringComparison.Ordinal) || command.Contains("--ssl_native", StringComparison.Ordinal);
             at = Text(root, "startTime") is { } start && long.TryParse(start, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds(seconds)
                 : stated ?? throw new AdapterDocumentException(ErrorCodes.MissingField, "The file does not say when the test ran (startTime).");
             places = Structured(results);
@@ -59,7 +59,7 @@ internal static partial class TestSslFile
             else if (Server(place, native, saved) is { } server) servers.Add(server);
             else refused.Add((place.Locator, "The result says nothing about the versions, the key exchange or the certificate of this server."));
         }
-        return new(Tool, "testssl.sh/json", version, at, "the file has no answer about quantum-safe groups, so this server was not tested for one. testssl.sh gives it since version 3.2.0, in a run with all checks or with --fs", servers, refused);
+        return new(Tool, "testssl.sh/json", version, at, "the file has no answer about quantum-safe groups, so this server counts as not tested. testssl.sh writes the groups it found since version 3.2.0, and that it found none since version 3.2.3, in a run with all checks or with --fs", servers, refused);
     }
 
     /// <summary>One list of findings for all servers. Each names the server as "name/address".</summary>
@@ -117,12 +117,14 @@ internal static partial class TestSslFile
         if (word is not null && word.StartsWith("No KEMs offered", StringComparison.Ordinal))
         {
             if (native) notes.Add("groups: the tool ran with --ssl-native, which tries only what the OpenSSL on that computer knows. That it found no quantum-safe group settles nothing");
+            // The flat file has no command line. Newer releases add a warning about --ssl-native to it, but not with --file, so a missing one proves nothing.
+            else if (saved) notes.Add("groups: this form of the file does not say whether the tool ran with --ssl-native, which tries only what the OpenSSL on that computer knows. That it found no quantum-safe group settles nothing. A file of --jsonfile-pretty does");
             else refused.AddRange(Tried);
         }
         else if (word is not null && Names(word) is { Count: > 0 } kems && kems.TrueForAll(TlsScanAdapter.IsPostQuantum))
         {
             accepted.AddRange(kems);
-            if (!native) refused.AddRange(Tried.Except(kems, StringComparer.OrdinalIgnoreCase));
+            if (!native && !saved) refused.AddRange(Tried.Except(kems, StringComparer.OrdinalIgnoreCase));
             // Only TLS 1.3 has these groups, so a server that took one speaks it.
             newest ??= "TLSv1.3";
         }
@@ -132,14 +134,15 @@ internal static partial class TestSslFile
                 if (Names(list) is { Count: > 0 } names) accepted.AddRange(names);
                 else if (list.Trim().Length > 0) notUnderstood.Add(id);
 
-        var certificates = by.TryGetValue("cert", out var own) || by.TryGetValue("cert <hostCert#1>", out own) ? TlsToolAdapter.Pem(own) : [];
-        if (own is not null && certificates.Count == 0) notUnderstood.Add("cert");
-        if (certificates.Count > 0)
+        // One certificate is "cert". Of several, such as RSA beside ECDSA, each has its number, and its authorities have it too.
+        List<IReadOnlyList<byte[]>> certificates = [];
+        foreach (var id in by.Keys.Where(k => k == "cert" || k.StartsWith("cert <hostCert#", StringComparison.Ordinal)))
         {
-            var more = by.ContainsKey("cert <hostCert#1>") ? " <hostCert#1>" : "";
-            for (var i = 1; by.TryGetValue(string.Create(CultureInfo.InvariantCulture, $"intermediate_cert <#{i}>{more}"), out var above) && TlsToolAdapter.Pem(above) is [var link, ..]; i++) certificates.Add(link);
+            var chain = TlsToolAdapter.Pem(by[id]);
+            if (chain.Count == 0) { notUnderstood.Add(id); continue; }
+            for (var i = 1; by.TryGetValue(string.Create(CultureInfo.InvariantCulture, $"intermediate_cert <#{i}>{id[4..]}"), out var above) && TlsToolAdapter.Pem(above) is [var link, ..]; i++) chain.Add(link);
+            certificates.Add(chain);
         }
-        if (by.ContainsKey("cert <hostCert#2>")) notes.Add("certificate: the server has more than one certificate and picks one for each client. Only the first in the file is kept");
 
         if (newest is null && accepted.Count + refused.Count + certificates.Count == 0 && spoken.TrueForAll(v => v.Says is null)) return null;
         if (TlsToolAdapter.OldVersions(spoken.Where(v => v.Says == true).Select(v => v.Version), newest) is { } old) notes.Add(old);

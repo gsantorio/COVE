@@ -52,9 +52,9 @@ public class TlsToolAdapterTests
         Assert.Equal((ScanResultKinds.PqcNotOffered, EvidenceState.Tested, "TLSv1.2"), (old.ResultKind, old.EvidenceState, old.Service));
         Assert.Contains(old.Uncertainty, u => u.StartsWith("result: ", StringComparison.Ordinal) && u.Contains("at most", StringComparison.Ordinal));
         Assert.Contains(old.Uncertainty, u => u.StartsWith("weak: the server also accepts TLSv1.1", StringComparison.Ordinal));
-        // Refused every quantum-safe group with TLS 1.3.
+        // Refused every quantum-safe group with TLS 1.3. The flat file of testssl.sh does not settle that: see the test for --ssl-native.
         var refused = results[name == Sslyze ? "tls/10.20.0.40/25" : "tls/10.20.0.31/443"];
-        Assert.Equal((ScanResultKinds.PqcNotOffered, "TLSv1.3"), (refused.ResultKind, refused.Service));
+        Assert.Equal((name == Flat ? ScanResultKinds.Other : ScanResultKinds.PqcNotOffered, "TLSv1.3"), (refused.ResultKind, refused.Service));
         Assert.DoesNotContain(refused.Uncertainty, u => u.Contains("at most", StringComparison.Ordinal));
     }
 
@@ -125,7 +125,19 @@ public class TlsToolAdapterTests
     {
         var result = (await Results(Changed(Pretty, f => Set(f, 1, "FS_KEMs", kems))))[1];
         Assert.Equal((kind, protocol), (result.ResultKind, result.Service));
-        if (kems is null) Assert.Contains(result.Uncertainty, u => u.Contains("not tested for one", StringComparison.Ordinal) && u.Contains("3.2.0", StringComparison.Ordinal));
+        if (kems is null) Assert.Contains(result.Uncertainty, u => u.Contains("counts as not tested", StringComparison.Ordinal) && u.Contains("since version 3.2.3", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("3.2.0")]
+    [InlineData("3.2.1")]
+    [InlineData("3.2.2")]
+    public async Task A_release_that_does_not_write_that_it_found_none_refuses_nothing(string version)
+    {
+        var results = await Results(Changed(Pretty, f => { f["version"] = version; Set(f, 1, "FS_KEMs", null); }));
+        Assert.Equal((ScanResultKinds.PqcOffered, version), (results[0].ResultKind, results[0].PluginVersion));
+        Assert.Equal(ScanResultKinds.Other, results[1].ResultKind);
+        Assert.DoesNotContain("MLKEM", results[1].TestContext, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -145,12 +157,91 @@ public class TlsToolAdapterTests
     }
 
     [Fact]
-    public async Task No_group_found_with_ssl_native_is_no_test()
+    public async Task No_group_found_with_ssl_native_or_where_the_file_does_not_say_is_no_test()
     {
-        var results = await Results(Changed(Pretty, f => f["Invocation"] = "testssl.sh --ssl-native --jsonfile-pretty r.json shop.example.test"));
-        Assert.Equal(ScanResultKinds.PqcOffered, results[0].ResultKind);
-        Assert.Equal(ScanResultKinds.Other, results[1].ResultKind);
-        Assert.Contains(results[1].Uncertainty, u => u.Contains("--ssl-native", StringComparison.Ordinal));
+        // The tool takes both spellings. The flat file has no command line, so it cannot tell.
+        foreach (var text in new[] { "--ssl-native", "--ssl_native" }.Select(o => Changed(Pretty, f => f["Invocation"] = $"testssl.sh {o} --jsonfile-pretty r.json shop.example.test")).Append(Text(Flat)))
+        {
+            var results = await Results(text);
+            Assert.Equal(ScanResultKinds.PqcOffered, results[0].ResultKind);
+            Assert.Equal(ScanResultKinds.Other, results[1].ResultKind);
+            Assert.Contains(results[1].Uncertainty, u => u.Contains("--ssl-native", StringComparison.Ordinal));
+            // Those it did not find beside the one it did are not refused either.
+            Assert.DoesNotContain("MLKEM1024", results[0].TestContext, StringComparison.Ordinal);
+            // At most TLS 1.2 settles it without such a test.
+            Assert.Equal(ScanResultKinds.PqcNotOffered, results[2].ResultKind);
+        }
+    }
+
+    private static readonly string[] Pair = [Pem("rsa.example.test"), Pem("ecdsa.example.test"), Pem("Shared CA")];
+    private static string Pem(string name)
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        using var made = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=" + name, key, System.Security.Cryptography.HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(90));
+        return made.ExportCertificatePem();
+    }
+    private static string Print(string pem)
+    {
+        using var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem);
+        return Convert.ToHexStringLower(certificate.GetCertHash(System.Security.Cryptography.HashAlgorithmName.SHA256));
+    }
+
+    [Theory]
+    [InlineData(Flat)]
+    [InlineData(Pretty)]
+    [InlineData(Sslyze)]
+    public async Task Each_certificate_of_a_server_is_kept_with_its_authorities(string name)
+    {
+        var records = await Records(Changed(name, f =>
+        {
+            if (name == Sslyze)
+            {
+                f["server_scan_results"]![0]!["scan_result"]!["certificate_info"]!["result"]!["certificate_deployments"] =
+                    new JsonArray([.. Pair.Take(2).Select(own => (JsonNode)new JsonObject { ["received_certificate_chain"] = new JsonArray(new JsonObject { ["as_pem"] = own }, new JsonObject { ["as_pem"] = Pair[2] }) })]);
+                return;
+            }
+            var lines = name == Flat ? f.AsArray() : f["scanResult"]![0]!["serverDefaults"]!.AsArray();
+            var old = lines.Where(l => (string?)l!["ip"] is null or "shop.example.test/192.0.2.30" && ((string)l!["id"]!).StartsWith("cert", StringComparison.Ordinal) | ((string)l["id"]!).StartsWith("intermediate_cert", StringComparison.Ordinal)).ToList();
+            var like = old[0]!.DeepClone();
+            foreach (var line in old) lines.Remove(line);
+            foreach (var (id, pem) in new[] { ("cert <hostCert#1>", Pair[0]), ("intermediate_cert <#1> <hostCert#1>", Pair[2]), ("cert <hostCert#2>", Pair[1]), ("intermediate_cert <#1> <hostCert#2>", Pair[2]) })
+            {
+                var line = like.DeepClone();
+                (line["id"], line["finding"]) = (id, pem);
+                lines.Add(line);
+            }
+        }));
+        var uses = records.OfType<CertificateUseRecord>().Where(u => u.Hostname == "shop.example.test").ToList();
+        // Both are the server's own, seen at the same time, so neither replaces the other. The authority they share is there once.
+        Assert.Equal([("serverLeaf", Print(Pair[0])), ("root", Print(Pair[2])), ("serverLeaf", Print(Pair[1]))], uses.Select(u => (u.Role, u.Sha256)));
+        Assert.Single(uses.Select(u => u.ObservedAt).Distinct());
+        Assert.Equal(records.Count, records.Select(r => (r.GetType(), r.NativeKey)).Distinct().Count());
+        Assert.Contains(records.OfType<ScanResultRecord>().Single(r => r.TargetHostname == "shop.example.test").Uncertainty, u => u.StartsWith("certificate: the server has 2 certificates", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task One_name_at_two_addresses_keeps_the_certificates_of_both()
+    {
+        var records = await Records(Changed(Pretty, f =>
+        {
+            var servers = f["scanResult"]!.AsArray();
+            var other = servers[0]!.DeepClone();
+            other["ip"] = "192.0.2.31";
+            servers.Insert(1, other);
+            Set(f, 1, "cert", Pair[0]);
+        }));
+        Assert.Equal(2, records.OfType<CertificateUseRecord>().Count(u => u.Hostname == "shop.example.test" && u.Role == "serverLeaf"));
+    }
+
+    [Fact]
+    public async Task The_document_of_a_diver_gives_one_certificate_for_each_server()
+    {
+        var rows = await new TlsScanAdapter().ReadText($$$"""
+            {"schema":"cove.tls-scan/1","scanId":"a","scanner":"cove-tls-scan 5","tls":"OpenSSL 3.5.0","range":"10.20.0.0/24","startedAt":"2026-12-01T10:00:00Z","finishedAt":"2026-12-01T10:01:00Z","probesPostQuantum":true,
+             "hosts":[{"address":"10.20.0.31","endpoints":[{"port":443,"observedAt":"2026-12-01T10:00:00Z","protocol":"TLSv1.3","groupsAccepted":["x25519"],"groupsRefused":[],
+               "certificate":{"sha256":"{{{new string('a', 64)}}}"},"certificates":[{"certificate":{"sha256":"{{{new string('b', 64)}}}"}}]}]}]}
+            """);
+        Assert.Equal(new string('a', 64), Assert.Single(rows.Select(r => r.Record).OfType<CertificateUseRecord>()).Sha256);
     }
 
     [Fact]
@@ -217,7 +308,7 @@ public class TlsToolAdapterTests
             line["finding"] = "No KEMs offered";
             f.AsArray().Add(line);
         }));
-        Assert.Equal(ScanResultKinds.PqcNotOffered, results[0].ResultKind);
+        Assert.Equal(ScanResultKinds.Other, results[0].ResultKind);
     }
 
     [Fact]
