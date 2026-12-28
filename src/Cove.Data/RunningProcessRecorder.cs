@@ -81,7 +81,8 @@ public static class RunningProcessRegistration
     public static IServiceCollection AddCoveProcess(this IServiceCollection services, string role)
     {
         services.AddHostedService(sp => sp.GetRequiredService<MainDatabase>());
-        services.AddHostedService(sp => ActivatorUtilities.CreateInstance<RunningProcessRecorder>(sp, role));
+        // Not AddHostedService: that keeps one of a type, and a host may be API and worker in one.
+        services.AddSingleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<RunningProcessRecorder>(sp, role));
         return services;
     }
 }

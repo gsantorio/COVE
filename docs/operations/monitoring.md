@@ -40,8 +40,9 @@ COVE sends a JSON message to one address that you set for the whole installation
 - Outside Demo and Development the address must be `https`.
 - With Compose, the token file must be readable by other users, because the container runs as another user. Keep its folder closed. Start the stack again with `tools/compose.sh up -d` after a change.
 - The message holds the names of servers, certificates and connections. Send it only to a place that may know them.
-- The field `text` holds a readable message, which many chat tools show as it is. `items` holds each thing by itself.
+- The field `text` holds a readable message, which many chat tools show as it is. `items` holds each thing by itself: `key`, `kind`, `title` and `text`.
 - If the address does not answer with success, COVE tries again at the next check. The worker log says so. Every message that was sent is in the audit trail.
+- Set the address on every machine that runs a worker. Together they send each alert once. In one rare case it comes twice, with the same `key`: [Alerts](several-processes.md#alerts).
 
 The Compose and Helm settings were checked by reading and rendering the files. No message has been sent from a running container with them.
 
@@ -50,12 +51,14 @@ The Compose and Helm settings were checked by reading and rendering the files. N
 | Address | Port | Says |
 |---|---|---|
 | `/health/live` | API: 8080 and 9090. Worker: 9090 | The process answers |
-| `/health/ready` | API: 8080 and 9090. Worker: 9090 | The database, its schema and the evidence store are usable. Answers 503 when not |
+| `/health/ready` | API: 8080 and 9090. Worker: 9090 | The database and the evidence store are usable, and the database fits this version. Answers 503 with a `reason` when not. See [Versions](several-processes.md#versions) |
 | `/health/sign-in` | API: 8080 | The identity provider can be reached and trusted, so people can sign in. Answers 503 with a reason (`unreachable`, `certificate`, `settings`) when not; the log line that starts "Sign-in at" says what to check. With the built-in sign-in it answers `builtIn` |
 | `/health/certificate` | API: 8080 | Always 200. The certificate COVE itself answers with: `status` (`ok`, `expiring` below 30 days, `expired`, `notYetValid`, or `none` where an ingress or proxy ends HTTPS), `daysLeft`, `source` (`installer` or `console`) and `selfSigned`. See [server-certificate.md](server-certificate.md) |
 | `/metrics` | 9090 only | Figures for Prometheus |
 
 Port 9090 asks for no sign-in. Do not make it public. In Kubernetes, name your Prometheus in `networkPolicy.monitoring.from`. The supplied Compose file does not publish port 9090; there, check the API with `curl -fsS http://127.0.0.1:8080/health/ready` and the worker with `tools/compose.sh ps worker`.
+
+Which processes run, on which machine and in which version: [Which processes run](several-processes.md#which-processes-run).
 
 The metrics, and how to scrape them, are described in [deploy/observability](../../deploy/observability/README.md). Its limits are starting points, not agreed targets.
 
