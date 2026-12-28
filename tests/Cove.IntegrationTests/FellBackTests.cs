@@ -315,6 +315,44 @@ public sealed class FellBackTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task Thousands_of_clients_are_judged_up_to_a_limit_that_the_answer_names()
+    {
+        const int Clients = ReadQueries.MaxClients + 400, Old = 4_000;
+        var lab = await Lab.CreateAsync(fx);
+        // Seen on a wire, so an address is all that tells one client from another. The older half of them is quantum-safe.
+        await lab.RunAsync(async db =>
+        {
+            for (var i = 0; i < Clients; i++) lab.Connect(db, "zeek:wire", 1 + (i * 0.0001), i >= Clients / 2, address: $"10.{10 + (i / 250)}.0.{i % 250}");
+            await db.SaveChangesAsync();
+        });
+        await lab.RunAsync(async db =>
+        {
+            for (var i = 0; i < Old; i++) lab.Connect(db, "zeek:wire", 200, true, address: $"10.99.{i / 250}.{i % 250}");
+            await db.SaveChangesAsync();
+        });
+        await using (var admin = new Npgsql.NpgsqlConnection(fx.AdminConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var analyze = new Npgsql.NpgsqlCommand("ANALYZE \"Flows\", \"FlowRevisions\"", admin);
+            await analyze.ExecuteNonQueryAsync();
+        }
+        var (answer, plans) = await lab.AskAsync(async sp =>
+        {
+            using var log = new CommandLog(sp.GetRequiredService<CoveDbContext>());
+            var clients = (await sp.GetRequiredService<ReadQueries>().ClientsAsync(lab.Service, new QueryWindow(Ago(30), null, Now), true, default))!;
+            return (clients, await log.PlansAsync());
+        });
+        // The connections of all are counted. The clients seen last are judged, and the answer says how many are not.
+        var server = Assert.Single(answer.Servers);
+        Assert.Equal((Clients, Clients / 2, Clients / 2, 400), (server.Connections, server.NotQuantumSafe, server.Machines, answer.ClientsNotJudged));
+        var required = Assert.Single(answer.IfRequired).QuantumSafe;
+        Assert.Equal((ReadQueries.MaxClients - (Clients / 2), 0, Clients / 2, 0), (required.Keep, required.Lose, required.NotKnown, required.Unnamed));
+        // No command opens a connection from before the window.
+        Assert.All(plans, p => Assert.InRange(p.Read.GetValueOrDefault("FlowRevisions"), 0, Clients));
+        Assert.All(plans, p => Assert.InRange(p.Returned, 0, ReadQueries.MaxClients + 1));
+    }
+
+    [Fact]
     public async Task The_connections_are_read_once_however_many_pairs_there_are()
     {
         const int Pairs = 60, Old = 3000, Steady = 500;

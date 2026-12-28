@@ -293,7 +293,7 @@ function clientsBehind(service: MockService, inWindow: MockFlow[], window: S['Wi
   });
   return {
     ...{ window, servers, moreServers: 0, detailHidden: !details },
-    ...{ ifRequired: requirements(service, inWindow, details), moreIfRequired: 0 },
+    ...{ ifRequired: requirements(service, inWindow, details), moreIfRequired: 0, clientsNotJudged: 0 },
   };
 }
 

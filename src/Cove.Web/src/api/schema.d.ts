@@ -4477,6 +4477,8 @@ export interface components {
             ifRequired: components["schemas"]["ServerRequirement"][];
             /** @description Addresses left out of `ifRequired`. */
             moreIfRequired: number;
+            /** @description Clients of this service that are in no list and no verdict here, because only the ones seen last, 2,000 at most, are gone through. Their connections are part of the numbers of connections. */
+            clientsNotJudged?: number;
             /** @description The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown. */
             detailHidden: boolean;
         };

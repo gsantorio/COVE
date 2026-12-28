@@ -28,6 +28,7 @@ export function IfRequired({ serviceId }: { serviceId: string }) {
     <section aria-labelledby="if-required" className="section">
       <h2 id="if-required">Before you make it a requirement</h2>
       <p className="mb-3 max-w-[var(--cove-measure)] text-muted">
+        {(data.clientsNotJudged ?? 0) > 0 && `${plural(data.clientsNotJudged ?? 0, 'more client')} not judged: only the ones seen last are. `}
         Clients {from && to ? `seen ${formatPeriod(from, to)}` : 'seen in this time window'}. A monthly job may not be among them.
       </p>
       <Servers of={first} hidden={data.detailHidden} />

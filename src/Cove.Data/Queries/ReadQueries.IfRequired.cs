@@ -98,21 +98,22 @@ public sealed partial class ReadQueries
     private sealed record Ability(string? Client, string? Program, bool Ssh);
     private static Ability AbilityOf(Seen s) => new(s.Client, s.RealProgram ?? s.RealRelease, s.Ssh);
 
-    private async Task<List<ServerRequirementDto>> RequirementsAsync(QueryWindow w, IReadOnlyCollection<Seen> seen, IReadOnlyDictionary<Guid, EndpointCapabilityDto> tested, Func<string?, int?, bool> named, bool detail, CancellationToken ct)
+    private async Task<List<ServerRequirementDto>> RequirementsAsync(QueryWindow w, IReadOnlyCollection<Seen> seen, ILookup<string, Guid> owners, IReadOnlyDictionary<Guid, EndpointCapabilityDto> tested, Func<string?, int?, bool> named, bool detail, CancellationToken ct)
     {
         // What the same programs on the same machines did anywhere on this site. The program of a connection seen at its server is the server's, so it does not count.
         var asked = seen.Where(s => !s.Safe && s.Client is not null && (s.RealProgram ?? s.RealRelease) is not null).ToList();
         var assets = asked.Select(s => s.Asset).OfType<Guid>().Distinct().ToList();
         var computers = asked.Where(s => s.Asset is null).Select(s => s.Computer).OfType<string>().Distinct().ToList();
-        var addresses = asked.Where(s => s.Asset is null && s.Computer is null).Select(s => s.Address).OfType<string>().Distinct().ToList();
-        var others = asked.Count == 0 ? [] : await FlowsAsOf(w).Where(x => x.Rev.HandshakeCompletion != HandshakeCompletion.Failed && (x.Rev.ProcessName != null || x.Flow.ClientRelease != null)
+        // Also the address of a machine that is known by it.
+        var addresses = asked.Where(s => s.Computer is null).Select(s => s.Address).OfType<string>().Distinct().ToList();
+        var others = asked.Count == 0 ? [] : await FlowsInTime(w).Where(x => x.Rev.HandshakeCompletion != HandshakeCompletion.Failed && (x.Rev.ProcessName != null || x.Flow.ClientRelease != null)
                 && ((x.Flow.ClientAssetId != null && assets.Contains(x.Flow.ClientAssetId.Value)) || computers.Contains(x.Flow.Computer) || (x.Rev.SourceAddress != null && addresses.Contains(x.Rev.SourceAddress))))
             .GroupBy(x => new { x.Flow.ClientAssetId, x.Flow.Computer, x.Rev.SourceAddress, x.Rev.ProcessName, Inbound = x.Rev.ObservedRole == ObservedRole.Server, x.Flow.ClientRelease, x.Rev.Protocol, x.Rev.ProtocolVersion, x.Rev.Classification })
             .Select(g => new { g.Key, Last = g.Max(x => x.Rev.ObservedAt) }).ToListAsync(ct);
         var used = others.Select(o =>
         {
             var k = o.Key;
-            var client = k.ClientAssetId?.ToString() ?? (LoggedBy.NotTheClient(k.Computer) ? null : k.Computer.ToLowerInvariant()) ?? k.SourceAddress;
+            var (client, _, _) = ClientOf(k.ClientAssetId, k.Computer, k.SourceAddress, k.Inbound, owners);
             var kind = Protection.Of(k.Classification, k.Protocol);
             return (Who: new Ability(client, (k.Inbound ? null : k.ProcessName) ?? k.ClientRelease, k.Protocol == AlgorithmRegistry.Ssh),
                 Did: new IfRequired.Connection(kind == Protection.QuantumSafe, AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), o.Last, kind != Protection.NotQuantumSafe));
@@ -126,7 +127,7 @@ public sealed partial class ReadQueries
             var since = server.Key.Ssh ? null : server.Where(s => s.Safe || s.Version == "TLS 1.3").Select(s => s.First)
                 .Concat(test?.Evidence.Where(e => e.ResultKind == Cove.Domain.Normalized.ScanResultKinds.PqcOffered).Select(e => e.ObservedAt) ?? []).Min();
             var clients = server.Where(s => s.Client is not null).GroupBy(AbilityOf).ToList();
-            var unnamed = server.Where(s => s.Client is null).Sum(s => s.N);
+            var unnamed = server.Where(s => s.Client is null && !s.Rest).Sum(s => s.N);
             RequirementDto Judged(bool version)
             {
                 var judged = clients.Select(c => (Client: c, Newest: c.OrderByDescending(s => s.Latest).First(), Said: IfRequired.Judge(version, [.. c.Select(s => new IfRequired.Connection(s.Safe, s.Version, s.Latest, s.Kind == Protection.Unreadable))],

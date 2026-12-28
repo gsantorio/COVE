@@ -3387,6 +3387,7 @@ components:
         moreServers: { type: integer, description: Addresses left out of this answer. }
         ifRequired: { type: array, description: "Every address of this service with encrypted connections in the window, and what would happen to its clients if it required more. A reading of what was seen, not a promise: a client that did not connect in the window is not in it.", items: { $ref: '#/components/schemas/ServerRequirement' } }
         moreIfRequired: { type: integer, description: Addresses left out of `ifRequired`. }
+        clientsNotJudged: { type: integer, description: "Clients of this service that are in no list and no verdict here, because only the ones seen last, 2,000 at most, are gone through. Their connections are part of the numbers of connections." }
         detailHidden: { type: boolean, description: "The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown." }
     ServerRequirement:
       type: object

@@ -34,6 +34,24 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         return q;
     }
 
+    /// <summary>
+    /// The same for one service or a few clients: only the connections of the window are opened, by the index on their time. The second mention
+    /// of the first import keeps the revision a look-up for each of them. Without it EF numbers the revisions of the whole site first.
+    /// </summary>
+    private IQueryable<FlowRow> FlowsInTime(QueryWindow w, Guid? serviceId = null)
+    {
+        var flows = db.Flows.Where(f => f.FirstIngestedAt <= w.AsOf);
+        if (serviceId is { } id) flows = flows.Where(f => f.ServiceId == id);
+        if (w.From is { } start) flows = flows.Where(f => f.ObservedAt >= start);
+        var q = from f in flows
+                from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= w.AsOf && f.FirstIngestedAt <= w.AsOf)
+                    .OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
+                select new FlowRow { Flow = f, Rev = r };
+        if (w.From is { } from) q = q.Where(x => x.Rev.ObservedAt >= from);
+        if (w.To is { } to) q = q.Where(x => x.Rev.ObservedAt < to);
+        return q;
+    }
+
     private sealed record Bucket(Guid? ServiceId, Guid? SegmentId, string Classification, string Completion, string? Release, bool HasSignature, bool Inbound, int Count, DateTimeOffset? Latest);
 
     /// <param name="detail">Without it, a release that names the program becomes <see cref="ClientRelease.NotShown"/>.</param>
