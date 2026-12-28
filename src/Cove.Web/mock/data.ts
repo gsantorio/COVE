@@ -20,6 +20,10 @@ export const CRITICAL = {
   not: '4 - not critical',
 } as const;
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A date inside a sentence, as `DateChecks.D` of the server writes it: "Mar 31, 2027". */
+export const spoken = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}, ${date.slice(0, 4)}`;
+
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export type MockFlow = Omit<S['ObservationDetail'], 'facts' | 'source'> & {

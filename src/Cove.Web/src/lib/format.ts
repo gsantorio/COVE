@@ -51,7 +51,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /**
  * An instant in a table: "Dec 24 22:15:41", with the year only when it is not this one. The zone is not written, so
- * the column takes its heading from `whenHeading`. Everywhere else an instant is written in full by `formatUtc`.
+ * the column takes its heading from `whenHeading`. In a sentence it is written by `formatMoment`.
  */
 export function formatWhen(value: string | null | undefined): string {
   const full = formatUtc(value);
@@ -73,6 +73,13 @@ export function formatMoment(value: string | null | undefined): string {
  * day, and its midnight tells nobody anything.
  */
 export const formatDay = (value: string | null | undefined): string => formatWhen(value).replace(/ 00:00:00$/, '');
+
+/** A period whose end is left out: "Dec 1" for one whole day, otherwise "Dec 1 to Dec 8". */
+export function formatPeriod(from: string | null, to: string | null): string {
+  const [start, end] = [formatDay(from), formatDay(to)];
+  const oneDay = from && to && Date.parse(to) - Date.parse(from) === 86_400_000 && !start.includes(':');
+  return oneDay ? start : `${start} to ${end}`;
+}
 
 /** The clock that instants are shown in. */
 export const clockName = () => (getAppearance().time === 'local' ? 'local time' : 'UTC');
@@ -98,6 +105,10 @@ export function formatDayOf(value: string | null | undefined): string {
   const inYear = formatDate(new Date().toISOString()).startsWith(`${year}-`) ? '' : `, ${year}`;
   return `${MONTHS[Number(month) - 1]} ${Number(day)}${inYear}`;
 }
+
+/** A calendar month, written "2027-02" on the wire: "Feb 2027". */
+export const formatMonth = (month: string): string =>
+  /^\d{4}-\d{2}$/.test(month) ? `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}` : month;
 
 export function formatAge(from: string | null | undefined, asOf: string): string {
   if (!from) return 'No evidence';

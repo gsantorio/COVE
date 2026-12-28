@@ -730,7 +730,7 @@ function createState(site: MockSite) {
             release: '4.2.0',
             linkedBy: 'installed',
             devices: ['ws-011'],
-            summary: 'Payroll Client 4.2.0 needs release 5.0.0 (key establishment). Example Payroll Software promises it for 2027-03-31.',
+            summary: 'Payroll Client 4.2.0 needs release 5.0.0 (key establishment). Example Payroll Software promises it for Mar 31, 2027.',
             function: 'keyEstablishment',
             supplier: 'Example Payroll Software',
             response: 'plannedUpgrade',

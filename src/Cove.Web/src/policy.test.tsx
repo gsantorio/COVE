@@ -32,15 +32,15 @@ describe('policy templates', () => {
     expect(cnsa).toHaveTextContent('Not verified');
     expect(cnsa).toHaveTextContent('No rule has a deadline, because the NSA’s dates were not checked');
     const nist = screen.getByRole('article', { name: /^NIST IR 8547/ });
-    expect(nist).toHaveTextContent('Key exchange uses ML-KEM, alone or combined, by 2035-12-31');
+    expect(nist).toHaveTextContent('Key exchange uses ML-KEM, alone or combined, by Dec 31, 2035');
     expect(nist).not.toHaveTextContent('Not verified');
     // More than one starting point names it.
     for (const link of screen.getAllByRole('link', { name: /Transition to Post-Quantum/, hidden: true }))
       expect(link).toHaveAttribute('href', 'https://csrc.nist.gov/pubs/ir/8547/final');
     const federal = screen.getByRole('article', { name: /M-26-15/ });
-    expect(federal).toHaveTextContent('2030-12-31');
-    expect(federal).toHaveTextContent('2031-12-31');
-    expect(screen.getByRole('article', { name: /NCSC/ })).toHaveTextContent('2035-12-31');
+    expect(federal).toHaveTextContent('Dec 31, 2030');
+    expect(federal).toHaveTextContent('Dec 31, 2031');
+    expect(screen.getByRole('article', { name: /NCSC/ })).toHaveTextContent('Dec 31, 2035');
   });
 
   it('saves a draft only after confirmation, and activates nothing', async () => {
@@ -80,7 +80,7 @@ describe('policy rules beyond the handshake', () => {
       requirements(rule('dataProtection', { minimumStrengthBits: 256, acceptedAlgorithms: ['AES-256-GCM'] })),
     ).toEqual(['AES-256-GCM', 'A strength of at least 256 bits']);
     expect(requirements(rule('certificateSubjectKey', { noClassicalAfter: '2035-12-31' }))).toEqual([
-      'Nothing classical in a certificate that is still valid after 2035-12-31',
+      'Nothing classical in a certificate that is still valid after Dec 31, 2035',
     ]);
   });
 

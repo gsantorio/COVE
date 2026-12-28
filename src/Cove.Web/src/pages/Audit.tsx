@@ -7,11 +7,17 @@ import { UrlFilters } from '../components/forms';
 import { ASK_FOR_ACCESS, ErrorNotice, LoadMore, Notice, PageTitle, Skeleton } from '../components/ui';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { actionText, AUDIT_KINDS, detailText, targetText } from '../lib/audit';
-import { formatUtc, NONE } from '../lib/format';
+import { formatWhen, NONE, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 
 const COLUMNS: Column<Schemas['AuditEvent']>[] = [
-  { header: 'When', kind: 'tight', cell: (row) => formatUtc(row.at) },
+  {
+    get header() {
+      return whenHeading();
+    },
+    kind: 'tight',
+    cell: (row) => formatWhen(row.at),
+  },
   {
     header: 'Who',
     kind: 'wrap',

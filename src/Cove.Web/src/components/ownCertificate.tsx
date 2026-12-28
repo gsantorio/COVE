@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { serverCertificateQuery } from '../api/queries';
 import { useAccount } from '../lib/account';
-import { formatDate, plural } from '../lib/format';
+import { formatDayOf, plural } from '../lib/format';
 import { useScopedLink } from '../lib/scope';
 import { Badge } from './ui';
 
@@ -16,7 +16,7 @@ export const daysLeft = (days: number) =>
   days < 0 ? 'It has ended' : days < 1 ? 'Less than a day' : plural(days, 'day');
 
 /** The day from which browsers refuse it: its own end, or that of an authority above it which ends first. */
-export const lastDay = ({ endsFirst, notAfter }: Facts) => formatDate((endsFirst ?? { notAfter }).notAfter);
+export const lastDay = ({ endsFirst, notAfter }: Facts) => formatDayOf((endsFirst ?? { notAfter }).notAfter);
 
 /** What to think of a certificate, for someone who opens COVE at this address. `use` is for the one in use now. */
 export function verdict(of: Facts, address: string): { title: string; text: string; tone: 'neutral' | 'warn' | 'bad' } {
@@ -33,7 +33,7 @@ export function verdict(of: Facts, address: string): { title: string; text: stri
       };
     case 'notYetValid':
       return {
-        title: `This certificate starts on ${formatDate(notBefore)}`,
+        title: `This certificate starts on ${formatDayOf(notBefore)}`,
         text: 'Until then, browsers refuse it.',
         tone: 'bad',
       };

@@ -10,7 +10,7 @@ import { Form, Refusal, SelectField, TextArea, UrlFilters } from '../components/
 import { StatusBadge } from '../components/status';
 import { Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can } from '../lib/access';
-import { formatUtc, label, plural } from '../lib/format';
+import { formatMoment, label, plural } from '../lib/format';
 import { useScope, useUrlState } from '../lib/scope';
 import { List, Total } from './Inventory';
 
@@ -156,13 +156,13 @@ function Candidate({ candidate, same }: { candidate: S['MatchCandidate']; same: 
           <List items={choices.map(optionText)} empty="None proposed" />
         </Definition>
         {twin ? (
-          <Definition term="Asked">{formatUtc(candidate.createdAt)}</Definition>
+          <Definition term="Asked">{formatMoment(candidate.createdAt)}</Definition>
         ) : (
-          <Definition term="Seen">{formatUtc(candidate.observedAt)}</Definition>
+          <Definition term="Seen">{formatMoment(candidate.observedAt)}</Definition>
         )}
         <Definition term="Decision">
           {candidate.decidedBy
-            ? `${formatUtc(candidate.decidedAt)} by ${candidate.decidedBy}: ${candidate.decisionReason ?? 'no reason'}`
+            ? `${formatMoment(candidate.decidedAt)} by ${candidate.decidedBy}: ${candidate.decisionReason ?? 'no reason'}`
             : 'Not decided'}
         </Definition>
       </dl>
