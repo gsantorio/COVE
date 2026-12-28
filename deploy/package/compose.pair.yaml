@@ -8,6 +8,12 @@ x-database: &database
 
 services:
   db:
+    healthcheck:
+      # Also fails when the watcher that asks the other machine stopped.
+      test: ["CMD", "/bin/bash", "/run/cove/dbshare.sh", "healthy"]
+      # Time for the first start, and then half a minute until a watcher that is gone shows.
+      start_period: 180s
+      retries: 10
     environment:
       COVE_DB_PEER: ${COVE_DB_PEER:?Run install.sh first}
       COVE_DB_LISTEN_PORT: "${COVE_DB_LISTEN_PORT:-5432}"

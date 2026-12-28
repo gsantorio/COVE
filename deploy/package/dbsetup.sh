@@ -36,6 +36,8 @@ if [ -s "$secrets/cove_replica_password" ]; then
 SELECT 'CREATE ROLE cove_replica' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cove_replica') \gexec
 ALTER ROLE cove_replica LOGIN REPLICATION NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 CREATE TABLE IF NOT EXISTS cove_machines (address inet PRIMARY KEY, invited timestamptz NOT NULL DEFAULT now());
+-- What a machine with a database answered when the main database last asked it (dbshare.sh). The standby reads it in its copy.
+ALTER TABLE cove_machines ADD COLUMN IF NOT EXISTS asked text;
 SQL
 fi
 
