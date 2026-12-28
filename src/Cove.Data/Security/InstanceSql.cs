@@ -17,6 +17,13 @@ public static class InstanceSql
     /// <summary>People with their addresses, groups and session stamps, password hashes, two-step secrets, recovery codes, the setup code's hash, client secrets, and the key ring that encrypts some of them.</summary>
     public static readonly string[] Hidden = ["Accounts", "AccountSecrets", "SignInWaits", "EndedSessions", "InstanceState", "SignInProviders", "ProtectionKeys"];
 
+    /// <summary>The same rule for a table of a later migration.</summary>
+    public static string Hide(string table) => $"""
+        ALTER TABLE public."{table}" ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE public."{table}" FORCE ROW LEVEL SECURITY;
+        CREATE POLICY {Policy} ON public."{table}" FOR ALL USING ({NoSite}) WITH CHECK ({NoSite});
+        """;
+
     public static string Create
     {
         get

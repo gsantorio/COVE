@@ -1,3 +1,4 @@
+using Cove.Data;
 using Cove.Domain.Configuration;
 using Cove.Reporting;
 
@@ -9,6 +10,7 @@ public static class WorkerRegistration
     public static IServiceCollection AddCoveWorker(this IServiceCollection services, CoveOptions options)
     {
         bool Has(string role) => options.Worker.Roles.Length == 0 || options.Worker.Roles.Contains(role, StringComparer.OrdinalIgnoreCase);
+        services.AddCoveProcess(RunningProcessRecorder.Worker);
         services.AddSingleton<JobQueue>();
         if (Has("import")) { services.AddSingleton<ImportConsumer>(); services.AddHostedService(sp => sp.GetRequiredService<ImportConsumer>()); }
         if (Has("report")) { services.AddCoveReporting(); services.AddSingleton<ReportConsumer>(); services.AddHostedService(sp => sp.GetRequiredService<ReportConsumer>()); }

@@ -15,6 +15,13 @@ public static class DatabaseLocks
     public static Task LockAsync(this CoveDbContext db, string name, TimeSpan wait, string refusal, CancellationToken ct) =>
         WaitAsync(db, wait, refusal, async () => await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({name}, 0))", ct), ct);
 
+    /// <summary>The same lock, or false at once when somebody else holds it.</summary>
+    public static async Task<bool> TryLockAsync(this CoveDbContext db, string name, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("The lock needs a transaction.");
+        return (await db.Database.SqlQuery<bool>($"""SELECT pg_try_advisory_xact_lock(hashtextextended({name}, 0)) AS "Value" """).ToListAsync(ct)).Single();
+    }
+
     /// <summary>
     /// One publication, removal, decision or snapshot at a time in a site. A time taken after this lock is held is later than that
     /// of everything published before, so a reader that holds it, or held it since its cutoff, misses nothing.

@@ -152,7 +152,13 @@ public sealed class ServerTls(IServiceScopeFactory scopes, IDataProtectionProvid
     {
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
         bounded.CancelAfter(limit);
-        try { await RefreshAsync(bounded.Token); }
+        try
+        {
+            // A database that waits for its update may lack what is read here. DatabaseVersion says so, once.
+            await using (var scope = scopes.CreateAsyncScope())
+                if (await scope.ServiceProvider.GetRequiredService<DatabaseVersion>().CurrentAsync(bounded.Token) == DatabaseFit.DatabaseOlder) return;
+            await RefreshAsync(bounded.Token);
+        }
         catch (Exception e) when (!ct.IsCancellationRequested && e is not OutOfMemoryException) { log.LogWarning("COVE could not read which certificate it should answer with: {Error}. It goes on with the one it has.", e.GetType().Name); }
         catch (OperationCanceledException) { }
     }
