@@ -19,11 +19,13 @@ export function IdentityFields() {
   );
 }
 
-/** The day the file was saved comes from the file itself. A clock that runs ahead must not make it newer than now. */
+/** When a file was saved, from the file itself. A clock that runs ahead must not make it newer than now. */
+export const savedAt = (file: File) => new Date(Math.min(file.lastModified, Date.now())).toISOString();
+
 export function identityManifest(data: FormData, file: File): Partial<Schemas['FileManifest']> {
   const text = (name: string) => {
     const value = data.get(name);
     return typeof value === 'string' && value.trim() ? { [name]: value.trim() } : {};
   };
-  return { options: { savedAt: new Date(Math.min(file.lastModified, Date.now())).toISOString(), ...text('system'), ...text('provider') } };
+  return { options: { savedAt: savedAt(file), ...text('system'), ...text('provider') } };
 }

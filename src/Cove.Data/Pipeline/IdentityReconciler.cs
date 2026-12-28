@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cove.Connectors.TlsScan;
+using Cove.Connectors.TlsTools;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
@@ -32,7 +33,7 @@ public sealed class IdentityReconciler(CoveDbContext db, ISiteContext site, Reco
         public Guid? Was;
         public Node? Into;
         public HashSet<Guid> Sources = [];
-        public bool Scan => Kind == TlsScanAdapter.Kind;
+        public bool Scan => Kind is TlsScanAdapter.Kind or TlsToolAdapter.Kind;
         public Node Root { get { var n = this; while (n.Into is { } next) n = next; return n; } }
         public string DecisionKey(string subject) => $"{subject}:{Source:N}:{Key}";
         /// <summary>A key that is unique everywhere, as a ServiceNow sys_id is. A short number is not.</summary>

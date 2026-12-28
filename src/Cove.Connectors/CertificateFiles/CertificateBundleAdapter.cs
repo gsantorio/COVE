@@ -70,14 +70,14 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
     /// <summary>One block of the file: its bytes, or why it has none.</summary>
     private sealed record Item(string Locator, byte[]? Der, string? Code = null, string? Problem = null);
 
-    internal static async Task<byte[]> LoadAsync(Stream content, FileManifest manifest, AdapterLimits limits, CancellationToken cancellationToken)
+    internal static async Task<byte[]> LoadAsync(Stream content, FileManifest manifest, AdapterLimits limits, CancellationToken cancellationToken, long largest = MaxFileBytes)
     {
-        var max = Math.Min(limits.MaxBytes, MaxFileBytes);
+        var max = Math.Min(limits.MaxBytes, largest);
         using var file = new MemoryStream();
         var buffer = new byte[64 * 1024];
         while (await content.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is > 0 and var read)
         {
-            if (file.Length + read > max) throw new AdapterDocumentException(ErrorCodes.LimitExceeded, "The file exceeds the maximum permitted size of 16 MiB for this kind of file.");
+            if (file.Length + read > max) throw new AdapterDocumentException(ErrorCodes.LimitExceeded, $"The file exceeds the maximum permitted size of {max / (1024 * 1024)} MiB for this kind of file.");
             file.Write(buffer, 0, read);
         }
         var bytes = file.ToArray();

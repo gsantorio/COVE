@@ -195,6 +195,21 @@ public sealed class IdentityTests(CoveFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_result_of_testssl_joins_the_server_that_inventory_describes_as_a_scan_does()
+    {
+        await ConnectAsync("Tool CMDB", "cmdb.snapshot", authoritative: true);
+        await SendAsync("Tool CMDB", Cmdb("Tool Orders", "tool-srv", "10.77.0.21", "tool-orders.example.test", "t"), complete: true);
+        await ConnectAsync("Tool results", "tls.test-tools");
+        var file = await File.ReadAllTextAsync(Path.Combine(fx.RepoRoot, "fixtures/tls-tools/testssl-pretty.json"));
+        await SendAsync("Tool results", file.Replace("10.20.0.31", "10.77.0.21", StringComparison.Ordinal).Replace("1796119200", "1796094000", StringComparison.Ordinal));
+
+        // The file calls the machine by another name. The address is the same, so it is the same machine and the same system.
+        Assert.Equal(["Tool CMDB", "Tool results"], SeenBy(Assert.Single(await ItemsAsync("/api/v1/assets"), a => Named(a, "tool-srv"))));
+        Assert.DoesNotContain(await ItemsAsync("/api/v1/applications"), a => Named(a, "intranet.example.test"));
+        Assert.Equal("negative", Assert.Single(await AddressesAsync("tool-orders.example.test")).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task The_same_name_with_another_address_is_a_question_and_the_answer_is_kept()
     {
         await ConnectAsync("Ask CMDB one", "cmdb.snapshot", authoritative: true);

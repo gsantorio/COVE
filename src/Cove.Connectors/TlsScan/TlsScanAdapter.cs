@@ -31,7 +31,8 @@ public sealed class TlsScanAdapter : IFileAdapter
     public const string NetworkClients = "network-clients";
     private const string Plugin = "cove.tls-scan/groups";
     private const int MaxEndpoints = 64;
-    private const int MaxGroups = 32;
+    // sslyze 7 tries 44 groups.
+    private const int MaxGroups = 64;
     private const string SshPlugin = "cove.tls-scan/ssh-kex";
     private const int MaxSshServers = 8;
     private const int MaxSshNames = 128;
@@ -120,19 +121,25 @@ public sealed class TlsScanAdapter : IFileAdapter
         run.Complete(source);
     }
 
-    private sealed record Scan(string Id, string Scanner, string Tls, string Range);
+    /// <param name="Tool">Set when a person's own tool did the testing and only its result file came here.</param>
+    internal sealed record Scan(string Id, string Scanner, string Tls, string Range, ToolRun? Tool = null);
+
+    /// <summary>What is different when testssl.sh or sslyze did the testing.</summary>
+    /// <param name="Version">As the file states it. Null when it does not.</param>
+    /// <param name="NotTested">Why there is no answer about quantum-safe groups, and which version and check gives one.</param>
+    internal sealed record ToolRun(string Plugin, string? Version, string NotTested);
 
     /// <summary>The records of one host, in the order the pipeline needs them: what exists before what refers to it.</summary>
-    private static IEnumerable<(string Locator, Func<NormalizedRecord> Map)> Records(FieldReader host, Scan scan, string at)
+    internal static IEnumerable<(string Locator, Func<NormalizedRecord> Map)> Records(FieldReader host, Scan scan, string at)
     {
         // A host whose own fields are unusable is one rejected row; its endpoints cannot be placed without it.
         string address; string? hostname; var named = ""; var listed = false; IReadOnlyList<FieldReader> endpoints; IReadOnlyList<FieldReader> ssh; IReadOnlyList<string> unread = [];
         RowRejectedException? refused = null;
         try
         {
-            address = host.RequiredText("address", 64);
-            if (!IPAddress.TryParse(address, out var parsed)) throw RowRejectedException.Invalid("address", "is not an IP address");
-            address = parsed.ToString();
+            // A tool that went through a proxy knows the name and not the address.
+            address = scan.Tool is not null && !host.Has("address") ? "" : host.RequiredText("address", 64);
+            if (address.Length > 0) address = IPAddress.TryParse(address, out var parsed) ? parsed.ToString() : throw RowRejectedException.Invalid("address", "is not an IP address");
             hostname = host.Text("hostname")?.TrimEnd('.').ToLowerInvariant();
             if (hostname is { Length: > 253 }) throw RowRejectedException.Invalid("hostname", "is longer than a host name can be");
             // A name read off the host's certificate and confirmed by a forward lookup; there was no reverse record.
@@ -143,7 +150,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             // A host is worth a record when it answered TLS or SSH. One that did neither should not be in the scan.
             if (endpoints.Count == 0 && ssh.Count == 0) throw RowRejectedException.Missing("endpoints");
             listed = host.Boolean("public") == true;
-            if (listed)
+            if (listed && scan.Tool is null)
             {
                 // A public name is tested on one port, by TLS only. Anything more is not what a person approved.
                 if (hostname is null || !PublicName.IsValid(hostname)) throw RowRejectedException.Invalid("hostname", "is not a full public host name");
@@ -172,7 +179,9 @@ public sealed class TlsScanAdapter : IFileAdapter
         // A port that answered both ways is listed once, as TLS, which is how it was found first.
         var specs = ports.Where(p => p.Port > 0).Select(p => new EndpointSpec(name, p.Port, "TCP", "TLS"))
             .Concat(sshPorts.Where(p => p.Port > 0).Select(p => new EndpointSpec(name, p.Port, "TCP", "SSH"))).DistinctBy(s => s.Port).ToList();
-        string[] discovered = listed
+        string[] discovered = scan.Tool is not null
+            ? [$"Found in the results of {scan.Scanner}, a test tool that a person ran.{(listed ? $" It is known by its name{(answeredFrom.Length > 0 ? $"; it answered from {answeredFrom}, and that address can change and may be shared with other sites" : "")}." : "")} Owner, purpose and criticality are not known from a test."]
+            : listed
             ? [$"A public name that a person listed for this scan, stating that the organization owns it or may test it. It answered from {answeredFrom} this time; that address can change and may be shared with other sites. Owner, purpose and criticality are not known from a scan."]
             : [$"Discovered by a scan of {scan.Range}. Owner, purpose and criticality are not known from a scan.{named}"];
         // A port that answered and completed no TLS handshake is named, so it does not pass for "nothing there".
@@ -243,7 +252,7 @@ public sealed class TlsScanAdapter : IFileAdapter
                     InitiatorClientGroup = NetworkClients,
                     TargetAssetNativeKey = $"asset/{address}",
                     TargetEndpoint = spec,
-                    Uncertainty = [listed ? "initiator: anyone on the internet. The scan does not know which clients connect." : "initiator: any client that can reach this address. The scan does not know which clients connect."],
+                    Uncertainty = [scan.Tool is not null ? "initiator: any client that can reach this address. The test does not know which clients connect." : listed ? "initiator: anyone on the internet. The scan does not know which clients connect." : "initiator: any client that can reach this address. The scan does not know which clients connect."],
                 };
                 return Stamp(r, RecordDigest.ServiceSegment(r));
             }
@@ -251,7 +260,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             yield return (locator, () => Result(reader, scan, address, name, port, locator, listed ? answeredFrom : null));
             if (reader.Object("certificate") is { } certificate)
             {
-                yield return ($"{locator}.certificate", () => Certificate(certificate, reader, $"{locator}.certificate"));
+                yield return ($"{locator}.certificate", () => Certificate(certificate, reader, $"{locator}.certificate", scan.Tool is not null));
                 yield return ($"{locator}.certificate", () => Use(certificate, reader, address, name, port, $"{locator}.certificate"));
             }
             // The rest of the chain the server sent: the authorities that signed its certificate. They live far longer
@@ -260,7 +269,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             for (var c = 0; c < links.Count; c++)
             {
                 var (link, position, where) = (links[c], c + 1, $"{locator}.chain[{c}]");
-                yield return (where, () => Certificate(link, reader, where));
+                yield return (where, () => Certificate(link, reader, where, scan.Tool is not null));
                 yield return (where, () => Use(link, reader, address, name, port, where, position));
             }
         }
@@ -456,6 +465,7 @@ public sealed class TlsScanAdapter : IFileAdapter
         var kind = offered ? ScanResultKinds.PqcOffered : testedPq || older ? ScanResultKinds.PqcNotOffered : ScanResultKinds.Other;
 
         var reasons = new List<string>(endpoint.Uncertainty);
+        if (scan.Tool is not null) reasons.AddRange(endpoint.Texts("notes", 16));
         if (offered) reasons.Add("result: an offer is not evidence that any client negotiated it");
         if (offered && chosen is not null) reasons.Add(IsPostQuantum(chosen)
             ? $"preference: offered the scanner's usual list of groups, the server chose {chosen}, a quantum-safe one"
@@ -479,11 +489,12 @@ public sealed class TlsScanAdapter : IFileAdapter
             }));
         }
         if (Deprecated(protocol)) reasons.Add($"weak: {protocol} is no longer considered safe, quantum computers aside");
-        if (kind == ScanResultKinds.Other) reasons.Add("result: the scanner's TLS library could not offer a post-quantum group, so this endpoint was not tested for one");
-        if (protocol is null) reasons.Add("protocol: the handshake did not report a protocol version");
+        if (kind == ScanResultKinds.Other) reasons.Add(scan.Tool is not null ? "result: " + scan.Tool.NotTested : "result: the scanner's TLS library could not offer a post-quantum group, so this endpoint was not tested for one");
+        if (protocol is null) reasons.Add(scan.Tool is not null ? "protocol: the file does not settle which version of TLS is the newest this server speaks" : "protocol: the handshake did not report a protocol version");
         // What the owner of the server can do, in one sentence. Key exchange is a setting of the server's TLS software;
         // the certificate plays no part in it.
         if (older) reasons.Add("advice: turn on TLS 1.3 on this server first, since quantum-safe key exchange exists only there. Then let it offer X25519MLKEM768");
+        else if (kind == ScanResultKinds.PqcNotOffered && protocol is null) reasons.Add("advice: check that the server speaks TLS 1.3, then let it offer X25519MLKEM768. Its certificate does not have to change for this");
         else if (kind == ScanResultKinds.PqcNotOffered) reasons.Add("advice: the server speaks TLS 1.3 and refused every quantum-safe group it was offered. Update its TLS software or add X25519MLKEM768 to its list of groups; OpenSSL offers it from version 3.5. Its certificate does not have to change for this");
         else if (offered && chosen is not null && !IsPostQuantum(chosen)) reasons.Add("advice: put a quantum-safe group such as X25519MLKEM768 first in the server's list of groups, so that clients which support it use it");
 
@@ -492,10 +503,14 @@ public sealed class TlsScanAdapter : IFileAdapter
         if (signature is not null) items.Add(new(CryptoFunction.HandshakeAuthentication, signature, null, null));
         if (chosen is not null && agreed!.Family == "DH" && !accepted.Contains(chosen, StringComparer.OrdinalIgnoreCase)) items.Add(new(CryptoFunction.KeyEstablishment, chosen, null, null));
 
-        var context = (
+        var tests = tested.Count == 0 ? "none" : string.Join(", ", tested);
+        var context = scan.Tool is not null
+            ? FormattableString.Invariant($"A person ran {scan.Scanner} against {name} port {port}{(string.IsNullOrEmpty(publicFrom) ? "" : ", which answered from " + publicFrom)}, and sent the result as a file. Key-exchange groups with a result: {tests}. No other group has one.")
+              + (starttls is null ? "" : $" The service was first asked to switch to TLS, the way a {starttls} client does (STARTTLS).") + (sni is null ? "" : $" The name {sni} was sent, as a client would send it.")
+            : (
             publicFrom is null
-                ? FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to {address} port {port} from inside {scan.Range}, offering one key-exchange group at a time. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}.")
-                : FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to the public name {name} on port {port}, which answered from {publicFrom}, offering one key-exchange group at a time. A person listed this name for the scan. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}."))
+                ? FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to {address} port {port} from inside {scan.Range}, offering one key-exchange group at a time. Tested: {tests}.")
+                : FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to the public name {name} on port {port}, which answered from {publicFrom}, offering one key-exchange group at a time. A person listed this name for the scan. Tested: {tests}."))
             + " Other groups were not tested."
             + (starttls is null ? "" : $" The service was first asked to switch to TLS, the way a {starttls} client does (STARTTLS).")
             + (sni is null ? " No name was sent, so a server that chooses its certificate by name answered with its default." : $" The name {sni} was sent, as a client would send it.");
@@ -509,7 +524,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             ContentDigest = "",
             RowLocator = locator,
             ScanId = scan.Id,
-            ScanName = publicFrom is null ? $"TLS scan of {scan.Range}" : "TLS test of listed public names",
+            ScanName = scan.Tool is not null ? $"Results of {scan.Scanner}" : publicFrom is null ? $"TLS scan of {scan.Range}" : "TLS test of listed public names",
             Scanner = scan.Scanner,
             TargetHostname = name,
             TargetAddress = publicFrom is null ? address : null,
@@ -517,9 +532,9 @@ public sealed class TlsScanAdapter : IFileAdapter
             Transport = "TCP",
             Service = protocol,
             Items = items,
-            PluginId = Plugin,
+            PluginId = scan.Tool?.Plugin ?? Plugin,
             PluginName = "Key-exchange groups accepted",
-            PluginVersion = "1",
+            PluginVersion = scan.Tool is null ? "1" : scan.Tool.Version,
             ResultKind = kind,
             OfferedGroups = accepted,
             TestContext = context,
@@ -569,7 +584,7 @@ public sealed class TlsScanAdapter : IFileAdapter
         };
     }
 
-    private static CertificateRecord Certificate(FieldReader certificate, FieldReader endpoint, string locator)
+    private static CertificateRecord Certificate(FieldReader certificate, FieldReader endpoint, string locator, bool curve)
     {
         var sha = Fingerprint(certificate);
         DateTimeOffset? Time(string name) => certificate.Text(name) is { } text && SourceTime.TryParseIso(text, out var at, out _) ? at : null;
@@ -591,6 +606,8 @@ public sealed class TlsScanAdapter : IFileAdapter
             NotAfter = Time("notAfter"),
             SubjectKeyAlgorithm = certificate.Text("keyAlgorithm"),
             SubjectKeyBits = (int?)certificate.Integer("keyBits", 1, 1_000_000, allowText: true),
+            // A tool sends the certificate itself, so its curve is known. The diver sends the size of the key.
+            SubjectKeyParameters = curve ? certificate.Text("keyParameters") : null,
             SignatureAlgorithm = certificate.Text("signatureAlgorithm"),
             Origin = "observed",
             EvidenceState = EvidenceState.Observed,
@@ -599,7 +616,7 @@ public sealed class TlsScanAdapter : IFileAdapter
         var digest = Canonical.Digest(("kind", RecordKinds.Certificate), ("sha256", record.Sha256), ("subject", record.SubjectCommonName), ("issuer", record.IssuerCommonName),
             ("serial", record.SerialNumber), ("notBefore", record.NotBefore), ("notAfter", record.NotAfter), ("keyAlgorithm", record.SubjectKeyAlgorithm),
             ("keyBits", record.SubjectKeyBits), ("signatureAlgorithm", record.SignatureAlgorithm), ("origin", record.Origin));
-        return Stamp(record, digest);
+        return Stamp(record, record.SubjectKeyParameters is null ? digest : Canonical.Digest(("record", digest), ("keyParameters", record.SubjectKeyParameters)));
     }
 }
 
