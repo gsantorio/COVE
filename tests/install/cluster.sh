@@ -7,7 +7,8 @@
 # no way out, each with its own address there. This simulates several machines on one host: it proves the installer, the
 # join, the access rules and what the machines share. It proves nothing about real networks, firewalls or balancers.
 #   several   A is installed as the first of several; B is invited and joins; C tries to join without an invitation;
-#             each does the other's work; A's API stops; a backup is restored; B is removed and uninstalled
+#             each does the other's work; A's API stops; a backup is restored; what the guide says to do after a break-in;
+#             B is removed and uninstalled. Also the firewall rules, as they stand in the guide
 #   convert   an installation of one machine, with a report and a certificate chosen in the console, becomes the first of several
 # At most three machines run at once. Needs what offline.sh needs, about 9 GB of disk and 3 GB of memory.
 # COVE_TEST_PREFIX changes the beginning of the names of what it creates in Docker (default cove-install-test).

@@ -6,7 +6,7 @@ One COVE can run on two or more Linux machines, installed from the [offline pack
 
 A standby is not a backup. It repeats every change within moments, also a wrong one. Take backups as well.
 
-**What was tested:** `tests/install/cluster.sh` and `tests/install/standby.sh`, with up to three machines simulated as containers on one host, each with its own Docker, on one network without a way out. **Not tested:** separate physical or virtual machines, a real load balancer, DNS with several addresses, machines on different networks, a firewall between them, a large database, a slow network.
+**What was tested:** `tests/install/cluster.sh` and `tests/install/standby.sh`, with up to three machines simulated as containers on one host, each with its own Docker, on one network without a way out. The update was tested with a made-up later version that adds a table, and the two firewall rules below on a simulated machine. **Not tested:** separate physical or virtual machines, a real load balancer, DNS with several addresses, machines on different networks, a firewall between them, a large database, a slow network, two versions of PostgreSQL in one pair.
 
 A **node** in the name of a command is a machine that runs COVE.
 
