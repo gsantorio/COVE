@@ -16,6 +16,10 @@ public sealed class SignInWaits(CoveDbContext db, TimeProvider clock)
     public static string ForUsername(string username) => "u:" + Hashed(username.Trim().ToLowerInvariant());
     /// <param name="neighborhood">One address, or one network where a single machine has many.</param>
     public static string ForAddress(string neighborhood) => "a:" + Hashed(neighborhood);
+    /// <summary>
+    /// A key of one length that is not the name or address in the clear. It is no secret: there is no key to it, so whoever can read the table can find an
+    /// address or a likely username by trying them all.
+    /// </summary>
     private static string Hashed(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     /// <summary>A browser that signed in to this account before has a count of its own, so a stranger's guesses do not keep the person out.</summary>
     public static string ForBrowser(Guid browser) => "d:" + browser.ToString("N");
@@ -26,12 +30,18 @@ public sealed class SignInWaits(CoveDbContext db, TimeProvider clock)
     /// <summary>The present password, asked again inside a session.</summary>
     public static string ForPresentPassword(Guid account) => "p:" + account.ToString("N");
 
+    /// <summary>Removes what has not been touched for a day. The worker calls it every hour, so rows go also when nobody signs in any more.</summary>
+    public Task<int> ForgetOldAsync(CancellationToken ct)
+    {
+        var dayAgo = clock.GetUtcNow().AddDays(-1);
+        return db.SignInWaits.Where(w => w.LastAt < dayAgo).ExecuteDeleteAsync(ct);
+    }
+
     /// <summary>Counts an attempt. Null: go on and check it. Otherwise how long to wait; nothing may be checked then.</summary>
     public async Task<TimeSpan?> BeginAsync(string key, Guid? account, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var dayAgo = now.AddDays(-1);
-        await db.SignInWaits.Where(w => w.LastAt < dayAgo).ExecuteDeleteAsync(ct);
+        await ForgetOldAsync(ct);
         var counted = await db.Database.SqlQuery<int>($"""
             INSERT INTO "SignInWaits" AS w ("Key", "AccountId", "Failures", "LastAt") VALUES ({key}, {account}, 1, {now})
             ON CONFLICT ("Key") DO UPDATE SET "Failures" = w."Failures" + 1, "AccountId" = excluded."AccountId", "LastAt" = excluded."LastAt",

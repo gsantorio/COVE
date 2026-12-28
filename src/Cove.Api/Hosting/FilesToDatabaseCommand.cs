@@ -39,19 +39,22 @@ public static class FilesToDatabaseCommand
         if (string.IsNullOrWhiteSpace(files) && string.IsNullOrWhiteSpace(keys)) return Refuse("Cove:EvidenceStore:DirectoryPath and Cove:Identity:SessionKeyRingPath are not set, so there is nothing to copy from.");
         if (!string.IsNullOrWhiteSpace(files) && !Directory.Exists(files)) return Refuse("the folder in Cove:EvidenceStore:DirectoryPath does not exist.");
         if (!string.IsNullOrWhiteSpace(keys) && !Directory.Exists(keys)) return Refuse("the folder in Cove:Identity:SessionKeyRingPath does not exist.");
+        var reading = "the key ring";
         try
         {
             await using (var scope = services.CreateAsyncScope())
                 if ((await scope.ServiceProvider.GetRequiredService<CoveDbContext>().Database.GetPendingMigrationsAsync(ct)).Any()) return Refuse("the database is not up to date. Run migrate first.");
-            (Tally Tally, int Total)? ring = string.IsNullOrWhiteSpace(keys) ? null : await KeysAsync(services, keys, ct);
+            (Tally Tally, int Found, int Total)? ring = string.IsNullOrWhiteSpace(keys) ? null : await KeysAsync(services, keys, ct);
+            reading = "the reports and uploads";
             var (reports, uploads, others) = await FilesAsync(services, string.IsNullOrWhiteSpace(files) ? null : files, ct);
 
             Console.WriteLine($"{Name}: finished reports: {reports}.");
             Console.WriteLine($"{Name}: uploads waiting to be read: {uploads}.");
             Console.WriteLine(ring is { } found ? $"{Name}: key ring: {found.Tally}." : $"{Name}: key ring: no folder is set, so nothing to copy.");
             if (others > 0) Console.WriteLine($"{Name}: {others} file(s) in the folder belong to no record and were left out.");
-            var noKey = ring is { Total: 0 };
-            if (noKey) await Console.Error.WriteLineAsync($"{Name}: there is no key in the folder and none in the database. Without the key ring, everyone signs in again, and stored secrets such as two-step sign-in cannot be read. Check that the right folder is set.");
+            // Keys that are in the database already do not count: they can be from another try, and COVE still works with the folder.
+            var noKey = options.Identity.SessionKeyRing == "Path" ? ring is not { Found: > 0 } : ring is { Found: 0, Total: 0 };
+            if (noKey) await Console.Error.WriteLineAsync($"{Name}: {(ring is null ? "no folder for the key ring is set" : "there is no key in the folder")}. Without the key ring, everyone signs in again, and stored secrets such as two-step sign-in cannot be read. Check that the right folder is set.");
             var lost = reports.Missing + reports.Damaged + uploads.Missing + uploads.Damaged + (ring?.Tally.Damaged ?? 0);
             if (lost > 0) await Console.Error.WriteLineAsync($"{Name}: {lost} file(s) could not be copied: they are missing or damaged in the folder. Check that the right folder is set. Everything else was copied.");
             if ((lost > 0 || noKey) && !acceptMissing)
@@ -66,7 +69,7 @@ public static class FilesToDatabaseCommand
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            await Console.Error.WriteLineAsync($"{Name}: FAILED: a folder or file cannot be read: {ex.Message} Nothing was deleted; run it again.");
+            await Console.Error.WriteLineAsync($"{Name}: FAILED: the folder of {reading}, or a file in it, cannot be copied ({ex.GetType().Name}). Nothing was deleted; run it again.");
             return 1;
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or RetryLimitExceededException or TimeoutException or InvalidOperationException)
@@ -122,16 +125,17 @@ public static class FilesToDatabaseCommand
         }
     }
 
-    private static async Task<(Tally Tally, int Total)> KeysAsync(IServiceProvider services, string folder, CancellationToken ct)
+    private static async Task<(Tally Tally, int Found, int Total)> KeysAsync(IServiceProvider services, string folder, CancellationToken ct)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
         // The framework names an element the same in a folder (its file name) and in the database.
         var have = (await db.ProtectionKeys.Select(k => k.FriendlyName).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var tally = new Tally();
+        var (tally, found) = (new Tally(), 0);
         foreach (var path in Directory.EnumerateFiles(folder, "*.xml").Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileNameWithoutExtension(path);
+            if (name.StartsWith("key-", StringComparison.OrdinalIgnoreCase)) found++; // the others withdraw keys
             if (have.Contains(name)) { tally.Already++; continue; }
             try
             {
@@ -144,6 +148,6 @@ public static class FilesToDatabaseCommand
             catch (XmlException) { tally.Damaged++; }
         }
         await db.SaveChangesAsync(ct);
-        return (tally, have.Count);
+        return (tally, found, have.Count);
     }
 }

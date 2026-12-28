@@ -124,6 +124,52 @@ public sealed class StoredFilesTests(CoveFixture fx) : IDisposable
     }
 
     [Fact]
+    public async Task An_upload_that_lost_a_piece_while_it_was_written_is_refused()
+    {
+        await using var machine = Machine();
+        var (site, store) = (Guid.NewGuid(), machine.GetRequiredService<IEvidenceStore>());
+        var bytes = RandomNumberGenerator.GetBytes(3 * DatabaseFiles.PieceBytes + 100);
+        // As when a standby takes over that the second piece had not reached: the rest goes there, and the file has a hole.
+        var content = new Dribble(bytes, meanwhile: (3 * DatabaseFiles.PieceBytes, () => SqlAsync($"DELETE FROM \"StoredFilePieces\" WHERE \"SiteId\" = '{site}' AND \"Number\" = 1")));
+        await Assert.ThrowsAsync<IOException>(() => store.StageAsync(site, content, bytes.Length, default));
+        Assert.Equal((0, 0), (await CountAsync(site, "StoredFiles"), await CountAsync(site, "StoredFilePieces")));
+    }
+
+    [Fact]
+    public async Task The_hourly_pass_removes_files_that_no_record_names_after_a_day_and_old_waits_of_the_sign_in()
+    {
+        await using var cove = await Installation.StartAsync(fx, extra: new() { ["Cove__EvidenceStore__Kind"] = "Database" });
+        await cove.SetUpAsync();
+        var site = await cove.InSiteAsync(null, db => db.Sites.Select(s => s.Id).SingleAsync());
+        var store = cove.Factory.Services.GetRequiredService<IEvidenceStore>();
+        async Task<Guid> FileAsync() => Guid.ParseExact((await store.StageAsync(site, new MemoryStream([1, 2, 3]), 100, default)).Reference, "N");
+        var run = await UploadAsync(cove.Factory, "preview");
+        var named = Guid.ParseExact(await cove.InSiteAsync("head-office", db => db.ImportRuns.Where(r => r.Id == run).Select(r => r.StagedObjectRef!).SingleAsync()), "N");
+        var (report, complete, begun) = (await FileAsync(), await FileAsync(), await FileAsync());
+        await cove.InSiteAsync("head-office", async db =>
+        {
+            db.Add(new ReportJob { Kind = ReportKinds.ExecutiveReadiness, Format = ReportFormats.Json, Status = "succeeded", RequestedBy = "test", ParametersJson = "{}", ObjectRef = report.ToString("N"), CreatedAt = DateTimeOffset.UtcNow });
+            await db.StoredFiles.Where(f => f.Id == begun).ExecuteUpdateAsync(u => u.SetProperty(f => f.Sha256, (string?)null).SetProperty(f => f.Length, (long?)null));
+            return await db.SaveChangesAsync();
+        });
+        await cove.SqlAsync("INSERT INTO \"SignInWaits\" (\"Key\", \"Failures\", \"LastAt\") VALUES ('a:old', 1, now() - interval '25 hours'), ('a:new', 1, now())");
+        async Task<Guid[]> PassAsync()
+        {
+            using var pass = ActivatorUtilities.CreateInstance<RetentionWorker>(cove.Factory.Services);
+            await pass.TickAsync(default);
+            return await cove.InSiteAsync("head-office", db => db.StoredFiles.Select(f => f.Id).ToArrayAsync());
+        }
+
+        Assert.Equal(new[] { named, report, complete, begun }.Order(), (await PassAsync()).Order()); // none is a day old
+        Assert.Equal(["a:new"], await cove.InSiteAsync(null, db => db.SignInWaits.Where(w => w.Key == "a:old" || w.Key == "a:new").Select(w => w.Key).ToListAsync()));
+        cove.Time.Ahead += TimeSpan.FromHours(23);
+        Assert.Equal(4, (await PassAsync()).Length);
+        cove.Time.Ahead += TimeSpan.FromHours(2);
+        Assert.Equal(new[] { named, report }.Order(), (await PassAsync()).Order());
+        Assert.Equal([named, report], (await cove.InSiteAsync("head-office", db => db.StoredFilePieces.Select(p => p.FileId).Distinct().ToListAsync())).Order());
+    }
+
+    [Fact]
     public async Task A_report_saved_on_one_machine_is_read_on_another_and_never_in_another_site()
     {
         await using var pair = new Pair(Machine(), Machine());
@@ -401,6 +447,30 @@ public sealed class StoredFilesTests(CoveFixture fx) : IDisposable
     }
 
     [Fact]
+    public async Task The_move_is_not_complete_without_a_key_in_the_folder_and_names_no_file()
+    {
+        // The wrong folder for the key ring, or none, while COVE still works with a folder. The database has a key of its own, from an earlier try.
+        await using var cove = await Installation.StartAsync(fx);
+        Assert.True(await cove.InSiteAsync(null, db => db.ProtectionKeys.AnyAsync()));
+        Task<(int Exit, string Out, string Error)> RunAsync(CoveOptions options) => Installation.CommandAsync(() => FilesToDatabaseCommand.RunAsync(cove.Factory.Services, options, ["files-to-database"], default));
+        Directory.CreateDirectory(Path.Combine(_dir, "empty"));
+        foreach (var folder in new[] { Path.Combine(_dir, "empty"), null })
+        {
+            var empty = await RunAsync(new CoveOptions { Identity = { SessionKeyRingPath = folder }, EvidenceStore = { DirectoryPath = _dir } });
+            Assert.Equal(65, empty.Exit);
+            Assert.Contains("two-step sign-in cannot be read", empty.Error, StringComparison.Ordinal);
+        }
+        Assert.Equal(0, (await RunAsync(new CoveOptions { Identity = { SessionKeyRing = "Database", SessionKeyRingPath = Path.Combine(_dir, "empty") }, EvidenceStore = { DirectoryPath = _dir } })).Exit);
+        // What cannot be read is named by its kind, never by its path: a key's file name is its ID.
+        Directory.CreateDirectory(Path.Combine(_dir, "broken"));
+        File.CreateSymbolicLink(Path.Combine(_dir, "broken", "key-0f0f.xml"), Path.Combine(_dir, "nowhere"));
+        var unreadable = await RunAsync(new CoveOptions { Identity = { SessionKeyRingPath = Path.Combine(_dir, "broken") }, EvidenceStore = { DirectoryPath = _dir } });
+        Assert.Equal(1, unreadable.Exit);
+        Assert.Contains("the folder of the key ring", unreadable.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(_dir, unreadable.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_move_is_refused_when_there_is_nothing_to_move_from()
     {
         async Task<(int Exit, string Out, string Error)> RunAsync(CoveOptions options, params string[] more)
@@ -429,10 +499,15 @@ public sealed class StoredFilesTests(CoveFixture fx) : IDisposable
     }
 
     /// <summary>Gives its bytes in small, uneven parts, as a network does, and can break off.</summary>
-    private sealed class Dribble(byte[] bytes, int breaksAt = int.MaxValue) : MemoryStream(bytes, writable: false)
+    private sealed class Dribble(byte[] bytes, int breaksAt = int.MaxValue, (int At, Func<Task> Do)? meanwhile = null) : MemoryStream(bytes, writable: false)
     {
+        private bool _done;
         public override int Read(Span<byte> buffer) => Position >= breaksAt ? throw new EndOfStreamException() : base.Read(buffer[..Math.Min(buffer.Length, 65_521)]);
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => new(Read(buffer.Span));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (meanwhile is { } other && !_done && Position >= other.At) { _done = true; await other.Do(); }
+            return Read(buffer.Span);
+        }
     }
 
     /// <summary>As many bytes as asked for, made while they are read.</summary>

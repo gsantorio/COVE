@@ -18,7 +18,7 @@ namespace Cove.Data.Telemetry;
 /// It asks for no credentials, so it must stay inside the cluster. It is a separate port rather than a path so that an ingress,
 /// which routes to the public port, cannot reach it by any path, header or rewrite.
 /// </summary>
-public sealed class MonitoringServer(PrometheusExporter exporter, GaugeSampler sampler, IServiceScopeFactory scopes, IServiceProvider services, Cove.Domain.Configuration.CoveOptions coveOptions,
+public sealed class MonitoringServer(PrometheusExporter exporter, GaugeSampler sampler, IServiceProvider services, Cove.Domain.Configuration.CoveOptions coveOptions,
     MonitoringOptions options, ILoggerFactory logs) : IHostedService, IAsyncDisposable
 {
     private static readonly TimeSpan ProbeLimit = TimeSpan.FromSeconds(5);
@@ -83,16 +83,16 @@ public sealed class MonitoringServer(PrometheusExporter exporter, GaugeSampler s
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         limit.CancelAfter(ProbeLimit);
         var ct = limit.Token;
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
         var version = services.GetRequiredService<DatabaseVersion>();
         var fit = DatabaseFit.Unknown;
         await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown);
+        var database = fit != DatabaseFit.Unknown && await Try(() => version.AnswersAsync(ct));
         var state = new Dictionary<string, bool>
         {
-            ["database"] = fit != DatabaseFit.Unknown && await Try(() => db.Database.CanConnectAsync(ct)),
+            ["database"] = database,
             // A role that is given no object-store credentials (the scheduler) does not use the store and does not check it.
-            ["evidenceStore"] = !EvidenceAccess.Granted(coveOptions) || await Try(() => services.GetRequiredService<IEvidenceStore>().IsAvailableAsync(ct)),
+            // A store that is the database is not asked when the database does not answer.
+            ["evidenceStore"] = !EvidenceAccess.Granted(coveOptions) || (database || coveOptions.EvidenceStore.Kind != "Database") && await Try(() => services.GetRequiredService<IEvidenceStore>().IsAvailableAsync(ct)),
         };
         state["migrationsApplied"] = state["database"] && fit != DatabaseFit.DatabaseOlder;
         state["migrationsKnown"] = state["database"] && (fit != DatabaseFit.DatabaseNewer || version.Usable(fit));

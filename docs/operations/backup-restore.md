@@ -203,7 +203,7 @@ It prints the restore duration and the data-loss window. The data-loss window in
 
 ## Retention
 
-**No evidence is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and deletes nothing for it. Two things are cleaned up in any case, because the source records and the audit trail hold all they say: request keys (`Idempotency-Key`) after seven days, and the sightings of an unchanged certificate between the first and the latest.
+**No evidence is deleted in this release, whatever is configured.** COVE cannot record a legal hold yet, so it cannot tell what must be kept. If a retention period is set, the worker logs a warning and deletes nothing for it. Some things are cleaned up in any case. Files in the database that no import and no report refers to go after a day, and rows about waits at sign-in a day after their last use. Two more go because the source records and the audit trail hold all they say: request keys (`Idempotency-Key`) after seven days, and the sightings of an unchanged certificate between the first and the latest.
 
 | Setting (`Cove:Retention:`) | Deletes, once a hold register exists |
 |---|---|

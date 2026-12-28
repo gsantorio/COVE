@@ -50,7 +50,7 @@ Root, and the **instance administrators** that root names, make accounts and sit
   - Someone who signed in before **from the same browser** is not held up by other people's guesses, in the first step or the second.
   - A **temporary password works during a wait** too. So after a reset, or after `reset-root` for root, the person gets in from any browser, however much others go on guessing.
   - Without either of these, a stranger who knows the username and keeps guessing can hold up a sign-in from a new browser. That is also true for root. Reset the password then.
-  - One address can try 60 times a minute, counted in each API process. With three replicas that is up to 180.
+  - One address can try 60 times a minute, counted in the database over all machines.
 - COVE answers the same for a wrong password and for a username that does not exist.
 - A session ends after 8 hours without use, and after 12 hours in any case. Signing out ends that one session on the server, so a copy of its cookie opens nothing any more. The person's other sessions stay.
 
