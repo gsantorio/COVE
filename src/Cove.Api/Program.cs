@@ -283,9 +283,10 @@ app.MapGet("/health/ready", async (CoveDbContext db, IEvidenceStore store, Datab
     var reason = !database ? version.Reason(DatabaseFit.Unknown) : version.Reason(fit) ?? (evidence ? null : "The evidence store does not answer.");
     return Results.Json(new { status = ready ? "ready" : "not_ready", reason, database, evidenceStore = evidence, migrationsPending = fit == DatabaseFit.DatabaseOlder }, statusCode: ready ? 200 : 503);
 
-    static async Task<bool> Try(Func<Task<bool>> check)
+    // Not waited for beyond the limit, whatever the question does with it: a connection attempt to a machine that is gone can outlast its cancellation.
+    async Task<bool> Try(Func<Task<bool>> check)
     {
-        try { return await check(); }
+        try { return await check().WaitAsync(ct); }
         catch (Exception) { return false; }
     }
 });
