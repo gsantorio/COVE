@@ -52,7 +52,7 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
             {
                 var days = c.DaysToExpiry ?? 0;
                 var when = days < 0 ? $"expired {-days} days ago" : days == 0 ? "expires today" : $"expires in {days} days";
-                var seen = Addresses(c.Uses.Where(u => u.EvidenceState != EvidenceState.Declared));
+                var seen = Addresses(c.Uses.Where(u => CertificateSightings.IsSeen(u.EvidenceState)));
                 // An authority's export can state a binding that nothing has seen.
                 var (word, at) = seen.Count > 0 ? ("Seen", seen) : ("Declared", Addresses(c));
                 notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}", "certificate",

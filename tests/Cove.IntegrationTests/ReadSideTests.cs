@@ -214,6 +214,109 @@ public sealed class ReadSideTests(CoveFixture fx)
         });
     }
 
+    /// <summary>
+    /// The one rule of what is in use at a place, with a scan, traffic and an export mixed. Each case is a server of its own:
+    /// who says it (scan, traffic, export), which certificate, and how many days ago. Then what is replaced and what is presented.
+    /// </summary>
+    private static readonly (string Case, string Says, string Replaced, string? Presented)[] InUse =
+    [
+        ("one-scan-after-another", "scan A 9, scan B 1", "A", "B"),
+        ("only-exported-since", "scan A 5, export B 1", "", "A"),
+        ("only-exported", "export A 9, export B 1", "", null),
+        ("exported-then-scanned", "export A 9, scan B 1", "", "B"),
+        ("exported-after-it-left", "scan A 9, scan B 5, export A 1", "A", "B"),
+        ("only-traffic", "traffic A 9, traffic B 1", "A", "B"),
+        ("traffic-after-scan", "scan A 9, traffic B 1", "A", "B"),
+        ("scan-after-traffic", "traffic A 9, scan B 1", "A", "B"),
+        ("back-by-scan", "scan A 9, scan B 5, scan A 1", "B", "A"),
+        ("back-by-traffic", "scan A 9, scan B 5, traffic A 1", "B", "A"),
+        ("exported-and-in-traffic", "export A 1, traffic A 2, scan B 5", "B", "A"),
+        ("one-look", "scan A 1.006, scan B 1", "", "B"), // under nine minutes apart
+        ("two-looks", "scan A 1.008, scan B 1", "A", "B"), // over eleven
+    ];
+
+    [Fact]
+    public async Task What_is_in_use_at_an_address_is_what_a_source_saw_there_last_and_never_what_an_export_states()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        string Print(string test, string name) => Sha(720_000 + (100 * Array.FindIndex(InUse, c => c.Case == test)) + name[0]);
+        List<object> rows = [server, new CertificateAlert { Name = "Month", DaysBefore = 30, CreatedBy = "test", CreatedAt = Ago(1) }];
+        foreach (var (test, says, _, _) in InUse)
+        {
+            var host = test + ".example.test";
+            rows.Add(new Endpoint { AssetId = server.Id, Hostname = host, Port = 443, Transport = "tcp", FirstKnownAt = Ago(50) });
+            var said = says.Split(", ").Select(s => s.Split(' ')).ToList();
+            rows.AddRange(said.Select(s => s[1]).Distinct().Select(name => lab.Certificate(Print(test, name), $"{test} {name}", Now.AddDays(5.5))));
+            foreach (var s in said) rows.AddRange(Said(lab, s[0], Print(test, s[1]), host, Ago(double.Parse(s[2], CultureInfo.InvariantCulture))));
+        }
+        await lab.AddAsync([.. rows]);
+        await lab.RunAsync(async (sp, _) =>
+        {
+            var held = await sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default);
+            var presented = (await sp.GetRequiredService<ReadQueries>().SystemEvidenceAsync(new QueryWindow(null, null, Now), default)).Single(y => y.Id == lab.System.Id).Certificates.ToDictionary(c => c.Hostname, c => c.SubjectCommonName);
+            var firing = (await sp.GetRequiredService<AlertQueries>().CertificateAlertsAsync(default)).Certificates.Select(c => c.SubjectCommonName).ToHashSet();
+            Assert.Equal(InUse.Select(c => (c.Case, c.Replaced, c.Presented)), InUse.Select(c => (c.Case,
+                string.Join(' ', held.Where(h => h.Replaced && h.SubjectCommonName!.StartsWith(c.Case + " ", StringComparison.Ordinal)).Select(h => h.SubjectCommonName![^1..]).Order()),
+                presented.GetValueOrDefault(c.Case + ".example.test")?[^1..])));
+            // An alert is silent for what was replaced, and for nothing else.
+            Assert.Equal(held.Where(h => !h.Replaced).Select(h => h.SubjectCommonName).Order(), firing.Order());
+            // The place where an export and traffic name the same certificate is one where it was seen.
+            Assert.Equal("Seen in use at 1 place.", held.Single(h => h.SubjectCommonName == "exported-and-in-traffic A").Binding);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_certificate_stays_in_use_while_one_of_its_places_was_not_seen_without_it()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        string[] names = ["next", "still scanned elsewhere", "only exported elsewhere", "gone everywhere", "authority", "leaf"];
+        var sha = names.Select((name, i) => (name, Print: Sha(730_000 + i))).ToDictionary(x => x.name, x => x.Print);
+        var chain = lab.Seen(sha["authority"], "chain.example.test", Ago(9));
+        ((CertificateUse)chain[1]).Role = "intermediate";
+        await lab.AddAsync(
+        [
+            .. names.Select(name => lab.Certificate(sha[name], name, Now.AddDays(60))),
+            .. lab.Seen(sha["still scanned elsewhere"], "a.example.test", Ago(9)), .. lab.Seen(sha["still scanned elsewhere"], "b.example.test", Ago(9)), .. lab.Seen(sha["next"], "a.example.test", Ago(1)),
+            // Nobody looked at the second place, so nobody knows that it left.
+            .. lab.Seen(sha["only exported elsewhere"], "a.example.test", Ago(9)), .. Said(lab, "export", sha["only exported elsewhere"], "never-scanned.example.test", Ago(8)),
+            .. lab.Seen(sha["gone everywhere"], "a.example.test", Ago(9)), .. Said(lab, "traffic", sha["gone everywhere"], "c.example.test", Ago(9)), .. Said(lab, "traffic", sha["next"], "c.example.test", Ago(1)),
+            // Traffic names the server's own certificate alone. It does not say that the authority above it is gone.
+            .. chain, .. lab.Seen(sha["leaf"], "chain.example.test", Ago(9)), .. Said(lab, "traffic", sha["leaf"], "chain.example.test", Ago(1)),
+        ]);
+        var held = await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default));
+        Assert.Equal(["gone everywhere"], held.Where(c => c.Replaced).Select(c => c.SubjectCommonName));
+    }
+
+    [Fact]
+    public async Task An_expired_certificate_that_only_exports_named_stops_its_alert_once_a_newer_export_names_another_there()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var (old, recent, next) = (Sha(740_001), Sha(740_002), Sha(740_003));
+        await lab.AddAsync(
+        [
+            lab.Certificate(old, "old", Ago(200)), .. Said(lab, "export", old, "old.example.test", Ago(210)), .. Said(lab, "export", next, "old.example.test", Ago(1)),
+            lab.Certificate(recent, "recent", Ago(3)), .. Said(lab, "export", recent, "recent.example.test", Ago(20)), .. Said(lab, "export", next, "recent.example.test", Ago(1)),
+        ]);
+        var firing = await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().ExpiringAsync(30, default));
+        Assert.Equal(["recent"], firing.Select(c => c.SubjectCommonName));
+    }
+
+    /// <summary>One statement about a place: a scan saw the certificate, traffic showed it, or an authority's export names it there.</summary>
+    private static object[] Said(Lab lab, string by, string sha, string host, DateTimeOffset at)
+    {
+        if (by == "traffic")
+        {
+            var flow = lab.Flow(at, CryptoClass.Classical, certificate: sha);
+            ((FlowRevision)flow[2]).Sni = host;
+            return flow;
+        }
+        var rows = lab.Seen(sha, host, at);
+        if (by == "export") (((CertificateUse)rows[1]).EvidenceState, ((CertificateUse)rows[1]).Method) = (EvidenceState.Declared, ObservationMethod.Statement);
+        return rows;
+    }
+
     [Fact]
     public async Task The_list_of_build_dependencies_says_when_it_is_cut()
     {

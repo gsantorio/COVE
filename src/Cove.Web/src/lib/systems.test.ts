@@ -31,7 +31,7 @@ const certificate = (name: string, role: string): Schemas['Certificate'] =>
   ({
     id: name,
     subjectCommonName: name,
-    uses: [{ role, hostname: 'old.example.test', port: 443 }],
+    uses: [{ role, hostname: 'old.example.test', port: 443, evidenceState: 'observed' }],
   }) as unknown as Schemas['Certificate'];
 
 describe('what a test said beyond its result', () => {

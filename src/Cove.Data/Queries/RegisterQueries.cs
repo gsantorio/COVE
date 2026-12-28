@@ -208,7 +208,7 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
                             where u.RetiredAt == null
                             join f in db.Flows.AsNoTracking() on u.FlowId equals f.Id into flows
                             from f in flows.DefaultIfEmpty()
-                            group u by new { u.Sha256, u.Role, u.Hostname, u.Port, EndpointId = u.EndpointId ?? f.EndpointId, ServiceId = (Guid?)f.ServiceId, Declared = u.EvidenceState == EvidenceState.Declared } into g
+                            group u by new { u.Sha256, u.Role, u.Hostname, u.Port, f.EndpointId, ServiceId = (Guid?)f.ServiceId, u.EvidenceState } into g
                             select new { g.Key, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
         // A sensor writes the certificate on the connection and no use of it.
         var inTraffic = await (from r in db.FlowRevisions.AsNoTracking()
@@ -217,7 +217,7 @@ public sealed partial class RegisterQueries(CoveDbContext db, CbomQueries cboms,
                                group r by new { Sha256 = r.CertificateSha256!, Hostname = r.Sni ?? r.DestinationAddress, Port = r.DestinationPort, f.EndpointId, f.ServiceId } into g
                                select new { g.Key, Last = g.Max(r => r.ObservedAt) }).ToListAsync(ct);
         IEnumerable<(string Sha256, string Role, string? Hostname, int? Port, Guid? EndpointId, Guid? ServiceId, bool Declared, DateTimeOffset? Last)> all =
-            [.. stated.Select(u => (u.Key.Sha256, u.Key.Role, u.Key.Hostname, u.Key.Port, u.Key.EndpointId, u.Key.ServiceId, u.Key.Declared, u.Last)),
+            [.. stated.Select(u => (u.Key.Sha256, u.Key.Role, u.Key.Hostname, u.Key.Port, u.Key.EndpointId, u.Key.ServiceId, !CertificateSightings.IsSeen(u.Key.EvidenceState), u.Last)),
                 .. inTraffic.Select(u => (u.Key.Sha256, "serverLeaf", u.Key.Hostname, u.Key.Port, u.Key.EndpointId, u.Key.ServiceId, false, u.Last))];
         var uses = all.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
 

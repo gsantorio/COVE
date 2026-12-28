@@ -1,6 +1,6 @@
 import type { Schemas } from '../api/client';
 import { formatCount, formatDayOf } from './format';
-import { isAuthority } from './systems';
+import { isAuthority, isSeen } from './systems';
 
 type Certificate = Schemas['Certificate'];
 
@@ -14,7 +14,8 @@ export const issuedFor = (certificate: Certificate) =>
 const seenAfterEnd = (certificate: Certificate) =>
   certificate.notAfter != null &&
   certificate.uses.some(
-    (use) => use.observedAt != null && Date.parse(use.observedAt) > Date.parse(certificate.notAfter ?? ''),
+    (use) =>
+      isSeen(use) && use.observedAt != null && Date.parse(use.observedAt) > Date.parse(certificate.notAfter ?? ''),
   );
 
 /**
@@ -118,7 +119,7 @@ export const addressesOf = (certificate: Certificate) => [
 
 /** The addresses that only an export puts it at. Nobody saw it in use there, so they never read as presented. */
 export function declaredOnly(certificate: Certificate): ReadonlySet<string> {
-  const seen = { ...certificate, uses: certificate.uses.filter((use) => use.evidenceState !== 'declared') };
+  const seen = { ...certificate, uses: certificate.uses.filter(isSeen) };
   const at = new Set(addressesOf(seen));
   return new Set(addressesOf(certificate).filter((address) => !at.has(address)));
 }

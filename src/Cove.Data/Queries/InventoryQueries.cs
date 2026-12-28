@@ -167,15 +167,33 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 .Select(g => new { g.Key.CertificateSha256, g.Key.Sni, g.Key.DestinationPort, ObservedAt = g.Max(r => r.ObservedAt) }).ToListAsync(ct))
             .ToLookup(f => f.CertificateSha256!, StringComparer.OrdinalIgnoreCase);
         var usesOf = uses.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
-        // The database groups a name whatever its letter case and answers with any one of the spellings.
-        static (string, int) Place(string host, int port) => (host.ToLowerInvariant(), port);
-        // A place is a host and port. What a source saw there last is what is in use there now.
+        // What was said last of each place: seen in a scan, seen in traffic, or only stated. See CertificateSightings for the rule.
         var hosts = uses.Where(u => u.Hostname != null && u.Port != null).Select(u => u.Hostname!).Distinct().ToList();
-        var sightings = hosts.Count == 0 ? [] : (await db.CertificateUses.AsNoTracking().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
-                .GroupBy(u => new { u.Hostname, u.Port, u.Sha256 }).Select(g => new { g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
-            .Select(x => (Place: Place(x.Hostname!, x.Port!.Value), Sha256: x.Sha256.ToLowerInvariant(), At: x.At!.Value)).ToList();
-        var newestAt = sightings.GroupBy(x => x.Place).ToDictionary(g => g.Key, g => g.Max(x => x.At));
-        var lastAt = sightings.ToDictionary(x => (x.Sha256, x.Place), x => x.At);
+        var newest = hosts.Count == 0 ? [] : (await db.CertificateUses.AsNoTracking().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
+                .GroupBy(u => new { u.Hostname, u.Port, u.EvidenceState }).Select(g => new { g.Key.Hostname, g.Key.Port, g.Key.EvidenceState, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
+            .Select(x => (Place: CertificateSightings.Place(x.Hostname!, x.Port!.Value), Seen: CertificateSightings.IsSeen(x.EvidenceState), x.At)).ToList();
+        var (scannedAt, statedAt) = (newest.Where(x => x.Seen).ToLookup(x => x.Place, x => x.At), newest.Where(x => !x.Seen).ToLookup(x => x.Place, x => x.At));
+        var trafficAt = (await CertificateSightings.InTrafficAsync(db, uses.Select(u => (u.Hostname, u.Port)).Concat(flowUses.SelectMany(f => f).Select(f => (Hostname: f.Sni, Port: f.DestinationPort)))
+                .Where(p => p.Hostname is not null && p.Port is not null).Select(p => (p.Hostname!, p.Port!.Value)), DateTimeOffset.MaxValue, DateTimeOffset.MaxValue, ct))
+            .ToLookup(s => CertificateSightings.Place(s.Hostname, s.Port), s => s.At);
+        // One that expired long ago and that nobody has seen in use has nothing to renew, as with alerts.
+        var longAgo = now.AddDays(-ExpiredUnseenDays);
+        bool Replaced(Certificate c, List<CertificateUseDto> mine)
+        {
+            var places = mine.Where(u => u.Hostname is not null && u.Port is not null).ToLookup(u => CertificateSightings.Place(u.Hostname!, u.Port!.Value));
+            // One that only an export names was never seen to leave either. Its expiry is worth an alert until it is long past.
+            var stated = !places.Any(p => p.Any(u => CertificateSightings.IsSeen(u.EvidenceState)));
+            if (places.Count == 0 || (stated && !(c.NotAfter < longAgo))) return false;
+            return places.All(p =>
+            {
+                var seen = p.Where(u => CertificateSightings.IsSeen(u.EvidenceState)).ToList();
+                var others = scannedAt[p.Key];
+                // A connection names the server's own certificate, so it says nothing of the authorities above it.
+                if (p.Any(u => u.Role == "serverLeaf")) others = others.Concat(trafficAt[p.Key]);
+                if (stated) others = others.Concat(statedAt[p.Key]);
+                return others.Max() - (seen.Count > 0 ? seen : [.. p]).Max(u => u.ObservedAt) > SameScan;
+            });
+        }
         var connections = await db.SourceInstances.AsNoTracking().Select(s => new { s.Id, s.Name, s.AdapterKind }).ToListAsync(ct);
         var sources = connections.ToDictionary(s => s.Id, s => s.Name);
         var ownServices = connections.Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToHashSet();
@@ -183,17 +201,16 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         return [.. certificates.Select(c =>
         {
             var mine = usesOf[c.Sha256].Select(u => new CertificateUseDto(u.Role, u.ChainPosition, Guid.TryParse(u.FlowId, out var flow) ? flow : null, u.Hostname, u.Port, u.EvidenceState, u.Method, u.LastSeen)).ToList();
-            var known = mine.Select(m => (m.Hostname?.ToLowerInvariant(), m.Port)).ToHashSet();
-            foreach (var f in flowUses[c.Sha256].Where(f => !known.Contains((f.Sni?.ToLowerInvariant(), f.DestinationPort))))
+            // Traffic adds what the records of its use do not say: that it was seen there at all, or that it was seen there since.
+            var known = mine.Where(m => CertificateSightings.IsSeen(m.EvidenceState)).ToLookup(m => (m.Hostname?.ToLowerInvariant(), m.Port), m => m.ObservedAt);
+            foreach (var f in flowUses[c.Sha256].Where(f => known[(f.Sni?.ToLowerInvariant(), f.DestinationPort)] is var at && (!at.Any() || f.ObservedAt - at.Max() > SameScan)))
                 mine.Add(new CertificateUseDto("serverLeaf", null, null, f.Sni, f.DestinationPort, EvidenceState.Observed, ObservationMethod.Packet, f.ObservedAt));
-            // Replaced: every place it was seen has since been seen without it. One never seen at a place is not replaced.
-            var places = mine.Where(u => u.Hostname is not null && u.Port is not null).Select(u => Place(u.Hostname!, u.Port!.Value)).Distinct().ToList();
-            var replaced = places.Count > 0 && places.All(p => lastAt.TryGetValue((c.Sha256.ToLowerInvariant(), p), out var at) && newestAt[p] - at > SameScan);
+            // Replaced: every place it was at has since been seen without it. One never seen at a place is not replaced.
+            var replaced = Replaced(c, mine);
             var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
             var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);
             var (issuer, forServers) = issuers.Of(new(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256), ownServices.Contains(c.SourceInstanceId));
-            // One that expired long ago and was seen nowhere has nothing to renew, as with alerts.
-            var renewed = issuer is { Kind: CertificateIssuerDto.Public, IsAuthority: false } && !replaced && (forServers || mine.Any(u => u.Role == "serverLeaf")) && (mine.Count > 0 || c.NotAfter >= now.AddDays(-ExpiredUnseenDays));
+            var renewed = issuer is { Kind: CertificateIssuerDto.Public, IsAuthority: false } && !replaced && (forServers || mine.Any(u => u.Role == "serverLeaf")) && (mine.Count > 0 || c.NotAfter >= longAgo);
             return new CertificateDto(c.Id, c.Sha256, c.SubjectCommonName, List(c.SubjectAlternativeNamesJson), c.IssuerCommonName, c.SerialNumber, c.NotBefore, c.NotAfter,
                 c.NotAfter is { } na ? (int)Math.Floor((na - now).TotalDays) : null, c.SubjectKeyAlgorithm, c.SubjectKeyBits, key.Classification, c.SignatureAlgorithm, signature.Classification, c.Origin, c.EvidenceState, mine.Count,
                 // Places and not times: of the many looks at a server that keeps its certificate, the first and the latest have a row.
@@ -210,7 +227,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
     private static string Binding(List<CertificateUseDto> uses)
     {
         if (uses.Count == 0) return "Not seen in use. An issued certificate does not show where, or whether, a server uses it.";
-        var seen = uses.Where(u => u.EvidenceState != EvidenceState.Declared).ToList();
+        var seen = uses.Where(u => CertificateSightings.IsSeen(u.EvidenceState)).ToList();
         var places = (seen.Count > 0 ? seen : uses).Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!.ToLowerInvariant(), u.Port)).Distinct().Count();
         var at = places == 0 ? "" : " at " + Policy.Said.Of(places, "place");
         return seen.Count > 0 ? $"Seen in use{at}." : $"Declared{at}, not seen in use.";

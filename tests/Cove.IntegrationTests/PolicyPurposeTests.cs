@@ -202,6 +202,23 @@ public sealed class PolicyPurposeTests(CoveFixture fx)
         Assert.Equal([CryptoFunction.ProtocolVersion], await RunAsync((_, db) => db.Findings.AsNoTracking().Select(f => f.Purpose).ToListAsync()));
     }
 
+    [Theory]
+    [InlineData("traffic", AssessmentResult.Pass)]
+    [InlineData("export", AssessmentResult.Fail)]
+    public async Task A_scanned_certificate_stops_counting_once_traffic_shows_another_there_and_not_when_an_export_names_one(string by, string expected)
+    {
+        await SetUpAsync();
+        await RunAsync(async (_, db) =>
+        {
+            Certificate(db, "orders.example.test", "RSA", 19, Ago(1.5), "orders.example.test");
+            var next = Certificate(db, "orders.example.test", "ML-DSA-65", 19, Ago(1), by == "export" ? "orders.example.test" : null);
+            if (by == "traffic") Connection(db, Ago(1), "1.3", "TLS_AES_256_GCM_SHA384", next);
+            else db.ChangeTracker.Entries<CertificateUse>().Single(u => u.Entity.Sha256 == next).Entity.EvidenceState = EvidenceState.Declared;
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(expected, (await EvaluateAsync()).Single(a => a.RuleKey == "key" && a.SegmentId == _segment).Result);
+    }
+
     [Fact]
     public async Task A_template_becomes_a_draft_once_and_is_never_active_by_itself()
     {
