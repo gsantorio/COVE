@@ -1,0 +1,7 @@
+# Made-up test values in commits of the second improvement loop (0.8.0) that the generic rule takes for keys. Each was looked at:
+# a SHA-256 of a short made-up name written by fixtures/key-lists/generate.py, the base64 of the word PLANTED three times, and the
+# identifier of an entry of the obligations library. The files themselves were changed afterwards, so only these commits are listed.
+f44e17e2e123791060e76c57a12197ae424d17ea:fixtures/key-lists/aws.json:generic-api-key:48
+f44e17e2e123791060e76c57a12197ae424d17ea:fixtures/key-lists/aws.json:generic-api-key:117
+157c13ff9675b3b1618ace5466f5d9aecc9c24bf:tests/Cove.ConnectorTests/Facts/FactFileAdapterTests.cs:generic-api-key:397
+89ed2c3cd4164b3783c3b2b15f358c3ee88b1947:src/Cove.Data/Planning/obligation-library.json:generic-api-key:681
