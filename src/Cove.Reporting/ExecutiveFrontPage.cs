@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cove.Connectors.Readiness;
 using Cove.Data.Planning;
 using Cove.Data.Queries;
 using Cove.Domain.Classification;
@@ -31,11 +32,20 @@ public static class ExecutiveFrontPage
             : FormattableString.Invariant($"{k.Offered} of {k.Total} server {(k.Total == 1 ? "address accepts" : "addresses accept")} quantum-safe key exchange");
         var risks = Risks(d.Exposure);
         return new FrontPageSection("frontPage", "At a glance", null, headline,
-            Change(d) + "Quantum-safe means built to resist quantum computers. Key exchange is how two computers agree on a secret key. This figure is about key exchange only, not about certificates. A server that accepts it can still talk to some clients without it.",
+            Change(d) + "Quantum-safe means built to resist quantum computers. Key exchange is how two computers agree on a secret key. This figure is about key exchange only, not about certificates. " + Classical(k),
             [new("Accept it", k.Offered), new("Do not accept it", k.Negative), new("Tests disagree", k.Conflicting), new("No current test", k.Untested)],
             [Certificates(d.Certificates), Connections(d.Readiness.ObservedPqKeySelection), risks with { Details = [.. risks.Details, Threat(d.ThreatDate, d.Threat)] }, Cost(d.Budget, d.PlanDate), Finish(d.Schedule)],
             Unknowns(d),
             ["These figures cover only what is connected to COVE. What no data source reports is not in them.", Origin(d)]);
+    }
+
+    /// <summary>How many of the servers that accept it also accept classical key exchange. Without a test that says so, the warning in general.</summary>
+    private static string Classical(CapabilityDto k)
+    {
+        int Count(string state) => k.Endpoints.Count(e => e is { Status: "offered", Classical: { } c } && c.State == state);
+        var (also, required) = (Count(ClassicalState.AlsoClassical), Count(ClassicalState.Required));
+        return also + required == 0 ? "A server that accepts it can still talk to some clients without it."
+            : FormattableString.Invariant($"Of the {k.Offered} that accept it, {also} still accept classical key exchange too, {required} require quantum-safe, and for {k.Offered - also - required} it is not known.");
     }
 
     /// <summary>What the figure was at the start of the report's window, when COVE has a record of an earlier day in it.</summary>

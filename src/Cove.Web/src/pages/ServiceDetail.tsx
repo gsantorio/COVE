@@ -9,6 +9,7 @@ import { ClientsBehind } from '../components/ClientsBehind';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
 import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
+import { IfRequired } from '../components/IfRequired';
 import { Identity } from '../components/identity';
 import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
@@ -19,7 +20,7 @@ import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../
 import { can } from '../lib/access';
 import { NONE, releaseLabel } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
-import { addressOf, endText, expiring, expiryTone, isSsh, presentedAt, proofText, type SystemEndpoint } from '../lib/systems';
+import { addressOf, endText, exchangeText, expiring, expiryTone, isSsh, presentedAt, proofText, type SystemEndpoint } from '../lib/systems';
 import { CodeOfSystem } from './code/OfSystem';
 import { ResponsibilitySection } from './Responsibility';
 
@@ -129,6 +130,7 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
       </div>
 
       <ClientsBehind serviceId={data.id} />
+      <IfRequired serviceId={data.id} />
 
       <ReleaseFilter releases={data.clientReleases} selected={release} />
 
@@ -355,6 +357,12 @@ function Segment({
             <KeySelectionFigure counts={segment.keyEstablishment} to={rows} />
             <ConfirmedFigure counts={segment.confirmed} to={rows} />
           </div>
+          {server?.endpoint.classical && (
+            <p>
+              <span className="font-semibold">Last test: </span>
+              {exchangeText(server.endpoint)}. <span className="text-muted">{server.endpoint.classical.reason}</span>
+            </p>
+          )}
           <div className="flow-root">
             <span className="font-semibold">{server && isSsh(server.endpoint) ? 'Host keys' : 'Certificate'}: </span>
             {server && (server.certificate || proofText(server.endpoint) || authentication.status === 'unknown') ? (

@@ -20,6 +20,8 @@ import { formatCount, formatWhen, plural, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import {
+  classicalSummary,
+  classicalText,
   contains,
   encryptedOf,
   exchangeText,
@@ -101,6 +103,7 @@ const factsOf = ({ endpoint, certificate, seesCertificates }: Fact) => {
       ),
     ],
     ['Test', methodText(endpoint)],
+    ['Classical too', endpoint.classical?.reason],
     ...notesOf(endpoint).flatMap(({ label, text, reason }): [string, ReactNode][] => (reason ? [[label, text]] : [])),
     ...(ciphers.length + macs.length > 0
       ? ([
@@ -269,6 +272,9 @@ function System({
         </span>
         <span className="contents @2xl:flex @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-1 *:whitespace-normal">
           <UseBadge used={used} state={row.state} serviceId={serviceId} />
+          {row.state === 'safe' && (
+            <span className="text-sm text-muted">{classicalSummary(row.endpoints.map(({ endpoint }) => endpoint))}</span>
+          )}
           {/* Opened, the row says both in full. */}
           <span className="contents in-open:hidden">
             {takes && (
@@ -319,7 +325,12 @@ function System({
                 <div className="space-y-2">
                   <div className="max-w-[var(--cove-measure)] space-y-1 empty:hidden">
                     {/* The verdict of an only address is the one on the row above. */}
-                    {!only && <Badge tone={TONE[stateOf(endpoint)]}>{exchangeText(endpoint)}</Badge>}
+                    {!only && (
+                      <p className="flex flex-wrap items-baseline gap-x-3">
+                        <Badge tone={TONE[stateOf(endpoint)]}>{exchangeText(endpoint)}</Badge>
+                        <span className="text-muted">{classicalText(endpoint)}</span>
+                      </p>
+                    )}
                     <NextStep endpoint={endpoint} />
                   </div>
                   {only && foot}

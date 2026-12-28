@@ -289,7 +289,59 @@ function clientsBehind(service: MockService, inWindow: MockFlow[], window: S['Wi
       },
     ];
   });
-  return { window, servers, moreServers: 0, detailHidden: !details };
+  return {
+    ...{ window, servers, moreServers: 0, detailHidden: !details },
+    ...{ ifRequired: requirements(service, inWindow, details), moreIfRequired: 0 },
+  };
+}
+
+/** Like the server: per address, which of the clients seen would keep or lose the connection if it required more. */
+function requirements(service: MockService, inWindow: MockFlow[], details: boolean): S['ServerRequirement'][] {
+  return service.segments.flatMap(({ id, target }) => {
+    const flows = inWindow.filter((flow) => flow.segmentId === id && ['quantumSafe', 'notQuantumSafe', 'unreadable'].includes(flow.protection));
+    if (flows.length === 0) return [];
+    const judged = (tls13: boolean): S['Requirement'] => {
+      const what = tls13 ? 'TLS 1.3' : 'quantum-safe key exchange';
+      const meets = (flow: MockFlow) => flow.protection === 'quantumSafe' || (tls13 && flow.version === '1.3');
+      const judge = (own: MockFlow[]): Pick<S['RequirementClients'], 'verdict' | 'reason'> =>
+        own.every(meets)
+          ? { verdict: 'keep', reason: `Used ${what} every time.` }
+          : own.every(({ version }) => version === '1.2')
+            ? { verdict: 'lose', reason: 'Used an older TLS version, although the server accepts TLS 1.3.' }
+            : { verdict: 'notKnown', reason: 'Not seen with quantum-safe key exchange. It may still support it.' };
+      const clients = [...Map.groupBy(flows, ({ client }) => `${client.computer} ${client.process} ${client.release}`).values()].map(
+        (own) => ({ own, ...judge(own) }),
+      );
+      const count = (verdict: string) => clients.filter((client) => client.verdict === verdict).length;
+      const order = ['lose', 'notKnown', 'keep'];
+      return {
+        ...{ keep: count('keep'), lose: count('lose'), notKnown: count('notKnown'), unnamed: 0, moreGroups: 0 },
+        groups: [...Map.groupBy(clients, ({ own, verdict }) => `${verdict} ${own[0]?.client.process} ${own[0]?.client.release}`).values()]
+          .map((group): S['RequirementClients'] => {
+            const flow = group[0]?.own[0];
+            return {
+              ...{ verdict: group[0]?.verdict ?? 'notKnown', reason: group[0]?.reason ?? '', clients: group.length },
+              program: details ? (flow?.client.process ?? null) : null,
+              release: flow?.product ? releaseKey(flow) : null,
+              seen: details
+                ? group.map(({ own }) => ({
+                    ...{ assetId: null, name: own[0]?.client.name ?? null, address: own[0]?.client.address ?? null },
+                    lastSeenAt: latest(own.map(({ observedAt }) => observedAt)),
+                  }))
+                : [],
+            };
+          })
+          .sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict)),
+      };
+    };
+    return [
+      {
+        ...{ hostname: target.hostname ?? null, port: target.port, protocol: target.protocol ?? null },
+        ...{ accepts: flows.some((flow) => flow.protection === 'quantumSafe'), oneSided: false },
+        ...{ quantumSafe: judged(false), tls13: judged(true) },
+      },
+    ];
+  });
 }
 
 const trafficCounts = (flows: MockFlow[]): S['TrafficCounts'] => {

@@ -22,6 +22,24 @@ Open "Certificate and test details" and read "What this rests on" to see the pro
 
 Answers are worked out each time the page is read. Nothing is stored, so a new import changes them at once.
 
+## Accepting it is not requiring it
+
+A server that accepts quantum-safe key exchange mostly accepts classical key exchange too. Systems, the service's page, All figures and the executive report say which. It changes no count of quantum-safe servers.
+
+| Answer | When |
+|---|---|
+| Requires quantum-safe | An SSH server lists quantum-safe methods only. |
+| Still accepts classical | It accepted X25519, secp256r1 or secp384r1 in the scan, or lists a classical SSH method. |
+| Not known | The scan did not try classical key exchange, or the server refused those groups in TLS 1.3. The scan never connects as a client that has only TLS 1.2, so for TLS it cannot show that quantum-safe is required. |
+
+"Before you make it a requirement" on the service's page reads the connections in the time window for two changes: requiring quantum-safe key exchange, and requiring TLS 1.3. A client is one program on one machine or address.
+
+- **Would keep it:** it used what would be required every time, or the same program on the same machine did, here or with another server on this site.
+- **Would lose the connection:** it used an older TLS version after the server was known to accept TLS 1.3. A server picks TLS 1.3 whenever the client offers it.
+- **Cannot be judged:** everything else. A client that chose classical key exchange may still support quantum-safe.
+
+It is a reading of what was seen. A client that did not connect in the window is not in it.
+
 ## Bringing in installed software
 
 Any of these fills in the unknowns:

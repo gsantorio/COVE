@@ -143,6 +143,21 @@ const REASON = {
   untested: 'No scan has tested this server address yet.',
 };
 
+/** Payroll is the usual case. Timekeeping refuses classical groups, which says nothing of TLS 1.2. */
+const classicalOf = (hostname: string, ssh: boolean | undefined): S['ClassicalFallback'] => {
+  if (!ssh && hostname.startsWith('timekeeping'))
+    return {
+      ...{ state: 'notKnown', accepted: [], refused: ['X25519', 'secp256r1', 'secp384r1'] },
+      reason: 'Refused X25519, secp256r1, secp384r1 in TLS 1.3. Not tested: whether a client that has only TLS 1.2 can still connect.',
+    };
+  if (ssh) return { state: 'required', accepted: [], refused: [], reason: 'The server lists quantum-safe methods only.' };
+  const accepted = ['X25519', 'secp256r1'];
+  return {
+    ...{ state: 'alsoClassical', accepted, refused: [] },
+    reason: `Also accepts ${accepted.join(', ')}. A client without quantum-safe key exchange can still connect.`,
+  };
+};
+
 function capability(state: State, window: S['Window'], seen: boolean, detail: boolean, more: boolean): S['Capability'] {
   const endpoints = (state.west ? [...ENDPOINTS, ...(more ? MORE_ENDPOINTS : [])] : []).map(
     ([hostname, assetName, systemName, serviceName, known, ssh], index): S['EndpointCapability'] => {
@@ -161,6 +176,7 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
         offeredGroups: groups,
         standard: status !== 'offered' ? null : ssh ? 'other' : 'nist',
         reason: REASON[status],
+        classical: status === 'offered' ? classicalOf(hostname, ssh) : null,
         lastTestedAt: status === 'untested' ? null : SCANNED,
         takes: takesFor(assetName, status, detail),
         // Quantum-safe key exchange with a classical certificate is the usual case; Timekeeping has both.

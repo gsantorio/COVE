@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Cove.Connectors.Abstractions;
 using Cove.Connectors.Parsing;
 using Cove.Connectors.Tenable;
@@ -23,16 +24,16 @@ namespace Cove.Connectors.TlsScan;
 /// Since diver 5 an endpoint may state the signature of its handshake, and an SSH server its ciphers and MACs. Both are
 /// read from what the diver received anyway, and both are optional: a document of an older diver has neither.
 /// </summary>
-public sealed class TlsScanAdapter : IFileAdapter
+public sealed partial class TlsScanAdapter : IFileAdapter
 {
     public const string Kind = "cove.tls-scan";
     public const string Schema = "cove.tls-scan/1";
     /// <summary>The client group every discovered endpoint is reachable by: whoever is on the scanned network.</summary>
     public const string NetworkClients = "network-clients";
-    private const string Plugin = "cove.tls-scan/groups";
+    public const string GroupsPlugin = "cove.tls-scan/groups";
     private const int MaxEndpoints = 64;
     private const int MaxGroups = 32;
-    private const string SshPlugin = "cove.tls-scan/ssh-kex";
+    public const string SshPlugin = "cove.tls-scan/ssh-kex";
     private const int MaxSshServers = 8;
     private const int MaxSshNames = 128;
     private const int MaxChain = 4;
@@ -494,8 +495,8 @@ public sealed class TlsScanAdapter : IFileAdapter
 
         var context = (
             publicFrom is null
-                ? FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to {address} port {port} from inside {scan.Range}, offering one key-exchange group at a time. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}.")
-                : FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to the public name {name} on port {port}, which answered from {publicFrom}, offering one key-exchange group at a time. A person listed this name for the scan. Tested: {(tested.Count == 0 ? "none" : string.Join(", ", tested))}."))
+                ? FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to {address} port {port} from inside {scan.Range}, offering one key-exchange group at a time. {Tested(tested)}")
+                : FormattableString.Invariant($"{scan.Scanner} ({scan.Tls}) opened TLS handshakes to the public name {name} on port {port}, which answered from {publicFrom}, offering one key-exchange group at a time. A person listed this name for the scan. {Tested(tested)}"))
             + " Other groups were not tested."
             + (starttls is null ? "" : $" The service was first asked to switch to TLS, the way a {starttls} client does (STARTTLS).")
             + (sni is null ? " No name was sent, so a server that chooses its certificate by name answered with its default." : $" The name {sni} was sent, as a client would send it.");
@@ -517,7 +518,7 @@ public sealed class TlsScanAdapter : IFileAdapter
             Transport = "TCP",
             Service = protocol,
             Items = items,
-            PluginId = Plugin,
+            PluginId = GroupsPlugin,
             PluginName = "Key-exchange groups accepted",
             PluginVersion = "1",
             ResultKind = kind,
@@ -529,6 +530,15 @@ public sealed class TlsScanAdapter : IFileAdapter
         };
         return Stamp(record, TenableDigest.ScanResult(record));
     }
+
+    private static string Tested(IReadOnlyList<string> groups) => $"Tested: {(groups.Count == 0 ? "none" : string.Join(", ", groups))}.";
+
+    [GeneratedRegex(@" Tested: ([A-Za-z0-9_-]+(?:, [A-Za-z0-9_-]+)*)\. Other groups were not tested\.")]
+    private static partial Regex TestedText();
+
+    /// <summary>The groups a scan offered one at a time, read back from the context it stored. Those it did not accept, it refused.</summary>
+    public static IReadOnlyList<string> TestedGroups(string? testContext) =>
+        testContext is not null && TestedText().Match(testContext) is { Success: true } match && match.Groups[1].Value is not "none" and var groups ? groups.Split(", ") : [];
 
     /// <summary>
     /// Whether a cipher suite of TLS 1.2 or older uses RSA key transport: it names no Diffie-Hellman exchange.
