@@ -20,6 +20,7 @@ fixtures/defender/check.sh
 fixtures/facts/check.sh
 fixtures/vpn/check.sh
 fixtures/identity/check.sh
+fixtures/tls-tools/check.sh
 fixtures/cloudtrail/check.sh
 fixtures/sshd/check.sh
 fixtures/key-lists/check.sh

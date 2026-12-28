@@ -867,7 +867,7 @@ paths:
     get:
       tags: [inventory]
       operationId: listSuppliersWaiting
-      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing."
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. `blockers` ranks these suppliers with the products, hardware and libraries that server addresses wait for. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing."
       parameters:
         - { $ref: '#/components/parameters/Site' }
       responses:
@@ -4404,13 +4404,40 @@ components:
         note: { type: string }
     SuppliersWaiting:
       type: object
-      required: [asOf, items, total, withoutService, purchaseClause]
+      required: [asOf, items, total, withoutService, purchaseClause, blockers, notKnown]
       properties:
         asOf: { type: string, format: date, description: "The day the ages count to." }
         items: { type: array, items: { $ref: '#/components/schemas/SupplierWait' } }
         total: { type: integer }
         withoutService: { type: integer, description: "Statements that would hold work up, about products that no service on record uses. They are not in `items`." }
         purchaseClause: { type: string, description: "A starting point for a purchase clause, the same for every site. Not legal advice." }
+        blockers: { type: array, items: { $ref: '#/components/schemas/Blocker' }, description: "Everything that holds systems up, the suppliers in `items` included, joined with what each server address takes. The one that frees the most systems first, then the one with the most server addresses." }
+        notKnown:
+          type: object
+          required: [addresses, services]
+          description: "Server addresses that a test found not quantum-safe, where nothing on record says what they need. Counted, not ranked."
+          properties:
+            addresses: { type: integer }
+            services: { type: array, items: { $ref: '#/components/schemas/WaitingService' } }
+    WaitingService:
+      type: object
+      required: [id, name]
+      properties: { id: { type: string, format: uuid }, name: { type: string } }
+    Blocker:
+      type: object
+      required: [kind, name, addresses, steps, frees, alsoHeld]
+      properties:
+        kind: { type: string, enum: [supplier, hardware, library, product] }
+        name: { type: string, description: "The product as the catalog calls it. For `supplier` the name of an entry in `items`." }
+        addresses: { type: integer, description: "Server addresses that a test found not quantum-safe and that this decides. 0 for a supplier when no such address is on record." }
+        steps:
+          type: array
+          items: { type: object, required: [verdict, step, addresses], properties: { verdict: { type: string, enum: [settingOnly, upgrade, replace] }, step: { type: string }, addresses: { type: integer } } }
+        frees: { type: array, items: { $ref: '#/components/schemas/WaitingService' }, description: "Systems that nothing else on record holds up. A server address without a current test, or that nobody can judge, holds its system up." }
+        alsoHeld:
+          type: array
+          description: "Systems that wait for this and for something else."
+          items: { type: object, required: [id, name, by], properties: { id: { type: string, format: uuid }, name: { type: string }, by: { type: array, items: { type: string } } } }
     EventLine:
       type: object
       description: "One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed."
@@ -5865,6 +5892,7 @@ components:
           type: array
           items: { type: object, required: [title, url], properties: { title: { type: string }, url: { type: string } } }
         readOn: { type: string, format: date, description: "The day the sources were read." }
+        notice: { type: [string, 'null'], description: "A change the publisher has announced and not yet published, with both days." }
     ObligationDraft:
       type: object
       required: [key, title]

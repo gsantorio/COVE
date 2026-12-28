@@ -1,0 +1,493 @@
+{
+ "invalid_server_strings": [
+  {
+   "server_string": "missing.example.test",
+   "error_message": "made up"
+  }
+ ],
+ "server_scan_results": [
+  {
+   "uuid": "00000000-0000-4000-8000-000000000443",
+   "server_location": {
+    "hostname": "shop.example.test",
+    "port": 443,
+    "connection_type": "DIRECT",
+    "ip_address": "192.0.2.30",
+    "http_proxy_settings": null
+   },
+   "network_configuration": {
+    "tls_server_name_indication": "shop.example.test",
+    "tls_opportunistic_encryption": null,
+    "tls_client_auth_credentials": null,
+    "xmpp_to_hostname": null,
+    "smtp_ehlo_hostname": "ehlo.example.test",
+    "http_user_agent": null,
+    "network_timeout": 5,
+    "network_max_retries": 3
+   },
+   "connectivity_status": "COMPLETED",
+   "connectivity_error_trace": null,
+   "connectivity_result": {
+    "highest_tls_version_supported": "TLS_1_3",
+    "cipher_suite_supported": "TLS_AES_256_GCM_SHA384",
+    "client_auth_requirement": "DISABLED",
+    "supports_ecdh_key_exchange": true
+   },
+   "scan_status": "COMPLETED",
+   "scan_result": {
+    "certificate_info": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "hostname_used_for_server_name_indication": "shop.example.test",
+      "certificate_deployments": [
+       {
+        "received_certificate_chain": [
+         {
+          "as_pem": "-----BEGIN CERTIFICATE-----\nMIIDMTCCAZmgAwIBAgICEAEwDQYJKoZIhvcNAQELBQAwPzEfMB0GA1UECgwWU3lu\ndGhldGljIGV4YW1wbGUgb25seTEcMBoGA1UEAwwTU3ludGhldGljIEJ1bmRsZSBD\nQTAeFw0yNjEyMjQwMzQ4MDJaFw0yOTAzMjgwMzQ4MDJaMD8xHzAdBgNVBAoMFlN5\nbnRoZXRpYyBleGFtcGxlIG9ubHkxHDAaBgNVBAMME2J1bmRsZS5leGFtcGxlLnRl\nc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATo7t4vAna9g0mjz8Ef4zODmbjz\nfeNSQoKY18K+/yNL3eM5LqgQZIvI3CTlRL5M7ek4UIopUaJk6q85aeM35VpIo4GB\nMH8wPQYDVR0RBDYwNIITYnVuZGxlLmV4YW1wbGUudGVzdIIXd3d3LmJ1bmRsZS5l\neGFtcGxlLnRlc3SHBMAAAiwwHQYDVR0OBBYEFJJiwl8PlVnvVGIS65BBdEPVjwEe\nMB8GA1UdIwQYMBaAFCsoxqTONXJwZZJ0++CGCvk7gV43MA0GCSqGSIb3DQEBCwUA\nA4IBgQANdGiy+H5FGbYG3uBWufYQLnGwrnCsI8lXyqUwG5hQ5TkDn3cbBPU7Wowt\nNc/GAhbwszeSHkg3+rM+jcF8TQxBJOFY9H7qO+3BLOIIJYOj7/So/kwJUsCx4lAC\nujuzyP+DGD+9765qxFOP1+1VDrD5f05sIhnj4wQksUcg7xg8Vs+PSzC6kMuXW8r4\npBOW8EbEO9O4DZFAgrzPO/3Oehb0wmHl9dTFGO0SzEZ+pY8Qxk9nulhFdNSz9ZGo\n0BJTS3c5JklBt3cW5j8XkeqZlUBsNub+MbO0hp2ZKhHCJp4mUepaq554+KdP1Xce\noIK3GDJrCsf4FtV2Y81OxJfyYjioTQ4HbMa+trITJC/Eg+ALkm7Hx/lDLs51/4DR\nIFSqEtBThczC61sh3THCDRTV9pZO1qoJBLHu45UBk1L+426eQPnCmM9dyWtyNbxS\nzABoQ5mgZr1mhC7GrTa5k0jIGFcD98zHqtT9kcrEVEexuu6REdmgBclCvWVvzook\nE1RlYvA=\n-----END CERTIFICATE-----"
+         },
+         {
+          "as_pem": "-----BEGIN CERTIFICATE-----\nMIIEXzCCAsegAwIBAgIUbo1VWql44D4xnaGDMpjxlTZ3eWkwDQYJKoZIhvcNAQEL\nBQAwPzEfMB0GA1UECgwWU3ludGhldGljIGV4YW1wbGUgb25seTEcMBoGA1UEAwwT\nU3ludGhldGljIEJ1bmRsZSBDQTAeFw0yNjEyMjQwMzQ4MDJaFw0zNjEyMjEwMzQ4\nMDJaMD8xHzAdBgNVBAoMFlN5bnRoZXRpYyBleGFtcGxlIG9ubHkxHDAaBgNVBAMM\nE1N5bnRoZXRpYyBCdW5kbGUgQ0EwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGK\nAoIBgQDANoeVPG0OhqyzwNjIzDEhEV7sdOk1bi8NkQoiOBb+utdmXJN26CjBdQdb\nNPqc10t2+++/TziDU/TlOGqLV7qURdON5eI6ZANA6i9hIxnvQ/KUN4Kh3v+DKGra\nUb0jtFG5tEiBPJnecWsgVENbf34f5HPXvERHvV+JTR93enL0a2Uz8siqSAecQoZI\nUvCrbdku5FVmme/SE2aerIKTCpxGkZrxTrtNVW4Qan6koHEV6qulQoF0IMePAlyh\nj4jbIS64ZICsWb5JnPdKLYn+Gu/y+XTgOpT0467qL7jU5Mjf+f2JoT4nyvyJjlR3\niKFPI8X95wExk2tLpSte4utS6A1IGrRemPMbb7FCPyLBiCDK76FkABwf5Lp+Oz0O\nyXNMmOnCSTt3t5uheWtPhm8XRLpFvMvRUf4DKVqSR9IeLPiyXqKQCm0VeFDtCvIx\nmUwIpjAE4oN/dd/jhTYgOdQxbKqPF61gkEftnXNCczJ8UlfcOSvLpgrzt6OrixSE\nYq6lI8ECAwEAAaNTMFEwHQYDVR0OBBYEFCsoxqTONXJwZZJ0++CGCvk7gV43MB8G\nA1UdIwQYMBaAFCsoxqTONXJwZZJ0++CGCvk7gV43MA8GA1UdEwEB/wQFMAMBAf8w\nDQYJKoZIhvcNAQELBQADggGBAL4kCq6ERqcjNuzMm9S8vkkxfaPAiPpX5lihLObd\nVzYM4KdX4CLZrkTWPGMAod/XI9Y3gT7L9Q4xnl40Prt6G6hJZiOiDZq2qPJl/vHw\nmXswl0UB6DVNpmziVsqreYcdJf4DrU2B3WicuxJuLv6xbVl1zITtPtXDwTFGCesi\nI8lvewP1uXyM708Vnu4KQ1vFGmOt+oLU2MZimESUC+pdgY4BN/DCYx9ELnHtSZGA\nze2I5aRGjA5kcmJGx6AU1NPcnPf75tOh0HsklPpMFSftDT0Paiafl7Cp7Fyvnvv4\nbqa3KR0YyoDNiNJgDyltW7TQHOD1DvF5KrAMMFxQwxs16tOkm8RDhTvVGRzEaLVd\nEAMgX3kc57T+2zQxowtRiYXz7/61qVCYPkfrDmBIFgXoLxcJ8yy2TQFvtNMAY03w\n3l+dOcc+sklhGTVFqfDev9YnAuD+IkM1kKMp9MKRQd/vPdeLdH/Kiq71CH2SK6mS\nXtw2SdlM4yB/1+7SG5do3Jv3nA==\n-----END CERTIFICATE-----"
+         }
+        ],
+        "leaf_certificate_has_must_staple_extension": false
+       }
+      ]
+     }
+    },
+    "ssl_2_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_2_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "ssl_3_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_3_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_1_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_1",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_2_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_2",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_3_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_3",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "supported_groups": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "supported_post_quantum_groups": [
+       "X25519MLKEM768"
+      ],
+      "rejected_post_quantum_groups": [
+       "SecP256r1MLKEM768",
+       "SecP384r1MLKEM1024",
+       "MLKEM512",
+       "MLKEM768",
+       "MLKEM1024",
+       "curveSM2MLKEM768"
+      ],
+      "supported_elliptic_curve_groups": [
+       "prime256v1",
+       "X25519"
+      ],
+      "rejected_elliptic_curve_groups": [
+       "secp384r1",
+       "secp521r1",
+       "X448"
+      ],
+      "supported_finite_field_dh_groups": [],
+      "rejected_finite_field_dh_groups": [
+       "ffdhe2048",
+       "ffdhe3072"
+      ]
+     }
+    },
+    "heartbleed": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "is_vulnerable_to_heartbleed": false
+     }
+    }
+   }
+  },
+  {
+   "uuid": "00000000-0000-4000-8000-000000000025",
+   "server_location": {
+    "hostname": "mail.example.test",
+    "port": 25,
+    "connection_type": "DIRECT",
+    "ip_address": "10.20.0.40",
+    "http_proxy_settings": null
+   },
+   "network_configuration": {
+    "tls_server_name_indication": "mail.example.test",
+    "tls_opportunistic_encryption": "SMTP",
+    "tls_client_auth_credentials": null,
+    "xmpp_to_hostname": null,
+    "smtp_ehlo_hostname": "ehlo.example.test",
+    "http_user_agent": null,
+    "network_timeout": 5,
+    "network_max_retries": 3
+   },
+   "connectivity_status": "COMPLETED",
+   "connectivity_error_trace": null,
+   "connectivity_result": {
+    "highest_tls_version_supported": "TLS_1_3",
+    "cipher_suite_supported": "TLS_AES_256_GCM_SHA384",
+    "client_auth_requirement": "DISABLED",
+    "supports_ecdh_key_exchange": true
+   },
+   "scan_status": "COMPLETED",
+   "scan_result": {
+    "certificate_info": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "hostname_used_for_server_name_indication": "mail.example.test",
+      "certificate_deployments": [
+       {
+        "received_certificate_chain": [
+         {
+          "as_pem": "-----BEGIN CERTIFICATE-----\nMIIDMTCCAZmgAwIBAgICEAEwDQYJKoZIhvcNAQELBQAwPzEfMB0GA1UECgwWU3lu\ndGhldGljIGV4YW1wbGUgb25seTEcMBoGA1UEAwwTU3ludGhldGljIEJ1bmRsZSBD\nQTAeFw0yNjEyMjQwMzQ4MDJaFw0yOTAzMjgwMzQ4MDJaMD8xHzAdBgNVBAoMFlN5\nbnRoZXRpYyBleGFtcGxlIG9ubHkxHDAaBgNVBAMME2J1bmRsZS5leGFtcGxlLnRl\nc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATo7t4vAna9g0mjz8Ef4zODmbjz\nfeNSQoKY18K+/yNL3eM5LqgQZIvI3CTlRL5M7ek4UIopUaJk6q85aeM35VpIo4GB\nMH8wPQYDVR0RBDYwNIITYnVuZGxlLmV4YW1wbGUudGVzdIIXd3d3LmJ1bmRsZS5l\neGFtcGxlLnRlc3SHBMAAAiwwHQYDVR0OBBYEFJJiwl8PlVnvVGIS65BBdEPVjwEe\nMB8GA1UdIwQYMBaAFCsoxqTONXJwZZJ0++CGCvk7gV43MA0GCSqGSIb3DQEBCwUA\nA4IBgQANdGiy+H5FGbYG3uBWufYQLnGwrnCsI8lXyqUwG5hQ5TkDn3cbBPU7Wowt\nNc/GAhbwszeSHkg3+rM+jcF8TQxBJOFY9H7qO+3BLOIIJYOj7/So/kwJUsCx4lAC\nujuzyP+DGD+9765qxFOP1+1VDrD5f05sIhnj4wQksUcg7xg8Vs+PSzC6kMuXW8r4\npBOW8EbEO9O4DZFAgrzPO/3Oehb0wmHl9dTFGO0SzEZ+pY8Qxk9nulhFdNSz9ZGo\n0BJTS3c5JklBt3cW5j8XkeqZlUBsNub+MbO0hp2ZKhHCJp4mUepaq554+KdP1Xce\noIK3GDJrCsf4FtV2Y81OxJfyYjioTQ4HbMa+trITJC/Eg+ALkm7Hx/lDLs51/4DR\nIFSqEtBThczC61sh3THCDRTV9pZO1qoJBLHu45UBk1L+426eQPnCmM9dyWtyNbxS\nzABoQ5mgZr1mhC7GrTa5k0jIGFcD98zHqtT9kcrEVEexuu6REdmgBclCvWVvzook\nE1RlYvA=\n-----END CERTIFICATE-----"
+         }
+        ],
+        "leaf_certificate_has_must_staple_extension": false
+       }
+      ]
+     }
+    },
+    "ssl_2_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_2_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "ssl_3_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_3_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_1_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_1",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_2_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_2",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_3_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_3",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "supported_groups": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "supported_post_quantum_groups": [],
+      "rejected_post_quantum_groups": [
+       "X25519MLKEM768",
+       "SecP256r1MLKEM768",
+       "SecP384r1MLKEM1024",
+       "MLKEM512",
+       "MLKEM768",
+       "MLKEM1024",
+       "curveSM2MLKEM768"
+      ],
+      "supported_elliptic_curve_groups": [
+       "prime256v1",
+       "X25519"
+      ],
+      "rejected_elliptic_curve_groups": [
+       "secp384r1",
+       "secp521r1",
+       "X448"
+      ],
+      "supported_finite_field_dh_groups": [],
+      "rejected_finite_field_dh_groups": [
+       "ffdhe2048",
+       "ffdhe3072"
+      ]
+     }
+    },
+    "heartbleed": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "is_vulnerable_to_heartbleed": false
+     }
+    }
+   }
+  },
+  {
+   "uuid": "00000000-0000-4000-8000-000000008443",
+   "server_location": {
+    "hostname": "old.example.test",
+    "port": 8443,
+    "connection_type": "DIRECT",
+    "ip_address": "10.20.0.32",
+    "http_proxy_settings": null
+   },
+   "network_configuration": {
+    "tls_server_name_indication": "old.example.test",
+    "tls_opportunistic_encryption": null,
+    "tls_client_auth_credentials": null,
+    "xmpp_to_hostname": null,
+    "smtp_ehlo_hostname": "ehlo.example.test",
+    "http_user_agent": null,
+    "network_timeout": 5,
+    "network_max_retries": 3
+   },
+   "connectivity_status": "COMPLETED",
+   "connectivity_error_trace": null,
+   "connectivity_result": {
+    "highest_tls_version_supported": "TLS_1_2",
+    "cipher_suite_supported": "TLS_AES_256_GCM_SHA384",
+    "client_auth_requirement": "DISABLED",
+    "supports_ecdh_key_exchange": true
+   },
+   "scan_status": "COMPLETED",
+   "scan_result": {
+    "certificate_info": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "hostname_used_for_server_name_indication": "old.example.test",
+      "certificate_deployments": [
+       {
+        "received_certificate_chain": [],
+        "leaf_certificate_has_must_staple_extension": false
+       }
+      ]
+     }
+    },
+    "ssl_2_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_2_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "ssl_3_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "SSL_3_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_0_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_0",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_1_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_1",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_2_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_2",
+      "is_tls_version_supported": true,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "tls_1_3_cipher_suites": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "tls_version_used": "TLS_1_3",
+      "is_tls_version_supported": false,
+      "accepted_cipher_suites": [],
+      "rejected_cipher_suites": []
+     }
+    },
+    "supported_groups": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "supported_post_quantum_groups": null,
+      "rejected_post_quantum_groups": null,
+      "supported_elliptic_curve_groups": [
+       "prime256v1"
+      ],
+      "rejected_elliptic_curve_groups": [
+       "secp384r1",
+       "secp521r1",
+       "X25519",
+       "X448"
+      ],
+      "supported_finite_field_dh_groups": [],
+      "rejected_finite_field_dh_groups": [
+       "ffdhe2048",
+       "ffdhe3072"
+      ]
+     }
+    },
+    "heartbleed": {
+     "status": "COMPLETED",
+     "error_reason": null,
+     "error_trace": null,
+     "result": {
+      "is_vulnerable_to_heartbleed": false
+     }
+    }
+   }
+  },
+  {
+   "uuid": "00000000-0000-4000-8000-000000000443",
+   "server_location": {
+    "hostname": "gone.example.test",
+    "port": 443,
+    "connection_type": "DIRECT",
+    "ip_address": "10.20.0.41",
+    "http_proxy_settings": null
+   },
+   "network_configuration": {
+    "tls_server_name_indication": "gone.example.test",
+    "tls_opportunistic_encryption": null,
+    "tls_client_auth_credentials": null,
+    "xmpp_to_hostname": null,
+    "smtp_ehlo_hostname": "ehlo.example.test",
+    "http_user_agent": null,
+    "network_timeout": 5,
+    "network_max_retries": 3
+   },
+   "connectivity_status": "ERROR",
+   "connectivity_error_trace": "made up",
+   "connectivity_result": null,
+   "scan_status": "ERROR_NO_CONNECTIVITY",
+   "scan_result": null
+  }
+ ],
+ "date_scans_started": "2026-12-01T09:59:00.000000Z",
+ "date_scans_completed": "2026-12-01T10:00:00.000000Z",
+ "sslyze_version": "7.0.0",
+ "sslyze_url": "https://github.com/nabla-c0d3/sslyze"
+}

@@ -20,12 +20,27 @@ public static partial class AlgorithmRegistry
     // https://www.iana.org/assignments/jose/web-signature-encryption-algorithms.csv. ML-DSA: RFC 9964 (Proposed Standard, May 2026).
     private static readonly Dictionary<string, string> JoseSignatures = new(StringComparer.Ordinal)
     {
-        ["RS256"] = "rsa_pkcs1_sha256", ["RS384"] = "rsa_pkcs1_sha384", ["RS512"] = "rsa_pkcs1_sha512", ["RS1"] = "rsa_pkcs1_sha1",
-        ["PS256"] = "rsa_pss_rsae_sha256", ["PS384"] = "rsa_pss_rsae_sha384", ["PS512"] = "rsa_pss_rsae_sha512",
-        ["ES256"] = "ecdsa_secp256r1_sha256", ["ES384"] = "ecdsa_secp384r1_sha384", ["ES512"] = "ecdsa_secp521r1_sha512", ["ES256K"] = "ecdsa-with-SHA256",
-        ["EdDSA"] = "EdDSA", ["Ed25519"] = "ed25519", ["Ed448"] = "ed448",
-        ["ML-DSA-44"] = "ML-DSA-44", ["ML-DSA-65"] = "ML-DSA-65", ["ML-DSA-87"] = "ML-DSA-87",
-        ["HS1"] = "HMAC-SHA1", ["HS256"] = "HMAC-SHA256", ["HS384"] = "HMAC-SHA384", ["HS512"] = "HMAC-SHA512",
+        ["RS256"] = "rsa_pkcs1_sha256",
+        ["RS384"] = "rsa_pkcs1_sha384",
+        ["RS512"] = "rsa_pkcs1_sha512",
+        ["RS1"] = "rsa_pkcs1_sha1",
+        ["PS256"] = "rsa_pss_rsae_sha256",
+        ["PS384"] = "rsa_pss_rsae_sha384",
+        ["PS512"] = "rsa_pss_rsae_sha512",
+        ["ES256"] = "ecdsa_secp256r1_sha256",
+        ["ES384"] = "ecdsa_secp384r1_sha384",
+        ["ES512"] = "ecdsa_secp521r1_sha512",
+        ["ES256K"] = "ecdsa-with-SHA256",
+        ["EdDSA"] = "EdDSA",
+        ["Ed25519"] = "ed25519",
+        ["Ed448"] = "ed448",
+        ["ML-DSA-44"] = "ML-DSA-44",
+        ["ML-DSA-65"] = "ML-DSA-65",
+        ["ML-DSA-87"] = "ML-DSA-87",
+        ["HS1"] = "HMAC-SHA1",
+        ["HS256"] = "HMAC-SHA256",
+        ["HS384"] = "HMAC-SHA384",
+        ["HS512"] = "HMAC-SHA512",
     };
 
     /// <summary>RSA key transport, and the elliptic-curve agreements of ECDH-ES and HPKE.</summary>
@@ -76,8 +91,12 @@ public static partial class AlgorithmRegistry
     // https://www.iana.org/assignments/ds-rr-types (last updated 2026-01-13)
     private static readonly Dictionary<int, (string Name, Weak? Weak)> DsDigests = new()
     {
-        [1] = ("SHA-1", OldDigest("RFC 9905")), [2] = ("SHA-256", null), [3] = ("GOST R 34.11-94", OldDigest("RFC 9906")),
-        [4] = ("SHA-384", null), [5] = ("GOST R 34.11-2012", null), [6] = ("SM3", null),
+        [1] = ("SHA-1", OldDigest("RFC 9905")),
+        [2] = ("SHA-256", null),
+        [3] = ("GOST R 34.11-94", OldDigest("RFC 9906")),
+        [4] = ("SHA-384", null),
+        [5] = ("GOST R 34.11-2012", null),
+        [6] = ("SM3", null),
     };
 
     /// <summary>A DNSSEC algorithm by the mnemonic a zone file may write in place of its number. Null when IANA lists none of that name.</summary>

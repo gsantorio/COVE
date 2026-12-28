@@ -65,3 +65,7 @@ SAML metadata, an OpenID configuration, its key set and the DNSSEC records of `e
 ## `cmdb/`
 
 `table-api-export.json` is what `tools/export/cmdb-export.sh` wrote from an invented Table API answer. It shows the shape of the output, not a real instance.
+
+## `tls-tools/`
+
+Results of testssl.sh (flat and structured) and of sslyze 7 for servers under `example.test`, all made up: no tool ran. The shape follows the sources of the tools, see [`docs/connectors/tls-test-tools.md`](../docs/connectors/tls-test-tools.md). The certificates are those of `certificates/bundle.crt`. `python3 fixtures/tls-tools/generate.py` writes them, and `check.sh` compares.

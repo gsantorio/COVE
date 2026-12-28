@@ -7,7 +7,8 @@ import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.t
 import { inDays, NOW, PAYROLL, spoken, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
 import { FINDINGS } from './code.ts';
 import { storedProtection } from './stored.ts';
-import { assetId, INSTALLED, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
+import { assetId, INSTALLED, openServers, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
+import { takesFor } from './takes.ts';
 
 type S = components['schemas'];
 
@@ -464,8 +465,48 @@ const setsDate = ({ kind, product, release, leadDays, supplier, targetRelease, e
     ? `A change to ${product} ${release} takes ${leadDays} days' notice.`
     : `${supplier} promises release ${targetRelease} of ${product} for ${spoken(earliestDate ?? '')}.`;
 
+/** As Blockers of the server: what each server takes, joined with what the suppliers hold up. */
+function blockers(items: S['SupplierWait'][], more: boolean): Pick<S['SuppliersWaiting'], 'blockers' | 'notKnown'> {
+  const { open, untested } = openServers(more);
+  const known = [PAYROLL, TIMEKEEPING];
+  const service = (name: string) => ({ id: known.find((one) => one.name === name)?.id ?? systemId(name), name });
+  const servers = open.map(({ asset, system }) => ({ system: service(system), takes: takesFor(asset, 'negative', true) }));
+  const waits = [
+    ...items.flatMap(({ supplier, products }) => products.flatMap(({ services }) => services.map((one) => ({ kind: 'supplier' as const, name: supplier, one, takes: null })))),
+    ...servers.map(({ system, takes }) => ({ kind: takes?.basis[0]?.product === 'OpenSSL' ? ('library' as const) : ('product' as const), name: takes?.basis[0]?.product ?? '', one: system, takes })),
+  ];
+  const others = (id: string, name: string) => [
+    ...new Set([
+      ...waits.filter((wait) => wait.one.id === id && wait.name !== name).map((wait) => wait.name || 'a server address, and nothing on record says what it needs'),
+      ...untested.filter((system) => service(system).id === id).map(() => 'a server address without a current test'),
+    ]),
+  ];
+  const named = [...new Map(waits.filter(({ name }) => name).map((wait) => [wait.name, wait])).values()];
+  const ranked = named.map(({ kind, name }): S['Blocker'] => {
+    const mine = waits.filter((wait) => wait.name === name);
+    const systems = [...new Map(mine.map(({ one }) => [one.id, one])).values()];
+    return {
+      kind,
+      name,
+      addresses: mine.filter(({ takes }) => takes).length,
+      steps: mine.flatMap(({ takes }) =>
+        takes?.step ? [{ verdict: takes.verdict as S['Blocker']['steps'][number]['verdict'], step: takes.step, addresses: 1 }] : [],
+      ),
+      frees: systems.filter(({ id }) => others(id, name).length === 0),
+      alsoHeld: systems.map((one) => ({ ...one, by: others(one.id, name) })).filter(({ by }) => by.length > 0),
+    };
+  });
+  const unknown = servers.filter(({ takes }) => takes?.verdict === 'notKnown');
+  return {
+    blockers: ranked.sort(
+      (a, b) => b.frees.length - a.frees.length || b.addresses - a.addresses || b.alsoHeld.length - a.alsoHeld.length || a.name.localeCompare(b.name),
+    ),
+    notKnown: { addresses: unknown.length, services: unknown.map(({ system }) => system) },
+  };
+}
+
 /** As SupplierWaits and SupplierRequest of the server. */
-function waiting(west: boolean): S['SuppliersWaiting'] {
+function waiting(west: boolean, more: boolean): S['SuppliersWaiting'] {
   const limits = west ? [PAYROLL, TIMEKEEPING].flatMap(({ id }) => constraints(id)) : [];
   const items = STATEMENTS.flatMap((said): S['SupplierWait'][] => {
     const holds = limits.filter(({ id }) => id === said.id);
@@ -536,6 +577,7 @@ function waiting(west: boolean): S['SuppliersWaiting'] {
     asOf: TODAY,
     items,
     total: items.length,
+    ...(west ? blockers(items, more) : { blockers: [], notKnown: { addresses: 0, services: [] } }),
     withoutService: 0,
     purchaseClause: [
       'Products bought after [date] must support ML-KEM (FIPS 203) for key exchange and ML-DSA (FIPS 204) for signatures, on by default or by a documented setting.',
@@ -1024,7 +1066,7 @@ const READS: Record<string, Permission> = {
 };
 
 /** Answers gate G3 routes. Undefined means the route belongs to someone else. */
-export function createG3() {
+export function createG3(more = false) {
   const states = new Map<string, State>();
 
   return async function handle(context: G2Context): Promise<Response | undefined> {
@@ -1069,7 +1111,7 @@ export function createG3() {
 
     switch (resource) {
       case 'suppliers': {
-        if (id === 'waiting') return json(waiting(state.west));
+        if (id === 'waiting') return json(waiting(state.west, more));
         if (write && child === 'follow-up') {
           const said = STATEMENTS.find((statement) => statement.id === id);
           if (!said || !state.west) return missing();
@@ -1077,7 +1119,7 @@ export function createG3() {
           if (day && day < TODAY) return invalid('invalid_date', 'The follow-up date must be today or later.');
           if (said.followUpDate !== text('was')) return stale();
           said.followUpDate = day;
-          return json(waiting(state.west));
+          return json(waiting(state.west, more));
         }
         const wanted = (params.get('search') ?? '').toLowerCase();
         const items = west(STATEMENTS).filter(({ supplier, product }) => `${supplier}\n${product}`.toLowerCase().includes(wanted));
@@ -1292,6 +1334,7 @@ export function createG3() {
           key: entry.key,
           title: entry.title,
           description: [
+            ...('notice' in entry ? [entry.notice] : []),
             `${entry.when ? `${entry.when}. ` : ''}${entry.summary}`,
             `Applies to: ${entry.appliesTo}.`,
             `Shown by: ${entry.proof.map(({ text }) => text).join('; ')}.`,

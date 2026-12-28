@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { scheduleQuery, siteHeader, slipQuery } from '../api/queries';
@@ -24,7 +25,7 @@ import { StatusBadge } from '../components/status';
 import { ActionButton, Badge, Definition, Notice, type Tone } from '../components/ui';
 import { can } from '../lib/access';
 import { formatDayOf, label, plural } from '../lib/format';
-import { useScope, useUrlState } from '../lib/scope';
+import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List } from './Inventory';
 
 type S = Schemas;
@@ -182,6 +183,8 @@ const titleOf = (all: Milestone[], key: string) => all.find((row) => row.key ===
 
 /** Everything the chart leaves out, in one table for all kinds of work. Closed until somebody asks for it. */
 function AllDates({ rows, all, onOpen }: { rows: Milestone[]; all: Milestone[]; onOpen: (key: string) => void }) {
+  const { me } = useScope();
+  const scoped = useScopedLink();
   const columns: Column<Milestone>[] = [
     {
       header: 'Milestone',
@@ -211,6 +214,13 @@ function AllDates({ rows, all, onOpen }: { rows: Milestone[]; all: Milestone[]; 
       <summary>Owners, forecasts and what sets each date</summary>
       <div className="mt-3">
         <DataTable name="Milestones table" columns={columns} rows={rows} rowKey={(row) => row.id} />
+        {can(me, 'detail.read') && (
+          <p className="mt-2">
+            <Link className="link" to={scoped('/boms')}>
+              What holds up work, by what each fix frees
+            </Link>
+          </p>
+        )}
       </div>
     </details>
   );

@@ -14,8 +14,9 @@ public sealed record ObligationSource(string Title, string Url);
 /// <param name="Force">requirement or recommendation.</param>
 /// <param name="Date">The day by which, or from which, it has to be met. Null when the source states no day; <paramref name="When"/> then says what it does state.</param>
 /// <param name="ReadOn">When COVE's makers read the sources.</param>
+/// <param name="Notice">A dated line about a change that the publisher announced and has not published. It says nothing about what will change.</param>
 public sealed record LibraryObligation(string Key, string Title, string Issuer, string Force, string AppliesTo, DateOnly? Date, string? When, string Summary,
-    IReadOnlyList<ObligationProof> Proof, IReadOnlyList<ObligationSource> Sources, DateOnly ReadOn);
+    IReadOnlyList<ObligationProof> Proof, IReadOnlyList<ObligationSource> Sources, DateOnly ReadOn, string? Notice = null);
 
 public sealed record ObligationLibraryDto(int Version, DateOnly PreparedOn, IReadOnlyList<LibraryObligation> Items);
 
@@ -43,6 +44,7 @@ public static class ObligationLibrary
     /// <summary>What a site gets. Who it applies to, what proves it, the sources and the day they were read go along in the description.</summary>
     public static ObligationDraft DraftOf(LibraryObligation o) => new(o.Key, o.Title,
         string.Join("\n", [
+            .. o.Notice is null ? Array.Empty<string>() : [o.Notice],
             $"{(o.When is null ? "" : o.When + ". ")}{o.Summary}",
             $"Applies to: {o.AppliesTo}.",
             $"Shown by: {string.Join("; ", o.Proof.Select(p => p.Text))}.",

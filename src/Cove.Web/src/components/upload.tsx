@@ -5,7 +5,7 @@ import { siteHeader } from '../api/queries';
 import { applicationOf } from './applications';
 import { CsvFields, csvManifest, asksAbout } from './csvOptions';
 import { Refusal } from './forms';
-import { IdentityFields, identityManifest, isIdentity } from './identityOptions';
+import { IdentityFields, identityManifest, isIdentity, savedAt } from './identityOptions';
 import { ImportProgress } from './ImportProgress';
 import { ActionButton, Notice } from './ui';
 
@@ -96,7 +96,9 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
             ? csvManifest(source.adapterKind, file.name, entered)
             : isIdentity(source.adapterKind)
               ? identityManifest(entered, file)
-              : undefined;
+              : source.adapterKind === 'tls.test-tools'
+                ? { options: { testedAt: savedAt(file) } }
+                : undefined;
           if (typeof more === 'string') {
             setProblem(more);
             return;

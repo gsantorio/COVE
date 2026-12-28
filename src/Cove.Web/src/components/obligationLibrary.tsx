@@ -60,6 +60,7 @@ function Row({ entry }: { entry: Entry }) {
       <div className="text-xs text-muted">
         {entry.date ? formatDayOf(entry.date) : entry.when}, {entry.issuer}
       </div>
+      {entry.notice && <p className="mt-1 text-xs text-warn">{entry.notice}</p>}
       <details className="mt-1 text-xs">
         <summary aria-label={`Details of ${entry.title}`}>Details</summary>
         <div className="mt-1 space-y-1">

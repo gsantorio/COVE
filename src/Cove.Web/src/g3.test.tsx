@@ -803,6 +803,8 @@ describe('the obligation library', () => {
     expect(entry).toHaveTextContent('Jan 2, 2030, U.S. Office of Management and Budget');
     expect(entry).toHaveTextContent('Read on Dec 27.');
     expect(within(entry).getByRole('link', { name: 'OMB Memorandum M-26-15', hidden: true })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/www\.whitehouse\.gov\//));
+    // A timeline its publisher will replace says so without being opened, and nothing else does.
+    expect(within(panel).getAllByText(/^NIST announced on December 3, 2026 that it will revise this timeline/)).toHaveLength(2);
     await user.click(within(entry).getByRole('button', { name: 'Add Support TLS 1.3' }));
     await waitFor(() => expect(within(entry).getByRole('status')).toHaveTextContent('Added'));
     // The draft is in the list behind the panel, before the obligation that already counts.

@@ -209,8 +209,17 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
     {
         static object Call(int n, string address, string service, string group) => new
         {
-            eventVersion = "1.11", eventTime = $"2026-12-08T{n:00}:05:00Z", eventSource = service + ".amazonaws.com", eventName = "Read", awsRegion = "us-west-2", sourceIPAddress = address, userAgent = "aws-cli/2.40.1 os/linux", eventID = $"strict-{service}-{n}",
-            eventType = "AwsApiCall", eventCategory = "Management", tlsDetails = new { tlsVersion = "TLSv1.3", cipherSuite = "TLS_AES_128_GCM_SHA256", clientProvidedHostHeader = service + ".us-west-2.amazonaws.com", keyExchange = group },
+            eventVersion = "1.11",
+            eventTime = $"2026-12-08T{n:00}:05:00Z",
+            eventSource = service + ".amazonaws.com",
+            eventName = "Read",
+            awsRegion = "us-west-2",
+            sourceIPAddress = address,
+            userAgent = "aws-cli/2.40.1 os/linux",
+            eventID = $"strict-{service}-{n}",
+            eventType = "AwsApiCall",
+            eventCategory = "Management",
+            tlsDetails = new { tlsVersion = "TLSv1.3", cipherSuite = "TLS_AES_128_GCM_SHA256", clientProvidedHostHeader = service + ".us-west-2.amazonaws.com", keyExchange = group },
         };
         static string Trail(params object[] calls) => JsonSerializer.Serialize(new { Records = calls });
         // On the other site the second client did use it. That belongs to the other site.
@@ -259,9 +268,11 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         await ConnectAsync("behind-inventory", "cmdb.snapshot");
         await SendAsync("behind-inventory", Cmdb(), complete: true);
         await ConnectAsync("behind-cloudtrail", "aws.cloudtrail");
-        // An account number of this test's own: the key lists of another test name the fixture's, in key ARNs, where it belongs.
+        // An account number and a marker of this test's own: the key lists of another test name the fixture's account in key ARNs, where it
+        // belongs, and other tests leave their own "planted" names. The search below is of the whole database, in any letter case.
         const string Account = "777788889999";
-        var fixture = File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures/cloudtrail/cloudtrail.json")).Replace("111122223333", Account, StringComparison.Ordinal);
+        const string Marker = "SOWN7731CT";
+        var fixture = File.ReadAllText(Path.Combine(fx.RepoRoot, "fixtures/cloudtrail/cloudtrail.json")).Replace("111122223333", Account, StringComparison.Ordinal).Replace("PLANTED", Marker, StringComparison.Ordinal);
         var run = await SendAsync("behind-cloudtrail", fixture, expect: "partial");
         // Eight calls: one repeated within its hour, one that a service of AWS made.
         Assert.Equal((6, 1, 1), (Number(run.GetProperty("counts"), "accepted"), Number(run.GetProperty("counts"), "duplicate"), Number(run.GetProperty("counts"), "rejected")));
@@ -280,7 +291,7 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         Assert.DoesNotContain("cloudtrail:", (await _all.GetAsync(Site, "/api/v1/matches?status=open&limit=200")).GetRawText(), StringComparison.Ordinal);
 
         // Every table of the database as text, and every file: nothing of who made the calls stays.
-        Assert.Contains("PLANTED", fixture, StringComparison.Ordinal);
+        Assert.Contains(Marker, fixture, StringComparison.Ordinal);
         await using var connection = new Npgsql.NpgsqlConnection(fx.AdminConnectionString);
         await connection.OpenAsync();
         var tables = new List<string>();
@@ -300,9 +311,9 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
             return holding;
         }
         Assert.NotEmpty(await HoldingAsync("kms.us-west-2.amazonaws.com"));
-        Assert.Empty(await HoldingAsync("PLANTED"));
+        Assert.Empty(await HoldingAsync(Marker));
         Assert.Contains(Account, fixture, StringComparison.Ordinal);
         Assert.Empty(await HoldingAsync(Account));
-        Assert.DoesNotContain(Directory.GetFiles(fx.Options.EvidenceStore.DirectoryPath!, "*", SearchOption.AllDirectories), path => File.ReadAllText(path).Contains("PLANTED", StringComparison.Ordinal));
+        Assert.DoesNotContain(Directory.GetFiles(fx.Options.EvidenceStore.DirectoryPath!, "*", SearchOption.AllDirectories), path => File.ReadAllText(path).Contains(Marker, StringComparison.OrdinalIgnoreCase));
     }
 }

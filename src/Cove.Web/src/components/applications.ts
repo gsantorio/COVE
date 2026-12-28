@@ -169,6 +169,47 @@ export const APPLICATIONS: Application[] = [
     ],
   },
   {
+    id: 'tls-test-tools',
+    name: 'testssl.sh and sslyze',
+    brings: 'Servers you tested yourself with one of these tools',
+    icon: 'Globe',
+    group: 'network',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'tls.test-tools',
+        title: 'Send the result file',
+        text: 'For servers that a diver cannot reach, or that you test with one of these tools already. You run the tool and upload its JSON file.',
+        guide: {
+          who: 'Whoever may test the servers.',
+          needs: [
+            'testssl.sh 3.2 or newer, or sslyze 7 or newer. sslyze 6 does not test for quantum-safe groups, so its servers show as not tested.',
+            'Permission to test each server.',
+          ],
+          steps: [
+            {
+              text: 'Test with testssl.sh. List more servers in a file, one on each line, and give it with --file in place of the name.',
+              linux: 'testssl.sh --protocols --fs --server-defaults --jsonfile-pretty results.json www.example.test:443',
+            },
+            {
+              text: 'Or test with sslyze.',
+              linux: 'sslyze --json_out=results.json www.example.test:443',
+              windows: 'sslyze.exe --json_out=results.json www.example.test:443',
+            },
+            'Do not give either tool a password. A file that holds one is refused.',
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            'Test and upload again after a change. The newer result counts.',
+          ],
+          reads:
+            'The versions of TLS, the key exchange groups the server took or refused, and its public certificates. Other checks in the file are counted and not read.',
+          proven: 'samples',
+        },
+      },
+    ],
+  },
+  {
     id: 'cipherazzi',
     name: 'Cipherazzi',
     brings: 'The encryption your computers’ traffic really used',

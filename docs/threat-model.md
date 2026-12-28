@@ -241,3 +241,8 @@ Not covered: nothing proves that the person's statement is true, and COVE does n
 - **XML.** A document type definition is refused, so no entity is expanded and no outside file is read. Size and depth are limited, and the whole file is checked before any part of it is built. Tests hold a file that expands and one that points outside.
 - **Key material.** A key set with one private or shared part is refused whole, as are private keys in SAML or DNS files. The search knows the forms it names, and is no proof that a file is clean.
 - **What the file says can be untrue.** The signature on SAML metadata is not checked, and nobody proves who saved a file. Everything stays `declared`, and none of it counts for a key exchange verdict.
+
+## Added with results of testssl.sh and sslyze (2026-12-27)
+- **A file somebody saved.** COVE starts no tool and connects to no server named in it. Nobody proves who ran the test or that the file was not edited, so each result names the tool, its version where the file states it, and that a person ran it.
+- **Passwords in a result.** testssl.sh writes its own command line into the structured file, and sslyze writes proxy settings. A file with `--basicauth`, a proxy password or a private key is refused whole. The search knows these places, and is no proof that a file is clean: a flat file does not hold the command.
+- **A better answer than the truth.** A missing line, a failed check, an unknown text and a run with `--ssl-native` count as not tested. Of several results for one name, the least good one counts.

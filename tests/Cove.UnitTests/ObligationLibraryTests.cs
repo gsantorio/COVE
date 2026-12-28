@@ -5,7 +5,7 @@ namespace Cove.UnitTests;
 
 public sealed class ObligationLibraryTests
 {
-    private static readonly string[] Pages = ["/systems", "/certificates", "/plan", "/reports"];
+    private static readonly string[] Pages = ["/systems", "/certificates", "/plan", "/reports", "/cboms", "/boms/suppliers"];
 
     [Fact]
     public void Every_entry_has_its_source_the_day_it_was_read_and_a_date_or_the_words_of_the_source()
@@ -32,6 +32,37 @@ public sealed class ObligationLibraryTests
     {
         foreach (var (key, words) in new[] { ("us-m-26-15-plan", "is our count"), ("nist-ir-8547-2030", "is our reading"), ("nist-ir-8547-2035", "is our reading"), ("pci-dss-12-3-3", "not read at the source") })
             Assert.Contains(words, ObligationLibrary.DraftOf(ObligationLibrary.Current.Items.Single(i => i.Key == key)).Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_rests_on_a_timeline_that_will_change_says_so_and_guesses_no_new_date()
+    {
+        const string said = "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026.";
+        foreach (var i in ObligationLibrary.Current.Items)
+        {
+            var rests = i.Sources.Any(s => s.Title == "NIST IR 8547");
+            Assert.Equal(rests ? said : null, i.Notice);
+            if (!rests) continue;
+            // The day goes along with the draft, and the statement it comes from is among the sources.
+            Assert.StartsWith(said, ObligationLibrary.DraftOf(i).Description, StringComparison.Ordinal);
+            Assert.Contains(i.Sources, s => s.Url.StartsWith("https://www.nist.gov/pqc/", StringComparison.Ordinal));
+        }
+        Assert.Equal(2, ObligationLibrary.Current.Items.Count(i => i.Notice is not null));
+        Assert.Equal(said, Cove.Data.Policy.PolicyTemplates.Find("nist-ir-8547")!.NotCovered[0]);
+    }
+
+    [Theory]
+    [InlineData("in-rbi", 4, "not an RBI rule")]
+    [InlineData("in-cert-in", 1, "calls it a recommendation")]
+    [InlineData("jp-cryptrec", 1, "A list to refer to, not a date")]
+    [InlineData("g7-ceg", 2, "no regulatory expectation")]
+    [InlineData("au-asd", 3, "A recommendation")]
+    public void A_book_that_is_no_rule_says_what_it_is(string prefix, int count, string words)
+    {
+        var entries = ObligationLibrary.Current.Items.Where(i => i.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(count, entries.Count);
+        Assert.All(entries, i => Assert.Equal("recommendation", i.Force));
+        Assert.All(entries, i => Assert.Contains(words, i.Summary, StringComparison.Ordinal));
     }
 
     [Fact]
