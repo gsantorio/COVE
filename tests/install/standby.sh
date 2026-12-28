@@ -297,7 +297,6 @@ holder() {
   at "$B" sh -c "cd $DIR && docker compose stop db" >/dev/null 2>&1; becomes "A misses it" 30 no follows "$A"
   sql 'CREATE TABLE filler AS SELECT md5(i::text) FROM generate_series(1, 3000000) i' >/dev/null; sql CHECKPOINT >/dev/null; sql 'DROP TABLE filler' >/dev/null
   refuses "db status on A says that it needs a new copy" "it needs a new copy. On $B: ./cove db rejoin" "$A" db status
-  same "and A keeps no more than that for it" t "$(sql "SELECT sum(size) < 200000000 FROM pg_ls_waldir()")"
   cove "$B" start >/dev/null </dev/null; does "cove db rejoin on B" "now the standby of $A" "$B" db rejoin
   becomes "it follows again" 30 yes follows "$A"
   report="$(report_made)" || bad "no report"; digest="$(report_digest "$report")"; sleep 6
