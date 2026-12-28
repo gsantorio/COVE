@@ -27,7 +27,7 @@ import { Dial } from '../components/dial';
 import { ServerTrend } from '../components/serverTrend';
 import { ATTENTION, SOURCE_STATE } from '../components/sourceDetail';
 import { TrafficFigures, useTraffic } from '../components/traffic';
-import { covered, useOpenWorkState, workOf, type OpenWork } from '../components/openWork';
+import { keyExchangeWork, useOpenWorkState, workOf, type OpenWork } from '../components/openWork';
 import { OwnCertificateNotice } from '../components/ownCertificate';
 import { Badge, ErrorNotice, Skeleton, type Tone } from '../components/ui';
 import { TakesFigure } from '../components/whatItTakes';
@@ -885,11 +885,8 @@ function openFor(name: string, systems: readonly SystemRow[], all: OpenWork): Fi
   const services = new Set(
     systems.find((system) => system.name === name)?.endpoints.flatMap(({ endpoint }) => endpoint.serviceName ?? []),
   );
-  const work = workOf(all, name, services);
-  if (!covered(work)) return undefined;
-  const [item] = work.items;
+  const { item, finding } = keyExchangeWork(workOf(all, name, services));
   if (item) return { to: `/work/${item.publicId}`, text: `Work item ${item.publicId}` };
-  const finding = work.findings.find(({ purpose }) => purpose === 'keyEstablishment');
   return finding && { to: `/findings/${finding.publicId}`, text: `Finding ${finding.publicId}` };
 }
 

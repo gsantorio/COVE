@@ -57,9 +57,22 @@ export function workOf(all: OpenWork, system: string, services: ReadonlySet<stri
 const servicesOf = (row: SystemRow) =>
   new Set(row.endpoints.flatMap(({ endpoint }) => (endpoint.serviceName ? [endpoint.serviceName] : [])));
 
+/**
+ * The work on a server's key exchange: started from the system itself, or for a finding about key exchange. Work on
+ * its certificate or its TLS versions leaves key exchange as it is.
+ */
+export function keyExchangeWork({ findings, items }: OpenWork) {
+  const about = findings.filter(({ purpose }) => purpose === 'keyEstablishment');
+  const ids = new Set(about.map(({ id }) => id));
+  const item = items.find((candidate) => candidate.findings.length === 0 || candidate.findings.some(({ id }) => ids.has(id)));
+  return { item, finding: about[0] };
+}
+
 /** Whether the change of a server's key exchange is already in someone's hands. */
-export const covered = ({ findings, items }: OpenWork) =>
-  items.length > 0 || findings.some(({ purpose }) => purpose === 'keyEstablishment');
+export const covered = (work: OpenWork) => {
+  const { item, finding } = keyExchangeWork(work);
+  return item !== undefined || finding !== undefined;
+};
 
 const who = (name: string | null | undefined, due: string | null) =>
   `${name ?? 'Not assigned'}${due ? `, due ${formatDayOf(due)}` : ''}`;
