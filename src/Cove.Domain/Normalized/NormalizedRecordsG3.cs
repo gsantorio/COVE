@@ -38,7 +38,9 @@ public static class FactSubjects
     public const string Role = "role";
     /// <summary>A sign-in provider, a service or a domain as its own file names it. Never in an owner template, so not in <see cref="All"/>.</summary>
     public const string Identity = "identity";
-    public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role];
+    /// <summary>A key in a key service that nothing ties to a system. Its subject key is the ID the service gives it.</summary>
+    public const string Key = "key";
+    public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role, Key];
 }
 
 /// <summary>Kinds of fact and the attributes each one may carry. An attribute that is not listed is refused, not stored.</summary>
@@ -83,9 +85,13 @@ public static class FactKinds
     /// <summary><c>items</c> is a JSON list of <see cref="IdentityItem"/>.</summary>
     public static readonly IReadOnlyList<string> IdentityAttributes = ["origin", "name", "items"];
 
-    /// <summary>What a connector may state: the attributes of an owner template, or those of a sign-in file.</summary>
-    public static IReadOnlyList<string>? Permitted(string kind) => kind == IdentitySignatures ? IdentityAttributes : Attributes.GetValueOrDefault(kind);
+    /// <summary>What a connector may state: the attributes of an owner template or of an export of another product, or those of a sign-in file.</summary>
+    public static IReadOnlyList<string>? Permitted(string kind) => kind == IdentitySignatures ? IdentityAttributes : All.GetValueOrDefault(kind);
 
+    /// <summary>A key as its key service lists it: what it is and never the key. Subject: key, or the system its tag names. No owner template has it.</summary>
+    public const string CryptographicKey = "cryptographicKey";
+
+    /// <summary>The kinds an owner template can state.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy",
@@ -110,6 +116,15 @@ public static class FactKinds
         [VpnTunnel] = ["tunnelName", "localGateway", "remoteGateway", "ikeVersion", "keyExchange", "additionalKeyExchanges", "authentication", "encryption", "integrity",
             "usesPresharedKey", "postQuantumPresharedKey", "lifetimeSeconds"],
     };
+
+    /// <summary>The kinds that only an export of another product brings.</summary>
+    private static readonly Dictionary<string, IReadOnlyList<string>> Imported = new(StringComparer.Ordinal)
+    {
+        [CryptographicKey] = ["provider", "keyId", "keyName", "keySpec", "usage", "state", "createdAt", "rotation", "nextRotationAt", "protection", "inHsm"],
+    };
+
+    /// <summary>Every kind there can be, with its attributes.</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> All = Attributes.Concat(Imported).ToDictionary(StringComparer.Ordinal);
 
     public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);
 

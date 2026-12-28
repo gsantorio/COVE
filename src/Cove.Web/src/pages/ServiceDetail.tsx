@@ -12,6 +12,7 @@ import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplor
 import { Identity } from '../components/identity';
 import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
+import { StoredProtection } from '../components/storedProtection';
 import { RemoveDiscovered } from '../components/discovered';
 import { IdentitySignatures } from '../components/identitySignatures';
 import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
@@ -152,6 +153,8 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
           </ol>
         )}
       </section>
+
+      {can(me, 'detail.read') && <StoredProtection serviceId={data.id} />}
 
       <section aria-labelledby="gaps" className="section">
         <h2 id="gaps">What is not known yet</h2>

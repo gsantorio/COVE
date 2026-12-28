@@ -104,6 +104,7 @@ These have no one-call route. Send the file to be checked, wait for `previewed`,
 | `openssh.sshd-journal` | Lines of `journalctl -o json`. See [sshd.md](sshd.md) |
 | `x509.certificate-bundle` | PEM or DER |
 | `strongswan.swanctl` | Text, as in [vpn.md](vpn.md) |
+| `cloud.key-list` | JSON, as in [key-lists.md](key-lists.md) |
 | `cmdb.snapshot` | JSON, or one CSV file per table with the options in [cmdb.md](cmdb.md) |
 
     file=ssl.log   # or certificates.pem, or cmdb.json

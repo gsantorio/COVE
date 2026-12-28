@@ -9,6 +9,7 @@ import { shareNoun } from '../components/crypto';
 import { FigureRow, QueryView, StatusCounts } from '../components/data';
 import { FindingsTable } from '../components/FindingsTable';
 import { FreshnessBanner, SourceLines } from '../components/freshness';
+import { StoredFigures } from '../components/storedProtection';
 import { ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can } from '../lib/access';
 import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
@@ -44,6 +45,7 @@ function Figures() {
 }
 
 function Summary({ data }: { data: Schemas['Readiness'] }) {
+  const { me } = useScope();
   const scoped = useScopedLink();
   // The metric counts flows matched to an in-scope service, so its rows are the matched ones.
   const rows: FilterLink = (filter) => scoped('/observations', { match: 'matched', direction: 'outbound', ...filter });
@@ -69,6 +71,7 @@ function Summary({ data }: { data: Schemas['Readiness'] }) {
         <Coverage />
       </div>
       <Breakdown />
+      {can(me, 'plan.read') && <StoredFigures />}
 
       <Findings />
       <ServicesNeedingAction data={data} />

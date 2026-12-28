@@ -26,6 +26,7 @@ export const ORIGINS: Record<S['CbomOrigin'], string> = {
   code: 'Found in its code',
   supplier: 'Declared by a supplier',
   identity: 'Stated in a sign-in or domain file',
+  stated: 'Stated by an owner or listed by a key service',
 };
 /** The same for one asset. An inventory can name a certificate on a server that nobody has seen in use. */
 export const originOf = ({ origin, evidenceState }: Asset) =>
@@ -37,6 +38,7 @@ export const LEFT_OUT: Record<S['CbomOrigin'], string> = {
   code: 'Assets from code reviews are left out: your role does not include code reviews.',
   supplier: 'Assets that suppliers declared are left out: your role does not include suppliers.',
   identity: 'Sign-in and domain files are left out: your role does not include them.',
+  stated: 'What owners stated is left out: your role does not include it.',
 };
 
 const ASSET_TYPES: Record<Asset['assetType'], string> = {
@@ -68,10 +70,14 @@ export const nameOf = ({ name, version }: Pick<S['Cbom'], 'name' | 'version'>) =
 /** Under "Made from what was seen": what else is in the list, or that nothing was seen. */
 export function alsoFrom(origins: readonly S['CbomOrigin'][]): string | undefined {
   const [code, supplier, identity] = [origins.includes('code'), origins.includes('supplier'), origins.includes('identity')];
-  if (!code && !supplier && !identity) return undefined;
   const all = [code && 'its code', supplier && 'its suppliers', identity && 'its sign-in and domain files'].filter(Boolean);
-  const others = all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and ');
-  const what = `what ${others} ${supplier || identity ? 'declare' : 'declares'}`;
+  const declared = all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and ');
+  const others = [
+    declared && `what ${declared} ${supplier || identity ? 'declare' : 'declares'}`,
+    origins.includes('stated') && 'what its owners state',
+  ].filter(Boolean);
+  if (others.length === 0) return undefined;
+  const what = others.join(' and ');
   return origins.includes('observed') ? `And ${what}` : `Nothing seen in this time window, only ${what}`;
 }
 

@@ -1,0 +1,176 @@
+{
+    "Keys": [
+        {
+            "KeyId": "1111abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/1111abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "2222abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/2222abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "3333abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/3333abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "4444abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/4444abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "5555abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/5555abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "6666abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/6666abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "KeyId": "7777abcd-12ab-34cd-56ef-1234567890ab",
+            "KeyArn": "arn:aws:kms:us-west-2:111122223333:key/7777abcd-12ab-34cd-56ef-1234567890ab"
+        }
+    ]
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "1111abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/1111abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyState": "Enabled",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "SYMMETRIC_DEFAULT",
+        "KeySpec": "SYMMETRIC_DEFAULT",
+        "MultiRegion": false,
+        "CurrentKeyMaterialId": "0ffe1abd1a08215353c233d6e009613e95eec4253832a761af28ff37ac5a150c"
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "2222abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/2222abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "SIGN_VERIFY",
+        "KeyState": "Enabled",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "RSA_3072",
+        "KeySpec": "RSA_3072",
+        "MultiRegion": false
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "3333abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/3333abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "SIGN_VERIFY",
+        "KeyState": "Enabled",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "ML_DSA_65",
+        "KeySpec": "ML_DSA_65",
+        "MultiRegion": false
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "4444abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/4444abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": false,
+        "Description": "Made up",
+        "KeyUsage": "KEY_AGREEMENT",
+        "KeyState": "PendingDeletion",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "ECC_NIST_P384",
+        "KeySpec": "ECC_NIST_P384",
+        "MultiRegion": false
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "5555abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/5555abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyState": "Enabled",
+        "Origin": "AWS_CLOUDHSM",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "SYMMETRIC_DEFAULT",
+        "KeySpec": "SYMMETRIC_DEFAULT",
+        "MultiRegion": false,
+        "CurrentKeyMaterialId": "c1f330d0aff31c1c87403f1e4347bcc21aff7c179908723535f2b31723702525"
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "6666abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/6666abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "ENCAPSULATE_DECAPSULATE",
+        "KeyState": "Enabled",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "ML_KEM_1024",
+        "KeySpec": "ML_KEM_1024",
+        "MultiRegion": false
+    }
+}
+{
+    "KeyMetadata": {
+        "AWSAccountId": "111122223333",
+        "KeyId": "7777abcd-12ab-34cd-56ef-1234567890ab",
+        "Arn": "arn:aws:kms:us-west-2:111122223333:key/7777abcd-12ab-34cd-56ef-1234567890ab",
+        "CreationDate": "2025-03-04T10:15:30.123000+00:00",
+        "Enabled": true,
+        "Description": "Made up",
+        "KeyUsage": "SIGN_VERIFY",
+        "KeyState": "Enabled",
+        "Origin": "AWS_KMS",
+        "KeyManager": "CUSTOMER",
+        "CustomerMasterKeySpec": "ML_DSA_99",
+        "KeySpec": "ML_DSA_99",
+        "MultiRegion": false
+    }
+}
+{
+    "KeyId": "arn:aws:kms:us-west-2:111122223333:key/1111abcd-12ab-34cd-56ef-1234567890ab",
+    "KeyRotationEnabled": true,
+    "RotationPeriodInDays": 365,
+    "NextRotationDate": "2027-03-04T10:15:30.123000+00:00"
+}
+{
+    "KeyId": "5555abcd-12ab-34cd-56ef-1234567890ab",
+    "KeyRotationEnabled": false
+}
+{
+    "Aliases": [
+        {
+            "AliasName": "alias/payroll-ledger",
+            "AliasArn": "arn:aws:kms:us-west-2:111122223333:alias/payroll-ledger",
+            "TargetKeyId": "1111abcd-12ab-34cd-56ef-1234567890ab"
+        },
+        {
+            "AliasName": "alias/aws/unused",
+            "AliasArn": "arn:aws:kms:us-west-2:111122223333:alias/aws/unused"
+        }
+    ]
+}

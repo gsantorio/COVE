@@ -271,7 +271,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
     {
         var page = await cboms.ListAsync(rights, w, null, null, null, ct);
         int Of(string kind) => page.Items.Count(c => c.Kind == kind);
-        static string Known(string origin) => origin switch { CbomOrigin.Observed => "seen", CbomOrigin.Code => "code", CbomOrigin.Identity => "sign-in or domain file", _ => "supplier" };
+        static string Known(string origin) => origin switch { CbomOrigin.Observed => "seen", CbomOrigin.Code => "code", CbomOrigin.Identity => "sign-in or domain file", CbomOrigin.Stated => "stated by an owner or listed by a key service", _ => "supplier" };
         counts["cboms"] = new
         {
             page.Total,

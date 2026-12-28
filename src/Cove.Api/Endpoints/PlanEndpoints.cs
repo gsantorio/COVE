@@ -31,11 +31,11 @@ public static class PlanEndpoints
         });
 
         // ---------- Facts ----------
-        api.MapGet("/facts/kinds", () => Results.Ok(FactKinds.Attributes.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => new { kind = k.Key, attributes = k.Value }))).Require(Permissions.ReadDetail);
+        api.MapGet("/facts/kinds", () => Results.Ok(FactKinds.All.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => new { kind = k.Key, attributes = k.Value }))).Require(Permissions.ReadDetail);
         api.MapGet("/facts", async (HttpContext http, PlanningQueries q, CancellationToken ct) =>
         {
             var kind = Common.Bounded(http.Request.Query["kind"], 40);
-            if (kind is not null && !FactKinds.IsKnown(kind)) return Problems.Invalid(http, "unknown_kind", "This fact kind is not known.");
+            if (kind is not null && !FactKinds.All.ContainsKey(kind)) return Problems.Invalid(http, "unknown_kind", "This fact kind is not known.");
             return Results.Ok(List(await q.FactsAsync(new FactFilter(kind, Common.Bounded(http.Request.Query["subjectType"], 20), Common.Bounded(http.Request.Query["subjectKey"], 300), Common.Bounded(http.Request.Query["product"], 200),
                 Id(http, "serviceId"), Id(http, "systemId"), Id(http, "assetId"), http.Request.Query["unresolved"] == "true"), 2000, ct)));
         }).Require(Permissions.ReadDetail);
@@ -48,6 +48,13 @@ public static class PlanEndpoints
         api.MapGet("/exposure", async (HttpContext http, PlanningQueries q, TimeProvider clock, CancellationToken ct) =>
             !Common.TryTime(http.Request.Query["knownAt"], out var knownAt) ? Problems.Invalid(http, "invalid_time", "knownAt must be an ISO 8601 timestamp with an explicit offset or Z.")
                 : Results.Ok(await q.ExposureAsync(Day(http, "asOf") ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), knownAt?.ToUniversalTime(), ct, http.Access().Has(Permissions.ReadDetail)))).Require(Permissions.ReadPlan);
+        // Numbers for everybody who reads the plan; the statements and keys themselves only for a role that sees single records.
+        api.MapGet("/stored-protection", async (HttpContext http, Data.Queries.StoredProtectionQueries q, CancellationToken ct) =>
+        {
+            var given = http.Request.Query["serviceId"];
+            if (given.Count > 0 && Id(http, "serviceId") is null) return Problems.Invalid(http, "invalid_id", "serviceId must be a UUID.");
+            return await q.ReadAsync(Id(http, "serviceId"), Names(http), ct) is { } found ? Results.Ok(found) : Problems.NotFound(http);
+        }).Require(Permissions.ReadPlan);
         // One date for the site and no names, so people who read the plan may see it. The site comes from the session, as everywhere.
         api.MapGet("/threat-date", async (PlanningQueries q, CancellationToken ct) => Results.Ok(await q.ThreatDatesAsync(ct))).Require(Permissions.ReadPlan);
         api.MapPut("/threat-date", async (ThreatDateChange body, PlanningService plan, PlanningQueries q, CancellationToken ct) =>

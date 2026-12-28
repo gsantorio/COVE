@@ -20,6 +20,7 @@ fixtures/vpn/check.sh
 fixtures/identity/check.sh
 fixtures/cloudtrail/check.sh
 fixtures/sshd/check.sh
+fixtures/key-lists/check.sh
 echo "== alert rules";        python3 deploy/observability/check_alerts.py
 echo "== secret scan";        tools/secret-scan.sh
 echo "verify: ok"

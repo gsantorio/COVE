@@ -239,6 +239,7 @@ const LABELS: Record<string, string> = {
   trainingAttendance: 'Training attendance',
   roleAssignment: 'Role assignment',
   vpnTunnel: 'VPN tunnel',
+  cryptographicKey: 'Key in a key service',
   serviceSegment: 'Path step',
   organization: 'Organization',
   sensitivityEndDate: 'Sensitivity end date',

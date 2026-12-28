@@ -565,6 +565,13 @@ export const lifecycleQuery = (site: string) =>
     queryFn: ({ signal }) => unwrap(api.GET('/lifecycle', { params: { header: siteHeader(site) }, signal })),
   });
 
+export const storedProtectionQuery = (site: string, serviceId?: string) =>
+  queryOptions({
+    queryKey: ['site', site, 'stored-protection', serviceId],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/stored-protection', { params: { header: siteHeader(site), query: { serviceId } }, signal })),
+  });
+
 /** `asOf` is the day a fix would start; `knownAt` the instant whose threat date applies. */
 export const exposureQuery = (site: string, asOf?: string, knownAt?: string) =>
   queryOptions({

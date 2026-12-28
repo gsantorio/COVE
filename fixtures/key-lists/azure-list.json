@@ -1,0 +1,61 @@
+[
+    {
+        "attributes": {
+            "created": "2024-06-01T08:00:00+00:00",
+            "enabled": true,
+            "expires": null,
+            "exportable": false,
+            "hsmPlatform": "2",
+            "keySize": null,
+            "notBefore": null,
+            "recoverableDays": 90,
+            "recoveryLevel": "Recoverable",
+            "updated": "2024-06-01T08:00:00+00:00"
+        },
+        "kid": "https://example-west.vault.example.test/keys/payroll-backup",
+        "managed": null,
+        "name": "payroll-backup",
+        "releasePolicy": null,
+        "tags": {
+            "cove-system": "Payroll"
+        }
+    },
+    {
+        "attributes": {
+            "created": "2024-06-01T08:00:00+00:00",
+            "enabled": true,
+            "expires": null,
+            "exportable": false,
+            "hsmPlatform": "2",
+            "keySize": null,
+            "notBefore": null,
+            "recoverableDays": 90,
+            "recoveryLevel": "Recoverable",
+            "updated": "2024-06-01T08:00:00+00:00"
+        },
+        "kid": "https://example-west.vault.example.test/keys/code-signing",
+        "managed": null,
+        "name": "code-signing",
+        "releasePolicy": null,
+        "tags": null
+    },
+    {
+        "attributes": {
+            "created": "2024-06-01T08:00:00+00:00",
+            "enabled": true,
+            "expires": null,
+            "exportable": false,
+            "hsmPlatform": "2",
+            "keySize": null,
+            "notBefore": null,
+            "recoverableDays": 90,
+            "recoveryLevel": "Recoverable",
+            "updated": "2024-06-01T08:00:00+00:00"
+        },
+        "kid": "https://example-west.vault.example.test/keys/only-listed",
+        "managed": null,
+        "name": "only-listed",
+        "releasePolicy": null,
+        "tags": null
+    }
+]

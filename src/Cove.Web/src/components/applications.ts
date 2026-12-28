@@ -51,7 +51,7 @@ export type Way = { id: string; title: string; text: string; guide: Guide; offer
 
 export const GROUPS = {
   network: 'Networks and traffic',
-  certificates: 'Certificates',
+  certificates: 'Certificates and keys',
   inventory: 'Inventory and ownership',
   software: 'Software and suppliers',
 } as const;
@@ -87,6 +87,22 @@ const certificateFiles = (id: string, who: string, where: Step[], needs: string[
     steps: [...where, 'Connect here and give the connection a name.', UPLOAD, AGAIN],
     reads:
       'Public certificate details only: names, issuer, dates, key and signature algorithm. A file that holds a private key is refused whole, and nothing from it is kept.',
+    proven: 'samples',
+  },
+});
+
+const keyList = (who: string, where: Step[], needs: string[]): Way => ({
+  id: 'keys',
+  type: 'files',
+  adapterKind: 'cloud.key-list',
+  title: 'Send its list of keys',
+  text: 'Export what the service says about each key and upload it to see which keys are not quantum-safe.',
+  guide: {
+    who,
+    needs: [...needs, 'One file at a time, up to 16 MiB.'],
+    steps: [...where, 'Connect here and give the connection a name.', UPLOAD, AGAIN],
+    reads:
+      'Name or ID, type, size or curve, purpose, state, creation date, rotation and whether an HSM holds it. Never the key: a file that holds a private or secret key is refused whole.',
     proven: 'samples',
   },
 });
@@ -660,6 +676,80 @@ export const APPLICATIONS: Application[] = [
     ],
   },
   {
+    id: 'aws-kms',
+    name: 'AWS Key Management Service',
+    brings: 'The type, state and rotation of your AWS keys',
+    icon: 'Cloud',
+    group: 'certificates',
+    ways: [
+      keyList(
+        'A cloud administrator.',
+        [
+          {
+            text: 'Save what one region says about its keys as one file.',
+            linux:
+              '{ aws kms list-keys --region REGION --output json; for id in $(aws kms list-keys --region REGION --query \'Keys[].KeyId\' --output text); do aws kms describe-key --region REGION --key-id "$id" --output json; aws kms get-key-rotation-status --region REGION --key-id "$id" --output json 2>/dev/null; done; aws kms list-aliases --region REGION --output json; } > aws-keys-REGION.json',
+            windows:
+              '& { aws kms list-keys --region REGION --output json; (aws kms list-keys --region REGION --query "Keys[].KeyId" --output text) -split "\\s+" | ForEach-Object { aws kms describe-key --region REGION --key-id $_ --output json; aws kms get-key-rotation-status --region REGION --key-id $_ --output json 2>$null }; aws kms list-aliases --region REGION --output json } | Set-Content -Encoding utf8 aws-keys-REGION.json',
+          },
+          'Do this again for every region you use, and in every account.',
+          'To tie a key to a system, write its ARN as keyReference in the owner template storageProtection.',
+        ],
+        [
+          'The AWS command line, signed in to an account that may run kms:ListKeys, kms:DescribeKey, kms:GetKeyRotationStatus and kms:ListAliases.',
+        ],
+      ),
+    ],
+  },
+  {
+    id: 'azure-keys',
+    name: 'Azure Key Vault keys',
+    brings: 'The type and state of the keys in your vaults',
+    icon: 'Cloud',
+    group: 'certificates',
+    ways: [
+      keyList(
+        'A cloud administrator.',
+        [
+          {
+            text: 'Save what one vault says about its keys as one file. The list alone does not name their types, so each key is shown too.',
+            linux:
+              '{ az keyvault key list --vault-name VAULT --output json; for name in $(az keyvault key list --vault-name VAULT --query "[].name" -o tsv); do az keyvault key show --vault-name VAULT --name "$name" --output json; done; } > VAULT-keys.json',
+            windows:
+              '& { az keyvault key list --vault-name VAULT --output json; az keyvault key list --vault-name VAULT --query "[].name" -o tsv | ForEach-Object { az keyvault key show --vault-name VAULT --name $_ --output json } } | Set-Content -Encoding utf8 VAULT-keys.json',
+          },
+          'Do this again for every vault.',
+          'To tie a key to a system, give it the tag cove-system with the name of the system.',
+        ],
+        ['The Azure command line, signed in to an account that may list and get keys in the vault.'],
+      ),
+    ],
+  },
+  {
+    id: 'google-kms',
+    name: 'Google Cloud KMS',
+    brings: 'The type, state and rotation of your Google Cloud keys',
+    icon: 'Cloud',
+    group: 'certificates',
+    ways: [
+      keyList(
+        'A cloud administrator.',
+        [
+          {
+            text: 'Save the keys of every key ring in one location as one file.',
+            linux:
+              "for ring in $(gcloud kms keyrings list --location=LOCATION --format='value(name)'); do gcloud kms keys list --keyring=\"$ring\" --location=LOCATION --format=json; done > google-keys-LOCATION.json",
+            windows:
+              "gcloud kms keyrings list --location=LOCATION --format='value(name)' | ForEach-Object { gcloud kms keys list --keyring=$_ --location=LOCATION --format=json } | Set-Content -Encoding utf8 google-keys-LOCATION.json",
+          },
+          'Do this again for every location and project you use.',
+          'To tie a key to a system, give it the label cove-system with the name of the system. Google allows only lowercase letters, digits, dashes and underscores there. For another name, use keyReference in the owner template storageProtection.',
+        ],
+        ['The gcloud command line, signed in to an account that may list key rings and keys.'],
+      ),
+    ],
+  },
+  {
     id: 'kubernetes',
     name: 'Kubernetes',
     brings: 'The certificates your clusters serve',
@@ -1112,8 +1202,8 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
           'Owner template signingTrust with the purpose software, firmware or update. A CycloneDX file can list the algorithms a product declares.',
       },
       {
-        name: 'Keys in cloud key services and hardware security modules',
-        gap: 'Azure Key Vault and AWS exports bring in certificates, but no keys.',
+        name: 'Keys in hardware security modules and other key services',
+        gap: 'Key lists of AWS, Azure and Google Cloud can be uploaded. No connection reads a hardware security module or another key service.',
         today:
           'Owner template storageProtection: the name of the key, the module that holds it and the algorithm. Never the key.',
       },

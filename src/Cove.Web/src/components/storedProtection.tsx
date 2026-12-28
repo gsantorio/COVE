@@ -1,0 +1,226 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import type { Schemas } from '../api/client';
+import { storedProtectionQuery } from '../api/queries';
+import { formatCount, formatDayOf, label, plural } from '../lib/format';
+import { useScope, useScopedLink } from '../lib/scope';
+import { DataTable, QueryView, type Column } from './data';
+import { Badge, Notice, type Tone } from './ui';
+
+type S = Schemas;
+type Item = S['StoredItem'];
+
+const RESULTS: Record<S['StoredResult'], { text: string; tone: Tone }> = {
+  notQuantumSafe: { text: 'Not quantum-safe', tone: 'warn' },
+  weakToday: { text: 'Weak today', tone: 'warn' },
+  notKnown: { text: 'Not known', tone: 'unknown' },
+  quantumSafe: { text: 'Quantum-safe', tone: 'good' },
+};
+const KINDS = [
+  { kind: 'storage', text: 'Stored data' },
+  { kind: 'signing', text: 'Signers' },
+  { kind: 'keys', text: 'Keys in key services' },
+] as const;
+const PARTS: Record<S['StoredPart']['part'], string> = {
+  cipher: 'Data',
+  keyWrapping: 'Its key',
+  signature: 'Signature',
+  trustAnchor: 'Trust anchor',
+  key: 'Type',
+};
+const PROVIDERS: Record<S['StoredKey']['provider'], string> = {
+  aws: 'AWS KMS',
+  azure: 'Azure Key Vault',
+  google: 'Google Cloud KMS',
+};
+
+type Row = { text: string; count: S['StoredCount'] };
+const COUNTS: Column<Row>[] = [
+  { header: 'What', cell: ({ text }) => <span className="font-medium">{text}</span> },
+  ...(Object.keys(RESULTS) as S['StoredResult'][]).map(
+    (result): Column<Row> => ({
+      header: RESULTS[result].text,
+      kind: 'number',
+      cell: ({ count }) => formatCount(count[result]),
+    }),
+  ),
+];
+
+function Counts({ summary }: { summary: S['StoredSummary'] }) {
+  const rows = KINDS.map(({ kind, text }) => ({ text, count: summary[kind] })).filter(({ count }) => count.total > 0);
+  return (
+    <DataTable
+      name="Stored data, signing and keys by result"
+      columns={COUNTS}
+      rows={rows}
+      rowKey={({ text }) => text}
+    />
+  );
+}
+
+/** What the numbers alone do not say. */
+function Notes({ summary }: { summary: S['StoredSummary'] }) {
+  const { secretAfterThreat, anchorsFixed, keysNotPlaced, systemsNotStated } = summary;
+  const notes = [
+    secretAfterThreat > 0 &&
+      `${plural(secretAfterThreat, 'data set')} not quantum-safe must stay secret past the threat date.`,
+    anchorsFixed > 0 &&
+      `${plural(anchorsFixed, 'signer')} not quantum-safe ${anchorsFixed === 1 ? 'has' : 'have'} a trust anchor that cannot be updated.`,
+    keysNotPlaced > 0 && `${plural(keysNotPlaced, 'key')} not tied to a system.`,
+    !!systemsNotStated && `${plural(systemsNotStated, 'system')} without a statement about stored data: not known.`,
+  ].filter((note) => note !== false);
+  return notes.length === 0 ? null : (
+    <ul className="list-disc space-y-0.5 pl-5">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  );
+}
+
+const hasAny = ({ storage, signing, keys }: S['StoredSummary']) => storage.total + signing.total + keys.total > 0;
+
+/** For All figures: the numbers and the way to the rows behind them. */
+export function StoredFigures() {
+  const { site } = useScope();
+  const scoped = useScopedLink();
+  const query = useQuery(storedProtectionQuery(site));
+  return (
+    <section aria-labelledby="stored" className="section">
+      <h2 id="stored">Stored data, signing and keys</h2>
+      <QueryView query={query} subject="stored data">
+        {({ summary }) => (
+          <div className="space-y-3">
+            {hasAny(summary) ? <Counts summary={summary} /> : <p className="text-muted">Not known: nobody stated it yet.</p>}
+            <Notes summary={summary} />
+            <Link className="link" to={scoped('/inventory/exposure')}>
+              See them in Exposure
+            </Link>
+          </div>
+        )}
+      </QueryView>
+    </section>
+  );
+}
+
+function What({ item }: { item: Item }) {
+  const { kind, key, name, about } = item;
+  const detail =
+    kind === 'key' && key
+      ? [PROVIDERS[key.provider], key.state && label(key.state), key.inHsm && 'in an HSM']
+      : [about && label(about)];
+  return (
+    <>
+      <div className="font-medium">{name ?? (kind === 'storage' ? 'Data set not stated' : 'No name')}</div>
+      <div className="text-xs text-muted">{detail.filter(Boolean).join(', ')}</div>
+    </>
+  );
+}
+
+function Parts({ item }: { item: Item }) {
+  return (
+    <ul className="space-y-1">
+      {item.parts.map(({ part, stated, result, reason }) => (
+        <li key={part}>
+          {PARTS[part]}: {stated ?? 'not stated'} <Badge tone={RESULTS[result].tone}>{RESULTS[result].text}</Badge>
+          {/* "Not stated" and "Quantum-safe" need no more words. */}
+          {stated !== null && result !== 'quantumSafe' && <div className="text-xs text-muted">{reason}</div>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const rotationText = ({ rotation }: S['StoredKey']) =>
+  rotation === null
+    ? 'Rotation not known'
+    : rotation === 'off'
+      ? 'No automatic rotation'
+      : rotation === 'on'
+        ? 'Rotates automatically'
+        : `Rotates every ${plural(Number(rotation), 'day')}`;
+
+function Change({ item }: { item: Item }) {
+  const { kind, key, protectUntil, secretAfterThreat, anchorUpdatable, updatePath, result } = item;
+  if (kind === 'key') return key && rotationText(key);
+  if (kind === 'storage')
+    return (
+      <>
+        {protectUntil ? `Secret until ${formatDayOf(protectUntil)}` : 'Secrecy date not stated'}
+        {secretAfterThreat && result !== 'quantumSafe' && (
+          <div className={result === 'notQuantumSafe' ? 'text-xs font-semibold text-bad' : 'text-xs text-muted'}>
+            Past the threat date
+          </div>
+        )}
+      </>
+    );
+  return (
+    <>
+      {anchorUpdatable === null
+        ? 'Not stated if the anchor can be updated'
+        : anchorUpdatable
+          ? 'Anchor can be updated'
+          : 'Anchor cannot be updated'}
+      {updatePath && <div className="text-xs text-muted">{updatePath}</div>}
+    </>
+  );
+}
+
+function Places({ item }: { item: Item }) {
+  if (item.places.length === 0) return <Badge tone="unknown">Not placed</Badge>;
+  return item.places.map(({ name, subjectType, systemId, serviceId, assetId }) => (
+    <div key={`${subjectType} ${name}`}>
+      {name}
+      {!systemId && !serviceId && !assetId && subjectType !== 'product' && (
+        <div className="text-xs text-warn">Not matched to the inventory</div>
+      )}
+    </div>
+  ));
+}
+
+const COLUMNS: Column<Item>[] = [
+  { header: 'What', kind: 'wrap', cell: (item) => <What item={item} /> },
+  { header: 'Belongs to', kind: 'wrap', cell: (item) => <Places item={item} /> },
+  { header: 'Protected with', kind: 'wrap', wide: true, cell: (item) => <Parts item={item} /> },
+  { header: 'Lifetime and change', kind: 'wrap', cell: (item) => <Change item={item} /> },
+];
+const HEADINGS: Record<Item['kind'], string> = { storage: 'Stored data', signing: 'Signers', key: 'Keys in key services' };
+const ORDER: Item['kind'][] = ['storage', 'signing', 'key'];
+
+/** Every statement and key with its result: of the site, or of one system with its `serviceId`. */
+export function StoredProtection({ serviceId }: { serviceId?: string }) {
+  const { site, asOf } = useScope();
+  const query = useQuery(storedProtectionQuery(site, serviceId));
+  return (
+    <section aria-labelledby="stored" className="section">
+      <h2 id="stored">{serviceId ? 'Stored data and signing' : 'Stored data, signing and keys'}</h2>
+      <QueryView query={query} subject="stored data">
+        {({ items, summary, detailHidden, cut, total }) =>
+          !hasAny(summary) ? (
+            <Notice title="Not known">
+              Nobody stated how data is stored or what signs software. Owners state it in a COVE template.
+            </Notice>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-muted">
+                Stated by owners or listed by key services, not seen in use.{asOf && ' These are today’s statements.'}
+              </p>
+              {!serviceId && <Counts summary={summary} />}
+              {!serviceId && <Notes summary={summary} />}
+              {!detailHidden && (
+                <DataTable
+                  name="Stored data and signing table"
+                  columns={serviceId ? COLUMNS.filter(({ header }) => header !== 'Belongs to') : COLUMNS}
+                  rows={ORDER.flatMap((kind) => items.filter((item) => item.kind === kind))}
+                  rowKey={(item) => item.id}
+                  group={{ of: (item) => item.kind, heading: (kind) => HEADINGS[kind as Item['kind']] }}
+                />
+              )}
+              {cut && <p className="text-muted">The first {formatCount(items.length)} of {formatCount(total)}, worst first.</p>}
+            </div>
+          )
+        }
+      </QueryView>
+    </section>
+  );
+}

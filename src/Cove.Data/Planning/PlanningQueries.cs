@@ -92,6 +92,8 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
     private static FactDto Dto(EvidenceFact f) => new(f.Id, f.FactKind, f.SubjectType, f.SubjectKey, f.Product, f.Release, Attributes(f.AttributesJson), f.ValidFrom, f.ValidTo, f.Reference, f.EvidenceState, f.ObservedAt,
         f.SystemId, f.ServiceId, f.ServiceSegmentId, f.AssetId, f.UnresolvedReason);
     private static DateOnly? Date(string? text) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+    /// <summary>The day data stops being secret: the date an owner stated, or so many years from the day the statement starts.</summary>
+    internal static DateOnly? SecretUntil(string? until, string? years, DateOnly? from, DateOnly asOf) => Date(until) ?? (Int(years) is { } n ? (from ?? asOf).AddYears(n) : null);
     private static int? Int(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
 
     // ---------- Facts ----------
@@ -250,7 +252,7 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
         var rows = (await KindAsync(FactKinds.DataLifetime, ct)).Select(f =>
         {
             string? A(string name) => f.Attributes.TryGetValue(name, out var v) ? v : null;
-            var until = Date(A("protectUntil")) ?? (Int(A("protectYears")) is { } years ? (f.ValidFrom ?? asOf).AddYears(years) : null);
+            var until = SecretUntil(A("protectUntil"), A("protectYears"), f.ValidFrom, asOf);
             var lead = Int(A("replacementLeadDays"));
             var path = A("exposedPath");
             var missing = new List<string>();

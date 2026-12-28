@@ -106,6 +106,22 @@ The last nine columns of `designation`, from `criticalFunction` on, fill the rep
 
 Missing inputs that planning needs are listed in the record's `Uncertainty`, for example `protectUntil: not stated`.
 
+## How storage and signing are judged
+
+Each algorithm gets the verdict it has everywhere else. The worst part decides the whole: not quantum-safe, weak today, not known, quantum-safe.
+
+| Kind | Judged apart |
+|---|---|
+| `storageProtection` | `encryptionAlgorithm`, the cipher on the data, and `wrappingMethod`, what protects its key. AES-256 holds. RSA or ECDH around its key does not |
+| `signingTrust` | `signatureAlgorithm` and `trustAnchorAlgorithm`. `anchorUpdatable` says whether that anchor can be updated |
+
+- An empty cell is "Not known", never safe. So is a text without an algorithm in it, and one that names a classical and a post-quantum algorithm without a known name for the two together.
+- `none` as `encryptionAlgorithm` means that the data is not encrypted. As `wrappingMethod` it says nothing.
+- Without a `wrappingMethod`, a `keyReference` that names a key of a [key list](key-lists.md) gives the type of that key.
+- `dataLifetime` with the same `dataSet` and system gives the day the data stops being secret, which is compared with the threat date.
+
+The result stands on the page of the system, on Exposure, in All figures as numbers, and in the cryptography list (CBOM) of the system as "Stated by an owner or listed by a key service".
+
 ## What is refused
 
 | Content | Result |

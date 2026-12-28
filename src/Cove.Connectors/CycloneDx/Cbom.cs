@@ -24,6 +24,8 @@ public static class CbomOrigin
     public const string Supplier = "supplier";
     /// <summary>Read from a sign-in or domain file that is about the system.</summary>
     public const string Identity = "identity";
+    /// <summary>An owner stated it, or a key service lists it. Nobody saw it in use.</summary>
+    public const string Stated = "stated";
 }
 
 /// <summary>What an asset is. <see cref="Key"/> is related-crypto-material in CycloneDX.</summary>
