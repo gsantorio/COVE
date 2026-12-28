@@ -1548,6 +1548,12 @@
             },
             "assuranceReviewer": {
               "$ref": "#/$defs/text"
+            },
+            "sunsetDate": {
+              "$ref": "#/$defs/date"
+            },
+            "approvedAlgorithms": {
+              "$ref": "#/$defs/text"
             }
           }
         }

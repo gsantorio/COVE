@@ -2412,6 +2412,22 @@ paths:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/ServiceConstraint' } }, total: { type: integer } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /services/{id}/agility:
+    get:
+      tags: [plan]
+      operationId: getServiceAgility
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). How the cryptography of this service can change, with every recorded fact that says so, and what the recorded validations of the cryptographic modules on its machines are worth. Not a score: the hardest fact gives the answer. Facts from code reviews need `code.read` too and are absent without it. The answer is worked out from current records; the window applies to scan results."
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Site' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { $ref: '#/components/parameters/AsOf' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceAgility' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /findings/{id}/priority-override:
     post:
       tags: [work]
@@ -5550,6 +5566,46 @@ components:
         reference: { type: [string, 'null'] }
         evidenceState: { $ref: '#/components/schemas/EvidenceState' }
         holdsUp: { type: boolean, description: "Whether the statement can delay a change." }
+    ServiceAgility:
+      type: object
+      required: [serviceId, verdict, facts, modules]
+      properties:
+        serviceId: { type: string, format: uuid }
+        verdict: { $ref: '#/components/schemas/AgilityVerdict' }
+        facts: { type: array, items: { $ref: '#/components/schemas/AgilityFact' }, description: "The facts that gave the verdict first. Empty when nothing is on record, and the verdict is then `notKnown`." }
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleValidation' }, description: "Recorded validations of products that inventory lists on machines of this service." }
+    AgilityVerdict: { type: string, enum: [configuration, release, equipment, notKnown], description: "What a change of cryptography needs. `notKnown` outranks `configuration`: a part nobody can judge is never covered by one that is easy to change." }
+    AgilityFact:
+      type: object
+      required: [verdict, kind, text, evidenceState, reference]
+      properties:
+        verdict: { $ref: '#/components/schemas/AgilityVerdict' }
+        kind: { type: string, enum: [changePath, productLifecycle, signingTrust, server, codeReview] }
+        text: { type: string }
+        evidenceState: { description: "Null for a reading of versions or of code.", oneOf: [{ $ref: '#/components/schemas/EvidenceState' }, { type: 'null' }] }
+        reference: { type: [string, 'null'] }
+    ModuleValidation:
+      type: object
+      required: [id, product, release, certificate, certificateUrl, standard, moduleName, moduleVersion, environment, mode, statusOnRecord, verdict, reason, postQuantum, checkedOn, reference, evidenceState, installed]
+      properties:
+        id: { type: string, format: uuid, description: "The statement." }
+        product: { type: string }
+        release: { type: [string, 'null'] }
+        certificate: { type: [string, 'null'] }
+        certificateUrl: { type: [string, 'null'], description: "The certificate's page at NIST, where `certificate` is a certificate number." }
+        standard: { type: [string, 'null'] }
+        moduleName: { type: [string, 'null'] }
+        moduleVersion: { type: [string, 'null'] }
+        environment: { type: [string, 'null'] }
+        mode: { type: [string, 'null'] }
+        statusOnRecord: { type: [string, 'null'], description: "As the person wrote it." }
+        verdict: { type: string, enum: [active, historical, revoked, notKnown], description: "By NIST's rules on the day of the request. A record about another release than the installed one is `notKnown`." }
+        reason: { type: string }
+        postQuantum: { type: [array, 'null'], items: { type: string, enum: [ML-KEM, ML-DSA, SLH-DSA] }, description: "The post-quantum algorithms the certificate lists, by the record. Null when the record states no algorithms." }
+        checkedOn: { type: [string, 'null'], format: date, description: "The day somebody last looked the certificate up." }
+        reference: { type: [string, 'null'] }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        installed: { type: array, items: { type: string }, description: "The releases that inventory lists on machines of the service." }
     TrackSummary:
       type: object
       required: [track, milestones, late, lastTargetDate, lastEarliestDate]

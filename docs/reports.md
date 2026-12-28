@@ -98,11 +98,12 @@ Each of these reports starts with what is missing, such as "Missing for 12 of 40
 | `protocolRegister` | PCI DSS 12.3.3, as a public page of the PCI Security Standards Council describes it. The standard itself was not read | The monitoring and the response plan the same requirement asks for |
 | `certificateRegister` | Delegated Regulation (EU) 2024/1774, Article 7(4), under DORA | Key stores and hardware modules that present no certificate |
 
-- The `inventory` table of `federalInventory` holds no system name and no address, because the memo asks for identifiers only. Do not submit the tables `systems` and `notJudged`: they hold names. `systems` says which reference is which system.
+- The `inventory` table of `federalInventory` holds no system name and no address, because the memo asks for identifiers only. Do not submit the tables `systems`, `modules` and `notJudged`: they hold names. `systems` says which reference is which system.
 - A reference such as `S-4F0C21A97B` is made from the ID of the system's service in the inventory, or of the system itself when it has no service. It stays the same from one report to the next, also when other systems are added or removed.
 - `certificateRegister` holds certificates seen by scans and in traffic. The column "Known from" says "Declared, not seen in use" where only an authority's export names the place.
 - A key length is empty when no evidence states it. It never comes from the hash in an algorithm's name.
 - The owner template `designation` carries the items no scan can see: `fismaId`, `fips199`, `hvaId`, `softwareType`, `softwareVendor`, `hosting`, `cloudProvider`, `dataTypes`, `criticalFunction` and `mission`.
+- `moduleCounts` and `modules` of `federalInventory` say what the recorded validations of cryptographic modules are worth. The memo does not ask for them. `agility` of `federalPlan` says what each system needs to change its cryptography, and which fact says so. Both: [how a system can change](operations/changing-cryptography.md).
 - `federalPlan` takes its figures from the same queries as `migrationPlan`.
 
 ## Metadata in every report

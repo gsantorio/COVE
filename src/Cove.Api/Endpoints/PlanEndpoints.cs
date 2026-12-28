@@ -2,6 +2,7 @@ using Cove.Api.Auth;
 using Cove.Data;
 using Cove.Data.Planning;
 using Cove.Data.Policy;
+using Cove.Data.Queries;
 using Cove.Domain.Normalized;
 using Cove.Domain.Planning;
 using Cove.Domain.Vocabulary;
@@ -110,6 +111,12 @@ public static class PlanEndpoints
         }).Require(Permissions.WritePlan);
         api.MapGet("/services/{id:guid}/responsibilities", async (Guid id, PlanningQueries q, CancellationToken ct) => Results.Ok(await q.SegmentResponsibilitiesAsync(id, ct))).Require(Permissions.ReadDetail);
         api.MapGet("/services/{id:guid}/constraints", async (Guid id, PlanningQueries q, CancellationToken ct) => Results.Ok(List(await q.ConstraintsAsync(id, ct)))).Require(Permissions.ReadDetail);
+        api.MapGet("/services/{id:guid}/agility", async (Guid id, HttpContext http, AgilityQueries q, TimeProvider clock, CancellationToken ct) =>
+        {
+            var w = Common.Window(http, clock);
+            if (w.Error is not null) return w.Error;
+            return (await q.ServicesAsync(id, w.Value!, http.Access().Has(Permissions.ReadCode), ct)).FirstOrDefault() is { } found ? Results.Ok(found) : throw WorkflowException.NotFound("Service");
+        }).Require(Permissions.ReadDetail);
 
         // ---------- Ordering overrides ----------
         api.MapPost("/findings/{id}/priority-override", async (string id, OverrideRequest body, PlanningService plan, Cove.Data.Queries.WorkQueries work, CancellationToken ct) =>

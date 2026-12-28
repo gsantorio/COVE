@@ -13,6 +13,9 @@ namespace Cove.Data.Planning;
 public sealed record ServiceConstraintDto(Guid Id, Guid ServiceId, string ServiceName, string Kind, string Product, string? Release, string LinkedBy, IReadOnlyList<string> Devices, string Summary,
     string? Function, string? Supplier, string? Response, string? TargetRelease, DateOnly? CommittedDate, int? LeadDays, DateOnly? EarliestDate, string? Reference, string EvidenceState, bool HoldsUp);
 
+/// <summary>A product that inventory lists on a device of a service.</summary>
+public sealed record InstalledProduct(Guid AssetId, string Device, string Product, string? Release);
+
 /// <summary>What is stated about one release of a product, before it is tied to a service.</summary>
 public sealed record ProductStatement(Guid Id, string Kind, string Product, string? Release, string Summary, string? Function, string? Supplier, string? Response, string? TargetRelease,
     DateOnly? CommittedDate, int? LeadDays, DateOnly? EarliestDate, string? Reference, string EvidenceState, bool HoldsUp)
@@ -97,19 +100,35 @@ public static class ServiceConstraints
         return [.. segments.SelectMany(s => new[] { s.TargetAssetId, s.InitiatorAssetId }).Where(a => a != null).Select(a => a!.Value), .. members];
     }
 
-    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, DateOnly today, CancellationToken ct) => await LoadAsync(db, await StatementsAsync(db, today, ct), ct);
+    /// <summary>Whether a statement about a product and release may be about this one. A release nobody stated rules nothing out.</summary>
+    internal static bool IsAbout(string product, string? release, InstalledProduct i) => Same(i.Product, product) && (release is null || i.Release is null || Same(i.Release, release));
 
-    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, List<ProductStatement> statements, CancellationToken ct)
+    /// <summary>What inventory lists of these products on the devices of each service's path, client groups included.</summary>
+    internal static async Task<ILookup<Guid, InstalledProduct>> InstalledAsync(CoveDbContext db, IEnumerable<string> of, CancellationToken ct)
     {
-        if (statements.Count == 0) return [];
         // Only the products somebody made a statement about are looked up, so a large software inventory is never read whole.
-        var products = statements.Select(s => s.Product).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var products = of.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var installs = (await db.Deployments.AsNoTracking().Where(d => d.RetiredAt == null && d.AssetId != null && products.Contains(d.Product)).Select(d => new { AssetId = d.AssetId!.Value, d.Product, d.Release }).ToListAsync(ct))
             .Concat(await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SoftwareInstall && f.AssetId != null && f.Product != null && products.Contains(f.Product))
                 .Select(f => new { AssetId = f.AssetId!.Value, Product = f.Product!, f.Release }).ToListAsync(ct)).ToList();
         var ids = installs.Select(i => i.AssetId).Distinct().ToList();
         var assets = await db.Assets.AsNoTracking().Where(a => a.RetiredAt == null && ids.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.ClientGroup }).ToDictionaryAsync(a => a.Id, ct);
         var segments = (await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).Select(s => new { ServiceId = s.ServiceId!.Value, s.TargetAssetId, s.InitiatorAssetId, s.InitiatorClientGroup }).ToListAsync(ct)).ToLookup(s => s.ServiceId);
+        return (await db.Services.AsNoTracking().Where(s => s.RetiredAt == null).Select(s => s.Id).ToListAsync(ct)).SelectMany(service =>
+        {
+            var direct = segments[service].SelectMany(s => new[] { s.TargetAssetId, s.InitiatorAssetId }).Where(a => a != null).Select(a => a!.Value).ToHashSet();
+            var groups = segments[service].Where(s => s.InitiatorClientGroup != null).Select(s => s.InitiatorClientGroup!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return installs.Where(i => assets.TryGetValue(i.AssetId, out var a) && (direct.Contains(a.Id) || (a.ClientGroup is not null && groups.Contains(a.ClientGroup))))
+                .Select(i => (service, Installed: new InstalledProduct(i.AssetId, assets[i.AssetId].Name, i.Product, i.Release)));
+        }).ToLookup(x => x.service, x => x.Installed);
+    }
+
+    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, DateOnly today, CancellationToken ct) => await LoadAsync(db, await StatementsAsync(db, today, ct), ct);
+
+    public static async Task<List<ServiceConstraintDto>> LoadAsync(CoveDbContext db, List<ProductStatement> statements, CancellationToken ct)
+    {
+        if (statements.Count == 0) return [];
+        var installed = await InstalledAsync(db, statements.Select(s => s.Product), ct);
         var upgrades = (await (from c in db.UpgradeConsumers.AsNoTracking()
                                join u in db.SharedUpgrades.AsNoTracking() on c.UpgradeId equals u.Id
                                where u.Product != null && u.Status != "done" && u.Status != "cancelled"
@@ -118,12 +137,10 @@ public static class ServiceConstraints
         var result = new List<ServiceConstraintDto>();
         foreach (var service in await db.Services.AsNoTracking().Where(s => s.RetiredAt == null).OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync(ct))
         {
-            var direct = segments[service.Id].SelectMany(s => new[] { s.TargetAssetId, s.InitiatorAssetId }).Where(a => a != null).Select(a => a!.Value).ToHashSet();
-            var groups = segments[service.Id].Where(s => s.InitiatorClientGroup != null).Select(s => s.InitiatorClientGroup!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var here = installs.Where(i => assets.TryGetValue(i.AssetId, out var a) && (direct.Contains(a.Id) || (a.ClientGroup is not null && groups.Contains(a.ClientGroup)))).ToList();
+            var here = installed[service.Id];
             foreach (var s in statements)
             {
-                var devices = here.Where(i => Same(i.Product, s.Product) && (s.Release is null || i.Release is null || Same(i.Release, s.Release))).Select(i => assets[i.AssetId].Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+                var devices = here.Where(i => IsAbout(s.Product, s.Release, i)).Select(i => i.Device).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
                 var planned = devices.Count == 0 && upgrades[service.Id].Any(u => Same(u.Product, s.Product) && (s.Release is null || !Same(u.TargetRelease, s.Release)));
                 if (devices.Count == 0 && !planned) continue;
                 result.Add(new(s.Id, service.Id, service.Name, s.Kind, s.Product, s.Release, planned ? "sharedUpgrade" : "installed", devices, s.Summary, s.Function, s.Supplier, s.Response, s.TargetRelease, s.CommittedDate, s.LeadDays, s.EarliestDate,

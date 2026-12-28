@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cove.Connectors.Readiness;
 using Cove.Data.Planning;
 using Cove.Data.Queries;
 using Cove.Domain.Vocabulary;
@@ -7,7 +8,7 @@ using FactDto = Cove.Data.Planning.FactDto;
 namespace Cove.Reporting;
 
 /// <summary>The data of the migration plan, and what the nine parts of the memo need beside it.</summary>
-public sealed record FederalPlanData(MigrationPlanData Plan, IReadOnlyList<SystemProfile> Systems, ProtocolRegister Protocols, IReadOnlyList<ReportSource> Sources, IReadOnlyList<FactDto> ChangePaths, IReadOnlyList<FactDto> Roles, IReadOnlyList<ExceptionDto> Accepted);
+public sealed record FederalPlanData(MigrationPlanData Plan, IReadOnlyList<SystemProfile> Systems, ProtocolRegister Protocols, IReadOnlyList<ReportSource> Sources, IReadOnlyList<FactDto> ChangePaths, IReadOnlyList<FactDto> Roles, IReadOnlyList<ExceptionDto> Accepted, IReadOnlyList<ServiceAgilityDto> Agility);
 
 /// <summary>
 /// The migration plan in the order OMB M-26-15, Appendix B, asks for. The figures are those of <see cref="MigrationPlanReport"/>; only the
@@ -33,6 +34,7 @@ public static class FederalPlanReport
         var p = d.Plan;
         var own = d.Systems.Where(s => !s.Outside).ToList();
         var tls = Tls(d);
+        var agility = own.Select(s => (System: s.Name, Found: s.ServiceId is { } id ? d.Agility.FirstOrDefault(a => a.ServiceId == id) : null)).ToList();
         var milestones = p.Schedule.Milestones.Where(m => m.Status != "cancelled").ToList();
         int Any(int count) => count > 0 ? 1 : 0;
         int On(string track) => Any(milestones.Count(m => m.Track == track));
@@ -49,6 +51,7 @@ public static class FederalPlanReport
             new(3, "TLS versions seen at each server address", tls.Count(t => t.State != Unread), tls.Count, "A traffic or scan connection"),
             new(4, "Automated data sources", Any(d.Sources.Count(s => s.LastGoodRunAt is not null)), 1, "Connections"),
             new(5, "How products can be changed", Any(d.ChangePaths.Count), 1, "Owner template changePath"),
+            new(5, "What each system needs to change its cryptography", agility.Count(a => a.Found is not null and not { Verdict: AgilityVerdict.NotKnown }), agility.Count, "Owner templates changePath, productLifecycle and signingTrust, and a scan of its servers"),
             Words(5, "Architecture plan in the agency's own words"),
             new(6, "Supplier answers", Any((p.Constraints ?? []).Count(c => c.Response is not null)), 1, "Owner template supplierResponse"),
             new(6, "Who is responsible for each path step", p.Plan.Services.Sum(s => s.Segments.Count(g => g.Customer is not null && g.Provider is not null)), p.Plan.Services.Sum(s => s.Segments.Count), "Owner template segmentResponsibility"),
@@ -101,6 +104,9 @@ public static class FederalPlanReport
             ]),
             .. Part(5,
             [
+                AuditRegisters.Table("agility", "What each system needs to change its cryptography", "From what is on record, with the facts that decide it. The hardest one counts: a part that needs equipment or a release is not made up for by one that needs a setting. This is not a score.",
+                    [new("system", "System", 1.6), new("needs", "Answer", 1.4), new("because", "Because", 5)],
+                    agility.Select(a => new object?[] { a.System, Needs(a.Found?.Verdict), Because(a.Found) })),
                 AuditRegisters.Table("changePaths", "How each product can be changed", "Stated by the owners. A change by configuration is the most agile, new equipment the least.",
                     [new("product", "Product", 1.8), new("release", "Release", 1), new("pathKind", "Changed by", 1.2), new("leadDays", "Notice (days)", 0.8), new("needsOutage", "Needs an outage", 0.9), new("notes", "Notes", 2.4)],
                     d.ChangePaths.Select(f => new object?[] { f.Product, f.Release, AuditRegisters.Category(f.Attributes.GetValueOrDefault("pathKind")), f.Attributes.GetValueOrDefault("leadDays"), AuditRegisters.YesNo(f.Attributes.GetValueOrDefault("needsOutage")), f.Attributes.GetValueOrDefault("notes") })),
@@ -124,6 +130,17 @@ public static class FederalPlanReport
             ]),
         ];
     }
+
+    private static string Needs(string? verdict) => verdict switch
+    {
+        AgilityVerdict.Configuration => "Can change by configuration",
+        AgilityVerdict.Release => "Needs a release",
+        AgilityVerdict.Equipment => "Needs new equipment",
+        _ => "Not known",
+    };
+
+    private static List<string> Because(ServiceAgilityDto? found) => found is null ? ["The inventory lists no service for it, so no evidence can be tied to it."]
+        : found.Facts.Count == 0 ? ["Nothing on record says how it changes."] : [.. found.Facts.Where(f => f.Verdict == found.Verdict).Select(f => f.Text)];
 
     /// <summary>The tables people fill, so that no row means nobody stated it.</summary>
     private static readonly HashSet<string> Recorded = new(StringComparer.Ordinal)

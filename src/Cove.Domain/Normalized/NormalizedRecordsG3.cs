@@ -87,7 +87,9 @@ public static class FactKinds
         [ProductLifecycle] = ["edition", "maintainer", "releaseDate", "endOfSupportDate", "endOfLifeDate", "supportCommitment"],
         [SupplierResponse] = ["supplier", "function", "response", "explanation", "contact", "nextReviewDate", "targetRelease", "committedDate"],
         [SegmentResponsibility] = ["party", "responsibility", "organization", "contact", "agreementReference"],
-        [ModuleValidation] = ["validationReference", "standard", "moduleName", "moduleVersion", "operatingEnvironment", "mode", "status", "assuranceReviewDate", "assuranceReviewer"],
+        [ModuleValidation] = ["validationReference", "standard", "moduleName", "moduleVersion", "operatingEnvironment", "mode", "status", "assuranceReviewDate", "assuranceReviewer",
+            // Two more lines of the certificate at NIST: until when it is active, and what it lists, post-quantum algorithms among them.
+            "sunsetDate", "approvedAlgorithms"],
         [PilotResult] = ["clientBuild", "serverBuild", "algorithm", "outcome", "latencyMsP50", "latencyMsP95", "baselineLatencyMsP50", "clientHelloBytes", "serverFlightBytes", "fallbackObserved", "rollbackCriteria", "rolledBack", "testedAt"],
         [TrainingRequirement] = ["course", "dueWithinDays"],
         [TrainingAttendance] = ["course", "completedOn", "provider"],

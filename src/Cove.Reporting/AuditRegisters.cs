@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Cove.Connectors.Readiness;
 using Cove.Data.Queries;
 using Cove.Domain.Vocabulary;
 
 namespace Cove.Reporting;
 
-public sealed record FederalInventoryData(IReadOnlyList<SystemProfile> Systems, VulnerableUses Vulnerable);
+public sealed record FederalInventoryData(IReadOnlyList<SystemProfile> Systems, VulnerableUses Vulnerable, IReadOnlyList<ModuleValidationDto> Modules, IReadOnlyList<ServiceAgilityDto> Services);
 public sealed record ProtocolRegisterData(IReadOnlyList<SystemProfile> Systems, ProtocolRegister Register);
 public sealed record CertificateRegisterData(IReadOnlyList<SystemProfile> Systems, CertificateRegister Register);
 
@@ -85,11 +86,36 @@ public static class AuditRegisters
                         : unjudged.Contains(known) ? "Its algorithms could not be judged. See the next table." : "No quantum-vulnerable algorithm was seen.";
                     return new object?[] { n.Ref, n.System.Name, count, why, MissingItems(n.System) };
                 })),
+            .. Validations(d, numbered),
             Table("notJudged", "Could not be judged", "For your own use. Do not submit this table: it holds names. Public-key uses whose algorithm is not known or not reported. The memo encourages agencies to include any algorithm not known to resist a quantum computer.",
                 [new("systemRef", "Reference", 0.7), new("system", "System", 1.6), new("service", "Service provided", 1.8), new("name", "Reported as", 1.6), new("reason", "Reason", 3), new("where", "Where", 1.8)],
                 numbered.Where(n => n.System.ServiceId is not null).SelectMany(n => unjudged[n.System.ServiceId!.Value].Select(u => new object?[] { n.Ref, n.System.Name, Provides(u.Function), u.Name, u.Reason, u.Where }))),
         ];
     }
+
+    /// <summary>Validated cryptographic modules. The memo does not ask for them; the people who read an inventory do.</summary>
+    private static IEnumerable<ReportSection> Validations(FederalInventoryData d, IReadOnlyList<(SystemProfile System, string Ref)> numbered)
+    {
+        var run = d.Services.ToDictionary(s => s.ServiceId, s => s.Modules);
+        IReadOnlyList<ModuleValidationDto> Of(SystemProfile s) => s.ServiceId is { } id ? run.GetValueOrDefault(id) ?? [] : [];
+        int Count(string verdict) => d.Modules.Count(m => m.Verdict == verdict);
+        yield return new MetricSection("moduleCounts", "Validated cryptographic modules", $"Not part of what the memo asks for. From the owner template moduleValidation, by the rules of NIST's program ({ModuleValidation.Program}, read {ModuleValidation.ReadOn}). Nobody compared the records with NIST's list.",
+        [
+            new("modules", "Modules on record", d.Modules.Count),
+            new("modulesActive", "Recorded as active under FIPS 140-3", Count(ModuleVerdict.Active)),
+            new("modulesPostQuantum", "Of these, the certificate lists ML-KEM, ML-DSA or SLH-DSA", d.Modules.Count(m => m is { Verdict: ModuleVerdict.Active, PostQuantum.Count: > 0 })),
+            new("modulesHistorical", "Historical: existing systems only", Count(ModuleVerdict.Historical)),
+            new("modulesRevoked", "Revoked", Count(ModuleVerdict.Revoked)),
+            new("modulesNotKnown", "Could not be judged", Count(ModuleVerdict.NotKnown)),
+            new("systemsWithoutModule", "Systems with no module on record", numbered.Count(n => Of(n.System).Count == 0)),
+        ]);
+        yield return Table("modules", "Modules and their validation", "For your own use. Do not submit this table: it names products. A system is listed where its machines run the exact release on record.",
+            [new("product", "Product", 1.6), new("release", "Release", 1), new("certificate", "Certificate", 1), new("standard", "Standard", 0.9), new("status", "Status on record", 0.9), new("verdict", "Judged", 1.1), new("reason", "Reason", 3), new("postQuantum", "Post-quantum algorithms listed", 1.6), new("checkedOn", "Looked up on", 0.9), new("systems", "Run by", 1.4)],
+            d.Modules.Select(m => new object?[] { m.Product, m.Release, m.Certificate, m.Standard, m.StatusOnRecord, Judged(m.Verdict), m.Reason, m.PostQuantum switch { null => "Not on record", { Count: 0 } => "None", { } names => string.Join(", ", names) }, m.CheckedOn,
+                numbered.Where(n => Of(n.System).Any(x => x.Id == m.Id && x.Installed.Contains(m.Release ?? "", StringComparer.OrdinalIgnoreCase))).Select(n => n.Ref).ToList() }));
+    }
+
+    private static string Judged(string verdict) => verdict switch { ModuleVerdict.Active => "Active", ModuleVerdict.Historical => "Historical", ModuleVerdict.Revoked => "Revoked", _ => "Could not be judged" };
 
     /// <summary>A short form of the ID that does not change when systems come and go. Not its first characters: those are a time, and the same for all systems of one import.</summary>
     private static string Reference(Guid id) => "S-" + Convert.ToHexString(SHA256.HashData(id.ToByteArray(bigEndian: true)))[..10];

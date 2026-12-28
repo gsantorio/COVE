@@ -119,7 +119,8 @@ def facts():
 
     yield fact("moduleValidation", product("Example Crypto Module"), {"validationReference": "FICTIONAL-CERT-0001", "standard": "FIPS 140-3",
                "moduleName": "Example Crypto Module", "moduleVersion": "3.1.4", "operatingEnvironment": "Example Linux 9 on x86-64 with AES-NI",
-               "mode": "approved", "status": "active", "assuranceReviewDate": "2026-09-15", "assuranceReviewer": "demo:assurance.west"}, release="3.1.4 build 2207")
+               "mode": "approved", "status": "active", "assuranceReviewDate": "2026-09-15", "assuranceReviewer": "demo:assurance.west",
+               "sunsetDate": "2031-09-14", "approvedAlgorithms": "AES-GCM, ML-KEM KeyGen, ML-KEM EncapDecap, ML-DSA SigGen, ML-DSA SigVer"}, release="3.1.4 build 2207")
     yield fact("moduleValidation", product("Example HSM 9000"), {"standard": "FIPS 140-3", "moduleName": "Example HSM 9000 firmware",
                "moduleVersion": "7.0.2", "status": "in process"}, release="7.0.2")
 

@@ -5,6 +5,7 @@ import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' 
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { inDays, NOW, PAYROLL, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
+import { FINDINGS } from './code.ts';
 import { assetId, INSTALLED, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 
 type S = components['schemas'];
@@ -382,6 +383,71 @@ function constraints(serviceId: string | null): S['ServiceConstraint'][] {
       });
     }),
   ];
+}
+
+const HARDEST: S['AgilityVerdict'][] = ['equipment', 'release', 'notKnown', 'configuration'];
+const HOW: Record<string, [S['AgilityVerdict'], string]> = {
+  configuration: ['configuration', 'changes by configuration'],
+  code: ['release', 'changes by a new version of its code'],
+  supplier: ['release', 'changes by a release of its supplier'],
+  equipment: ['equipment', 'needs new equipment to change'],
+};
+
+/** What is on record about changing a service. The servers of both services are quantum-safe already, so they say nothing here. */
+function agility(serviceId: string, west: boolean): S['ServiceAgility'] {
+  const uses = (west && USES[serviceId]) || {};
+  const installedAs = ({ product, release }: S['EvidenceFact']) => uses[`${product} ${release}`]?.linkedBy === 'installed';
+  const stated = ({ evidenceState, reference }: S['EvidenceFact']) => ({ evidenceState, reference });
+  const inPrograms = FINDINGS.filter(({ classification, path }) => classification === 'classical' && !/(\.conf|_config)$/.test(path));
+  const found: S['AgilityFact'][] = [
+    ...ofKind('changePath').filter(installedAs).map((fact): S['AgilityFact'] => {
+      const [verdict, how] = HOW[fact.attributes.pathKind ?? ''] ?? ['notKnown', 'has a change path nobody can read'];
+      const text = `${fact.product} ${fact.release} ${how}, with ${fact.attributes.leadDays} days' notice.`;
+      return { verdict, kind: 'changePath', text, ...stated(fact) };
+    }),
+    ...ofKind('signingTrust')
+      .filter((fact) => fact.attributes.anchorUpdatable === 'false' && installedAs(fact))
+      .map((fact): S['AgilityFact'] => {
+        const { purpose } = fact.attributes;
+        const firmware = purpose === 'firmware';
+        const text = `${fact.product} ${fact.release} trusts a ${purpose} signing key that cannot be updated${firmware ? '' : ' in place'}.`;
+        return { verdict: firmware ? 'equipment' : 'release', kind: 'signingTrust', text, ...stated(fact) };
+      }),
+    ...(west && serviceId === PAYROLL.id
+      ? [
+          {
+            verdict: 'release' as const,
+            kind: 'codeReview' as const,
+            text: `Code review Payroll: the code itself names public-key algorithms that are not quantum-safe in ${inPrograms.length} places.`,
+            ...{ evidenceState: null, reference: null },
+          },
+        ]
+      : []),
+  ];
+  const facts = found.sort(
+    (a, b) =>
+      HARDEST.indexOf(a.verdict) - HARDEST.indexOf(b.verdict) || a.kind.localeCompare(b.kind) || a.text.localeCompare(b.text),
+  );
+  const modules = ofKind('moduleValidation').flatMap(
+    ({ id, product, release, reference, evidenceState, attributes: said }): S['ModuleValidation'][] => {
+      const installed = INSTALLED.filter((row) => west && serviceId === PAYROLL.id && row.product === product).map((row) => row.release);
+      return installed.length === 0
+        ? []
+        : [
+            {
+              ...{ id, product: product ?? '', release, reference, evidenceState, installed },
+              ...{ certificate: said.validationReference ?? null, certificateUrl: null, standard: said.standard ?? null },
+              ...{ moduleName: said.moduleName ?? null, moduleVersion: said.moduleVersion ?? null, mode: said.mode ?? null },
+              ...{ environment: said.operatingEnvironment ?? null, statusOnRecord: said.status ?? null },
+              verdict: 'notKnown',
+              reason: `The record is about release ${release}. Installed: ${installed.join(', ')}.`,
+              postQuantum: ['ML-KEM', 'ML-DSA'],
+              checkedOn: said.assuranceReviewDate ?? null,
+            },
+          ];
+    },
+  );
+  return { serviceId, verdict: facts[0]?.verdict ?? 'notKnown', facts, modules };
 }
 
 /** As PlanSchedule of the server: work on a service is not done before the latest date a statement about its products allows. */
@@ -895,7 +961,7 @@ export function createG3() {
   return async function handle(context: G2Context): Promise<Response | undefined> {
     const { request, user, site, segments, params, json, fail } = context;
     const [resource = '', id, child, last] = segments;
-    const ofService = resource === 'services' && (child === 'responsibilities' || child === 'constraints');
+    const ofService = resource === 'services' && (child === 'responsibilities' || child === 'constraints' || child === 'agility');
     const read = ofService ? 'detail.read' : READS[resource];
     if (!read) return undefined;
 
@@ -928,6 +994,7 @@ export function createG3() {
     if (ofService) {
       const found = service(id);
       if (!found) return missing();
+      if (child === 'agility') return json(agility(found.id, site.ref.code === 'west'));
       return child === 'constraints' ? list(west(constraints(found.id))) : json(segmentResponsibilities(found));
     }
 
