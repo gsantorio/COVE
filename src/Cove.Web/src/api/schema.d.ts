@@ -4505,14 +4505,15 @@ export interface components {
         };
         RequirementClients: {
             /**
-             * @description keep: it used what would be required, here or with another server in the window. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it.
+             * @description keep: it used what would be required, here or with another server in the window, and did not go without it since. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it, or it used what would be required and not since.
              * @enum {string}
              */
             verdict: "keep" | "lose" | "notKnown";
+            /** @description For a person. Days in it are UTC. */
             reason: string;
             /** @description Null when it is not known or not for this role. */
             program: string | null;
-            /** @description "product|release", the same key the clientRelease filter takes. Null when none is on record. */
+            /** @description "product|release" of its newest connection, the same key the clientRelease filter takes. Null when none is on record. */
             release: string | null;
             clients: number;
             /** @description At most 50 of them. Empty without `detail.read`. */

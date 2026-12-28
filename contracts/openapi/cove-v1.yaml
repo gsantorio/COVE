@@ -3414,10 +3414,10 @@ components:
       type: object
       required: [verdict, reason, program, release, clients, seen]
       properties:
-        verdict: { type: string, enum: [keep, lose, notKnown], description: "keep: it used what would be required, here or with another server in the window. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it." }
-        reason: { type: string }
+        verdict: { type: string, enum: [keep, lose, notKnown], description: "keep: it used what would be required, here or with another server in the window, and did not go without it since. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it, or it used what would be required and not since." }
+        reason: { type: string, description: "For a person. Days in it are UTC." }
         program: { type: [string, 'null'], description: Null when it is not known or not for this role. }
-        release: { type: [string, 'null'], description: '"product|release", the same key the clientRelease filter takes. Null when none is on record.' }
+        release: { type: [string, 'null'], description: '"product|release" of its newest connection, the same key the clientRelease filter takes. Null when none is on record.' }
         clients: { type: integer }
         seen: { type: array, description: At most 50 of them. Empty without `detail.read`., items: { type: object, required: [assetId, name, address, lastSeenAt], properties: { assetId: { type: [string, 'null'], format: uuid }, name: { type: [string, 'null'] }, address: { type: [string, 'null'] }, lastSeenAt: { type: [string, 'null'], format: date-time } } } }
     ServerClients:

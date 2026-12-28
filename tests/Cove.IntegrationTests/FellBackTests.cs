@@ -224,6 +224,13 @@ public sealed class FellBackTests(CoveFixture fx)
         Assert.Equal((Hybrid, "x25519", "OpenJDK|27", "OpenJDK|17.0.9"), (fell.KeyExchangeBefore, fell.KeyExchangeNow, fell.ReleaseBefore, fell.ReleaseNow));
         Assert.Equal(1, found.ClientList.Single(c => c.Client == "pc-again").Classical);
 
+        // "Before you make it a requirement" never says that a client on this list would keep the connection, also when an update changed its release.
+        var required = Assert.Single((await lab.AskAsync(sp => sp.GetRequiredService<ReadQueries>().ClientsAsync(lab.Service, new QueryWindow(Ago(90), null, Now.AddMinutes(5)), true, default)))!.IfRequired, s => s.Port == 443).QuantumSafe;
+        string Said(string name) => Assert.Single(required.Groups, g => g.Seen.Any(m => m.Name == name)).Verdict;
+        Assert.All((string[])["pc-fell", "pc-again", "pc-mixed", "pc-tried", "pc-never"], name => Assert.Equal("notKnown", Said(name)));
+        Assert.All((string[])["pc-both", "pc-upgraded", "pc-always"], name => Assert.Equal("keep", Said(name)));
+        Assert.Contains(required.Groups, g => g.Reason.StartsWith("Used quantum-safe key exchange between ", StringComparison.Ordinal) && g.Reason.EndsWith(", not since.", StringComparison.Ordinal));
+
         // As of a day before, the client was fine; so was one whose old connections arrived later.
         Assert.DoesNotContain((await lab.ReadAsync(asOf: Ago(18))).ClientList, c => c.Client == "pc-fell");
         await lab.RunAsync(async db =>

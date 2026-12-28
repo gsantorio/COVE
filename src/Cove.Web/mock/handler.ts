@@ -305,12 +305,18 @@ function requirements(service: MockService, inWindow: MockFlow[], details: boole
     const judged = (tls13: boolean): S['Requirement'] => {
       const what = tls13 ? 'TLS 1.3' : 'quantum-safe key exchange';
       const meets = (flow: MockFlow) => flow.protection === 'quantumSafe' || (tls13 && flow.version === '1.3');
+      const lastOf = (of: MockFlow[]) => latest(of.map(({ observedAt }) => observedAt)) ?? '';
+      const utcDay = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
       const judge = (own: MockFlow[]): Pick<S['RequirementClients'], 'verdict' | 'reason'> =>
         own.every(meets)
           ? { verdict: 'keep', reason: `Used ${what} every time.` }
-          : own.every(({ version }) => version === '1.2')
-            ? { verdict: 'lose', reason: 'Used an older TLS version, although the server accepts TLS 1.3.' }
-            : { verdict: 'notKnown', reason: 'Not seen with quantum-safe key exchange. It may still support it.' };
+          : own.some(meets)
+            ? lastOf(own.filter(meets)) >= lastOf(own.filter((flow) => !meets(flow)))
+              ? { verdict: 'keep', reason: `Also used ${what} here.` }
+              : { verdict: 'notKnown', reason: `Used ${what} ${utcDay(lastOf(own.filter(meets)))}, not since.` }
+            : own.every(({ version }) => version === '1.2')
+              ? { verdict: 'lose', reason: 'Used an older TLS version, although the server accepts TLS 1.3.' }
+              : { verdict: 'notKnown', reason: 'Not seen with quantum-safe key exchange. It may still support it.' };
       const clients = [...Map.groupBy(flows, ({ client }) => `${client.computer} ${client.process} ${client.release}`).values()].map(
         (own) => ({ own, ...judge(own) }),
       );
@@ -318,7 +324,7 @@ function requirements(service: MockService, inWindow: MockFlow[], details: boole
       const order = ['lose', 'notKnown', 'keep'];
       return {
         ...{ keep: count('keep'), lose: count('lose'), notKnown: count('notKnown'), unnamed: 0, moreGroups: 0 },
-        groups: [...Map.groupBy(clients, ({ own, verdict }) => `${verdict} ${own[0]?.client.process} ${own[0]?.client.release}`).values()]
+        groups: [...Map.groupBy(clients, ({ own, verdict, reason }) => `${verdict} ${reason} ${own[0]?.client.process} ${own[0]?.client.release}`).values()]
           .map((group): S['RequirementClients'] => {
             const flow = group[0]?.own[0];
             return {
