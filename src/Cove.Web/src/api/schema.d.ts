@@ -5182,6 +5182,12 @@ export interface components {
             gone: number;
             /** @description Change in counts.classical. Negative when there are fewer now. */
             notQuantumSafe: number;
+            /** @description The new ones, in the same groups as CodeScanDetail.groups. */
+            newGroups: {
+                attention: number;
+                quantumSafe: number;
+                notAtRisk: number;
+            };
             /** @description One of the two reviews is not complete (its cutReason is set), or their ruleSetVersion or registryVersion differs, so what only one of them read, or what they judged differently, can count as a change. */
             inexact: boolean;
         };
@@ -7355,6 +7361,8 @@ export interface components {
             completion: components["schemas"]["MilestoneCompletion"] | null;
             /** @description Still open, and expected after its target date or after the deadline of a policy rule it serves. */
             late: boolean;
+            /** @description What sets the date of a late milestone, in one sentence. Null when it is not late. */
+            lateBecause: string | null;
         };
         /** @description Who marked the milestone done, and whether the evidence shows it. A person marking the work done never counts as evidence. */
         MilestoneCompletion: {
@@ -7570,6 +7578,11 @@ export interface components {
             conflicts: components["schemas"]["WindowConflict"][];
             /** @description Service names. */
             consumersWithoutWindow: string[];
+            /**
+             * Format: date
+             * @description The first day that notice and promised releases allow. Null when nothing is stated, or the upgrade is over.
+             */
+            earliestDate: string | null;
             /** @description Windows earlier than the stated notice or promised release allows, and suppliers that have not answered. */
             warnings: string[];
         };

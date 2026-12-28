@@ -574,6 +574,15 @@ describe('the plan at a glance', () => {
   it('gives each month of the budget its cost in words', async () => {
     renderApp('/plan/budget');
     const months = await screen.findByRole('list', { name: 'Cost by month in EUR' });
-    expect(within(months).getByRole('button', { name: /^2027-02: 58,200\.00 EUR/ })).toBeVisible();
+    expect(within(months).getByRole('button', { name: /^Feb 2027: 58,200\.00 EUR/ })).toBeVisible();
+  });
+
+  it('says what the cost leaves out, and which lines come before their upgrade can', async () => {
+    renderApp('/plan/budget', { user: 'viewer.west' });
+    expect(await screen.findByText(/^Covers only what has a budget line\. 1 system to fix has none\.$/)).toBeVisible();
+    const lines = within(await screen.findByRole('region', { name: 'Budget lines table' }));
+    const row = (name: string) => lines.getByRole('row', { name: new RegExp(name) });
+    expect(row('Gateway release 12 license')).toHaveTextContent('Feb 2027Too early: the upgrade fits from Aug 29, 2027');
+    expect(row('Client rollout work')).not.toHaveTextContent('Too early');
   });
 });

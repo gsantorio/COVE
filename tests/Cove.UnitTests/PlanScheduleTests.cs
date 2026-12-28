@@ -13,9 +13,9 @@ public sealed class PlanScheduleTests
     {
         var today = new DateOnly(2026, 12, 23);
         // Due 15 days after the rule's deadline, whatever the forecast says.
-        Assert.Equal(["The target date is 15 days after the policy deadline of 2027-03-31."], DateChecks.Milestone(today, new(2027, 4, 15), new(2027, 4, 15), 20, false, new(2027, 3, 31)));
+        Assert.Equal(["The target date is 15 days after the policy deadline of Mar 31, 2027."], DateChecks.Milestone(today, new(2027, 4, 15), new(2027, 4, 15), 20, false, new(2027, 3, 31)));
         // On time by target, late by forecast.
-        Assert.Equal(["Expected on 2027-04-01, 1 day after the policy deadline of 2027-03-31."], DateChecks.Milestone(today, new(2027, 3, 1), new(2027, 4, 1), 0, false, new(2027, 3, 31)));
+        Assert.Equal(["Expected on Apr 1, 2027, 1 day after the policy deadline of Mar 31, 2027."], DateChecks.Milestone(today, new(2027, 3, 1), new(2027, 4, 1), 0, false, new(2027, 3, 31)));
         // 120 days of work in 39 days. Once started, how much is left is not known, so nothing is claimed.
         Assert.Equal(["Needs 120 days of work, but only 39 days are left."], DateChecks.Milestone(today, today.AddDays(39), today.AddDays(39), 120, false, null));
         Assert.Empty(DateChecks.Milestone(today, today.AddDays(39), today.AddDays(39), 120, true, null));
@@ -24,7 +24,7 @@ public sealed class PlanScheduleTests
 
         Assert.Equal(["Only 23 days are left, but this kind of change needs 30 days."], DateChecks.Finding(today, new(2027, 1, 15), new(2027, 3, 31), 30, false));
         Assert.Empty(DateChecks.Finding(today, new(2027, 1, 15), new(2027, 3, 31), 30, true));
-        Assert.Equal(["The work is due 1 day after the policy deadline of 2027-03-31."], DateChecks.Finding(today, new(2027, 4, 1), new(2027, 3, 31), 30, false));
+        Assert.Equal(["The work is due 1 day after the policy deadline of Mar 31, 2027."], DateChecks.Finding(today, new(2027, 4, 1), new(2027, 3, 31), 30, false));
         Assert.Equal(DateOnly.MaxValue, DateChecks.Add(today, int.MaxValue));
         Assert.True(DateChecks.Concerns("firmwareVerification", null) && !DateChecks.Concerns("firmwareVerification", "keyEstablishment") && DateChecks.Concerns("keyEstablishment", "keyEstablishment"));
     }

@@ -241,7 +241,7 @@ public sealed class G2WorkflowTests(CoveFixture fx)
         Assert.Contains("Clients → gateway", completion.GetProperty("statement").GetString(), StringComparison.Ordinal);
         Assert.Contains(completion.GetProperty("gaps").EnumerateArray(), g => g.GetString()!.StartsWith("Gateway → backend: no traffic has been observed", StringComparison.Ordinal));
         // A target after the deadline of the rule the milestone serves is said to be late for it.
-        Assert.Contains((await PlanAsync("it-g2-late")).GetProperty("warnings").EnumerateArray(), w => w.GetString() == "The target date is 15 days after the policy deadline of 2027-03-31.");
+        Assert.Contains((await PlanAsync("it-g2-late")).GetProperty("warnings").EnumerateArray(), w => w.GetString() == "The target date is 15 days after the policy deadline of Mar 31, 2027.");
 
         detail = await ana.GetAsync("west", "/api/v1/findings/" + fid);
         Assert.Equal(("verifiedClosed", "pass"), (detail.GetProperty("summary").GetProperty("status").GetString(), detail.GetProperty("summary").GetProperty("currentResult").GetString()));
@@ -288,7 +288,7 @@ public sealed class G2WorkflowTests(CoveFixture fx)
         var held = await ana.GetAsync("west", "/api/v1/work-items/" + wid);
         Assert.Equal(JsonValueKind.Null, held.GetProperty("blockers").ValueKind);
         Assert.Contains(held.GetProperty("constraints").EnumerateArray(), c => c.GetProperty("targetRelease").GetString() == "5.0.0" && c.GetProperty("committedDate").GetString() == "2027-03-31" && c.GetProperty("devices")[0].GetString() == "ws-011");
-        Assert.Contains(held.GetProperty("dateWarnings").EnumerateArray(), w => w.GetString()!.Contains("promises release 5.0.0 of Payroll Client for 2027-03-31, after the due date of 2027-01-15", StringComparison.Ordinal));
+        Assert.Contains(held.GetProperty("dateWarnings").EnumerateArray(), w => w.GetString()!.Contains("promises release 5.0.0 of Payroll Client for Mar 31, 2027, after the due date of Jan 15, 2027", StringComparison.Ordinal));
         Assert.Contains(held.GetProperty("dateWarnings").EnumerateArray(), w => w.GetString()!.Contains("it-g2-late", StringComparison.Ordinal));
 
         // Importing the same file again changes nothing: no second finding, no second reopening, no second work item.

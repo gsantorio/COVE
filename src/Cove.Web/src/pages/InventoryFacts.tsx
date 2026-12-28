@@ -371,14 +371,14 @@ const exposureColumns = (
     ? []
     : [
         {
-          header: 'Secrecy after the fix',
+          header: 'After the fix',
           kind: 'wrap',
           cell: (row) =>
             row.marginDays === null ? (
               <Unknown text="Not known" />
             ) : row.marginDays > 0 ? (
               <span className={row.longLivedExposure ? 'font-semibold text-bad' : undefined}>
-                {spanText(Math.floor(row.marginDays / 30.4375), row.marginDays)} longer
+                Still secret for {spanText(Math.floor(row.marginDays / 30.4375), row.marginDays)}
               </span>
             ) : (
               'Ends before the fix'
@@ -448,7 +448,7 @@ export function ExposureView() {
               </Notice>
             ) : (
               <>
-                <UrlFilters dates={[{ name: 'replacementStart', text: 'Replacement starts on, else today' }]} />
+                <UrlFilters dates={[{ name: 'replacementStart', text: 'If the fix starts on (empty = today)' }]} />
                 <Total count={exposures.items.length} one={exposures.detailHidden ? 'statement' : 'data set'} />
                 <DataTable
                   name="Exposure table"

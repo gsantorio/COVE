@@ -5,7 +5,7 @@ import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { policyTemplatesQuery, siteHeader } from '../api/queries';
 import { can } from '../lib/access';
-import { formatDate, label } from '../lib/format';
+import { formatDayOf, label } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { QueryView } from './data';
 import { ConfirmButton, Refusal } from './forms';
@@ -42,7 +42,7 @@ export function requirements(rule: S['PolicyRule']): string[] {
     ...(rule.minimumVersion ? [rule.minimumVersion === 'TLS 1.3' ? 'TLS 1.3' : `${rule.minimumVersion} or newer`] : []),
     ...(rule.minimumStrengthBits ? [`A strength of at least ${rule.minimumStrengthBits} bits`] : []),
     ...(rule.noClassicalAfter
-      ? [`Nothing classical in a certificate that is still valid after ${formatDate(rule.noClassicalAfter)}`]
+      ? [`Nothing classical in a certificate that is still valid after ${formatDayOf(rule.noClassicalAfter)}`]
       : []),
   ];
 }
@@ -130,7 +130,7 @@ function Template({ template }: { template: S['PolicyTemplate'] }) {
           {template.rules.rules.map((rule) => (
             <li key={rule.key}>
               {rule.title}
-              {rule.deadline && `, by ${formatDate(rule.deadline)}`}
+              {rule.deadline && `, by ${formatDayOf(rule.deadline)}`}
             </li>
           ))}
         </ul>
@@ -187,9 +187,9 @@ function Sources({ templates }: { templates: readonly S['PolicyTemplate'][] }) {
                   {source.title}
                 </a>
                 , {source.publisher}
-                {source.published && `, ${formatDate(source.published)}`}. {source.status}{' '}
+                {source.published && `, ${formatDayOf(source.published)}`}. {source.status}{' '}
                 {source.readOn ? (
-                  <span className="text-muted">Read on {formatDate(source.readOn)}.</span>
+                  <span className="text-muted">Read on {formatDayOf(source.readOn)}.</span>
                 ) : (
                   <Badge tone="unknown">Not read</Badge>
                 )}

@@ -160,5 +160,11 @@ public static class ServiceConstraints
             ? $"A change to {Name(c)} takes {DateChecks.Days(c.LeadDays!.Value)}' notice. Asked for today, that is {DateChecks.D(c.EarliestDate!.Value)}, after the due date of {DateChecks.D(due)}."
             : $"{c.Supplier ?? "The supplier"} promises {(c.TargetRelease is null ? "a newer release" : "release " + c.TargetRelease)} of {c.Product} for {DateChecks.D(c.EarliestDate!.Value)}, after the due date of {DateChecks.D(due)}.").Distinct();
 
+    /// <summary>The statement that sets a date, in one sentence. Null when none allows exactly that date.</summary>
+    public static string? Sets(IEnumerable<ServiceConstraintDto> constraints, string? purpose, DateOnly date) =>
+        constraints.FirstOrDefault(c => c.EarliestDate == date && DateChecks.Concerns(c.Function, purpose)) is not { } c ? null : c.Kind == FactKinds.ChangePath
+            ? $"A change to {Name(c)} takes {DateChecks.Days(c.LeadDays!.Value)}' notice."
+            : $"{c.Supplier ?? "The supplier"} promises {(c.TargetRelease is null ? "a newer release" : "release " + c.TargetRelease)} of {c.Product} for {DateChecks.D(date)}.";
+
     private static string Name(ServiceConstraintDto c) => c.Release is null ? c.Product : c.Product + " " + c.Release;
 }

@@ -55,9 +55,11 @@ public sealed record ExposureSummaryDto(int Systems, int Exposed, int Safe, int 
 public sealed record ExposuresDto(IReadOnlyList<ExposureDto> Items, int Total, ThreatDateDto? ThreatDate, DateTimeOffset KnownAt, ExposureSummaryDto Summary, bool DetailHidden = false);
 
 /// <param name="Late">Still open, and expected after its target date or after the deadline of a policy rule it serves.</param>
+/// <param name="LateBecause">What sets the date of a late milestone, in one sentence: another milestone, a supplier or notice, its own forecast, or the policy deadline. Null when it is not late.</param>
 public sealed record MilestoneDto(Guid Id, string Key, string Title, string Track, Guid? ServiceId, string? ServiceName, string? OwnerName, DateOnly TargetDate, DateOnly ForecastDate, DateOnly EarliestDate, int SlipDays,
     int DurationDays, string Status, DateOnly? CompletedOn, string? DrivenBy, IReadOnlyList<string> Prerequisites, string Version,
-    IReadOnlyList<string>? Warnings = null, MilestoneCompletionDto? Completion = null, bool Late = false);
+    IReadOnlyList<string>? Warnings = null, MilestoneCompletionDto? Completion = null, bool Late = false,
+    string? LateBecause = null);
 /// <param name="Evidence">supported, partial, contradicted or none. A person marking the work done never counts as evidence.</param>
 /// <param name="Gaps">What is not shown, segment by segment.</param>
 public sealed record MilestoneCompletionDto(string? MarkedBy, DateTimeOffset? MarkedAt, string Evidence, string Statement, IReadOnlyList<string> Gaps);
@@ -67,9 +69,10 @@ public sealed record SlipEffectDto(string Key, string Title, string? OwnerName, 
 
 public sealed record UpgradeConsumerDto(Guid ServiceId, string ServiceName, DateTimeOffset? WindowStart, DateTimeOffset? WindowEnd, string? OwnerName, string? Note);
 public sealed record WindowConflictDto(string ServiceA, string ServiceB, string Detail);
+/// <param name="EarliestDate">The first day that notice and promised releases allow. Null when nothing is stated, or the upgrade is over.</param>
 public sealed record UpgradeDto(Guid Id, string Key, string Title, string? Product, string? TargetRelease, string? OwnerName, string Status, IReadOnlyList<UpgradeConsumerDto> Consumers,
     DateTimeOffset? CommonWindowStart, DateTimeOffset? CommonWindowEnd, IReadOnlyList<WindowConflictDto> Conflicts, IReadOnlyList<string> ConsumersWithoutWindow,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null, DateOnly? EarliestDate = null);
 
 public sealed record BudgetLineDto(Guid Id, string Key, string Period, string Category, string Description, decimal? Hours, decimal? Rate, decimal Amount, string Currency, string? MilestoneKey, string? UpgradeKey,
     Guid? ServiceId, string? ServiceName, string? Basis, bool Withdrawn);
@@ -352,15 +355,20 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
         var computed = Compute(milestones, await db.MilestoneLinks.AsNoTracking().ToListAsync(ct), await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct), constraints);
         var rules = (await db.PolicyVersions.AsNoTracking().Where(v => v.Status == "active").Select(v => v.RulesJson).ToListAsync(ct)).SelectMany(r => PolicyRuleSet.Parse(r).Rules).Where(r => r.Deadline != null).ToList();
         var completions = await CompletionsAsync([.. computed.Where(m => m.Status == "done")], ct);
+        var byKey = computed.ToDictionary(m => m.Key, StringComparer.Ordinal);
         var rows = computed.Select(m =>
         {
             if (!Open(m)) return m with { Warnings = [], Completion = completions.GetValueOrDefault(m.Id) };
             var purpose = DateChecks.Purpose(m.Track);
             // A milestone serves a rule only when it names the service and the purpose the rule is about.
             var deadline = purpose is null || m.ServiceName is null ? null : rules.Where(r => r.Purpose == purpose && (r.Scope.Services is null || r.Scope.Services.Contains(m.ServiceName, StringComparer.OrdinalIgnoreCase))).Min(r => r.Deadline);
+            var late = m.EarliestDate > m.TargetDate || m.EarliestDate > deadline || m.TargetDate > deadline;
             return m with
             {
-                Late = m.EarliestDate > m.TargetDate || m.EarliestDate > deadline || m.TargetDate > deadline,
+                Late = late,
+                LateBecause = !late ? null : m.TargetDate > deadline && m.EarliestDate <= m.TargetDate ? $"The policy deadline is {DateChecks.D(deadline.Value)}, before the due date."
+                    : m.DrivenBy is { } first ? $"Waits for {byKey[first].Title}, {DateChecks.D(byKey[first].EarliestDate)} at the earliest."
+                    : (m.EarliestDate > m.ForecastDate ? ServiceConstraints.Sets(Limits(constraints, m.ServiceId, m.Track), purpose, m.EarliestDate) : null) ?? $"The forecast is {DateChecks.D(m.ForecastDate)}.",
                 Warnings = [.. DateChecks.Milestone(today, m.TargetDate, m.EarliestDate, m.DurationDays, m.Status == "inProgress", deadline), .. ServiceConstraints.TooLateFor(Limits(constraints, m.ServiceId, m.Track), purpose, m.TargetDate)],
             };
         }).ToList();
@@ -478,13 +486,15 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
             DateTimeOffset? start = windowed.Count > 0 && conflicts.Count == 0 ? windowed.Max(c => c.WindowStart) : null;
             DateTimeOffset? end = windowed.Count > 0 && conflicts.Count == 0 ? windowed.Min(c => c.WindowEnd) : null;
             return new UpgradeDto(u.Id, u.Key, u.Title, u.Product, u.TargetRelease, u.OwnerName, u.Status, list, start, end, conflicts, [.. list.Where(c => c.WindowStart == null).Select(c => c.ServiceName)],
-                u.Status is "done" or "cancelled" ? [] : [.. Warnings(u, windowed)]);
+                u.Status is "done" or "cancelled" ? [] : [.. Warnings(u, windowed)], u.Status is "done" or "cancelled" ? null : About(u).Max(s => s.EarliestDate));
         })];
 
         // A statement about the target release describes life after the upgrade, not the way there.
+        IEnumerable<ProductStatement> About(SharedUpgrade u) => statements.Where(s => string.Equals(s.Product, u.Product, StringComparison.OrdinalIgnoreCase) && (s.Release is null || s.Release != u.TargetRelease));
+
         IEnumerable<string> Warnings(SharedUpgrade u, List<UpgradeConsumerDto> windowed)
         {
-            foreach (var s in statements.Where(s => string.Equals(s.Product, u.Product, StringComparison.OrdinalIgnoreCase) && (s.Release is null || s.Release != u.TargetRelease)))
+            foreach (var s in About(u))
             {
                 if (s.Response == "noResponse") yield return s.Summary;
                 foreach (var c in windowed.Where(c => s.EarliestDate > DateOnly.FromDateTime(c.WindowStart!.Value.UtcDateTime)))

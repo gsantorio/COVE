@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import type { Schemas } from '../api/client';
-import { formatMoney } from '../lib/format';
+import { formatMoney, formatMonth } from '../lib/format';
 import { useTip } from './tip';
 
 type Period = Schemas['BudgetPeriod'];
@@ -21,9 +22,6 @@ function everyMonth(periods: readonly Period[]): string[] {
   // A plan longer than that shows only the months that have a cost.
   return months.at(-1) === last ? months : known;
 }
-
-const monthName = (month: string) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function Columns({ periods, total }: { periods: readonly Period[]; total: Period }) {
   const tip = useTip();
@@ -56,8 +54,8 @@ function Columns({ periods, total }: { periods: readonly Period[]; total: Period
           {months.map((month) => {
             const row = byMonth.get(month);
             const text = row
-              ? `${month}: ${formatMoney(row.total, currency)}. Labor ${formatMoney(row.labour, currency)}, purchases ${formatMoney(row.purchases, currency)}`
-              : `${month}: no cost`;
+              ? `${formatMonth(month)}: ${formatMoney(row.total, currency)}. Labor ${formatMoney(row.labour, currency)}, purchases ${formatMoney(row.purchases, currency)}`
+              : `${formatMonth(month)}: no cost`;
             const height = (amount: number) => ({ height: `${Math.max(1.5, (amount / most) * 100)}%` });
             return (
               <li key={month} className="min-w-0 flex-1">
@@ -86,7 +84,7 @@ function Columns({ periods, total }: { periods: readonly Period[]; total: Period
           {months.map((month, index) => (
             <li key={month} className="min-w-0 flex-1 text-center whitespace-nowrap">
               {/* With many months only some names fit. */}
-              {index % Math.ceil(months.length / 8) === 0 && monthName(month)}
+              {index % Math.ceil(months.length / 8) === 0 && formatMonth(month)}
             </li>
           ))}
         </ol>
@@ -97,10 +95,11 @@ function Columns({ periods, total }: { periods: readonly Period[]; total: Period
 }
 
 /** What it costs, first as one number and then month by month. Currencies are never added, so each has its own chart. */
-export function BudgetColumns({ budget }: { budget: Schemas['Budget'] }) {
+export function BudgetColumns({ budget, children }: { budget: Schemas['Budget']; children?: ReactNode }) {
   return (
     <section aria-labelledby="cost" className="section">
       <h2 id="cost">What it will cost</h2>
+      {children}
       <div className="grid gap-x-12 gap-y-8 @4xl:grid-cols-2">
         {budget.totals.map((total) => (
           <Columns

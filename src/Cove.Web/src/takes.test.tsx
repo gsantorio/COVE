@@ -68,7 +68,7 @@ describe('Systems', () => {
   it('filters by it, and keeps the choice in the page address', async () => {
     const { user, url } = renderApp('/systems', { everyAnswer: true });
     await user.selectOptions(await screen.findByLabelText('What it takes'), 'A replacement');
-    expect(await screen.findByRole('heading', { name: '1 of 7 systems, worst first' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: '1 of 7 systems with a server address, worst first' })).toBeVisible();
     expect(url().params.get('takes')).toBe('replace');
     expect(await system('Document Archive')).toHaveTextContent('Move to Windows Server 2025.');
   });

@@ -476,8 +476,8 @@ export function Systems() {
           <section aria-labelledby="list" className="section">
             <h2 id="list">
               {rows.length === all.length && !left
-                ? plural(all.length, 'system')
-                : `${formatCount(rows.length)} of ${plural(all.length, 'system')}`}
+                ? `${plural(all.length, 'system')} with a server address`
+                : `${formatCount(rows.length)} of ${plural(all.length, 'system')} with a server address`}
               , worst first
             </h2>
             {rows.length === 0 && goal.left && ((!state && !takes && !search) || goal.left.items.length === 0) ? (

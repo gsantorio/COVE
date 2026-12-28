@@ -33,10 +33,10 @@ const DRAFT = {
   title: 'Payroll: move two client connections to quantum-safe key exchange',
   body: [
     'What is wrong',
-    '2 of 7 connections from payroll-clients to payroll.example.test:443 use X25519. The rule kx-clients does not accept it. Last seen on 2026-12-01 (finding fnd-000001).',
+    '2 of 7 connections from payroll-clients to payroll.example.test:443 use X25519. The rule kx-clients does not accept it. Last seen on Dec 1, 2026 (finding fnd-000001).',
     '',
     'Why it matters',
-    'Traffic recorded today could be read later with a quantum computer. The rule has to be met by 2027-03-31.',
+    'Traffic recorded today could be read later with a quantum computer. The rule has to be met by Mar 31, 2027.',
     '',
     'Where',
     'payroll.example.test:443, used by Payroll. Machine to change: batch-pay-01 (java.exe, OpenJDK 17.0.9).',

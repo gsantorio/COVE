@@ -4,7 +4,7 @@ import library from '../../Cove.Data/Planning/obligation-library.json' with { ty
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { inDays, NOW, PAYROLL, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
+import { inDays, NOW, PAYROLL, spoken, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
 import { FINDINGS } from './code.ts';
 import { assetId, INSTALLED, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 
@@ -364,7 +364,7 @@ function constraints(serviceId: string | null): S['ServiceConstraint'][] {
         summary:
           said.statementKind === 'noResponse'
             ? `${said.supplier} has not answered about ${name}${about}.`
-            : `${name} needs release ${said.targetRelease}${about}. ${said.supplier} ${said.committedDate ? `promises it for ${said.committedDate}` : 'has given no date'}.`,
+            : `${name} needs release ${said.targetRelease}${about}. ${said.supplier} ${said.committedDate ? `promises it for ${spoken(said.committedDate)}` : 'has given no date'}.`,
         function: use,
         supplier: said.supplier,
         response: said.statementKind,
@@ -451,13 +451,17 @@ function agility(serviceId: string, west: boolean): S['ServiceAgility'] {
 }
 
 /** As PlanSchedule of the server: work on a service is not done before the latest date a statement about its products allows. */
-const notBefore = ({ serviceId, track }: Pick<StoredMilestone, 'serviceId' | 'track'>) =>
+const holding = ({ serviceId, track }: Pick<StoredMilestone, 'serviceId' | 'track'>) =>
   track === 'other'
     ? undefined
     : constraints(serviceId)
-        .flatMap(({ earliestDate }) => earliestDate ?? [])
-        .sort()
+        .filter(({ earliestDate }) => earliestDate)
+        .sort((a, b) => (a.earliestDate ?? '').localeCompare(b.earliestDate ?? ''))
         .at(-1);
+const setsDate = ({ kind, product, release, leadDays, supplier, targetRelease, earliestDate }: S['ServiceConstraint']) =>
+  kind === 'changePath'
+    ? `A change to ${product} ${release} takes ${leadDays} days' notice.`
+    : `${supplier} promises release ${targetRelease} of ${product} for ${spoken(earliestDate ?? '')}.`;
 
 /** As SupplierWaits and SupplierRequest of the server. */
 function waiting(west: boolean): S['SuppliersWaiting'] {
@@ -472,7 +476,7 @@ function waiting(west: boolean): S['SuppliersWaiting'] {
     const answer = silent
       ? 'We have no answer from you yet.'
       : said.committedDate
-        ? `You promised release ${said.targetRelease} for ${said.committedDate}.`
+        ? `You promised release ${said.targetRelease} for ${spoken(said.committedDate)}.`
         : `You announced release ${said.targetRelease} without a date.`;
     return [
       {
@@ -581,8 +585,8 @@ function segmentResponsibilities(service: MockSite['services'][number]): S['Serv
 
 // --- plan ---------------------------------------------------------------------------------------
 
-type StoredMilestone = Omit<S['Milestone'], 'late' | 'earliestDate' | 'slipDays' | 'drivenBy' | 'prerequisites'>;
-type StoredUpgrade = Pick<S['SharedUpgrade'], 'warnings' | 'id' | 'key' | 'title' | 'product' | 'targetRelease' | 'ownerName' | 'status' | 'consumers'>;
+type StoredMilestone = Omit<S['Milestone'], 'late' | 'lateBecause' | 'earliestDate' | 'slipDays' | 'drivenBy' | 'prerequisites'>;
+type StoredUpgrade = Pick<S['SharedUpgrade'], 'warnings' | 'earliestDate' | 'id' | 'key' | 'title' | 'product' | 'targetRelease' | 'ownerName' | 'status' | 'consumers'>;
 type StoredLine = S['BudgetLine'];
 type PlanLink = { prerequisite: string; dependent: string; lagDays: number };
 
@@ -593,7 +597,7 @@ const markedDone = (by: string, at: string): S['MilestoneCompletion'] => ({
   markedBy: by,
   markedAt: at,
   evidence: 'none',
-  statement: `Marked done by ${by} on ${at.slice(0, 10)}. No evidence supports it.`,
+  statement: `Marked done by ${by} on ${spoken(at)}. No evidence supports it.`,
   gaps: ['No check covers this kind of work.'],
 });
 
@@ -720,11 +724,11 @@ function createState(site: MockSite) {
       milestone(4001, 'gw-upgrade', 'Gateway accepts hybrid groups', 'tls', '2027-02-15', {
         status: 'inProgress',
         forecastDate: '2027-03-10',
-        warnings: ["A change to Example Gateway Appliance 11.3 takes 270 days' notice. Asked for today, that is 2027-08-29, after the due date of 2027-02-15."],
+        warnings: ["A change to Example Gateway Appliance 11.3 takes 270 days' notice. Asked for today, that is Aug 29, 2027, after the due date of Feb 15, 2027."],
       }),
       milestone(4002, 'client-rollout', 'Payroll clients on release 5.0', 'keyEstablishment', '2027-03-31', {
         durationDays: 30,
-        warnings: ["A change to Payroll Client 4.2.0 takes 120 days' notice. Asked for today, that is 2027-04-01, after the due date of 2027-03-31."],
+        warnings: ["A change to Payroll Client 4.2.0 takes 120 days' notice. Asked for today, that is Apr 1, 2027, after the due date of Mar 31, 2027."],
       }),
       milestone(4003, 'hybrid-default', 'Hybrid group preferred everywhere', 'keyEstablishment', '2027-04-30', { ownerName: 'Ines Marchetti', durationDays: 14 }),
       milestone(4004, 'code-signing', 'Client updates signed with ML-DSA', 'signature', '2028-06-30', { ownerName: null }),
@@ -750,8 +754,9 @@ function createState(site: MockSite) {
         product: 'Example Gateway Appliance',
         targetRelease: '12.0',
         warnings: [
-          "Payroll: the window on 2027-02-06 is too early. A change to Example Gateway Appliance 11.3 takes 270 days' notice, so 2027-08-29 at the earliest if asked for today.",
+          "Payroll: the window on Feb 6, 2027 is too early. A change to Example Gateway Appliance 11.3 takes 270 days' notice, so Aug 29, 2027 at the earliest if asked for today.",
         ],
+        earliestDate: '2027-08-29',
         ownerName: 'Ines Marchetti',
         status: 'planned',
         consumers: [
@@ -766,6 +771,7 @@ function createState(site: MockSite) {
         product: 'ExampleTLS',
         targetRelease: '3.5',
         warnings: [],
+        earliestDate: null,
         ownerName: null,
         status: 'planned',
         consumers: [
@@ -790,22 +796,30 @@ function compute(milestones: StoredMilestone[], links: PlanLink[]): S['Milestone
     if (seen) return seen;
     let earliestDate = row.completedOn ?? row.forecastDate;
     let drivenBy: string | null = null;
+    let because = `The forecast is ${spoken(row.forecastDate)}.`;
     const incoming = links.filter(({ dependent }) => dependent === row.key);
     if (row.status !== 'done' && row.status !== 'cancelled') {
-      const limit = notBefore(row);
-      if (limit && limit > earliestDate) earliestDate = limit;
+      const held = holding(row);
+      if (held?.earliestDate && held.earliestDate > earliestDate) {
+        earliestDate = held.earliestDate;
+        because = setsDate(held);
+      }
       for (const { prerequisite, lagDays } of incoming) {
         const other = milestones.find(({ key }) => key === prerequisite);
         if (!other || other.status === 'cancelled') continue;
         const date = addDays(visit(other).earliestDate, lagDays + row.durationDays);
-        if (date > earliestDate) [earliestDate, drivenBy] = [date, prerequisite];
+        if (date > earliestDate) {
+          [earliestDate, drivenBy] = [date, prerequisite];
+          because = `Waits for ${other.title}, ${spoken(visit(other).earliestDate)} at the earliest.`;
+        }
       }
     }
+    const late = earliestDate > row.targetDate && row.status !== 'done' && row.status !== 'cancelled';
     const done = {
       ...row,
-      ...{ earliestDate, drivenBy },
+      ...{ earliestDate, drivenBy, late },
       slipDays: daysBetween(row.targetDate, earliestDate),
-      late: earliestDate > row.targetDate && row.status !== 'done' && row.status !== 'cancelled',
+      lateBecause: late ? because : null,
       prerequisites: incoming.map(({ prerequisite }) => prerequisite).sort(),
     };
     known.set(row.key, done);
@@ -1182,6 +1196,7 @@ export function createG3() {
             ownerName: text('ownerName'),
             status: 'planned',
             warnings: [],
+            earliestDate: null,
             consumers: [],
           };
           state.upgrades.push(created);

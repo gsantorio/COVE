@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { obligationsQuery, siteHeader } from '../api/queries';
@@ -9,10 +10,11 @@ import { FormPanel } from '../components/openForm';
 import { KEY_HINT, PlanHeader } from '../components/plan';
 import { StatusBadge } from '../components/status';
 import { Badge, Definition, Notice } from '../components/ui';
+import { leading, Versions } from '../components/versions';
 import { can } from '../lib/access';
 import { formatDayOf, formatMoment, formatWhen, label, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
-import { useScope, useUrlState } from '../lib/scope';
+import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 
 type S = Schemas;
 type Obligation = S['Obligation'];
@@ -44,8 +46,9 @@ export function Obligations() {
               ) : (
                 <>
                   <p>
-                    <span className="font-medium">Scope entries:</span> {data.pending} pending, {data.confirmed} confirmed,{' '}
-                    {data.notApplicable} not applicable. A pending entry counts for nothing until someone decides it.
+                    <span className="font-medium">Scope entries:</span> {data.pending} pending, {data.confirmed} in scope,{' '}
+                    {data.notApplicable} not applicable. A pending entry counts for nothing until someone decides it. In
+                    scope does not mean met: open the system or service for its evidence.
                   </p>
                   {shown.map(([key, versions]) => (
                     <Group key={key} name={key} versions={versions} scope={data.scope.filter((row) => row.obligationKey === key)} />
@@ -74,14 +77,35 @@ const NO_DATE = '9999';
 /** The day an obligation starts to count, for the order on the page: the next one first. What already counts, or has no day, comes last. */
 function coming(versions: Obligation[]): string {
   const live = versions.filter(({ status }) => status !== 'retired');
-  const from = live[0]?.effectiveFrom;
+  const from = leading(live, 'approved')?.effectiveFrom;
   return from && from > new Date().toISOString().slice(0, 10) ? from : NO_DATE;
 }
 
+/** The server's name for a subject that has no record any more. */
+const GONE = '(no longer in inventory)';
+
+/** Leads to the evidence. What left the inventory has no page. */
+function Subject({ entry: { subjectKind, subjectId, subjectName } }: { entry: Scope }) {
+  const scoped = useScopedLink();
+  if (subjectName === GONE) return <span className="font-medium">{subjectName}</span>;
+  return (
+    <Link
+      className="link font-medium"
+      to={subjectKind === 'system' ? scoped('/systems', { system: subjectName }) : scoped(`/services/${subjectId}`)}
+    >
+      {subjectName}
+    </Link>
+  );
+}
+
 const PENDING: Column<Scope>[] = [
-  { header: 'Subject', cell: (row) => <span className="font-medium">{row.subjectName}</span> },
+  { header: 'Subject', cell: (row) => <Subject entry={row} /> },
   { header: 'Kind', cell: (row) => label(row.subjectKind) },
-  { header: 'Status', cell: (row) => <StatusBadge value={row.status} /> },
+  {
+    header: 'Status',
+    // That an obligation applies is no verdict on the system, so it has no color.
+    cell: (row) => (row.status === 'confirmed' ? <Badge>In scope</Badge> : <StatusBadge value={row.status} />),
+  },
   { get header() { return whenHeading('Proposed'); }, kind: 'wrap', cell: (row) => `${formatWhen(row.proposedAt)} by ${row.proposedBy}` },
 ];
 const DECIDED: Column<Scope>[] = [
@@ -100,12 +124,12 @@ function Group({ name, versions, scope }: { name: string; versions: Obligation[]
   return (
     <section aria-labelledby={heading} className="section">
       <h2 id={heading}>
-        {name}: {latest?.title}
+        {name}: {leading(versions, 'approved')?.title}
         {from !== NO_DATE && <span className="font-normal text-muted"> ({formatDayOf(from)})</span>}
       </h2>
-      {versions.map((version) => (
-        <Version key={version.id} obligation={version} />
-      ))}
+      <Versions versions={versions} inForce="approved" number={(version) => version.version}>
+        {(version) => <Version key={version.id} obligation={version} />}
+      </Versions>
       {can(me, 'policy.write') && latest && (
         <FormPanel title={latest.status === 'draft' ? `Edit draft version ${latest.version}` : `Draft version ${latest.version + 1}`}>
           <Draft from={latest} />

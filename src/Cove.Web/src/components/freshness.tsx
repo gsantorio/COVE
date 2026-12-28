@@ -22,7 +22,7 @@ const SourceStatusBadge = ({ status }: { status: Source['status'] }) => (
 /** Fixture and live verification are different claims. A missing value is the weakest one. */
 export function verificationText(value: Source['verification']): string {
   if (value === 'live') return 'Live verified';
-  if (value === 'fixture') return 'Fixture verified only';
+  if (value === 'fixture') return 'Tested with sample files only';
   return 'Not verified';
 }
 

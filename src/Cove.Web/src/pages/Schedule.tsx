@@ -151,7 +151,7 @@ export function Schedule() {
               {milestones.length > 0 && rows.length === 0 && (
                 <Notice title="No milestone matches these filters">Clear or change a filter to see the others.</Notice>
               )}
-              {rows.length > 0 && <AllDates rows={inOrder} onOpen={(key) => patch({ milestone: key })} />}
+              {rows.length > 0 && <AllDates rows={inOrder} all={milestones} onOpen={(key) => patch({ milestone: key })} />}
               {can(me, 'plan.write') && <AddMilestone />}
               {selected && (
                 <SidePanel
@@ -175,8 +175,10 @@ export function Schedule() {
   );
 }
 
+const titleOf = (all: Milestone[], key: string) => all.find((row) => row.key === key)?.title ?? key;
+
 /** Everything the chart leaves out, in one table for all kinds of work. Closed until somebody asks for it. */
-function AllDates({ rows, onOpen }: { rows: Milestone[]; onOpen: (key: string) => void }) {
+function AllDates({ rows, all, onOpen }: { rows: Milestone[]; all: Milestone[]; onOpen: (key: string) => void }) {
   const columns: Column<Milestone>[] = [
     {
       header: 'Milestone',
@@ -199,11 +201,11 @@ function AllDates({ rows, onOpen }: { rows: Milestone[]; onOpen: (key: string) =
     { header: 'Forecast', kind: 'tight', cell: (row) => formatDayOf(row.forecastDate) },
     { header: 'Earliest', kind: 'tight', cell: (row) => formatDayOf(row.earliestDate) },
     { header: 'Against the due date', cell: (row) => <Slip row={row} /> },
-    { header: 'Waits for', kind: 'wrap', cell: (row) => row.drivenBy ?? '–' },
+    { header: 'What sets the date', kind: 'wrap', cell: (row) => row.lateBecause ?? (row.drivenBy ? `Waits for ${titleOf(all, row.drivenBy)}` : '–') },
   ];
   return (
     <details>
-      <summary>Owners, forecasts and what each milestone waits for</summary>
+      <summary>Owners, forecasts and what sets each date</summary>
       <div className="mt-3">
         <DataTable name="Milestones table" columns={columns} rows={rows} rowKey={(row) => row.id} />
       </div>
@@ -254,7 +256,14 @@ function MilestoneDetail({ milestone, all }: { milestone: Milestone; all: Milest
         <Definition term="Service">{milestone.serviceName ?? 'No service'}</Definition>
         <Definition term="Duration">{plural(milestone.durationDays, 'day')}</Definition>
         <Definition term="Waits for">
-          <List items={milestone.prerequisites} empty="Nothing" />
+          <List
+            items={[
+              ...milestone.prerequisites.map((key) => titleOf(all, key)),
+              // What holds it up when that is no other milestone. A forecast has its own place above.
+              ...(milestone.drivenBy || milestone.warnings.length === 0 ? [] : [milestone.lateBecause ?? milestone.warnings[0]]),
+            ]}
+            empty="Nothing"
+          />
         </Definition>
       </dl>
       {isOpen(milestone) && <Forecast milestone={milestone} />}

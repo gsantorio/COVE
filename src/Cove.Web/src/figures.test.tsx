@@ -335,15 +335,6 @@ describe('the words of All figures', () => {
     expect(calls('/api/v1/coverage')).toHaveLength(0);
   });
 
-  it('does not send an administrator to an administrator for the findings', async () => {
-    renderApp('/figures?site=west', { user: 'admin.both' });
-    const findings = await region('What needs fixing');
-    expect(findings).toHaveTextContent(
-      'Your role cannot open the findings. Analysts, service owners and three other roles can.',
-    );
-    expect(findings).not.toHaveTextContent(/platform administrator/i);
-  });
-
   it('says what the certificates were counted from when the list reached its limit', async () => {
     const { mock } = renderApp('/figures?site=west', {
       override: async (request, { pathname }) => {

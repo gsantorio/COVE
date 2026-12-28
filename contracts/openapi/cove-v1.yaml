@@ -3806,11 +3806,12 @@ components:
     CodeChange:
       type: object
       description: "Against the review of the same project just before. Findings match by path, function and algorithm, not by line. Only kept findings are compared."
-      required: [new, gone, notQuantumSafe, inexact]
+      required: [new, gone, notQuantumSafe, inexact, newGroups]
       properties:
         new: { type: integer }
         gone: { type: integer }
         notQuantumSafe: { type: integer, description: "Change in counts.classical. Negative when there are fewer now." }
+        newGroups: { type: object, description: "The new ones, in the same groups as CodeScanDetail.groups.", required: [attention, quantumSafe, notAtRisk], properties: { attention: { type: integer }, quantumSafe: { type: integer }, notAtRisk: { type: integer } } }
         inexact: { type: boolean, description: "One of the two reviews is not complete (its cutReason is set), or their ruleSetVersion or registryVersion differs, so what only one of them read, or what they judged differently, can count as a change." }
     CodeScanDetail:
       type: object
@@ -5559,7 +5560,7 @@ components:
     MilestoneStatus: { type: string, enum: [planned, inProgress, done, cancelled] }
     Milestone:
       type: object
-      required: [id, key, title, track, serviceId, serviceName, ownerName, targetDate, forecastDate, earliestDate, slipDays, durationDays, status, completedOn, drivenBy, prerequisites, version, warnings, completion, late]
+      required: [id, key, title, track, serviceId, serviceName, ownerName, targetDate, forecastDate, earliestDate, slipDays, durationDays, status, completedOn, drivenBy, prerequisites, version, warnings, completion, late, lateBecause]
       properties:
         id: { type: string, format: uuid }
         key: { type: string }
@@ -5581,6 +5582,7 @@ components:
         warnings: { type: array, items: { type: string }, description: "Dates that contradict each other, in plain words. Empty once the milestone is done or cancelled." }
         completion: { oneOf: [{ $ref: '#/components/schemas/MilestoneCompletion' }, { type: 'null' }], description: "Set when the status is done." }
         late: { type: boolean, description: "Still open, and expected after its target date or after the deadline of a policy rule it serves." }
+        lateBecause: { type: [string, 'null'], description: "What sets the date of a late milestone, in one sentence. Null when it is not late." }
     MilestoneCompletion:
       type: object
       description: "Who marked the milestone done, and whether the evidence shows it. A person marking the work done never counts as evidence."
@@ -5740,7 +5742,7 @@ components:
         detail: { type: string }
     SharedUpgrade:
       type: object
-      required: [id, key, title, product, targetRelease, ownerName, status, consumers, commonWindowStart, commonWindowEnd, conflicts, consumersWithoutWindow, warnings]
+      required: [id, key, title, product, targetRelease, ownerName, status, consumers, commonWindowStart, commonWindowEnd, conflicts, consumersWithoutWindow, warnings, earliestDate]
       properties:
         id: { type: string, format: uuid }
         key: { type: string }
@@ -5754,6 +5756,7 @@ components:
         commonWindowEnd: { type: [string, 'null'], format: date-time }
         conflicts: { type: array, items: { $ref: '#/components/schemas/WindowConflict' } }
         consumersWithoutWindow: { type: array, items: { type: string }, description: "Service names." }
+        earliestDate: { type: [string, 'null'], format: date, description: "The first day that notice and promised releases allow. Null when nothing is stated, or the upgrade is over." }
         warnings: { type: array, items: { type: string }, description: "Windows earlier than the stated notice or promised release allows, and suppliers that have not answered." }
     UpgradeCreate:
       type: object

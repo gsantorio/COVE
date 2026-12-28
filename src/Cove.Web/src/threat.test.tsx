@@ -81,13 +81,13 @@ describe('threat date', () => {
 
   it('tells a reader who may not set it whom to ask', async () => {
     renderApp(PAGE, { user: 'auditor.west' });
-    expect(await screen.findByText(/^To set it, ask someone with the role/)).toBeVisible();
+    expect(await screen.findByText(/^To set the threat date, ask someone with the role/)).toBeVisible();
     expect(screen.queryByRole('form', { name: 'Threat date' })).not.toBeInTheDocument();
   });
 
   it('shows the date that applied on an earlier day, and does not offer to change it there', async () => {
     const { calls } = renderApp(`${PAGE}&asOf=2026-12-01T00:00:00Z`);
-    expect(await screen.findByText('No threat date was set on 2026-12-01 00:00:00 UTC')).toBeVisible();
+    expect(await screen.findByText('No threat date was set on Dec 1, 00:00 UTC')).toBeVisible();
     expect(screen.getByText(/^Only the threat date is as it was then/)).toBeVisible();
     expect(screen.queryByText('Set the threat date', { selector: 'button' })).not.toBeInTheDocument();
     expect(calls('/api/v1/exposure').at(-1)?.url.searchParams.get('knownAt')).toBe('2026-12-01T00:00:00Z');

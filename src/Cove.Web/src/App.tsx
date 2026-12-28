@@ -11,11 +11,12 @@ import { OwnCertificateNotice } from './components/ownCertificate';
 import { useAccountPreferences } from './components/preferences';
 import { Shell, useSignOut } from './components/Shell';
 import { ActionButton, ErrorNotice, Notice, PageTitle, Skeleton } from './components/ui';
+import { UnknownPage } from './components/unknownPage';
 import { LATER_AREAS } from './lib/areas';
 import { AccountContext } from './lib/account';
 import { fromPreferences, getAppearance, useAppearance } from './lib/appearance';
 import { INSTANCE_AREAS } from './lib/menu';
-import { ScopeProvider, useScopedLink } from './lib/scope';
+import { ScopeProvider } from './lib/scope';
 import { About } from './pages/About';
 import { Integrations } from './pages/Integrations';
 import { Observations } from './pages/Observations';
@@ -331,23 +332,6 @@ function NotYet({ area }: { area: (typeof LATER_AREAS)[number] }) {
           ))}
         </ul>
       </Notice>
-    </>
-  );
-}
-
-function UnknownPage() {
-  const scoped = useScopedLink();
-  return (
-    <>
-      <PageTitle title="Page not found" />
-      <Notice
-        title="No page at this address"
-        action={
-          <Link className="link" to={scoped('/')}>
-            Go to Home
-          </Link>
-        }
-      />
     </>
   );
 }

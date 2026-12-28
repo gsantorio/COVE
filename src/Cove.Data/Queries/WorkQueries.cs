@@ -152,7 +152,7 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             var deadline = item?.DueDate ?? rule?.Deadline;
             var closed = f.Status == FindingStatus.VerifiedClosed;
             var review = new List<string>();
-            if (exception?.Status == "expired") review.Add($"{exception.PublicId} expired on {exception.ExpiredAt:yyyy-MM-dd}; the risk decision is back in review.");
+            if (exception?.Status == "expired") review.Add($"{exception.PublicId} expired on {(exception.ExpiredAt is { } ended ? DateChecks.D(DateOnly.FromDateTime(ended.UtcDateTime)) : "an unknown day")}; the risk decision is back in review.");
             if (f.ReopenCount > 0 && !closed) review.Add("Reopened after a verified regression.");
             if (!closed && item is null) review.Add("No corrective work has been requested.");
             var changeRecorded = f.Status == FindingStatus.AwaitingVerification;

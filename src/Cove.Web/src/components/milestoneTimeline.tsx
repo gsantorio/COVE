@@ -79,6 +79,23 @@ export function planHeadline(
   return { title, rest: rest.filter(Boolean).join(' ') };
 }
 
+/** The late milestone that the most others wait for, and what sets its date. */
+export function lateCause(rows: readonly Milestone[]): string | undefined {
+  const late = new Map(rows.filter((row) => row.lateBecause).map((row) => [row.key, row]));
+  const first = (row: Milestone): Milestone => {
+    const before = late.get(row.drivenBy ?? '');
+    return before ? first(before) : row;
+  };
+  const [group] = [...Map.groupBy(late.values(), first)].sort(
+    ([a, waitA], [b, waitB]) => waitB.length - waitA.length || a.targetDate.localeCompare(b.targetDate),
+  );
+  if (!group) return undefined;
+  const [root, { length }] = group;
+  const waiting = length - 1;
+  if (late.size === 1) return root.lateBecause ?? undefined;
+  return `${waiting === 0 ? `${root.title} comes first` : `${formatCount(waiting)} of them ${waiting === 1 ? 'waits' : 'wait'} for ${root.title}`}. ${root.lateBecause}`;
+}
+
 const dates = (row: Milestone, today: string) =>
   row.status === 'done'
     ? `due ${formatDayOf(row.targetDate)}, marked done ${formatDayOf(row.completedOn)}`
@@ -131,6 +148,7 @@ export function MilestoneTimeline({
     today,
     filtered,
   );
+  const cause = lateCause(rows.map(({ row }) => row));
   /** A finished milestone sits where it was finished. An open one is not done yet, so no earlier than today. */
   const lands = (row: Milestone) =>
     row.completedOn ?? (row.earliestDate < today && !closed(row) ? today : row.earliestDate);
@@ -157,6 +175,7 @@ export function MilestoneTimeline({
       <h2 id="timeline">When it will be done</h2>
       <div className="space-y-1">
         <p className="text-3xl font-semibold">{headline.title}</p>
+        {cause && <p>{cause}</p>}
         {headline.rest && <p className="text-muted">{headline.rest}</p>}
       </div>
       <ul className="hidden flex-wrap gap-x-5 gap-y-1 text-sm text-muted @2xl:flex">
@@ -174,7 +193,8 @@ export function MilestoneTimeline({
               <span className="block font-semibold">{row.title}</span>
               <span className="block text-sm text-muted">{kind}</span>
               <span className="block text-sm">
-                Due {formatDayOf(row.targetDate)} ·{' '}
+                Due {formatDayOf(row.targetDate)}
+                {!closed(row) && lands(row) > row.targetDate && `, earliest ${formatDayOf(lands(row))}`} ·{' '}
                 <span className={TONE[standingOf(row, today)]}>{delayText(row, today)}</span>
               </span>
             </button>

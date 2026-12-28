@@ -7,9 +7,9 @@ import { DataTable, QueryView, type Column } from '../components/data';
 import { entitlementText } from '../components/grants';
 import { Icon } from '../components/icons';
 import { ASK_FOR_ACCESS, Notice, PageTitle, TableRegion } from '../components/ui';
-import { can, eitherRole, rolesWith } from '../lib/access';
+import { can, eitherRole } from '../lib/access';
 import { GATED_PAGES } from '../lib/areas';
-import { formatUtc, formatWhen, label, whenHeading } from '../lib/format';
+import { formatMoment, formatWhen, label, whenHeading } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 
 type S = Schemas;
@@ -39,24 +39,15 @@ export function People() {
                 .
               </>
             ) : (
-              'This page is read-only.'
+              `This page is read-only. ${ASK_FOR_ACCESS}`
             )}
           </>
         )}
       </PageTitle>
       <div className="space-y-10">
-        {/* The roles table is refused to a role that may not open this page, and that refusal is said once. */}
-        {readable && (
+        {can(me, 'people.read') && (
           <Section id="accounts" title="Accounts in this site">
-            {can(me, 'people.read') ? (
-              <Accounts />
-            ) : (
-              <Notice title="Not included in your role" tone="warn">
-                The list of accounts needs the role {eitherRole(rolesWith('people.read'))}. You are signed in as{' '}
-                {me.displayName}, with the {me.roles.length === 1 ? 'role' : 'roles'}{' '}
-                {me.roles.map((role) => label(role).toLowerCase()).join(', ')}. {ASK_FOR_ACCESS}
-              </Notice>
-            )}
+            <Accounts />
           </Section>
         )}
         <Rules />
@@ -154,7 +145,7 @@ function Accounts() {
                   {unlisted.map((account) => (
                     <li key={account.subject}>
                       <span className="font-medium">{account.displayName ?? account.subject}</span>
-                      <span className="text-muted">, last recorded action {formatUtc(account.lastActivityAt)}</span>
+                      <span className="text-muted">, last recorded action {formatMoment(account.lastActivityAt)}</span>
                     </li>
                   ))}
                 </ul>
@@ -166,6 +157,19 @@ function Accounts() {
     </QueryView>
   );
 }
+
+/** For somebody who came to see what their own role leaves out, the table of every role is one step away. */
+const Fold = ({ folded, children }: { folded: boolean; children: ReactNode }) =>
+  folded ? (
+    <details>
+      <summary>What each role can do</summary>
+      <div className="mt-3">{children}</div>
+    </details>
+  ) : (
+    <Section id="rules" title="What each role can do">
+      {children}
+    </Section>
+  );
 
 function Rules() {
   const { site, me } = useScope();
@@ -212,7 +216,7 @@ function Rules() {
                 </ul>
               </Section>
             )}
-            <Section id="rules" title="What each role can do">
+            <Fold folded={!can(me, 'people.read')}>
               <p className="mb-2 text-muted">With several roles, you can do what any one of them allows.</p>
               <TableRegion label="Roles table">
                 <table className="data-table">
@@ -271,7 +275,7 @@ function Rules() {
                   reviewer who has it can also verify and close work.
                 </li>
               </ul>
-            </Section>
+            </Fold>
           </>
         );
       }}

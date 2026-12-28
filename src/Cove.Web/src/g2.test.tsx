@@ -45,7 +45,7 @@ describe('overview at gate G2', () => {
     await user.click(await screen.findByRole('link', { name: '2 partial systems, show systems' }));
     expect(url().path).toBe('/inventory/systems');
     expect(url().params.get('coverage')).toBe('partial');
-    expect(await screen.findByText('2 systems')).toBeVisible();
+    expect(await screen.findByText('2 systems in the inventory')).toBeVisible();
     expect(screen.queryByText('HR Portal')).not.toBeInTheDocument();
   });
 
@@ -57,10 +57,10 @@ describe('overview at gate G2', () => {
     expect(await within(capability).findByText(/^No servers tested yet\./)).toBeVisible();
   });
 
-  it('does not ask for findings the role cannot read, and says so', async () => {
+  it('does not ask for findings the role cannot read, and leaves their section out', async () => {
     const { calls } = renderApp('/figures', { user: 'viewer.west' });
-    const findings = await screen.findByRole('region', { name: 'What needs fixing' });
-    expect(findings).toHaveTextContent('Not included in your role');
+    await screen.findByRole('region', { name: 'Services that need attention' });
+    expect(screen.queryByRole('region', { name: 'What needs fixing' })).not.toBeInTheDocument();
     expect(calls('/api/v1/findings')).toHaveLength(0);
   });
 });
@@ -88,7 +88,7 @@ describe('authorization', () => {
 
   it('offers policy approval only with the approval entitlement', async () => {
     renderApp('/readiness');
-    expect(await screen.findByRole('heading', { name: 'Version 2' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Version 1' })).toBeVisible();
     expect(screen.getAllByText('Fictional policy').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retire' })).not.toBeInTheDocument();

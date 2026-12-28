@@ -332,7 +332,7 @@ const FACTORS: Column<S['PriorityFactor']>[] = [
     header: 'Value',
     cell: (row) => (
       <>
-        {row.missing ? <Badge tone="warn">Missing input</Badge> : (row.value ?? 'Not recorded')}
+        {row.missing ? <Badge tone="warn">Missing input</Badge> : row.value ? /^\d{4}-\d{2}-\d{2}$/.test(row.value) ? formatDayOf(row.value) : row.value : 'Not recorded'}
         {row.note && <span className="block text-xs text-warn">{row.note}</span>}
       </>
     ),

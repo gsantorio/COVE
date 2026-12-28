@@ -5,7 +5,7 @@ import { diverKindsQuery, diverNamesQuery, diversQuery, siteHeader } from '../ap
 import { CopyButton } from './howTo';
 import { ConfirmButton, Form, Refusal, SelectField, TextField, TickField } from './forms';
 import { ActionButton, Badge, Definition, Notice } from './ui';
-import { formatUtc, plural } from '../lib/format';
+import { formatMoment, plural } from '../lib/format';
 import { useScope } from '../lib/scope';
 
 type S = Schemas;
@@ -29,7 +29,7 @@ export function diverState(diver: S['Diver']): { text: string; mark: string; det
   return {
     text: 'Silent',
     mark: 'bg-bad',
-    detail: `No word since ${formatUtc(last ?? undefined)}${diver.reportsEveryMinutes ? `. It should report every ${every(diver.reportsEveryMinutes)}` : ''}. Check that its host is on and can reach COVE.`,
+    detail: `No word since ${formatMoment(last ?? undefined)}${diver.reportsEveryMinutes ? `. It should report every ${every(diver.reportsEveryMinutes)}` : ''}. Check that its host is on and can reach COVE.`,
   };
 }
 
@@ -79,7 +79,7 @@ function Command({ install, kind }: { install: S['DiverInstall']; kind: string }
       <div className="flex flex-wrap items-center gap-3">
         <CopyButton text={command}>Copy the command</CopyButton>
         <span className="text-xs text-muted">
-          Works once, until {formatUtc(install.expiresAt)}. It is not shown again; if you lose it, make a new one.
+          Works once, until {formatMoment(install.expiresAt)}. It is not shown again; if you lose it, make a new one.
         </span>
       </div>
       {described && (
@@ -176,7 +176,7 @@ export function Deploy({ kind }: { kind: S['DiverKind'] }) {
               {current?.status === 'connected' ? (
                 <Notice title={`Connected from ${current.hostname ?? 'its host'}`}>
                   {current.lastDeliveryAt
-                    ? `Its first delivery arrived ${formatUtc(current.lastDeliveryAt)}.`
+                    ? `Its first delivery arrived ${formatMoment(current.lastDeliveryAt)}.`
                     : 'Waiting for its first delivery.'}
                 </Notice>
               ) : (
@@ -247,13 +247,13 @@ export function PublicNames({ diver, mayChange }: { diver: S['Diver']; mayChange
               <span>
                 <span className="font-mono">{item.name}</span>
                 <span className="block text-sm text-muted">
-                  {BASIS[item.basis]}, stated by {item.addedBy} on {formatUtc(item.addedAt)}
+                  {BASIS[item.basis]}, stated by {item.addedBy} on {formatMoment(item.addedAt)}
                 </span>
               </span>
               <span className="flex flex-wrap items-baseline gap-x-4">
                 <span className="text-sm">
                   {item.lastState
-                    ? `${NAME_STATE[item.lastState]}${item.lastScanAt ? `, ${formatUtc(item.lastScanAt)}` : ''}`
+                    ? `${NAME_STATE[item.lastState]}${item.lastScanAt ? `, ${formatMoment(item.lastScanAt)}` : ''}`
                     : 'Not scanned yet. The next scan tests it.'}
                 </span>
                 {mayChange && (
@@ -353,17 +353,17 @@ export function DiverDetail({ diver, mayDeploy }: { diver: S['Diver']; mayDeploy
         </Definition>
         <Definition term="Brings in">{diver.brings}</Definition>
         <Definition term="Status">{diverState(diver).text}</Definition>
-        <Definition term="Last heard from">{diver.lastSeenAt ? formatUtc(diver.lastSeenAt) : 'Never'}</Definition>
+        <Definition term="Last heard from">{diver.lastSeenAt ? formatMoment(diver.lastSeenAt) : 'Never'}</Definition>
         <Definition term="Host">{diver.hostname ?? 'Not enrolled yet'}</Definition>
         <Definition term="Version">{diver.reportedVersion ?? 'Not reported yet'}</Definition>
         <Definition term="Stated target">{diver.target}</Definition>
         <Definition term="Requested">
-          {formatUtc(diver.requestedAt)} by {diver.requestedBy}
+          {formatMoment(diver.requestedAt)} by {diver.requestedBy}
         </Definition>
-        <Definition term="Enrolled">{diver.enrolledAt ? formatUtc(diver.enrolledAt) : 'Not yet'}</Definition>
-        <Definition term="Last delivery">{diver.lastDeliveryAt ? formatUtc(diver.lastDeliveryAt) : 'None'}</Definition>
+        <Definition term="Enrolled">{diver.enrolledAt ? formatMoment(diver.enrolledAt) : 'Not yet'}</Definition>
+        <Definition term="Last delivery">{diver.lastDeliveryAt ? formatMoment(diver.lastDeliveryAt) : 'None'}</Definition>
         <Definition term="Delivers to connection">{diver.sourceCode}</Definition>
-        {diver.revokedAt && <Definition term="Revoked">{formatUtc(diver.revokedAt)}</Definition>}
+        {diver.revokedAt && <Definition term="Revoked">{formatMoment(diver.revokedAt)}</Definition>}
       </dl>
       {diver.kind === 'tls-scan' && <PublicNames diver={diver} mayChange={mayDeploy} />}
       {diver.status !== 'revoked' && mayDeploy && (

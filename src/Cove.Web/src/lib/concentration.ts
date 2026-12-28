@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/client';
+import { formatCount, plural } from './format';
 import { systemRows, type State } from './systems';
 
 type Coverage = Schemas['SystemCoverage'];
@@ -25,6 +26,12 @@ const rank = (key: string) => (key === NO_IMPACT ? 99 : WORST.includes(key) ? WO
 
 export const impactsOf = (systems: readonly Coverage[]) =>
   [...new Set(systems.map(impactKey))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+
+/** "10 systems in the inventory, 1 excluded": the same words wherever the inventory is counted. */
+export function systemsText(systems: readonly Pick<Coverage, 'excluded'>[]): string {
+  const excluded = systems.filter((system) => system.excluded).length;
+  return `${plural(systems.length, 'system')} in the inventory${excluded > 0 ? `, ${formatCount(excluded)} excluded` : ''}`;
+}
 
 /** The worst address decides, as on Systems. A system without a known address is not known. */
 export function quantumOf(endpoints: readonly Endpoint[]): (system: Pick<Coverage, 'name'>) => State {

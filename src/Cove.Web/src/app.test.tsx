@@ -160,7 +160,7 @@ describe('overview', () => {
     expect(within(sources).getByText('Out of date')).toBeInTheDocument();
     expect(within(sources).getByText('Failing')).toBeInTheDocument();
     expect(sources).toHaveTextContent('This version cannot read the layout of the delivery');
-    expect(sources).toHaveTextContent('Fixture verified only');
+    expect(sources).toHaveTextContent('Tested with sample files only');
   });
 
   it('says there is nothing to measure when the window has no flows', async () => {

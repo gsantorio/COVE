@@ -148,7 +148,8 @@ public static class PlanSchedule
 /// <summary>Dates that contradict each other, said in plain words. Pure, so every screen and report flags the same conflicts.</summary>
 public static class DateChecks
 {
-    public static string D(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    /// <summary>A date inside a sentence, month first: "Mar 31, 2027".</summary>
+    public static string D(DateOnly date) => date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
     public static string Days(int count) => count == 1 ? "1 day" : count.ToString(CultureInfo.InvariantCulture) + " days";
     /// <summary>Adds a stated number of days without running past the end of the calendar.</summary>
     public static DateOnly Add(DateOnly date, int days) => DateOnly.FromDayNumber((int)Math.Min((long)date.DayNumber + days, DateOnly.MaxValue.DayNumber));

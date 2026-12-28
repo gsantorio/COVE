@@ -140,8 +140,15 @@ public sealed class G3EvidenceTests(CoveFixture fx)
         var upgrade = JsonDocument.Parse(await (await ana.SendAsync(HttpMethod.Post, "west", "/api/v1/upgrades", System.Net.Http.Json.JsonContent.Create(new { key = "it-appliance", title = "Appliance upgrade (test)", product = "Example Gateway Appliance", targetRelease = "12.0" }))).Content.ReadAsStringAsync()).RootElement;
         var window = await ana.SendAsync(HttpMethod.Put, "west", $"/api/v1/upgrades/{upgrade.GetProperty("id").GetString()}/consumers", System.Net.Http.Json.JsonContent.Create(new { serviceId = services["Payroll"], windowStart = "2027-02-06T22:00:00Z", windowEnd = "2027-02-07T02:00:00Z" }));
         var warnings = JsonDocument.Parse(await window.Content.ReadAsStringAsync()).RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToList();
-        Assert.Contains(warnings, w => w.StartsWith("Payroll: the window on 2027-02-06 is too early.", StringComparison.Ordinal) && w.Contains("270 days", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.StartsWith("Payroll: the window on Feb 6, 2027 is too early.", StringComparison.Ordinal) && w.Contains("270 days", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.Contains("has not answered", StringComparison.Ordinal));
+        // Notice runs from the day it is asked for, so the date moves with the clock.
+        var asked = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(270).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(asked, (await ana.GetAsync("west", "/api/v1/upgrades")).GetProperty("items").EnumerateArray().Single(u => u.GetProperty("key").GetString() == "it-appliance").GetProperty("earliestDate").GetString());
+        // A late milestone names the notice that sets its date.
+        var held270 = JsonDocument.Parse(await (await ana.SendAsync(HttpMethod.Post, "west", "/api/v1/milestones", System.Net.Http.Json.JsonContent.Create(new { key = "it-notice", title = "Gateway accepts hybrid groups (test)", track = "tls", targetDate = "2027-02-15", durationDays = 0, serviceId = services["Payroll"] }))).Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal((true, asked, "A change to Example Gateway Appliance 11.3 takes 270 days' notice."), (held270.GetProperty("late").GetBoolean(), held270.GetProperty("earliestDate").GetString(), held270.GetProperty("lateBecause").GetString()));
+        await ana.SendAsync(HttpMethod.Patch, "west", $"/api/v1/milestones/{held270.GetProperty("id").GetString()}", System.Net.Http.Json.JsonContent.Create(new { status = "cancelled", version = held270.GetProperty("version").GetString() }));
         var gateway = (await LimitsAsync("Payroll")).Where(c => c.GetProperty("product").GetString() == "Example Gateway Appliance").ToList();
         Assert.Equal(2, gateway.Count);
         Assert.All(gateway, c => Assert.Equal(("sharedUpgrade", 0), (c.GetProperty("linkedBy").GetString(), c.GetProperty("devices").GetArrayLength())));

@@ -6,9 +6,9 @@ import { reportKindsQuery, reportsQuery, siteHeader, snapshotsQuery } from '../a
 import { DataTable, QueryView, type Column } from '../components/data';
 import { Refusal } from '../components/forms';
 import { StatusBadge } from '../components/status';
-import { ActionButton, Definition, Notice, PageTitle } from '../components/ui';
+import { ActionButton, Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can, eitherRole } from '../lib/access';
-import { clockName, formatDay, formatWhen, label, plural, whenHeading } from '../lib/format';
+import { clockName, formatPeriod, formatWhen, label, plural, whenHeading } from '../lib/format';
 import { save } from '../lib/save';
 import { useScope } from '../lib/scope';
 
@@ -69,12 +69,23 @@ function ForLeaders() {
               rows={ready}
               rowKey={(row) => row.id}
               columns={[
-                { header: 'Report', cell: (row) => <span className="font-medium">{titleOf(row.kind)}</span> },
+                {
+                  header: 'Report',
+                  kind: 'wrap',
+                  cell: (row) => (
+                    <>
+                      <div className="font-medium">{titleOf(row.kind)}</div>
+                      <div className="text-muted">
+                        {kinds.data?.items.find(({ kind }) => kind === row.kind)?.description}
+                      </div>
+                    </>
+                  ),
+                },
                 { header: 'Finished', kind: 'tight', cell: (row) => formatWhen(row.finishedAt ?? row.requestedAt) },
                 {
                   header: 'Covers',
                   kind: 'wrap',
-                  cell: (row) => `${formatWhen(row.from)} to ${formatWhen(row.to)}`,
+                  cell: (row) => formatPeriod(row.from, row.to),
                 },
                 { header: 'File', cell: (row) => <Download job={row} download={download} text={row.format} /> },
               ]}
@@ -104,6 +115,18 @@ function Everything() {
   const titleOf = titles(kinds.data?.items);
   return (
     <div className="space-y-10">
+      <section aria-labelledby="jobs" className="section">
+        <h2 id="jobs">Requested reports</h2>
+        <QueryView query={jobs} subject="requested reports">
+          {({ items }) =>
+            items.length === 0 ? (
+              <Notice title="No reports requested in this site yet" />
+            ) : (
+              <Jobs jobs={items} titleOf={titleOf} />
+            )
+          }
+        </QueryView>
+      </section>
       <section aria-labelledby="kinds" className="section">
         <h2 id="kinds">Available reports</h2>
         <QueryView query={kinds} subject="report kinds">
@@ -133,18 +156,6 @@ function Everything() {
                   </p>
                 )}
               </>
-            )
-          }
-        </QueryView>
-      </section>
-      <section aria-labelledby="jobs" className="section">
-        <h2 id="jobs">Requested reports</h2>
-        <QueryView query={jobs} subject="requested reports">
-          {({ items }) =>
-            items.length === 0 ? (
-              <Notice title="No reports requested in this site yet" />
-            ) : (
-              <Jobs jobs={items} titleOf={titleOf} />
             )
           }
         </QueryView>
@@ -226,14 +237,15 @@ function RequestReport({ kinds }: { kinds: S['ReportKind'][] }) {
           ))}
         </div>
         <p className="text-muted">
-          Covers {formatDay(window.from)} to {formatDay(window.to)} ({clockName()}, end excluded).
+          Covers {formatPeriod(window.from, window.to)} ({clockName()}
+          {formatPeriod(window.from, window.to).includes(' to ') && ', end excluded'}).
         </p>
         <ActionButton type="submit" className="btn btn-primary" pending={request.isPending} doing="Requesting…">
           Request report
         </ActionButton>
       </form>
       <Refusal error={request.error} />
-      {request.data && <p role="status">Requested {request.data.id}. Follow its progress below.</p>}
+      {request.data && <p role="status">Requested {request.data.id}. Follow its progress above.</p>}
     </div>
   );
 }
@@ -294,12 +306,12 @@ function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: strin
       header: 'Status',
       cell: (row) => (
         <>
-          <StatusBadge value={row.status} />
+          {row.status === 'succeeded' ? <Badge tone="good">Ready</Badge> : <StatusBadge value={row.status} />}
           {row.failureCode && <div className="text-xs text-bad">Code: {row.failureCode}</div>}
         </>
       ),
     },
-    { header: whenHeading('Window'), kind: 'wrap', cell: (row) => `${formatWhen(row.from)} to ${formatWhen(row.to)}` },
+    { header: whenHeading('Window'), kind: 'wrap', cell: (row) => formatPeriod(row.from, row.to) },
     { header: whenHeading('Requested'), kind: 'wrap', cell: (row) => `${formatWhen(row.requestedAt)} by ${row.requestedBy}` },
     {
       header: 'File',
@@ -309,18 +321,17 @@ function Jobs({ jobs, titleOf }: { jobs: S['ReportJob'][]; titleOf: (kind: strin
           'Not ready'
         ) : (
           <>
-            {me.entitlements.export ? (
-              <Download job={row} download={download} />
-            ) : (
-              'Ready'
-            )}
-            <dl className="mt-1 text-xs">
-              <Definition term="Size and rows">
-                {row.sizeBytes === null ? 'Size unknown' : sizeText(row.sizeBytes)}
-                {row.rowCount !== null && `, ${plural(row.rowCount, 'row')}`}
-              </Definition>
-              {row.sha256 && <Definition term="SHA-256">{row.sha256}</Definition>}
-            </dl>
+            {me.entitlements.export && <Download job={row} download={download} />}
+            <details className="mt-1 text-xs">
+              <summary>Size and checksum</summary>
+              <dl>
+                <Definition term="Size and rows">
+                  {row.sizeBytes === null ? 'Size unknown' : sizeText(row.sizeBytes)}
+                  {row.rowCount !== null && `, ${plural(row.rowCount, 'row')}`}
+                </Definition>
+                {row.sha256 && <Definition term="SHA-256">{row.sha256}</Definition>}
+              </dl>
+            </details>
           </>
         ),
     },

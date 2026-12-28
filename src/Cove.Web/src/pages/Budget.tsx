@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
-import { budgetQuery, scheduleQuery, siteHeader, upgradesQuery } from '../api/queries';
+import { budgetQuery, capabilityQuery, scheduleQuery, siteHeader, upgradesQuery } from '../api/queries';
 import { BudgetColumns } from '../components/budgetColumns';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { Form, Refusal, SelectField, TextArea, TextField, UrlFilters } from '../components/forms';
@@ -11,8 +12,9 @@ import { KEY_HINT, PlanHeader, ServiceField } from '../components/plan';
 import { SidePanel } from '../components/SidePanel';
 import { Badge, Definition, Notice } from '../components/ui';
 import { can } from '../lib/access';
-import { formatMoney, label } from '../lib/format';
-import { useScope, useUrlState } from '../lib/scope';
+import { formatCount, formatDayOf, formatMoney, formatMonth, label } from '../lib/format';
+import { useScope, useScopedLink, useUrlState } from '../lib/scope';
+import { systemRows } from '../lib/systems';
 
 type S = Schemas;
 
@@ -20,7 +22,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const month = (value: string | null) => (value && MONTH.test(value) ? value : undefined);
 
 const PERIODS: Column<S['BudgetPeriod']>[] = [
-  { header: 'Period', kind: 'tight', cell: (row) => <span className="font-medium">{row.period === 'all' ? 'Total' : row.period}</span> },
+  { header: 'Period', kind: 'tight', cell: (row) => <span className="font-medium">{row.period === 'all' ? 'Total' : formatMonth(row.period)}</span> },
   { header: 'Labor hours', kind: 'number', cell: (row) => row.hours.toLocaleString('en-US') },
   { header: 'Labor', kind: 'number', cell: (row) => formatMoney(row.labour, row.currency) },
   { header: 'Purchases', kind: 'number', cell: (row) => formatMoney(row.purchases, row.currency) },
@@ -41,7 +43,9 @@ export function Budget() {
   const includeWithdrawn = params.get('withdrawn') === 'shown' || undefined;
   const all = useQuery(budgetQuery(site, {}));
   const query = useQuery(budgetQuery(site, { from, to, includeWithdrawn }));
-  const months = [...new Set(all.data?.periods.map((row) => row.period))].map((value) => ({ value, text: value }));
+  const months = [...new Set(all.data?.periods.map((row) => row.period))].map((value) => ({ value, text: formatMonth(value) }));
+  const upgrades = useQuery(upgradesQuery(site));
+  const scoped = useScopedLink();
   const selected = params.get('line');
   const write = can(me, 'plan.write');
 
@@ -57,7 +61,24 @@ export function Budget() {
         </>
       ),
     },
-    { header: 'Period', kind: 'tight', cell: (row) => row.period },
+    {
+      header: 'Period',
+      kind: 'tight',
+      cell: (row) => {
+        const from = upgrades.data?.items.find(({ key }) => key === row.upgradeKey)?.earliestDate;
+        return (
+          <>
+            {formatMonth(row.period)}
+            {!row.withdrawn && from && row.period < from.slice(0, 7) && (
+              <div className="text-xs whitespace-normal">
+                <span className="font-semibold text-warn">Too early:</span>{' '}
+                <Link to={scoped('/plan/upgrades')}>the upgrade fits from {formatDayOf(from)}</Link>
+              </div>
+            )}
+          </>
+        );
+      },
+    },
     { header: 'Kind', cell: (row) => label(row.category) },
     {
       header: 'Hours and rate',
@@ -119,7 +140,9 @@ export function Budget() {
                 </Notice>
               ) : (
                 <>
-                  <BudgetColumns budget={budget} />
+                  <BudgetColumns budget={budget}>
+                    <NotCounted budget={all.data} />
+                  </BudgetColumns>
                   <section aria-labelledby="periods" className="section">
                     <h2 id="periods">By month</h2>
                     <DataTable
@@ -168,6 +191,29 @@ export function Budget() {
         }}
       </QueryView>
     </>
+  );
+}
+
+/** What the total leaves out. A line for the whole site may pay for any system, so then nothing is counted. */
+function NotCounted({ budget }: { budget: S['Budget'] | undefined }) {
+  const scope = useScope();
+  // The servers as they are now: a budget has no time window.
+  const now = { site: scope.site, from: undefined, to: undefined, asOf: undefined };
+  const capability = useQuery({ ...capabilityQuery(now), enabled: can(scope.me, 'aggregates.read') });
+  const paid = new Set(budget?.services.map(({ serviceName }) => serviceName));
+  const siteWide = budget?.lines.some(({ withdrawn, serviceId, upgradeKey }) => !withdrawn && !serviceId && !upgradeKey);
+  const without =
+    budget && !siteWide
+      ? systemRows(capability.data?.endpoints ?? [], []).filter(
+          ({ state, endpoints }) =>
+            state === 'unsafe' && !endpoints.some(({ endpoint }) => endpoint.serviceName && paid.has(endpoint.serviceName)),
+        ).length
+      : 0;
+  return (
+    <p className="text-muted">
+      Covers only what has a budget line.
+      {without > 0 && ` ${without === 1 ? '1 system to fix has' : `${formatCount(without)} systems to fix have`} none.`}
+    </p>
   );
 }
 

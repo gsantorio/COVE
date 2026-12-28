@@ -29,7 +29,7 @@ import {
 } from '../components/pem';
 import { SidePanel } from '../components/SidePanel';
 import { Badge, Definition, Notice, PageTitle } from '../components/ui';
-import { formatDate } from '../lib/format';
+import { formatDayOf } from '../lib/format';
 import { save } from '../lib/save';
 import { useUrlState } from '../lib/scope';
 
@@ -57,7 +57,7 @@ const Fingerprint = ({ value }: { value: string }) => (
 );
 
 const validity = ({ notBefore, notAfter }: { notBefore: string; notAfter: string }) =>
-  `${formatDate(notBefore)} to ${formatDate(notAfter)}`;
+  `${formatDayOf(notBefore)} to ${formatDayOf(notAfter)}`;
 
 const refresh = { queryKey: ['instance'] };
 
@@ -368,7 +368,7 @@ function Requests({ items, onOpen }: { items: Request[]; onOpen: (id: string) =>
             key={request.id}
             id={request.id}
             name={request.names.join(', ')}
-            under={`${request.keyType}, made on ${formatDate(request.createdAt)} by ${request.createdBy}`}
+            under={`${request.keyType}, made on ${formatDayOf(request.createdAt)} by ${request.createdBy}`}
             onOpen={() => onOpen(request.id)}
           />
         ))}
@@ -454,7 +454,7 @@ function StoredDetail({
       )}
       <CertificateFacts of={certificate} source={brought ? 'Brought with its key' : 'A request made here'} />
       <p className="text-xs text-muted">
-        {storedBy} added it on {formatDate(storedAt)}.
+        {storedBy} added it on {formatDayOf(storedAt)}.
       </p>
       {!inUse && !unusable && data.answersOnHttps && !refused(certificate) && (
         <div className="space-y-2">
@@ -820,7 +820,7 @@ function Trusted() {
                       key={one.id}
                       id={one.id}
                       name={one.subject}
-                      under={`Until ${formatDate(one.notAfter)}. Added on ${formatDate(one.addedAt)} by ${one.addedBy}.`}
+                      under={`Until ${formatDayOf(one.notAfter)}. Added on ${formatDayOf(one.addedAt)} by ${one.addedBy}.`}
                       onOpen={() => patch({ authority: one.id })}
                     >
                       <AuthorityState of={one} />
@@ -871,7 +871,7 @@ function AuthorityDetail({ authority, onRemoved }: { authority: Authority; onRem
         <Definition term="Time left">{daysLeft(authority.daysLeft)}</Definition>
         <Definition term="Key">{keyType}</Definition>
         <Definition term="Added">
-          {formatDate(addedAt)} by {addedBy}
+          {formatDayOf(addedAt)} by {addedBy}
         </Definition>
         <div className="sm:col-span-2">
           <Definition term="SHA-256 fingerprint">

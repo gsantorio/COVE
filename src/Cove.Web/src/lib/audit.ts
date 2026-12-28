@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatUtc, label } from './format';
+import { formatDayOf, formatMoment, label } from './format';
 
 type Event = Schemas['AuditEvent'];
 
@@ -186,6 +186,7 @@ export function targetText({ resourceKind, resourceName, resourceId, details }: 
 }
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Names the console uses in place of the API's. */
 const DETAILS: Record<string, string> = { codeHost: 'Connection' };
@@ -202,5 +203,5 @@ const PROBLEMS: Record<string, string> = {
 export function detailText({ name, value }: Event['details'][number]): string {
   const words: Record<string, string> = { true: 'yes', false: 'no' };
   const text = name === 'problem' ? (PROBLEMS[value] ?? label(value).toLowerCase()) : (words[value] ?? value);
-  return `${DETAILS[name] ?? label(name)}: ${INSTANT.test(value) ? formatUtc(value) : text}`;
+  return `${DETAILS[name] ?? label(name)}: ${INSTANT.test(value) ? formatMoment(value) : DAY.test(value) ? formatDayOf(value) : text}`;
 }
