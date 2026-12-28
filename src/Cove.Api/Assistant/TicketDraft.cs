@@ -310,7 +310,9 @@ public sealed partial class TicketDrafts(WorkQueries work, ScopeQueries scope, W
 
     /// <summary>COVE's sentence about certificates lists their subjects, some of which are in no other field. The counts say the same without them.</summary>
     private static string? Reason(AssessmentDto a, StandIns words) => PolicyPurposes.IsCertificate(a.Purpose) && a.Result == AssessmentResult.Fail
-        ? $"{a.FailingCount} of {Said.Of(a.SampleCount, "certificate")} on this path {Said.Verb(a.FailingCount, "does", "do")} not meet the rule." : words.In(a.Reason);
+        ? $"{a.FailingCount} of {Said.Of(a.SampleCount, "certificate")} on this path {Said.Verb(a.FailingCount, "does", "do")} not meet the rule."
+        // What an SSH server puts on its lists is its own text, so the names stay here.
+        : PolicyPurposes.IsSsh(a.Purpose) && a.Reason.IndexOf(" (", StringComparison.Ordinal) is > 0 and var names ? words.In(a.Reason[..names] + ".") : words.In(a.Reason);
 
     private static IReadOnlyList<string> Few(IReadOnlyList<string> all) => all.Count <= MaxNamed ? all : [.. all.Take(MaxNamed), $"and {all.Count - MaxNamed} more"];
 
@@ -327,6 +329,9 @@ public sealed partial class TicketDrafts(WorkQueries work, ScopeQueries scope, W
         CryptoFunction.IssuerSignature => "The signature of the authority that issued a server's certificate.",
         CryptoFunction.ProtocolVersion => "The TLS version of the connections.",
         CryptoFunction.DataProtection => "The cipher that encrypts the data in the connections.",
+        CryptoFunction.SshHostKeys => "The host key methods with which an SSH server proves who it is.",
+        CryptoFunction.SshCiphers => "The ciphers an SSH server offers.",
+        CryptoFunction.SshMacs => "The methods an SSH server offers to detect changed data (MACs).",
         _ => NotKnown,
     };
 
@@ -336,6 +341,9 @@ public sealed partial class TicketDrafts(WorkQueries work, ScopeQueries scope, W
         CryptoFunction.HandshakeAuthentication => "With a quantum computer, someone could forge this signature and pose as the server.",
         CryptoFunction.CertificateSubjectKey or CryptoFunction.IssuerSignature => "With a quantum computer, someone could forge this certificate and pose as the server.",
         CryptoFunction.ProtocolVersion => "Older TLS versions have known weaknesses, and only TLS 1.3 can use quantum-safe key exchange.",
+        CryptoFunction.SshHostKeys => "Whoever forges the host key can pose as the server.",
+        CryptoFunction.SshCiphers => "A client can agree on any cipher the server offers, so the weakest one counts.",
+        CryptoFunction.SshMacs => "A client can agree on any MAC the server offers, so the weakest one counts.",
         CryptoFunction.DataProtection => "Recorded traffic is only as safe as the cipher that encrypts it.",
         _ => "The connections do not meet a rule of this site.",
     };

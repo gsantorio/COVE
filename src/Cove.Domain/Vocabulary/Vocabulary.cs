@@ -58,6 +58,8 @@ public static class CryptoFunction
     public static readonly IReadOnlyList<string> All = [KeyEstablishment, HandshakeAuthentication, CertificateSubjectKey, IssuerSignature, DataProtection, Hash];
     /// <summary>Not a cryptographic function, so it is not in <see cref="All"/>. Scanner inventories and policy rules speak of it by this name.</summary>
     public const string ProtocolVersion = "protocolVersion";
+    /// <summary>The three lists an SSH server sends to every caller. Policy rules name them; an inventory keeps them under the functions above.</summary>
+    public const string SshHostKeys = "sshHostKeys", SshCiphers = "sshCiphers", SshMacs = "sshMacs";
 }
 
 /// <summary>

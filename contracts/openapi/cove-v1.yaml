@@ -855,7 +855,7 @@ paths:
         - { $ref: '#/components/parameters/Site' }
         - { name: status, in: query, schema: { type: string, enum: [active, open, assigned, inProgress, awaitingVerification, verifiedClosed], description: active is everything not verified closed. } }
         - { name: serviceId, in: query, schema: { type: string, format: uuid } }
-        - { name: purpose, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection] } }
+        - { name: purpose, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection, sshHostKeys, sshCiphers, sshMacs] } }
         - { name: result, in: query, schema: { $ref: '#/components/schemas/AssessmentResult' } }
         - { name: overdue, in: query, schema: { type: boolean } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
@@ -4444,10 +4444,10 @@ components:
         family: { type: string }
         purpose:
           type: string
-          enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection]
-          description: "What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher. A value COVE does not hold is not known: never a pass, never a failure."
+          enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection, sshHostKeys, sshCiphers, sshMacs]
+          description: "What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher; sshHostKeys, sshCiphers and sshMacs, everything an SSH server offers there. A value COVE does not hold is not known: never a pass, never a failure."
         scope: { $ref: '#/components/schemas/RuleScope' }
-        acceptedAlgorithms: { type: array, items: { type: string }, description: "At least one for keyEstablishment and handshakeAuthentication. For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion." }
+        acceptedAlgorithms: { type: array, items: { type: string }, description: "At least one for keyEstablishment, handshakeAuthentication and the three SSH purposes, which compare names (the part from an @ on does not count). For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion." }
         noClassicalAfter: { type: string, format: date, description: "Certificates only: one that is still valid after this day must not use a classical algorithm here." }
         minimumVersion: { type: string, enum: [TLS 1.0, TLS 1.1, TLS 1.2, TLS 1.3], description: "protocolVersion only, and needed there: the oldest TLS version allowed." }
         minimumStrengthBits: { type: integer, enum: [128, 192, 256], description: "dataProtection only: the smallest strength of the negotiated cipher." }

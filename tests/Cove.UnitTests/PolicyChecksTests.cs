@@ -169,7 +169,83 @@ public sealed class PolicyChecksTests
         Assert.Equal(AssessmentResult.Fail, Judge(Rule(CryptoFunction.IssuerSignature, "ML-DSA-87"), [], mixed).Result);
     }
 
+    private static Sample Tested(string signature, int hoursBeforeEnd = 1) =>
+        new(Guid.Empty, Guid.Empty, null, null, End.AddHours(-hoursBeforeEnd), null, CryptoClass.Unknown, HandshakeCompletion.EndpointConfirmed, signature) { Tested = true, Other = new(EvidenceItem.ScanResult, Guid.NewGuid(), "Scan") };
+
+    private static Sample Ssh(string function, params string[] names) =>
+        new(Guid.Empty, Guid.Empty, null, null, End.AddHours(-30), null, CryptoClass.Unknown, HandshakeCompletion.EndpointConfirmed, null) { SshLists = [.. names.Select(n => new Cove.Domain.Normalized.InventoryItem(function, n, null, "SSH"))], Other = new(EvidenceItem.ScanResult, Guid.NewGuid(), "Scan") };
+
+    private static PolicyChecks.Verdict JudgeSsh(PolicyRule rule, Sample[] flows, string? protocol, params Sample[] standing) => PolicyChecks.Judge(rule, flows, standing, End, speaks: protocol);
+
+    [Fact]
+    public void The_signature_of_a_test_connection_meets_a_rule_or_breaks_it()
+    {
+        var rule = Rule(CryptoFunction.HandshakeAuthentication, "ML-DSA-65") with { Deadline = new DateOnly(2031, 12, 31) };
+        // TLS 1.3 hides the signature of a connection on the network, so nothing is known before a scan.
+        Assert.Equal(AssessmentResult.InsufficientEvidence, Judge(rule, [Flow("1.3")]).Result);
+        var bad = Judge(rule, [Flow("1.3")], Tested("rsa_pss_rsae_sha256"));
+        Assert.Equal((AssessmentResult.Fail, 1), (bad.Result, bad.Failing.Count));
+        Assert.Equal("A scan found that the server signs with a method the rule does not accept (rsa_pss_rsae_sha256).", bad.Reason);
+        Assert.Equal(EvidenceItem.ScanResult, Assert.Single(bad.Evidence).Kind);
+        Assert.Empty(bad.Supporting);
+        var good = Judge(rule, [Flow("1.3")], Tested("ML-DSA-65"));
+        Assert.Equal(AssessmentResult.Pass, good.Result);
+        Assert.Contains("signs with ML-DSA-65, which the rule accepts", good.Reason, StringComparison.Ordinal);
+        // A scan is one connection: it does not stand for the three a rule asks for, and an old one is not fresh.
+        Assert.Equal(AssessmentResult.InsufficientEvidence, Judge(rule with { MinimumSamples = 3 }, [], Tested("ML-DSA-65")).Result);
+        Assert.Equal(AssessmentResult.InsufficientEvidence, Judge(rule with { FreshnessHours = 24 }, [], Tested("ML-DSA-65", 48)).Result);
+        // A connection that breaks the rule is not healed by a scan, and one that arrived twice stays in conflict.
+        Assert.Equal(AssessmentResult.Fail, Judge(rule, [Flow("1.2") with { HandshakeSignature = "rsa_pkcs1_sha256" }], Tested("ML-DSA-65")).Result);
+        Assert.Equal(AssessmentResult.ConflictingEvidence, Judge(rule, [Flow("1.3", conflicted: true)], Tested("ML-DSA-65")).Result);
+    }
+
+    [Fact]
+    public void Everything_an_ssh_server_offers_has_to_be_accepted()
+    {
+        var ciphers = Rule(CryptoFunction.SshCiphers, "aes256-gcm", "chacha20-poly1305@openssh.com");
+        var pass = JudgeSsh(ciphers, [], "SSH", Ssh(CryptoFunction.DataProtection, "aes256-gcm@openssh.com", "chacha20-poly1305@openssh.com"));
+        Assert.Equal((AssessmentResult.Pass, 1), (pass.Result, pass.Evidence.Count));
+        var fail = JudgeSsh(ciphers, [], "SSH", Ssh(CryptoFunction.DataProtection, "aes256-gcm@openssh.com", "aes128-cbc", "3des-cbc"));
+        Assert.Equal((AssessmentResult.Fail, 1), (fail.Result, fail.Failing.Count));
+        Assert.Equal("The SSH server offers 2 ciphers the rule does not accept (3des-cbc; aes128-cbc).", fail.Reason);
+        // Each list is judged by its own rule: this one says nothing about MACs, and an empty list is not a clean one.
+        var macs = Rule(CryptoFunction.SshMacs, "hmac-sha2-256-etm");
+        var silent = JudgeSsh(macs, [], "SSH", Ssh(CryptoFunction.DataProtection, "aes128-cbc"));
+        Assert.Equal((AssessmentResult.InsufficientEvidence, "No scan has read the MACs this SSH server offers."), (silent.Result, silent.Reason));
+        // Another method by its name, not by its family.
+        Assert.Equal(AssessmentResult.Fail, JudgeSsh(macs, [], "SSH", Ssh(CryptoFunction.Hash, "hmac-sha2-256")).Result);
+        // ssh-rsa signs with SHA-1 and rsa-sha2-512 does not, with the same key.
+        Assert.Equal(AssessmentResult.Fail, JudgeSsh(Rule(CryptoFunction.SshHostKeys, "rsa-sha2-512", "ssh-ed25519"), [], "SSH", Ssh(CryptoFunction.HandshakeAuthentication, "rsa-sha2-512", "ssh-rsa")).Result);
+        Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(ciphers with { FreshnessHours = 24 }, [], "SSH", Ssh(CryptoFunction.DataProtection, "aes256-gcm@openssh.com")).Result);
+    }
+
+    [Fact]
+    public void An_ssh_connection_can_break_a_rule_and_never_prove_the_whole_list()
+    {
+        var ciphers = Rule(CryptoFunction.SshCiphers, "aes256-gcm");
+        Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(ciphers, [Flow("2.0", "aes256-gcm@openssh.com", protocol: "SSH")], null).Result);
+        var used = JudgeSsh(ciphers, [Flow("2.0", "aes128-cbc", protocol: "SSH"), Flow("2.0", "aes256-gcm@openssh.com", protocol: "SSH")], null);
+        Assert.Equal((AssessmentResult.Fail, "1 of 2 SSH connections on this path uses a cipher the rule does not accept (aes128-cbc)."), (used.Result, used.Reason));
+        Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(ciphers, [Flow("2.0", "aes128-cbc", HandshakeCompletion.Failed, "SSH")], null).Result);
+    }
+
+    [Fact]
+    public void A_step_without_ssh_is_outside_an_ssh_rule_and_an_unknown_one_is_not()
+    {
+        var rule = Rule(CryptoFunction.SshCiphers, "aes256-gcm");
+        Assert.Equal(AssessmentResult.NotApplicable, JudgeSsh(rule, [], "TLS").Result);
+        Assert.Equal(AssessmentResult.NotApplicable, JudgeSsh(rule, [Flow("1.3", "TLS_AES_128_GCM_SHA256")], null).Result);
+        Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(rule, [], null).Result);
+        Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(rule, [], "SSH").Result);
+    }
+
     [Theory]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshCiphers","acceptedAlgorithms":["aes256-gcm@openssh.com"]}""", null)]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshCiphers","acceptedAlgorithms":["eas256-gcm"]}""", "The algorithm 'eas256-gcm' is not known")]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshMacs","acceptedAlgorithms":["aes256-ctr"]}""", "The algorithm 'aes256-ctr' is not known")]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshHostKeys","acceptedAlgorithms":["ssh-ed25519","ssh-mldsa44-ed25519@openssh.com"],"deadline":"2031-12-31"}""", null)]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshHostKeys","acceptedAlgorithms":[]}""", "between 1 and 100")]
+    [InlineData("""{"key":"a","title":"A","purpose":"sshMacs","acceptedAlgorithms":["hmac-sha2-256"],"minimumSamples":3}""", "has no use here")]
     [InlineData("""{"key":"a","title":"A","purpose":"protocolVersion","acceptedAlgorithms":[],"minimumVersion":"TLS 1.3"}""", null)]
     [InlineData("""{"key":"a","title":"A","purpose":"protocolVersion","acceptedAlgorithms":[]}""", "minimumVersion must be")]
     [InlineData("""{"key":"a","title":"A","purpose":"protocolVersion","acceptedAlgorithms":["TLS 1.3"],"minimumVersion":"TLS 1.3"}""", "must be empty")]

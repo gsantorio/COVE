@@ -9,6 +9,20 @@ handshake authentication), a scope (services, client groups), the algorithms acc
 requires, a minimum sample count and optional freshness, deadline and lead time. Unknown properties are refused and
 nothing in a rule is executed. Being classified hybrid or post-quantum never makes an algorithm acceptable on its own.
 
+Later purposes (certificates, TLS version, cipher strength, and since loop 2 the SSH lists) use the same document:
+
+| Purpose | Judged by | A scan can |
+|---|---|---|
+| `handshakeAuthentication` | the handshake signature of connections, and of the test connection a scan completed | meet and break the rule, as one sample |
+| `certificateSubjectKey`, `issuerSignature` | the certificate a server presented | meet and break it |
+| `protocolVersion`, `dataProtection` | what connections used | only break it: what a server accepts is not what was used |
+| `sshHostKeys`, `sshCiphers`, `sshMacs` | the whole list an SSH server sends before login; a connection can break the rule and never prove the list | meet and break it |
+
+An SSH rule names every method that may be on the list: `{"key":"ssh-ciphers","title":"SSH ciphers","purpose":"sshCiphers",
+"acceptedAlgorithms":["aes256-gcm@openssh.com","chacha20-poly1305@openssh.com"],"deadline":"2027-06-30"}`. Names are compared
+without the part from the `@` on; `hmac-sha2-256` and `hmac-sha2-256-etm` are two methods. A path step that speaks something
+else is `notApplicable`; an SSH server whose lists no scan read is `insufficientEvidence`. A deadline works as in every rule.
+
 ## Results
 | Result | When |
 |---|---|

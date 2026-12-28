@@ -24,7 +24,7 @@
         "key": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "family": { "description": "Groups one logical rule across profile versions.", "type": "string", "default": "default" },
-        "purpose": { "description": "Each cryptographic purpose is judged on its own evidence.", "enum": ["keyEstablishment", "handshakeAuthentication", "certificateSubjectKey", "issuerSignature", "protocolVersion", "dataProtection"] },
+        "purpose": { "description": "Each cryptographic purpose is judged on its own evidence.", "enum": ["keyEstablishment", "handshakeAuthentication", "certificateSubjectKey", "issuerSignature", "protocolVersion", "dataProtection", "sshHostKeys", "sshCiphers", "sshMacs"] },
         "scope": {
           "type": "object",
           "additionalProperties": false,
@@ -48,8 +48,12 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "purpose": { "enum": ["keyEstablishment", "handshakeAuthentication"] } } },
+          "if": { "properties": { "purpose": { "enum": ["keyEstablishment", "handshakeAuthentication", "sshHostKeys", "sshCiphers", "sshMacs"] } } },
           "then": { "properties": { "acceptedAlgorithms": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "purpose": { "enum": ["sshHostKeys", "sshCiphers", "sshMacs"] } } },
+          "then": { "properties": { "minimumSamples": { "const": 1 } } }
         },
         {
           "if": { "properties": { "purpose": { "const": "protocolVersion" } } },

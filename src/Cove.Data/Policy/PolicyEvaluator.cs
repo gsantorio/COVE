@@ -26,6 +26,10 @@ public sealed record Sample(Guid FlowId, Guid? SegmentId, string? ClientGroup, s
     public Certificate? Certificate { get; init; }
     /// <summary>Set when this sample is a scan result: the TLS versions and cipher suites the server accepted.</summary>
     public IReadOnlyList<string>? Offered { get; init; }
+    /// <summary>Set when this sample is what an SSH server offers besides its key exchange methods, as a scan read it.</summary>
+    public IReadOnlyList<InventoryItem>? SshLists { get; init; }
+    /// <summary>Set when this sample is the test connection of a scan. Its <see cref="HandshakeSignature"/> is how the server answered.</summary>
+    public bool Tested { get; init; }
     /// <summary>The certificate or scan result this sample is. Null for a connection.</summary>
     public EvidenceItem? Other { get; init; }
     /// <summary>The connections that showed this certificate.</summary>
@@ -86,7 +90,7 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
         var bySegment = samples.ToLookup(s => s.SegmentId!.Value);
         // Read only when a rule asks for it: most policies are about key exchange alone.
         var frozen = request.SnapshotId is not null;
-        var beyond = rules.Rules.Any(r => PolicyPurposes.IsBeyondHandshake(r.Purpose));
+        var beyond = rules.Rules.Any(r => PolicyPurposes.UsesScans(r.Purpose));
         var evidence = beyond ? await PolicyEvidence.LoadAsync(db, segments, samples, request.From, request.ScansFrom ?? request.From, request.To, cutoff, scans: !frozen, everywhere: request.OnlySegments is null, ct) : PolicyEvidence.None;
         // A scan from before a recorded change does not say how the server stands now.
         var changes = beyond && !request.Simulate ? await db.Findings.AsNoTracking().Where(f => f.ProfileId == profile.Id && f.EvidenceFloor != null && f.EvidenceFloor < request.To).ToDictionaryAsync(f => f.Key, f => f.EvidenceFloor!.Value, ct) : [];
@@ -121,7 +125,7 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
 
         foreach (var rule in rules.Rules)
         {
-            var other = PolicyPurposes.IsBeyondHandshake(rule.Purpose);
+            var other = PolicyPurposes.UsesScans(rule.Purpose);
             if (request.ScanRulesOnly && !other) continue;
             var scoped = rule.Scope.Services is null ? services : [.. services.Where(s => rule.Scope.Services.Contains(s.Name, StringComparer.OrdinalIgnoreCase))];
             if (request.OnlySegments is null)
@@ -145,9 +149,11 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
                     {
                         var key = FindingKey(profile, rule, seg);
                         var standing = evidence.BySegment[seg.Id].Where(s => !changes.TryGetValue(key, out var change) || s.ObservedAt > change).ToList();
-                        var verdict = PolicyChecks.Judge(rule, rows, standing, request.To, frozen);
+                        var signature = rule.Purpose == CryptoFunction.HandshakeAuthentication;
+                        var verdict = PolicyChecks.Judge(rule, rows, standing, request.To, frozen, seg.TargetProtocol);
                         // An import that brought nothing about this rule is no news, and must not replace the last answer with "not known".
-                        if (request.Trigger == "import" && verdict.Result == AssessmentResult.InsufficientEvidence && !standing.Concat(rows).Any(s => PolicyChecks.Of(rule, s).Meets is not null)) continue;
+                        // New connections are news for a rule about their signature, also when none shows it.
+                        if (request.Trigger == "import" && (request.ScanRulesOnly || !signature) && verdict.Result is AssessmentResult.InsufficientEvidence or AssessmentResult.NotApplicable && !standing.Concat(rows).Any(s => PolicyChecks.Of(rule, s).Meets is not null)) continue;
                         results.Add((New(rule, key, service.Id, seg.Id, seg.InitiatorClientGroup, verdict.Result, verdict.Reason, verdict.Supporting, verdict.Gaps, verdict.Count, verdict.Failing.Count, verdict.Evidence), rule, seg, service, verdict.Failing, rows));
                         continue;
                     }
@@ -302,7 +308,7 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
             finding.LastFailureObservedAt = regressions.Max(s => s.ObservedAt);
             finding.NextActionJson = NextAction(rule, service, segment, regressions, rows);
             db.FindingEvents.Add(Event(finding, now, "reopened", FindingStatus.VerifiedClosed, FindingStatus.Open,
-                PolicyPurposes.IsBeyondHandshake(rule.Purpose) ? $"Regression after the recorded change. {assessment.Reason}"
+                PolicyPurposes.IsBeyondHandshake(rule.Purpose) || regressions.Exists(s => s.Other is not null) ? $"Regression after the recorded change. {assessment.Reason}"
                     : $"Regression: {Said.Of(regressions.Count, "connection")} after the recorded change, confirmed as completed, {Said.Verb(regressions.Count, "uses", "use")} a method the rule does not accept.", assessment,
                 new { flows = PolicyChecks.FlowsOf(regressions), evidenceFloor = floor }));
             // The same corrective work is reopened; no second item is created.
@@ -354,7 +360,8 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
     /// <summary>A practical next step. It names what to compare; it does not assert a root cause from a disagreement.</summary>
     private static string NextAction(PolicyRule rule, BusinessService service, ServiceSegment segment, List<Sample> failing, List<Sample> rows)
     {
-        if (PolicyPurposes.IsBeyondHandshake(rule.Purpose)) return NextStep(rule, service, segment, failing);
+        // A test connection has no client behind it, so nothing is left to compare: the answer is the server's own.
+        if (PolicyPurposes.IsBeyondHandshake(rule.Purpose) || failing.Exists(s => s.Tested)) return NextStep(rule, service, segment, failing);
         var affected = failing.Select(s => s.ClientRelease ?? "unknown release").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var knownGood = rows.Where(s => rule.Accepts(s.Used(rule)))
             .Select(s => s.ClientRelease ?? "unknown release").Distinct(StringComparer.Ordinal).Except(affected).Order(StringComparer.Ordinal).ToList();
@@ -373,10 +380,11 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
         }, Canonical.Json);
     }
 
-    /// <summary>The next step for a certificate, a TLS version or a cipher: all three are settings of the server, whichever client connects.</summary>
+    /// <summary>The next step for what the server decides, whichever client connects: its certificate, signature, TLS versions, ciphers and SSH lists.</summary>
     private static string NextStep(PolicyRule rule, BusinessService service, ServiceSegment segment, List<Sample> failing)
     {
         var certificate = PolicyPurposes.IsCertificate(rule.Purpose);
+        var newScan = PolicyPurposes.IsSsh(rule.Purpose);
         return JsonSerializer.Serialize(new
         {
             action = rule.Purpose switch
@@ -384,6 +392,10 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
                 CryptoFunction.CertificateSubjectKey => "Plan a replacement certificate whose key and end date meet the rule. Check first that every client of this server can use it.",
                 CryptoFunction.IssuerSignature => "Ask the authority that issues this certificate when it can sign with an algorithm the rule accepts, then plan the replacement.",
                 CryptoFunction.ProtocolVersion => "Turn off the TLS versions the rule does not allow in the server's settings. Find the clients that still use them first, because they will stop connecting.",
+                CryptoFunction.HandshakeAuthentication => "Plan a certificate with a key the rule accepts: a server signs with the key of its certificate. Check first that every client of this server can use it.",
+                CryptoFunction.SshHostKeys => "Give the SSH server a host key the rule accepts and take the others out of its settings. Every client that knows the old key has to accept the new one first.",
+                CryptoFunction.SshCiphers => "Take the ciphers the rule does not accept out of the SSH server's settings. Check first that every program that logs in supports one that stays.",
+                CryptoFunction.SshMacs => "Take the MACs the rule does not accept out of the SSH server's settings. Check first that every program that logs in supports one that stays.",
                 _ => "Take the ciphers the rule does not allow out of the server's settings. Find the clients that still use them first, because they will stop connecting.",
             },
             rationale = $"Evidence on '{segment.Name}' of {service.Name} does not meet this rule: {PolicyChecks.Listed(failing.Select(f => PolicyChecks.Of(rule, f).Shown ?? "not shown"))}.",
@@ -391,19 +403,21 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
             knownGoodVersions = Array.Empty<string>(),
             changeOwner = "Owner of the server or of the service, as recorded in inventory.",
             validation = certificate ? "After the change, a connection or a new network scan must show a certificate on this server that meets the rule."
+                : newScan ? "After the change, a new scan must show that the SSH server offers only what the rule accepts."
+                : rule.Purpose == CryptoFunction.HandshakeAuthentication ? "After the change, a new scan or a connection must show that the server signs with a method the rule accepts."
                 : $"After the change, at least {Said.Of(rule.MinimumSamples, "fresh connection")} must meet the rule, and no scan may show that the server still accepts what the rule does not allow.",
             rollback = "If clients can no longer connect after the change, restore the previous configuration and record what was seen.",
         }, Canonical.Json);
     }
 
     /// <summary>
-    /// Checks certificates, TLS versions and ciphers again for the segments whose servers a scan or a certificate source has just
+    /// Checks certificates, signatures, TLS versions, ciphers and SSH lists again for the segments whose servers a scan or a certificate source has just
     /// described. The newest look at each server counts, whenever it was.
     /// </summary>
     public async Task OnScansChangedAsync(Guid importRunId, CancellationToken ct)
     {
         var versions = (await db.PolicyVersions.AsNoTracking().Where(v => v.Status == "active").ToListAsync(ct))
-            .Where(v => PolicyRuleSet.Parse(v.RulesJson).Rules.Any(r => PolicyPurposes.IsBeyondHandshake(r.Purpose))).ToList();
+            .Where(v => PolicyRuleSet.Parse(v.RulesJson).Rules.Any(r => PolicyPurposes.UsesScans(r.Purpose))).ToList();
         if (versions.Count == 0) return;
         var revisions = db.SourceRecordRevisions.AsNoTracking().Where(r => r.ImportRunId == importRunId);
         var results = await (from r in revisions join s in db.ScanResults.AsNoTracking() on r.Id equals s.CurrentRevisionId where s.EndpointId != null && s.ObservedAt != null select new { EndpointId = s.EndpointId!.Value, s.TargetHostname, s.TargetAddress, s.Port, At = s.ObservedAt!.Value }).ToListAsync(ct);

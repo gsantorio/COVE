@@ -29,6 +29,9 @@ const PURPOSES = [
   'issuerSignature',
   'protocolVersion',
   'dataProtection',
+  'sshHostKeys',
+  'sshCiphers',
+  'sshMacs',
 ] as const;
 const EXCEPTIONS = ['requested', 'approved', 'rejected', 'expired', 'revoked'] as const;
 

@@ -6031,12 +6031,12 @@ export interface components {
             title: string;
             family?: string;
             /**
-             * @description What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher. A value COVE does not hold is not known: never a pass, never a failure.
+             * @description What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher; sshHostKeys, sshCiphers and sshMacs, everything an SSH server offers there. A value COVE does not hold is not known: never a pass, never a failure.
              * @enum {string}
              */
-            purpose: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection";
+            purpose: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection" | "sshHostKeys" | "sshCiphers" | "sshMacs";
             scope?: components["schemas"]["RuleScope"];
-            /** @description At least one for keyEstablishment and handshakeAuthentication. For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion. */
+            /** @description At least one for keyEstablishment, handshakeAuthentication and the three SSH purposes, which compare names (the part from an @ on does not count). For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion. */
             acceptedAlgorithms: string[];
             /**
              * Format: date
@@ -10396,7 +10396,7 @@ export interface operations {
             query?: {
                 status?: "active" | "open" | "assigned" | "inProgress" | "awaitingVerification" | "verifiedClosed";
                 serviceId?: string;
-                purpose?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection";
+                purpose?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection" | "sshHostKeys" | "sshCiphers" | "sshMacs";
                 result?: components["schemas"]["AssessmentResult"];
                 overdue?: boolean;
                 /** @description Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else. */

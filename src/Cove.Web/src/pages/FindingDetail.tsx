@@ -258,9 +258,12 @@ function Confirming({
 
 const CONFIRMS: Partial<Record<string, string>> = {
   keyEstablishment: 'connections',
-  handshakeAuthentication: 'connections',
+  handshakeAuthentication: 'scans or connections',
   certificateSubjectKey: 'certificate scans',
   issuerSignature: 'certificate scans',
+  sshHostKeys: 'scans',
+  sshCiphers: 'scans',
+  sshMacs: 'scans',
 };
 
 const MACHINES_SHOWN = 5;
