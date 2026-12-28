@@ -10,6 +10,7 @@ using Cove.Data.Queries;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
+using Cove.Reporting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -114,6 +115,39 @@ public sealed class SystemWorkTests(CoveFixture fx)
             Assert.False(await db.Findings.AnyAsync());
             return 0;
         });
+    }
+
+    [Fact]
+    public async Task The_owner_action_report_lists_work_without_a_finding_and_says_when_filters_leave_it_out()
+    {
+        await SiteAsync();
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        await StartAsync(await ServerAsync("web-01", true, ScanResultKinds.PqcNotOffered), assignee: "sam", due: today.AddDays(30));
+        await StartAsync(await ServerAsync("lone-01", false, ScanResultKinds.PqcNotOffered));
+        // Work of a finding stays in the table beside its finding, and is not in this one.
+        var tied = new WorkItem { Type = "upgrade", Title = "Tied", Status = FindingStatus.Open, CreatedBy = "ana", CreatedAt = Now, UpdatedAt = Now, RequestKey = "tied" };
+        var profile = new PolicyProfile { Key = "kx", Name = "Key exchange", CreatedBy = "test", CreatedAt = Now };
+        var finding = new Finding { Key = "k", ProfileId = profile.Id, PolicyFamily = "kx", Title = "Finding", RuleKey = "kx", Purpose = CryptoFunction.KeyEstablishment, Status = FindingStatus.Open, CurrentResult = AssessmentResult.Fail, FirstDetectedAt = Now, LastAssessedAt = Now };
+        await AddAsync(tied, profile, finding);
+        await AddAsync(new WorkItemFinding { WorkItemId = tied.Id, FindingId = finding.Id, Active = true, LinkedAt = Now });
+
+        Task<(string Note, string[] Systems)> ReportAsync(params (string Name, string Value)[] filters) => AsAsync("ana", async (sp, _) =>
+        {
+            var set = new SortedDictionary<string, string>(filters.ToDictionary(f => f.Name, f => f.Value), StringComparer.Ordinal);
+            var job = new ReportJob { SiteId = _site, Kind = ReportKinds.OwnerActions, Format = "json", Status = ReportStatus.Running, RequestedBy = "test", CreatedAt = Now };
+            var content = (await sp.GetRequiredService<ReportGenerator>().GenerateAsync(job, new ReportParameters(Now.AddDays(-1), Now, Now, null, null, null, set, new ReportGrant([], [])), default)).Content;
+            using var report = JsonDocument.Parse(content);
+            var section = report.RootElement.GetProperty("sections").EnumerateArray().Single(s => s.GetProperty("key").GetString() == "workWithoutFinding");
+            return (section.GetRawText(), section.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("system").GetString()!).ToArray());
+        });
+
+        Assert.Equal(["Orders", "lone-01"], (await ReportAsync(("status", "active"))).Systems);
+        Assert.Equal(["lone-01"], (await ReportAsync(("status", "open"))).Systems);
+        Assert.Equal(["Orders", "lone-01"], (await ReportAsync(("status", "all"), ("overdue", "false"))).Systems);
+        Assert.Empty((await ReportAsync(("status", "all"), ("overdue", "true"))).Systems);
+        var filtered = await ReportAsync(("status", "active"), ("purpose", CryptoFunction.KeyEstablishment));
+        Assert.Empty(filtered.Systems);
+        Assert.Contains("Not listed: the filters by service, purpose and result", filtered.Note, StringComparison.Ordinal);
     }
 
     [Fact]

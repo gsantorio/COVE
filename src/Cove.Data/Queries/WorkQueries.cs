@@ -328,6 +328,16 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
         return id.StartsWith("wk-", StringComparison.Ordinal) && long.TryParse(id.AsSpan(3), out var n) ? await db.WorkItems.AsNoTracking().FirstOrDefaultAsync(w => w.Number == n, ct) : null;
     }
 
+    /// <summary>Work that no finding stands behind, such as work started from a system, in the order of <see cref="WorkItemsAsync"/>.</summary>
+    public async Task<List<WorkItemDto>> WorkWithoutFindingAsync(string? status, bool? overdue, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var q = db.WorkItems.AsNoTracking().Where(w => !db.WorkItemFindings.Any(l => l.Active && l.WorkItemId == w.Id));
+        if (overdue is { } late) q = q.Where(w => (w.Status != FindingStatus.VerifiedClosed && w.DueDate != null && w.DueDate < today) == late);
+        var ids = await q.Select(w => w.Id).ToListAsync(ct);
+        return ids.Count == 0 ? [] : await WorkItemsAsync(status, null, null, ct, ids);
+    }
+
     /// <param name="among">Only these work items, applied before the list is cut.</param>
     public async Task<List<WorkItemDto>> WorkItemsAsync(string? status, string? assignee, Guid? only, CancellationToken ct, IReadOnlyCollection<Guid>? among = null)
     {
