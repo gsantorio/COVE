@@ -816,7 +816,8 @@ export function withOutgoing(site: MockSite): MockSite {
     ...site,
     full: true,
     flows: [...site.flows, ...OUTGOING],
-    sources: [...site.sources, RELAY].map((source) =>
+    // Connections does not list the one that never delivered as a problem, so the sandbox leaves it out.
+    sources: [...site.sources.filter(({ code }) => code !== 'custom'), RELAY].map((source) =>
       source.code === cipherazzi.code && source.lastRunCounts ? { ...source, lastRunCounts: more(source.lastRunCounts) } : source,
     ),
     imports: site.imports.map((run) => (run.source.code === cipherazzi.code ? { ...run, counts: more(run.counts) } : run)),

@@ -624,6 +624,24 @@ const extraSource = (code: string, name: string, adapterKind: string): S['Source
 
 type State = ReturnType<typeof createState>;
 
+const AUTHENTICATION = { purpose: 'handshakeAuthentication', ruleKey: 'auth-server', policyFamily: 'pq-authentication', deadline: '2028-12-31', policyDeadline: '2028-12-31', supportingCount: 1, lastFailureObservedAt: SCANNED } satisfies Partial<S['FindingSummary']>;
+/** What a finding about the server itself holds: a scan showed it, so no client machine is named. */
+const byScan = (name: string): Partial<Finding> => ({
+  nextAction: {
+    action: `Renew the certificate of ${name} with an ML-DSA key.`,
+    rationale: `The newest scan read an RSA key on ${name}, which this rule does not accept.`,
+    impactedVersions: [],
+    knownGoodVersions: [],
+    changeOwner: 'Owner of the server.',
+    validation: 'A scan after the change has to find a quantum-safe signature on every address.',
+    rollback: 'Put back the certificate from before the change.',
+  },
+  machines: [],
+  machineCount: 0,
+  assessments: [],
+  history: [],
+});
+
 /** The two that the audit trail names: one still in force on a finding that still fails, one that ran out. */
 const EXCEPTIONS: S['Exception'][] = [
   { n: 1, finding: 3, status: 'approved' as const, requestedAt: '2026-11-30T09:00:00Z', decidedAt: '2026-12-01T08:00:00Z', expiresAt: '2027-02-28T00:00:00Z', expiredAt: null, underlyingResult: 'fail' as const },
@@ -746,26 +764,18 @@ function createState(site: MockSite) {
       // Those the exceptions are about.
       ...(site.full
         ? [
-            finding(
-              3,
-              {
-                title: 'HR Portal must accept quantum-safe key exchange',
-                ...{ serviceId: null, serviceName: null, segmentId: null, segmentName: null, clientGroup: null },
-                ...{ owner: owner('Dana Whitfield'), systemName: 'HR Portal', ruleKey: 'kx-servers', status: 'open', currentResult: 'fail' },
-                ...{ priority: priority(3, 'HR Portal'), supportingCount: 0 },
-              },
-              { machines: [], machineCount: 0, assessments: [] },
-            ),
-            finding(
-              4,
-              {
-                title: 'Directory Services must accept quantum-safe key exchange',
-                ...{ serviceId: null, serviceName: null, segmentId: null, segmentName: null, clientGroup: null },
-                ...{ owner: owner('Ines Marchetti'), systemName: 'Directory Services', ruleKey: 'kx-servers', status: 'verifiedClosed', currentResult: 'pass' },
-                ...{ priority: priority(4, 'Directory Services'), supportingCount: 0 },
-              },
-              { machines: [], machineCount: 0, assessments: [] },
-            ),
+            finding(3, {
+              ...AUTHENTICATION,
+              title: 'Payroll server must prove who it is with a quantum-safe signature',
+              ...{ priority: priority(3, 'Payroll', '760 days'), exceptionStatus: 'approved' },
+            }, byScan('Payroll')),
+            finding(4, {
+              ...AUTHENTICATION,
+              title: 'Timekeeping server must prove who it is with a quantum-safe signature',
+              ...{ serviceId: uuid(102), serviceName: 'Timekeeping', systemName: 'Timekeeping', owner: null },
+              ...{ segmentId: uuid(203), segmentName: 'Clients → web', clientGroup: 'office-workstations' },
+              ...{ priority: priority(4, 'Timekeeping', '760 days'), status: 'verifiedClosed', currentResult: 'pass' },
+            }, byScan('Timekeeping')),
           ]
         : []),
     ]),
