@@ -73,7 +73,8 @@ check(/Certificate:\s*Not known/.test(detail), 'a certificate nobody saw is show
 await page.screenshot({ path: `${shots}/live-service.png`, fullPage: true });
 
 // Filter by client release, then open the evidence behind a row: two selections from a number to its source.
-await page.getByText(/OpenJDK.*17\.0\.9/).first().click();
+// The page names this release in several parts that load on their own; only the button of the filter selects it.
+await page.getByRole('group', { name: 'Client release' }).getByRole('button', { name: /OpenJDK.*17\.0\.9/ }).click();
 await page.waitForURL(/clientRelease=/);
 await page.waitForTimeout(800);
 const rows = page.locator('table tbody tr').filter({ hasText: 'X25519' });
