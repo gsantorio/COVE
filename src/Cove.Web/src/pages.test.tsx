@@ -1,6 +1,7 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { renderApp } from './test/render';
+import { formatMonth, formatPeriod } from './lib/format';
+import { PAYROLL_PATH, renderApp } from './test/render';
 
 const main = () => within(screen.getByRole('main'));
 
@@ -150,15 +151,95 @@ describe('the sample data', () => {
 });
 
 describe('All figures', () => {
-  it.each(['viewer.west', 'admin.both'])('refuses its findings to %s like every closed part', async (user) => {
+  it.each(['viewer.west', 'admin.both'])('leaves out for %s the findings the role cannot read', async (user) => {
     const { calls } = renderApp('/figures?site=west', { user });
-    const section = await screen.findByRole('region', { name: 'What needs fixing' });
-    const notice = within(section).getByText('Not included in your role').closest('.notice');
-    expect(notice).toHaveTextContent(
-      'Your role cannot open the findings. Analysts, service owners and three other roles can.',
-    );
-    // Closed from the start, not a request that failed, so it does not interrupt a screen reader.
-    expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+    await screen.findByRole('region', { name: 'Services that need attention' });
+    expect(screen.queryByRole('region', { name: 'What needs fixing' })).not.toBeInTheDocument();
     expect(calls('/api/v1/findings')).toEqual([]);
+  });
+
+  it('shows a closed page without the color of a warning', async () => {
+    renderApp('/dependencies?site=west', { user: 'viewer.west' });
+    const notice = (await screen.findByText('Not included in your role')).closest('.notice');
+    expect(notice?.className).not.toMatch(/warn|bad/);
+  });
+});
+
+describe('Inventory', () => {
+  it('says that an unknown address has no page, and does not show the systems instead', async () => {
+    renderApp('/inventory/no-such-tab');
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: /^Systems/ })).not.toBeInTheDocument();
+  });
+
+  it('names what the number of systems counts, and how many are excluded', async () => {
+    renderApp('/inventory/systems');
+    expect(await screen.findByText('10 systems in the inventory, 1 excluded')).toBeVisible();
+  });
+});
+
+describe('People and roles', () => {
+  it('folds the roles for somebody who cannot change them, and leaves out the accounts', async () => {
+    renderApp('/people', { user: 'viewer.west' });
+    const roles = await screen.findByText('What each role can do');
+    expect(roles.closest('details')).not.toHaveAttribute('open');
+    expect(screen.queryByText('Not included in your role')).not.toBeInTheDocument();
+  });
+});
+
+describe('Reports', () => {
+  it('puts the finished files first and folds their checksum', async () => {
+    renderApp('/reports', { user: 'auditor.west' });
+    const ready = await screen.findByText('Ready');
+    const kinds = await screen.findByRole('heading', { name: 'Available reports' });
+    expect(ready.compareDocumentPosition(kinds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Size and checksum').closest('details')).not.toHaveAttribute('open');
+  });
+});
+
+describe('the version in force', () => {
+  it.each([
+    ['/plan/obligations', 'version 2 (draft)'],
+    ['/readiness', 'version 2 (draft)'],
+  ])('comes first and open on %s, and the draft is folded', async (path, draft) => {
+    renderApp(path, { user: 'auditor.west' });
+    const others = (await screen.findByText(/^Other versions/)).closest('details');
+    expect(others).not.toHaveAttribute('open');
+    expect(others?.querySelector('summary')).toHaveTextContent(`Other versions · ${draft}`);
+    const first = screen.getAllByText('Version 1')[0] as HTMLElement;
+    expect(first.closest('details')).toBeNull();
+    expect(first.compareDocumentPosition(others as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps a draft open for somebody who can approve it', async () => {
+    renderApp('/plan/obligations', { user: 'reviewer.west' });
+    expect((await screen.findByText(/^Other versions/)).closest('details')).toHaveAttribute('open');
+  });
+
+  it('leads from a decided scope entry to its evidence, and does not call it met', async () => {
+    renderApp('/plan/obligations', { user: 'auditor.west' });
+    expect(await screen.findByText(/In\s+scope does not mean met/)).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Payroll' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(PAYROLL_PATH),
+    );
+  });
+});
+
+describe('Dependencies', () => {
+  it('folds what the map already says, and opens the table a node leads to', async () => {
+    renderApp('/dependencies#destinations');
+    const box = async (name: string) => (await screen.findByRole('heading', { name, hidden: true })).closest('details');
+    expect(await box('What its machines connect to')).toHaveAttribute('open');
+    expect(await box('Installed software')).not.toHaveAttribute('open');
+  });
+});
+
+describe('dates in words', () => {
+  it('names a month and shows one whole day as that day', () => {
+    expect(formatMonth('2027-02')).toBe('Feb 2027');
+    expect(formatMonth('all')).toBe('all');
+    expect(formatPeriod('2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z')).toBe('Dec 1');
+    expect(formatPeriod('2026-12-01T00:00:00Z', '2026-12-04T00:00:00Z')).toBe('Dec 1 to Dec 4');
   });
 });

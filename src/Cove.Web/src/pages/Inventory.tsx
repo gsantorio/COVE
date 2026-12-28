@@ -18,10 +18,11 @@ import { DataTable, QueryView, Tabs, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
 import { ScopeCaption } from '../components/scopeCaption';
 import { StatusBadge } from '../components/status';
+import { UnknownPage } from '../components/unknownPage';
 import { ASK_FOR_ACCESS, Badge, ErrorNotice, Notice, PageTitle } from '../components/ui';
 import { can, peopleWith, rolesWith } from '../lib/access';
 import { keyName } from '../lib/certificates';
-import { impactKey, impactsOf, impactText, QUANTUM, quantumOf } from '../lib/concentration';
+import { impactKey, impactsOf, impactText, QUANTUM, quantumOf, systemsText } from '../lib/concentration';
 import { clockName, formatDay, formatDayOf, formatMoment, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { systemRows } from '../lib/systems';
@@ -89,7 +90,8 @@ function InventoryView() {
   const needed = tab === 'exposure' ? 'plan.read' : 'detail.read';
   const closed = can(me, needed) ? undefined : tab === 'exposure' ? 'exposure' : closedView(tab);
   const View = VIEWS[tab];
-  if (!View) return <Navigate to={scoped('/inventory/systems')} replace />;
+  if (!tab) return <Navigate to={scoped('/inventory/systems')} replace />;
+  if (!View) return <UnknownPage />;
   return (
     <>
       <PageTitle title="Inventory" />
@@ -132,7 +134,7 @@ export const Total = ({ count, cap, one, many }: { count: number; cap?: number; 
 function HiddenNote({ what }: { what: string }) {
   const { me } = useScope();
   return (
-    <Notice title="Not included in your role" tone="warn">
+    <Notice title="Not included in your role">
       This list leaves out {what}. {peopleWith(rolesWith('detail.read'))} can see that.
       {!me.account?.instanceAdministrator && ` ${ASK_FOR_ACCESS}`}
     </Notice>
@@ -258,7 +260,9 @@ function Systems() {
             <NoMatch what="systems" />
           ) : (
             <>
-              <Total count={rows.length} one="system" />
+              <p role="status" className="mb-1.5 text-muted">
+                {systemsText(rows)}
+              </p>
               {hidden && (
                 <div className="mb-3">
                   <HiddenNote what="the evidence on each system and what is missing" />
