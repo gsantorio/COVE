@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from './api/client';
 import { CertificateYears as Years, endingsText } from './components/certificateYears';
 import { DailyColumns } from './components/charts';
-import { delayOf, MilestoneTimeline, planHeadline } from './components/milestoneTimeline';
+import { delayOf, lateCause, MilestoneTimeline, planHeadline } from './components/milestoneTimeline';
 import { ServerTrend } from './components/serverTrend';
 import { endings, keyName, partsApart, quantumState } from './lib/certificates';
 import { problemResponse, renderApp, whole } from './test/render';
@@ -478,6 +478,18 @@ describe('the plan in words', () => {
     expect(planHeadline([late, late], today, true).title).toBe('2 of 2 shown will be late');
     // Late for a policy deadline is late, though it meets its own due date.
     expect(say(milestone('Policy', '2027-04-15', 0, { late: true }), fine).title).toBe('1 of 2 will be late');
+  });
+
+  it('names the milestone that most late ones wait for, and what sets its date', () => {
+    const notice = "A change to Example 1 takes 270 days' notice.";
+    const gateway = milestone('Gateway', '2027-02-15', 195, { lateBecause: notice });
+    const waits = (title: string, drivenBy: string) =>
+      milestone(title, '2027-04-15', 158, { drivenBy, lateBecause: `Waits for ${drivenBy}.` });
+    expect(lateCause([gateway, waits('Clients', 'Gateway'), waits('Closure', 'Clients'), fine])).toBe(
+      `2 of them wait for Gateway. ${notice}`,
+    );
+    expect(lateCause([gateway, fine])).toBe(notice);
+    expect(lateCause([fine, unclear])).toBeUndefined();
   });
 
   it('calls work past its due date late, whatever its forecast says', () => {

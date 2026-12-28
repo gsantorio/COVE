@@ -4,7 +4,7 @@ import { api, ApiProblem, rootApi, unwrap, type Schemas } from './client';
 import type { operations } from './schema';
 
 export const siteHeader = (site: string) => ({ 'X-Cove-Site': site });
-export const windowQuery = ({ from, to, asOf }: Scope) => ({ from, to, asOf });
+export const windowQuery = ({ from, to, asOf }: Partial<Scope>) => ({ from, to, asOf });
 
 type Pages<T> = InfiniteData<T, string | undefined> | undefined;
 
@@ -271,7 +271,7 @@ export const coverageQuery = (scope: Scope) =>
       unwrap(api.GET('/coverage', { params: { header: siteHeader(scope.site), query: windowQuery(scope) }, signal })),
   });
 
-export const capabilityQuery = (scope: Scope) =>
+export const capabilityQuery = (scope: Pick<Scope, 'site'> & Partial<Scope>) =>
   queryOptions({
     queryKey: ['site', scope.site, 'capability', windowQuery(scope)],
     queryFn: ({ signal }) =>

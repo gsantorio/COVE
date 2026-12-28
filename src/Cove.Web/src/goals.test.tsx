@@ -147,7 +147,7 @@ describe('goals in the plan', () => {
     // Which systems were chosen is hidden, so the link says that it shows every server, not those of the goal.
     const links = late.getAllByRole('link');
     expect(links).toHaveLength(1);
-    expect(links[0]).toHaveTextContent('See every server that is not quantum-safe');
+    expect(links[0]).toHaveTextContent('See all in this site that are not quantum-safe');
     expect(links[0]).toHaveAttribute('href', expect.stringMatching(/^\/systems\?.*state=unsafe/));
   });
 

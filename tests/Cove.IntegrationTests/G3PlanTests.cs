@@ -135,6 +135,9 @@ public sealed class G3PlanTests(CoveFixture fx)
         Assert.Equal(("2027-03-01", "2027-08-01", 153), (after["it-tls-gateway"].GetProperty("targetDate").GetString(), after["it-tls-gateway"].GetProperty("earliestDate").GetString(), after["it-tls-gateway"].GetProperty("slipDays").GetInt32()));
         Assert.Equal(("2027-04-15", "2027-08-31", "it-tls-gateway"), (after["it-kx-clients"].GetProperty("targetDate").GetString(), after["it-kx-clients"].GetProperty("earliestDate").GetString(), after["it-kx-clients"].GetProperty("drivenBy").GetString()));
         Assert.Equal(("2027-09-01", "2027-09-30", "it-kx-clients"), (after["it-sig-chain"].GetProperty("targetDate").GetString(), after["it-sig-chain"].GetProperty("earliestDate").GetString(), after["it-sig-chain"].GetProperty("drivenBy").GetString()));
+        // What sets each date is said in words: its own forecast, or the milestone it waits for. One on time gives no reason.
+        Assert.Equal(("The forecast is Aug 1, 2027.", "Waits for it-tls-gateway (test), Aug 1, 2027 at the earliest.", JsonValueKind.Null),
+            (after["it-tls-gateway"].GetProperty("lateBecause").GetString(), after["it-kx-clients"].GetProperty("lateBecause").GetString(), before["it-kx-clients"].GetProperty("lateBecause").ValueKind));
         Assert.Equal("stale_version", Code(await SendAsync(ana, HttpMethod.Patch, $"/api/v1/milestones/{Id(tls)}", new { forecastDate = "2027-08-02", reason = "x", version = tls.GetProperty("version").GetString() }, HttpStatusCode.Conflict)));
 
         // A dependency can be taken back, once, by someone who may write the plan. The change log keeps the removal.

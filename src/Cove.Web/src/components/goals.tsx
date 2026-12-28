@@ -80,8 +80,8 @@ function GoalRow({ goal }: { goal: Goal }) {
     opens || !servers || progress.done >= progress.total
       ? undefined
       : progress.notDone > 0
-        ? { to: scoped('/systems', { state: 'unsafe' }), text: 'See every server that is not quantum-safe' }
-        : { to: scoped('/systems', { state: 'untested' }), text: 'See every server without a current test' };
+        ? { to: scoped('/systems', { state: 'unsafe' }), text: 'See all in this site that are not quantum-safe' }
+        : { to: scoped('/systems', { state: 'untested' }), text: 'See all in this site without a current test' };
   const notes = [
     progress.cut && 'Only the certificates closest to their end date are counted.',
     leftOut.removed > 0 && `${plural(leftOut.removed, 'chosen system')} no longer in the inventory and not counted.`,
