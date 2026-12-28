@@ -19,24 +19,27 @@ public sealed record WaitedProductDto(Guid Id, string Product, string? Release, 
 /// <param name="Request">A request to this supplier, for a person to correct and send.</param>
 public sealed record SupplierWaitDto(string Supplier, DateOnly? LatestDate, IReadOnlyList<WaitedProductDto> Products, string Request);
 
+/// <param name="Blockers">Everything that holds systems up, these suppliers included, ranked by what each one frees.</param>
 /// <param name="WithoutService">Statements that would hold work up, about products that no service on record uses.</param>
-public sealed record SupplierWaitsDto(DateOnly AsOf, IReadOnlyList<SupplierWaitDto> Items, int Total, int WithoutService, string PurchaseClause);
+public sealed record SupplierWaitsDto(DateOnly AsOf, IReadOnlyList<SupplierWaitDto> Items, int Total, int WithoutService, string PurchaseClause, IReadOnlyList<BlockerDto> Blockers, NotKnownDto NotKnown);
 
 /// <summary>Which suppliers hold work up, since when, what they promised and which services wait. The facts are those of <see cref="ServiceConstraints"/>, seen from the supplier.</summary>
-public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvider clock)
+public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, ScopeQueries scope, WhatItTakesQueries takes, TimeProvider clock)
 {
     public async Task<SupplierWaitsDto> LoadAsync(CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow();
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
         var statements = await ServiceConstraints.StatementsAsync(db, today, ct);
-        var services = (await ServiceConstraints.LoadAsync(db, statements, ct)).ToLookup(c => c.Id, c => new WaitingServiceDto(c.ServiceId, c.ServiceName));
+        var constraints = await ServiceConstraints.LoadAsync(db, statements, ct);
+        var services = constraints.ToLookup(c => c.Id, c => new WaitingServiceDto(c.ServiceId, c.ServiceName));
         var holding = statements.Where(s => s.Kind == FactKinds.SupplierResponse && s.HoldsUp).ToList();
         var waited = holding.Where(s => services.Contains(s.Id)).ToList();
         var since = await SaidSinceAsync(db, [.. waited.Where(s => s.Response == "noResponse").Select(s => s.Id)], ct);
         var bills = await BillsAsync(waited, ct);
         var unsafeOf = await cboms.NotQuantumSafeAsync([.. bills.Values.Distinct()], ct);
 
-        var items = waited.GroupBy(s => s.Supplier ?? "Not stated", StringComparer.OrdinalIgnoreCase).Select(g =>
+        var items = waited.GroupBy(NameOf, StringComparer.OrdinalIgnoreCase).Select(g =>
         {
             var products = g.Select(s =>
             {
@@ -48,8 +51,13 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, TimeProvi
             }).OrderByDescending(p => p.PromisedDate ?? DateOnly.MinValue).ThenByDescending(p => p.NoAnswerDays).ThenBy(p => p.Product, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id).ToList();
             return new SupplierWaitDto(g.Key, products.Max(p => p.PromisedDate), products, SupplierRequest.Text([.. products.Select(p => new RequestedProduct(Name(p), Said(p), p.Reference, p.NotQuantumSafe, [.. p.Services.Select(x => x.Name)]))]));
         }).OrderByDescending(w => w.LatestDate ?? DateOnly.MinValue).ThenByDescending(w => w.Products.Max(p => p.NoAnswerDays) ?? -1).ThenBy(w => w.Supplier, StringComparer.OrdinalIgnoreCase).ToList();
-        return new(today, items, items.Count, holding.Count - waited.Count, SupplierRequest.PurchaseClause);
+        // One supplier has one row, however its name is written.
+        var spelled = items.ToDictionary(i => i.Supplier, i => i.Supplier, StringComparer.OrdinalIgnoreCase);
+        var (blockers, notKnown) = await Blockers.LoadAsync(db, scope, takes, [.. waited.Select(s => s with { Supplier = spelled[NameOf(s)] })], constraints, now, ct);
+        return new(today, items, items.Count, holding.Count - waited.Count, SupplierRequest.PurchaseClause, blockers, notKnown);
     }
+
+    internal static string NameOf(ProductStatement s) => s.Supplier ?? "Not stated";
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     private static string Name(WaitedProductDto p) => p.Release is null ? p.Product : p.Product + " " + p.Release;

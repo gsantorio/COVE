@@ -37,37 +37,56 @@ function Answer({ product, asOf }: { product: S['WaitedProduct']; asOf: string }
   );
 }
 
-/** Which suppliers we wait for, since when, what they promised and what waits for them. It stands above the tabs of Suppliers. */
+/** One thing in the way, with what its supplier said where a supplier is what we wait for. */
+type Row = Omit<S['Blocker'], 'kind'> & { kind: S['Blocker']['kind'] | 'notKnown'; wait?: Wait };
+
+const NOT_KNOWN = 'Not known';
+
+/** What holds systems up, the one that frees the most first. It stands above the tabs of Suppliers, and Plan links to it. */
 export function SupplierWaits() {
   const { site } = useScope();
   const query = useQuery(suppliersWaitingQuery(site));
   return (
     <section aria-labelledby="waiting" className="mb-8">
       <h2 id="waiting" className="mb-2">
-        Suppliers that hold up work
+        What holds up work
       </h2>
-      <QueryView query={query} subject="the suppliers that hold up work">
-        {({ items, asOf, withoutService, purchaseClause }) => (
-          <>
-            <Overdue suppliers={items.filter(({ products }) => products.some((product) => overdue(product, asOf)))} />
-            {items.length === 0 ? (
-              <p className="text-muted">No statement on record says that a supplier holds up a service.</p>
-            ) : (
-              <DataTable
-                name="Suppliers that hold up work table"
-                columns={columnsOf(asOf, purchaseClause)}
-                rows={items}
-                rowKey={({ supplier }) => supplier}
-              />
-            )}
-            {withoutService > 0 && (
-              <p className="mt-2 text-xs text-muted">
-                {plural(withoutService, 'more statement names', 'more statements name')} a product that no service on
-                record uses.
-              </p>
-            )}
-          </>
-        )}
+      <QueryView query={query} subject="what holds up work">
+        {({ items, blockers, notKnown, asOf, withoutService, purchaseClause }) => {
+          const waits = new Map(items.map((wait) => [wait.supplier, wait]));
+          const rows: Row[] = blockers.map((row) => ({ ...row, wait: row.kind === 'supplier' ? waits.get(row.name) : undefined }));
+          // A count with no rank: it stands last, however large it is.
+          if (notKnown.addresses > 0)
+            rows.push({
+              kind: 'notKnown',
+              name: NOT_KNOWN,
+              addresses: notKnown.addresses,
+              steps: [],
+              frees: [],
+              alsoHeld: notKnown.services.map((service) => ({ ...service, by: [] })),
+            });
+          return (
+            <>
+              <Overdue suppliers={items.filter(({ products }) => products.some((product) => overdue(product, asOf)))} />
+              {rows.length === 0 ? (
+                <p className="text-muted">Nothing on record holds up a system.</p>
+              ) : (
+                <DataTable
+                  name="What holds up work table"
+                  columns={columnsOf(asOf, purchaseClause)}
+                  rows={rows}
+                  rowKey={({ kind, name }) => `${kind} ${name}`}
+                />
+              )}
+              {withoutService > 0 && (
+                <p className="mt-2 text-xs text-muted">
+                  {plural(withoutService, 'more statement names', 'more statements name')} a product that no service on
+                  record uses.
+                </p>
+              )}
+            </>
+          );
+        }}
       </QueryView>
     </section>
   );
@@ -86,48 +105,79 @@ function Overdue({ suppliers }: { suppliers: readonly Wait[] }) {
   );
 }
 
-const columnsOf = (asOf: string, clause: string): Column<Wait>[] => [
-  { header: 'Supplier', kind: 'wrap', cell: ({ supplier }) => <span className="font-medium">{supplier}</span> },
+const KINDS: Record<Row['kind'], string> = {
+  supplier: 'Supplier',
+  hardware: 'Hardware',
+  library: 'Library',
+  product: 'Product',
+  notKnown: 'Nothing on record says what these need',
+};
+
+/** What one supplier said about each product we wait for. */
+const Answers = ({ products, asOf }: { products: Wait['products']; asOf: string }) => (
+  <ul className="space-y-2">
+    {products.map((product) => (
+      <li key={product.id}>
+        <div className="font-medium">{[product.product, product.release].filter(Boolean).join(' ')}</div>
+        <div>
+          <Answer product={product} asOf={asOf} />
+        </div>
+        {product.noticeDays && (
+          <div className="text-xs text-muted">The change itself takes {plural(product.noticeDays, 'day')}’ notice.</div>
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
+const columnsOf = (asOf: string, clause: string): Column<Row>[] => [
+  {
+    header: 'In the way',
+    kind: 'wrap',
+    cell: ({ name, kind }) => (
+      <>
+        <div className="font-medium">{name}</div>
+        <div className="text-xs text-muted">{KINDS[kind]}</div>
+      </>
+    ),
+  },
   {
     header: 'What we wait for',
     kind: 'wrap',
     wide: true,
-    cell: ({ products }) => (
-      <ul className="space-y-2">
-        {products.map((product) => (
-          <li key={product.id}>
-            <div className="font-medium">{[product.product, product.release].filter(Boolean).join(' ')}</div>
-            <div>
-              <Answer product={product} asOf={asOf} />
-            </div>
-            {product.noticeDays && (
-              <div className="text-xs text-muted">
-                The change itself takes {plural(product.noticeDays, 'day')}’ notice.
-              </div>
-            )}
-          </li>
+    cell: ({ kind, wait, steps }) => (
+      <div className="space-y-2">
+        {wait && <Answers products={wait.products} asOf={asOf} />}
+        {steps.map(({ step, addresses }) => (
+          <p key={step}>
+            {step}
+            {steps.length > 1 && <span className="text-muted"> ({plural(addresses, 'server address', 'server addresses')})</span>}
+          </p>
         ))}
-      </ul>
-    ),
-  },
-  { header: 'Services held up', kind: 'wrap', cell: ({ products }) => <Services products={products} /> },
-  {
-    header: 'Follow up',
-    kind: 'tight',
-    cell: ({ supplier, products }) => (
-      <div className="space-y-1.5">
-        <NextDay day={products.flatMap(({ followUpDate }) => followUpDate ?? []).sort()[0]} asOf={asOf} />
-        <SetFollowUp supplier={supplier} products={products} asOf={asOf} />
+        {kind === 'notKnown' && 'Import the installed software of these servers, or ask the vendor.'}
       </div>
     ),
   },
+  { header: 'What fixing it frees', kind: 'wrap', cell: (row) => <Frees row={row} /> },
+  {
+    header: 'Follow up',
+    kind: 'tight',
+    cell: ({ wait }) =>
+      wait && (
+        <div className="space-y-1.5">
+          <NextDay day={wait.products.flatMap(({ followUpDate }) => followUpDate ?? []).sort()[0]} asOf={asOf} />
+          <SetFollowUp supplier={wait.supplier} products={wait.products} asOf={asOf} />
+        </div>
+      ),
+  },
   {
     header: 'Request',
-    cell: ({ supplier, request }) => (
-      <FormPanel title="Write a request" label={`Write a request to ${supplier}`}>
-        <Request supplier={supplier} request={request} clause={clause} />
-      </FormPanel>
-    ),
+    cell: ({ wait }) =>
+      wait && (
+        <FormPanel title="Write a request" label={`Write a request to ${wait.supplier}`}>
+          <Request supplier={wait.supplier} request={wait.request} clause={clause} />
+        </FormPanel>
+      ),
   },
 ];
 
@@ -191,19 +241,60 @@ function FollowUp({ product, asOf }: { product: S['WaitedProduct']; asOf: string
   );
 }
 
-function Services({ products }: { products: Wait['products'] }) {
+/** More names than this stay folded. */
+const SHOWN = 5;
+
+function Systems({ systems }: { systems: readonly { id: string; name: string; by?: string[] }[] }) {
   const scoped = useScopedLink();
-  const services = new Map(products.flatMap((product) => product.services.map(({ id, name }) => [id, name] as const)));
-  return (
+  const list = (some: typeof systems) => (
     <ul>
-      {[...services].map(([id, name]) => (
+      {some.map(({ id, name, by }) => (
         <li key={id}>
           <Link className="link" to={scoped(`/services/${id}`)}>
             {name}
           </Link>
+          {by && by.length > 0 && <span className="text-xs text-muted"> also waits for {by.join('; ')}</span>}
         </li>
       ))}
     </ul>
+  );
+  if (systems.length <= SHOWN) return list(systems);
+  return (
+    <>
+      {list(systems.slice(0, SHOWN))}
+      <details>
+        <summary>{systems.length - SHOWN} more</summary>
+        {list(systems.slice(SHOWN))}
+      </details>
+    </>
+  );
+}
+
+function Frees({ row: { kind, addresses, frees, alsoHeld } }: { row: Row }) {
+  const servers = addresses > 0 && ` (${plural(addresses, 'server address', 'server addresses')})`;
+  if (kind === 'notKnown')
+    return (
+      <>
+        <div>Not known{servers}</div>
+        <Systems systems={alsoHeld} />
+      </>
+    );
+  return (
+    <div className="space-y-2">
+      <div>
+        <div>
+          <span className="font-medium">{plural(frees.length, 'system')}</span>
+          {servers}
+        </div>
+        <Systems systems={frees} />
+      </div>
+      {alsoHeld.length > 0 && (
+        <div>
+          <div className="text-xs text-muted">Not free yet</div>
+          <Systems systems={alsoHeld} />
+        </div>
+      )}
+    </div>
   );
 }
 

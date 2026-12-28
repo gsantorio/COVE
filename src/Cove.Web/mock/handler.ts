@@ -404,7 +404,7 @@ export function createMock(
 
   const sites = options.everyAnswer ? SITES.map(withOutgoing) : SITES;
   const g2 = createG2(options.everyAnswer);
-  const g3 = createG3();
+  const g3 = createG3(options.everyAnswer);
   const assistant = createAssistant();
   const code = createCode();
   const cboms = createCboms();

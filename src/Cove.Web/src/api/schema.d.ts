@@ -1420,7 +1420,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing. */
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. `blockers` ranks these suppliers with the products, hardware and libraries that server addresses wait for. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing. */
         get: operations["listSuppliersWaiting"];
         put?: never;
         post?: never;
@@ -5808,6 +5808,41 @@ export interface components {
             withoutService: number;
             /** @description A starting point for a purchase clause, the same for every site. Not legal advice. */
             purchaseClause: string;
+            /** @description Everything that holds systems up, the suppliers in `items` included, joined with what each server address takes. The one that frees the most systems first, then the one with the most server addresses. */
+            blockers: components["schemas"]["Blocker"][];
+            /** @description Server addresses that a test found not quantum-safe, where nothing on record says what they need. Counted, not ranked. */
+            notKnown: {
+                addresses: number;
+                services: components["schemas"]["WaitingService"][];
+            };
+        };
+        WaitingService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        Blocker: {
+            /** @enum {string} */
+            kind: "supplier" | "hardware" | "library" | "product";
+            /** @description The product as the catalog calls it. For `supplier` the name of an entry in `items`. */
+            name: string;
+            /** @description Server addresses that a test found not quantum-safe and that this decides. 0 for a supplier when no such address is on record. */
+            addresses: number;
+            steps: {
+                /** @enum {string} */
+                verdict: "settingOnly" | "upgrade" | "replace";
+                step: string;
+                addresses: number;
+            }[];
+            /** @description Systems that nothing else on record holds up. A server address without a current test, or that nobody can judge, holds its system up. */
+            frees: components["schemas"]["WaitingService"][];
+            /** @description Systems that wait for this and for something else. */
+            alsoHeld: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                by: string[];
+            }[];
         };
         /** @description One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed. */
         EventLine: {

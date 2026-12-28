@@ -1500,6 +1500,10 @@
       line-height: 1.4;
       white-space: normal;
     }
+    /* A label over nothing says nothing. */
+    .data-table[data-stacked] > tbody > tr > td:empty {
+      display: none;
+    }
     /* Seen only: a screen reader takes the name of the column from its heading. */
     .data-table[data-stacked] > tbody > tr > td:not([data-lead])::before {
       content: attr(data-label);

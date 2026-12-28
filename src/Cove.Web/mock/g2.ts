@@ -136,6 +136,14 @@ const MORE_ENDPOINTS: typeof ENDPOINTS = [
   ['archive.example.test', 'srv-arc-01', 'Document Archive', null, 'negative'],
   ['desk.example.test', 'srv-desk-01', 'Service Desk', null, 'negative'],
 ];
+/** The servers a test found not quantum-safe, with their system, and the systems with a server nobody tested. */
+export const openServers = (more: boolean) => {
+  const all = [...ENDPOINTS, ...(more ? MORE_ENDPOINTS : [])];
+  return {
+    open: all.filter(([, , , , status]) => status === 'negative').map(([, asset, system]) => ({ asset, system })),
+    untested: all.filter(([, , , , status]) => status === 'untested').map(([, , system]) => system),
+  };
+};
 const REASON = {
   offered: 'The scan found that this server address accepts quantum-safe key exchange. Traffic shows whether anyone uses it.',
   negative: 'The scan found no quantum-safe key exchange on offer, on the path and at the time it tested.',

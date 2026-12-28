@@ -126,4 +126,50 @@ public sealed class WhatItTakesTests(CoveFixture fx)
         Assert.Equal(all.Select(t => t.GetProperty("verdict").GetString()), few.Select(t => t.GetProperty("verdict").GetString()));
         Assert.All(few, t => Assert.True(t.GetProperty("step").ValueKind == JsonValueKind.Null && t.GetProperty("basis").GetArrayLength() == 0));
     }
+
+    [Fact]
+    public async Task What_holds_work_up_ranks_the_same_answers_and_a_supplier_takes_the_place_of_not_known()
+    {
+        var (site, other) = (await SiteAsync(), await SiteAsync());
+        await SeedAsync(site);
+        Task<Cove.Data.Planning.SupplierWaitsDto> WaitingAsync(Guid of) => InAsync(of, (sp, _) => sp.GetRequiredService<Cove.Data.Planning.SupplierWaits>().LoadAsync(default));
+        var read = await ReadAsync(site);
+        var before = await WaitingAsync(site);
+        Assert.Empty(before.Items);
+        // Every address that a test settled is in one row and in one only.
+        Assert.Equal(read.Negative + read.Conflicting, before.Blockers.Sum(b => b.Addresses) + before.NotKnown.Addresses);
+        Assert.Equal(read.Endpoints.Where(e => e.Takes is { Basis.Count: > 0, Verdict: not Takes.NotKnown and not Takes.QuantumSafeNow }).Select(e => e.Takes!.Basis[0].Product).Distinct().Order(), before.Blockers.Select(b => b.Name).Order());
+        Assert.Equal(("library", 1), before.Blockers.Where(b => b.Name == "OpenSSL").Select(b => (b.Kind, b.Addresses)).Single());
+        // Orders waits for all of them, so none frees it.
+        Assert.All(before.Blockers, b => Assert.True(b.Frees.Count == 0 && b.AlsoHeld.Single().Name == "Orders"));
+        Assert.Contains(before.Blockers[0].AlsoHeld[0].By, w => w.Contains("without a current test", StringComparison.Ordinal));
+        Assert.Equal(2, before.NotKnown.Addresses);
+
+        // The supplier of the one product that the catalog does not have speaks: its server is no longer an unknown.
+        await InAsync(site, async (_, db) =>
+        {
+            db.Add(new EvidenceFact
+            {
+                NativeKey = "said",
+                SourceInstanceId = db.SourceInstances.Single(s => s.Code == "cmdb").Id,
+                FirstKnownAt = Now.AddDays(-2),
+                UpdatedAt = Now.AddDays(-2),
+                FactKind = FactKinds.SupplierResponse,
+                SubjectType = FactSubjects.Product,
+                SubjectKey = "Payroll Export",
+                Product = "Payroll Export",
+                Release = "4.2",
+                AttributesJson = """{"supplier":"Example Exports","response":"noResponse"}""",
+                EvidenceState = EvidenceState.Claimed
+            });
+            return await db.SaveChangesAsync();
+        });
+        var after = await WaitingAsync(site);
+        var row = after.Blockers.Single(b => b.Kind == "supplier");
+        Assert.Equal(("Example Exports", 1, 1), (row.Name, row.Addresses, after.NotKnown.Addresses));
+        Assert.Equal("Example Exports", Assert.Single(after.Items).Supplier);
+
+        var elsewhere = await WaitingAsync(other);
+        Assert.Equal((0, 0), (elsewhere.Blockers.Count, elsewhere.NotKnown.Addresses));
+    }
 }

@@ -3,21 +3,21 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from './api/client';
 import { renderApp } from './test/render';
 
-const TABLE = 'Suppliers that hold up work table';
+const TABLE = 'What holds up work table';
 const table = () => screen.findByRole('region', { name: TABLE });
-const rowOf = async (supplier: string) => (await within(await table()).findByText(supplier)).closest('tr') as HTMLElement;
+const rowOf = async (supplier: string) => (await within(await table()).findByText(supplier, { selector: 'td:first-child *' })).closest('tr') as HTMLElement;
 
 const waiting = (own: Partial<Schemas['SuppliersWaiting']>) => (_: Request, url: URL) =>
   url.pathname === '/api/v1/suppliers/waiting'
-    ? Response.json({ asOf: '2026-12-02', items: [], total: 0, withoutService: 0, purchaseClause: '', ...own })
+    ? Response.json({ asOf: '2026-12-02', items: [], blockers: [], notKnown: { addresses: 0, services: [] }, total: 0, withoutService: 0, purchaseClause: '', ...own })
     : undefined;
 
-describe('the suppliers that hold up work', () => {
+describe('what holds up work', () => {
   it.each(['/boms?site=west', '/boms/suppliers?site=west'])('stands above the lists of %s', async (path) => {
     renderApp(path);
-    const names = [...(await table()).querySelectorAll('tbody tr')].map((row) => row.querySelector('td')?.textContent);
-    // The latest promised date first, then who gave none, the longest silence before the others.
-    expect(names).toEqual(['Example Payroll Software', 'Example Gateway Vendor', 'Example Software Ltd (fictional)']);
+    const names = [...(await table()).querySelectorAll('tbody tr')].map((row) => row.querySelector('td div')?.textContent);
+    // What frees a system comes first, and of two that free one the one with more server addresses.
+    expect(names).toEqual(['OpenSSL', 'Example Gateway Vendor', 'Example Payroll Software', 'Example Software Ltd (fictional)']);
     const tabs = screen.getByRole('navigation', { name: 'Supplier views' });
     expect((await table()).compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -35,7 +35,10 @@ describe('the suppliers that hold up work', () => {
     expect(silent).toHaveTextContent('No answer for 86 days since Sep 7');
     // 270 days is the notice a change takes. It is not how long the supplier has been silent.
     expect(silent).toHaveTextContent('The change itself takes 270 days’ notice.');
-    expect(within(silent).getAllByRole('link').map((link) => link.textContent)).toEqual(['Payroll', 'Timekeeping']);
+    // Payroll waits for two more suppliers, so an answer from this one does not free it, and the row says so.
+    expect(within(silent).getAllByRole('link').map((link) => link.textContent)).toEqual(['Timekeeping', 'Payroll']);
+    expect(silent).toHaveTextContent('1 system');
+    expect(silent).toHaveTextContent('Payroll also waits for Example Payroll Software; Example Software Ltd (fictional)');
     expect(await rowOf('Example Software Ltd (fictional)')).toHaveTextContent('Release 8.0.0, no date given');
   });
 
@@ -60,6 +63,7 @@ describe('the suppliers that hold up work', () => {
     };
     renderApp('/boms?site=west', {
       override: waiting({
+        blockers: [{ kind: 'supplier', name: 'Late Ltd', addresses: 0, steps: [], frees: [{ id: 's', name: 'Shop' }], alsoHeld: [] }],
         items: [{ supplier: 'Late Ltd', latestDate: '2026-11-01', products: [product, { ...product, id: '2', product: 'Other', response: 'notSupported' }], request: '' }],
         withoutService: 2,
       }),
@@ -99,9 +103,45 @@ describe('the suppliers that hold up work', () => {
     expect(screen.queryByRole('button', { name: /^Set when to ask/ })).not.toBeInTheDocument();
   });
 
+  it('puts products beside suppliers, and counts what nobody can judge last and without a rank', async () => {
+    const system = (name: string) => ({ id: name, name });
+    renderApp('/boms?site=west', {
+      override: waiting({
+        blockers: [
+          {
+            ...{ kind: 'hardware', name: 'Example Firewall', addresses: 3, alsoHeld: [] },
+            steps: [
+              { verdict: 'upgrade', step: 'Upgrade to 9.', addresses: 2 },
+              { verdict: 'replace', step: 'Replace it.', addresses: 1 },
+            ],
+            frees: ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(system),
+          },
+        ],
+        notKnown: { addresses: 40, services: [system('Desk')] },
+      }),
+    });
+    const row = await rowOf('Example Firewall');
+    expect(row).toHaveTextContent('Hardware');
+    expect(row).toHaveTextContent('Upgrade to 9. (2 server addresses)');
+    expect(row).toHaveTextContent('7 systems (3 server addresses)');
+    expect(within(row).getByText('2 more')).toBeVisible();
+    // Only a supplier can be asked.
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    const last = [...(await table()).querySelectorAll('tbody tr')].at(-1) as HTMLElement;
+    expect(last).toHaveTextContent('Not known (40 server addresses)');
+    expect(last).not.toHaveTextContent('0 systems');
+    expect(within(last).getByRole('link', { name: 'Desk' })).toBeVisible();
+  });
+
+  it('is one click from what sets each date on the plan', async () => {
+    const { user } = renderApp('/plan?site=west');
+    await user.click(await screen.findByText('Owners, forecasts and what sets each date'));
+    expect(screen.getByRole('link', { name: 'What holds up work, by what each fix frees' }).getAttribute('href')).toMatch(/^\/boms\?site=west/);
+  });
+
   it('claims nothing where nothing is on record', async () => {
     renderApp('/boms?site=west', { override: waiting({}) });
-    expect(await screen.findByText('No statement on record says that a supplier holds up a service.')).toBeVisible();
+    expect(await screen.findByText('Nothing on record holds up a system.')).toBeVisible();
   });
 
   it('lists an answer from the owner template with the other statements', async () => {
