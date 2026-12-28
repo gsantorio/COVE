@@ -177,6 +177,17 @@ public sealed class TicketDraftTextTests
         Assert.All(["Typed", "-1]", "ok.orchid"], part => Assert.DoesNotContain(part, text));
     }
 
+    [Theory]
+    [InlineData("negative,conflicting", "1 server address does not use quantum-safe key exchange. The newest scans disagree about 1 more.")]
+    [InlineData("negative,negative,conflicting,conflicting", "2 server addresses do not use quantum-safe key exchange. The newest scans disagree about 2 more.")]
+    [InlineData("conflicting,conflicting", "The newest scans disagree about quantum-safe key exchange.")]
+    [InlineData("negative", "The server does not use quantum-safe key exchange.")]
+    public void A_ticket_tells_servers_that_do_not_from_those_whose_scans_disagree(string found, string says)
+    {
+        var servers = found.Split(',').Select((status, i) => Server($"orchid-{i}", $"{i}.orchid.example.test", status, "upgrade", "Upgrade to OpenSSL 3.5 or later.")).ToList();
+        Assert.StartsWith($"What is wrong\n{says}\nLast checked", TicketDrafts.Text(SystemSubject() with { Servers = servers }), StringComparison.Ordinal);
+    }
+
     /// <summary>Whatever the setting, no machine, owner or address leaves. A machine that stands for itself is no system.</summary>
     [Theory]
     [InlineData(false)]

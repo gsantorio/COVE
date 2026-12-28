@@ -534,6 +534,84 @@ public sealed class ReadSideTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task A_past_period_leaves_out_a_scan_that_was_set_aside_and_takes_its_advice_from_the_scan_of_then()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var server = lab.Known(new Asset { NativeKey = "srv", Name = "srv-01", SystemId = lab.System.Id });
+        var address = new Endpoint { AssetId = server.Id, Hostname = "srv.example.test", Port = 22, Transport = "tcp", Protocol = "SSH", FirstKnownAt = Ago(50) };
+        SourceRecordRevision Kept(NormalizedRecord r, string kind, double ingested, bool ambiguous = false) => new() { SourceInstanceId = lab.Source.Id, RecordKind = kind, NativeKey = r.NativeKey, SourceRevision = r.SourceRevision, RevisionMethod = "test", ContentDigest = Guid.NewGuid().ToString("N"), RowLocator = "row", Retained = "extract", ExtractJson = Canonical.Serialize(r), ObservedAt = r.ObservedAt, IngestedAt = Ago(ingested), AmbiguousContent = ambiguous };
+        CipherInventoryRecord Listed(string revision, double at, string group) => new() { NativeKey = "ssh/srv/22", SourceRevision = revision, RevisionMethod = "test", ContentDigest = group, RowLocator = "1", ObservedAt = Ago(at), ScanId = revision, PluginId = "p", ParserVersion = "1", FormatStatus = "synthetic", TargetHostname = "srv.example.test", Port = 22, Items = [new InventoryItem(CryptoFunction.KeyEstablishment, group, null, null)], EvidenceState = EvidenceState.Offered, Method = ObservationMethod.Scanner };
+        ScanResultRecord Tested(string revision, double at, string version) => new() { NativeKey = "ssh/srv/22", SourceRevision = revision, RevisionMethod = "test", ContentDigest = version, RowLocator = "1", ObservedAt = Ago(at), ScanId = revision, PluginId = "p", ResultKind = ScanResultKinds.PqcNotOffered, Port = 22, EvidenceState = EvidenceState.Tested, Method = ObservationMethod.Scanner, TestContext = $"Read the greeting. The server said: SSH-2.0-OpenSSH_{version}. Methods offered: curve25519-sha256." };
+        var (listedNow, testedNow) = (Kept(Listed("2", 0.5, "ffdhe3072"), RecordKinds.CipherInventory, 0.5), Kept(Tested("2", 0.5, "10.0"), RecordKinds.ScanResult, 0.5));
+        ScanResult Row(SourceRecordRevision newest, string key) => lab.Known(new ScanResult { NativeKey = key, RecordKind = newest.RecordKind, ScanId = "2", PluginId = "p", ResultKind = newest.RecordKind == RecordKinds.ScanResult ? ScanResultKinds.PqcNotOffered : "inventory", EvidenceState = EvidenceState.Tested, EndpointId = address.Id, AssetId = server.Id, TargetHostname = "srv.example.test", Port = 22, ObservedAt = newest.ObservedAt, CurrentRevisionId = newest.Id });
+        var tests = Row(testedNow, "ssh/srv/22");
+        tests.TestContext = "Read the greeting. The server said: SSH-2.0-OpenSSH_10.0. Methods offered: curve25519-sha256.";
+        var lists = Row(listedNow, "inventory:ssh/srv/22");
+        lists.ItemsJson = JsonSerializer.Serialize(new[] { new InventoryItem(CryptoFunction.KeyEstablishment, "ffdhe3072", null, null) }, Canonical.Json);
+        await lab.AddAsync(server, address, listedNow, testedNow, tests, lists,
+            lab.Known(new ServiceSegment { NativeKey = "g", ServiceId = lab.Service.Id, ServiceNativeKey = "v1", Name = "Step", InitiatorClientGroup = "clients", TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetHostname = "srv.example.test", TargetPort = 22, TargetTransport = "tcp" }),
+            Kept(Tested("1", 5, "8.9"), RecordKinds.ScanResult, 5), Kept(Listed("1", 5, "secp521r1"), RecordKinds.CipherInventory, 5), Kept(Listed("1", 5, "secp384r1"), RecordKinds.CipherInventory, 4.9, ambiguous: true));
+
+        async Task<(string, string)> AtAsync(QueryWindow w) => await lab.RunAsync(async (sp, _) =>
+        {
+            var list = await sp.GetRequiredService<CbomQueries>().DetailAsync(new CbomRights(true, true, false), "system", lab.Service.Id, w, default);
+            var takes = Assert.Single((await sp.GetRequiredService<WhatItTakesQueries>().AddAsync(await sp.GetRequiredService<ScopeQueries>().CapabilityAsync(w, default), default)).Endpoints).Takes!;
+            return (string.Join(' ', list!.Assets.Select(a => a.Name).Order(StringComparer.Ordinal)), string.Join(' ', takes.Basis.Select(b => b.Found)));
+        });
+        Assert.Equal(("ffdhe3072", "OpenSSH_10.0"), await AtAsync(new(null, null, Now)));
+        Assert.Equal(("secp521r1", "OpenSSH_8.9"), await AtAsync(new(Ago(6), Ago(4), Now)));
+    }
+
+    [Fact]
+    public async Task Asking_about_some_server_addresses_gives_the_same_rows_and_reads_no_test_of_the_others()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        var payroll = lab.Known(new SystemRecordEntity { NativeKey = "s2", Name = "Payroll" });
+        var pay = lab.Known(new BusinessService { NativeKey = "v2", Name = "Payroll web", SystemId = payroll.Id });
+        List<object> rows = [payroll, pay];
+        Endpoint Server(BusinessService of, string name, string host, params (string Scan, string Kind)[] tests)
+        {
+            var asset = lab.Known(new Asset { NativeKey = name, Name = name, SystemId = of.SystemId });
+            var address = new Endpoint { AssetId = asset.Id, Hostname = host, Port = 443, Transport = "tcp", FirstKnownAt = Ago(50) };
+            rows.AddRange([asset, address, lab.Known(new ServiceSegment { NativeKey = name, ServiceId = of.Id, ServiceNativeKey = of.NativeKey, Name = name, InitiatorClientGroup = "clients", TargetAssetId = asset.Id, TargetAssetNativeKey = name, TargetEndpointId = address.Id, TargetHostname = host, TargetPort = 443, TargetTransport = "tcp" })]);
+            rows.AddRange(tests.Select(t => lab.Known(new ScanResult { NativeKey = name + t.Scan, RecordKind = RecordKinds.ScanResult, ScanId = t.Scan, PluginId = "p", ResultKind = t.Kind, EvidenceState = EvidenceState.Tested, EndpointId = address.Id, AssetId = asset.Id, ObservedAt = Ago(1), OfferedGroupsJson = t.Kind == ScanResultKinds.PqcOffered ? "[\"X25519MLKEM768\"]" : null })));
+            return address;
+        }
+        const string yes = ScanResultKinds.PqcOffered, no = ScanResultKinds.PqcNotOffered;
+        var (good, bad) = (Server(lab.Service, "web-1", "web.example.test", ("1", yes)), Server(pay, "pay-1", "pay.example.test", ("1", no)));
+        // One name in front of two machines of two systems is one row, and its tests disagree.
+        var (front, behind) = (Server(lab.Service, "lb-1", "shared.example.test", ("1", yes)), Server(pay, "lb-2", "shared.example.test", ("2", no)));
+        Server(lab.Service, "new-1", "new.example.test");
+        await lab.AddAsync([.. rows, lab.Certificate(Sha(760_001), "web", Now.AddDays(90)), .. lab.Seen(Sha(760_001), "web.example.test", Ago(1))]);
+
+        Task<List<string>> ReadAsync(Func<CapabilityPlace, bool>? only) => lab.RunAsync(async (sp, _) => (await sp.GetRequiredService<ScopeQueries>().CapabilityAsync(new QueryWindow(null, null, Now), default, only)).Endpoints.Select(e => $"{e.SystemId} {string.Join(' ', e.SystemIds)} {JsonSerializer.Serialize(e)}").ToList());
+        var all = await ReadAsync(null);
+        Assert.Equal(4, all.Count);
+        string Row(string host) => all.Single(r => r.Contains($"\"{host}\"", StringComparison.Ordinal));
+        Assert.Equal([Row("web.example.test")], await ReadAsync(p => p.EndpointIds.Contains(good.Id)));
+        Assert.Contains("\"conflicting\"", Row("shared.example.test"), StringComparison.Ordinal);
+        foreach (var either in new[] { front, behind }) Assert.Equal([Row("shared.example.test")], await ReadAsync(p => p.EndpointIds.Contains(either.Id)));
+        // A name that two systems share counts for the system that its row names.
+        foreach (var system in new[] { lab.System.Id, payroll.Id })
+            Assert.Equal(all.Where(r => r.StartsWith(system.ToString(), StringComparison.Ordinal)), await ReadAsync(p => p.SystemId == system));
+        Assert.Empty(await ReadAsync(_ => false));
+
+        // No list at all, so reading the tests of this address would fail.
+        await lab.RunAsync((_, db) => db.ScanResults.Where(s => s.EndpointId == bad.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.OfferedGroupsJson, "not read")));
+        await Assert.ThrowsAnyAsync<JsonException>(() => ReadAsync(null));
+        Assert.Equal([Row("web.example.test")], await ReadAsync(p => p.EndpointIds.Contains(good.Id)));
+
+        // The page of one finding asks about its own server only.
+        var step = await lab.RunAsync((_, db) => db.ServiceSegments.Where(g => g.TargetEndpointId == front.Id).Select(g => g.Id).SingleAsync());
+        var profile = new PolicyProfile { Key = "p", Name = "Policy", CreatedBy = "test", CreatedAt = Ago(20) };
+        var version = new PolicyVersion { ProfileId = profile.Id, Number = 1, Status = "retired", RulesJson = """{"schema":"cove.policy-rules/1","rules":[]}""", RegistryVersion = "1", CreatedBy = "test", CreatedAt = Ago(20) };
+        var finding = new Finding { Key = "f", ProfileId = profile.Id, RuleKey = "kx", PolicyFamily = "f", Purpose = CryptoFunction.KeyEstablishment, ServiceId = lab.Service.Id, SegmentId = step, Title = "f", Status = FindingStatus.Open, CurrentResult = AssessmentResult.Fail, FirstDetectedAt = Ago(9), LastAssessedAt = Ago(1) };
+        await lab.AddAsync(profile, version, finding, new Assessment { PolicyVersionId = version.Id, RuleKey = "kx", Purpose = finding.Purpose, SubjectKey = "f", FindingId = finding.Id, Result = AssessmentResult.Fail, Reason = "test", SupportingJson = "[]", FailingCount = 1, SampleCount = 1, Trigger = "import", CreatedBy = "test", CreatedAt = Ago(1), WindowFrom = Ago(2), WindowTo = Ago(1), DataCutoff = Ago(1) });
+        // Its scans disagree, so nobody knows that the server is one to change.
+        Assert.Empty((await lab.RunAsync((sp, _) => sp.GetRequiredService<WorkQueries>().FindingAsync(finding.Id.ToString(), default)))!.Machines!);
+    }
+
+    [Fact]
     public async Task The_list_of_build_dependencies_says_when_it_is_cut()
     {
         var lab = await Lab.CreateAsync(fx);

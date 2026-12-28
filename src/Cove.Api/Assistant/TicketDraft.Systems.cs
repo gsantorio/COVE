@@ -30,8 +30,7 @@ public sealed partial class TicketDrafts
         if (!access.Has(Permissions.ReadDetail) || row.Status == FindingStatus.VerifiedClosed || item.SystemName is null || WorkSubjects.Parse(row.RequestKey) is not { } started) return null;
         var subject = await WorkSubjects.CurrentAsync(db, started, ct);
         var now = clock.GetUtcNow();
-        var capability = await scope.CapabilityAsync(new QueryWindow(null, null, now), ct);
-        var servers = await takes.AddAsync(capability with { Endpoints = [.. capability.Endpoints.Where(e => WorkSubjects.Of(e) == subject)] }, ct);
+        var servers = await takes.AddAsync(await scope.CapabilityAsync(new QueryWindow(null, null, now), ct, p => WorkSubjects.Of(p) == subject), ct);
         if (!servers.Endpoints.Any(Unsafe)) return null;
         var isMachine = servers.Endpoints[0].SystemId is null;
         var owner = isMachine ? null : (await scope.OwnersAsync([subject.Id], now, ct)).GetValueOrDefault(subject.Id)?.Name;
@@ -99,13 +98,15 @@ public sealed partial class TicketDrafts
         var advice = open.GroupBy(e => $"What it takes: {Lower(Needs(e))}. {words.In(e.Takes?.Step) ?? "Find out what it runs."}").ToList();
         // One answer for all of them is said once.
         var todo = advice.Count == 1 ? [advice[0].Key] : advice.Take(MaxNamed).Select(g => $"- {string.Join(", ", Few([.. g.Select(e => At(e, words))]))}. {g.Key}").ToArray();
+        var (disagree, without) = (open.Count(e => e.Status == "conflicting"), open.Count(e => e.Status == "negative"));
         string List(IEnumerable<EndpointCapabilityDto> of) => string.Join(", ", Few([.. of.Select(e => At(e, words))]));
 
         string[] lines =
         [
             "What is wrong",
-            open.TrueForAll(e => e.Status == "conflicting") ? "The newest scans disagree about quantum-safe key exchange."
-                : open.Count == 1 ? "The server does not use quantum-safe key exchange." : $"{open.Count} server addresses do not use quantum-safe key exchange.",
+            without == 0 ? "The newest scans disagree about quantum-safe key exchange."
+                : (open.Count == 1 ? "The server does" : without == 1 ? "1 server address does" : $"{without} server addresses do") + " not use quantum-safe key exchange."
+                    + (disagree == 0 ? "" : $" The newest scans disagree about {disagree} more."),
             $"Last checked: {Day(open.Max(e => e.LastTestedAt)) ?? NotKnown}.",
             $"Work item {words.For("WORK", subject.PublicId, always: true)}.",
             "",

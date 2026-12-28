@@ -120,14 +120,14 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         // Before anything is written: the item would otherwise be left behind without its assignee.
         if (Trim(request.Assignee, 256) is not null && request.DueDate is null) throw WorkflowException.Invalid("due_date_required", "Set a due date.");
         var now = clock.GetUtcNow();
-        var servers = (await scope.CapabilityAsync(new QueryWindow(null, null, now), ct)).Endpoints;
-        var chosen = servers.FirstOrDefault(e => e.EndpointIds.Contains(request.EndpointId)) ?? throw WorkflowException.NotFound("Server address");
+        var window = new QueryWindow(null, null, now);
+        var chosen = (await scope.CapabilityAsync(window, ct, p => p.EndpointIds.Contains(request.EndpointId))).Endpoints.FirstOrDefault() ?? throw WorkflowException.NotFound("Server address");
         var subject = WorkSubjects.Of(chosen);
         var prefix = subject.Prefix;
 
         Task<WorkItem?> ActiveAsync() => db.WorkItems.Where(w => w.RequestKey != null && w.RequestKey.StartsWith(prefix) && w.Status != FindingStatus.VerifiedClosed).OrderBy(w => w.Number).FirstOrDefaultAsync(ct);
         if (await ActiveAsync() is { } existing) return (existing, false);
-        if (!servers.Any(e => WorkSubjects.Of(e) == subject && e.Status is "negative" or "conflicting"))
+        if (!(await scope.CapabilityAsync(window, ct, p => WorkSubjects.Of(p) == subject)).Endpoints.Any(e => e.Status is "negative" or "conflicting"))
             throw WorkflowException.Conflict("nothing_to_fix", "No current test shows that this system is not quantum-safe, so there is nothing to start work on.");
 
         var item = new WorkItem
@@ -162,7 +162,7 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
     private async Task VerifySystemAsync(WorkItem item, WorkSubject subject, DateTimeOffset changedAt, DateTimeOffset now, CancellationToken ct)
     {
         subject = await WorkSubjects.CurrentAsync(db, subject, ct);
-        var servers = (await scope.CapabilityAsync(new QueryWindow(null, null, now), ct)).Endpoints.Where(e => WorkSubjects.Of(e) == subject).ToList();
+        var servers = (await scope.CapabilityAsync(new QueryWindow(null, null, now), ct, p => WorkSubjects.Of(p) == subject)).Endpoints;
         if (servers.Count == 0 && item.Type == "retirement") return;
         if (servers.Count == 0) throw WorkflowException.Conflict("stale_evidence", "This system has no server address in scope any more, so no test can confirm the change.");
         static string Named(EndpointCapabilityDto e) => PolicyEvidence.Address(e.Hostname ?? e.AssetName, e.Port);

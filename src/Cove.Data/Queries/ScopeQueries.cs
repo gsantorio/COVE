@@ -27,6 +27,8 @@ public sealed record ScanEvidenceDto(Guid Id, string ScanId, string PluginId, st
     public IReadOnlyList<string> Ciphers { get; init; } = [];
     public IReadOnlyList<string> Macs { get; init; } = [];
 }
+/// <summary>One server address before its tests are read: whose it is, and the records it stands for.</summary>
+public sealed record CapabilityPlace(Guid? SystemId, Guid AssetId, IReadOnlySet<Guid> EndpointIds);
 public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, int Port, string AssetName, string? ServiceName, string? SystemName, string Status,
     IReadOnlyList<string> OfferedGroups, IReadOnlyList<ScanEvidenceDto> Evidence, string Reason, DateTimeOffset? LastTestedAt = null, bool Discovered = false,
     string? Protocol = null, string? OperatingSystem = null, string? Standard = null)
@@ -88,7 +90,7 @@ public sealed class ScopeQueries(CoveDbContext db)
     private static DateTimeOffset End(QueryWindow w) => w.To ?? w.AsOf;
 
     /// <summary>What <see cref="Pipeline.RecordPublisher"/> puts before the key of a cipher inventory, in the table and not in the history.</summary>
-    internal const string InventoryKey = "inventory:";
+    internal const string InventoryKey = Pipeline.RecordPublisher.InventoryKey;
 
     internal sealed class EarlierScan
     {
@@ -206,7 +208,8 @@ public sealed class ScopeQueries(CoveDbContext db)
             "A system counts as covered when every kind of evidence it needs is current. Systems left out by an approved exclusion are not counted.");
     }
 
-    public async Task<CapabilityDto> CapabilityAsync(QueryWindow w, CancellationToken ct)
+    /// <param name="only">Which server addresses the caller needs. The tests and certificates of the others are not read, and each address says the same as in the whole answer.</param>
+    public async Task<CapabilityDto> CapabilityAsync(QueryWindow w, CancellationToken ct, Func<CapabilityPlace, bool>? only = null)
     {
         var end = End(w);
         var exclusions = await ExclusionsAsync(w, ct);
@@ -230,7 +233,8 @@ public sealed class ScopeQueries(CoveDbContext db)
         var sameAddress = eligible.ToLookup(t => t.Endpoint.Hostname is { Length: > 0 } host ? $"{host}|{t.Endpoint.Port}|{t.Endpoint.Transport}" : t.Endpoint.Id.ToString());
         eligible = [.. sameAddress.Select(g => g.OrderBy(t => t.Endpoint.FirstKnownAt).ThenBy(t => t.Endpoint.Id).First())];
         var alike = sameAddress.SelectMany(g => g.Select(t => (t.Endpoint.Id, All: g.Select(x => x.Endpoint.Id).ToHashSet()))).ToDictionary(x => x.Id, x => x.All);
-        var ids = alike.Keys.ToList();
+        if (only is not null) eligible = [.. eligible.Where(t => only(new(t.SystemId, t.Endpoint.AssetId, alike[t.Endpoint.Id])))];
+        var ids = eligible.SelectMany(t => alike[t.Endpoint.Id]).ToList();
         var users = targets.Where(t => t.SystemId is { } id && !exclusions.ContainsKey(id)).ToLookup(t => t.Endpoint.Id, t => t.SystemId!.Value);
         // Who describes each address: the owner of the row that counts, and of the rows of other connections it stands for.
         var describing = (await (from e in db.Endpoints.AsNoTracking()

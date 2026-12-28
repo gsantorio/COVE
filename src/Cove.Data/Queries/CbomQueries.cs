@@ -516,7 +516,7 @@ public sealed class CbomQueries(CoveDbContext db)
                 scan.Key.OfferedGroupsJson is null ? null : JsonSerializer.Deserialize<List<string>>(scan.Key.OfferedGroupsJson, Canonical.Json), scan.Key.EvidenceState, At(scan.Key.Host, scan.Key.Port), scan.First, scan.Last);
         var earlier = from s in tested
                       where !fits.Any(f => f.Id == s.Id)
-                      from r in db.SourceRecordRevisions.Where(r => r.SourceInstanceId == s.SourceInstanceId && r.RecordKind == s.RecordKind && r.NativeKey == (s.RecordKind == RecordKinds.CipherInventory ? s.NativeKey.Substring(ScopeQueries.InventoryKey.Length) : s.NativeKey) && r.IngestedAt <= w.AsOf
+                      from r in db.SourceRecordRevisions.Where(r => r.SourceInstanceId == s.SourceInstanceId && r.RecordKind == s.RecordKind && r.NativeKey == (s.RecordKind == RecordKinds.CipherInventory ? s.NativeKey.Substring(ScopeQueries.InventoryKey.Length) : s.NativeKey) && !r.AmbiguousContent && r.IngestedAt <= w.AsOf
                           && (w.From == null || r.ObservedAt >= w.From) && (w.To == null || r.ObservedAt < w.To)).OrderByDescending(r => r.ObservedAt).ThenByDescending(r => r.IngestedAt).Take(1)
                       select new { Endpoint = s.EndpointId!.Value, r.ExtractJson, r.ObservedAt };
         foreach (var scan in await earlier.ToListAsync(ct))

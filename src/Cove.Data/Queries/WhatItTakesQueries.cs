@@ -40,8 +40,13 @@ public sealed class WhatItTakesQueries(CoveDbContext db, TimeProvider clock)
         var installed = (await deployed.Where(d => known.Contains(d.Product)).Select(d => new Installed(d.AssetId!.Value, d.Product, d.Release, d.SourceInstanceId, false)).ToListAsync(ct))
             .Concat((await facts.Where(f => known.Contains(f.Product!)).Select(f => new { AssetId = f.AssetId!.Value, Product = f.Product!, f.Release, f.SourceInstanceId, f.AttributesJson }).ToListAsync(ct))
                 .Select(f => new Installed(f.AssetId, f.Product, f.Release, f.SourceInstanceId, f.AttributesJson.Contains("\"operatingSystem\"", StringComparison.Ordinal)))).ToLookup(i => i.AssetId);
-        var newest = open.Select(e => e.Evidence.FirstOrDefault()?.Id).OfType<Guid>().ToList();
-        var contexts = await db.ScanResults.AsNoTracking().Where(s => newest.Contains(s.Id)).Select(s => new { s.Id, s.TestContext }).ToDictionaryAsync(s => s.Id, s => s.TestContext, ct);
+        // The row holds the newest scan. For a period in the past the answer can rest on an earlier one, which the history has.
+        var newest = open.Select(e => e.Evidence.FirstOrDefault()).OfType<ScanEvidenceDto>().ToList();
+        var (rows, revisions) = (newest.Select(s => s.Id).ToList(), newest.Select(s => s.EvidenceId).OfType<Guid>().ToList());
+        var contexts = await db.ScanResults.AsNoTracking().Where(s => rows.Contains(s.Id)).Select(s => new { s.Id, Revision = s.CurrentRevisionId, s.TestContext }).ToDictionaryAsync(s => (s.Id, s.Revision), s => s.TestContext, ct);
+        var earlier = (await db.SourceRecordRevisions.AsNoTracking().Where(r => revisions.Contains(r.Id) && !db.ScanResults.Any(s => rows.Contains(s.Id) && s.CurrentRevisionId == r.Id)).Select(r => new { r.Id, r.ExtractJson }).ToListAsync(ct))
+            .ToDictionary(r => r.Id, r => (Canonical.Deserialize(r.ExtractJson) as ScanResultRecord)?.TestContext);
+        string? Context(ScanEvidenceDto s) => contexts.TryGetValue((s.Id, s.EvidenceId), out var now) ? now : s.EvidenceId is { } then ? earlier.GetValueOrDefault(then) : null;
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var ended = await SupportEndedAsync(ct);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -53,7 +58,7 @@ public sealed class WhatItTakesQueries(CoveDbContext db, TimeProvider clock)
                 .Select(i => new SoftwareOnRecord(i.Product, i.Release, i.System ? OnRecord.System : OnRecord.Installed, sources.GetValueOrDefault(i.Source))).ToList();
             software.AddRange(machines.Where(m => own.Contains(m.Id) && !string.IsNullOrWhiteSpace(m.OperatingSystem)).Select(m => new SoftwareOnRecord(m.OperatingSystem!, null, OnRecord.System, sources.GetValueOrDefault(m.SourceInstanceId))));
             var last = endpoint.Evidence.FirstOrDefault();
-            if (last is not null && PqcCatalog.Greeting(contexts.GetValueOrDefault(last.Id)) is { } greeting) software.Add(new(greeting, null, OnRecord.Greeting, last.Source));
+            if (last is not null && PqcCatalog.Greeting(Context(last)) is { } greeting) software.Add(new(greeting, null, OnRecord.Greeting, last.Source));
             var old = last?.Notes.Any(n => n.StartsWith("result: ", StringComparison.Ordinal) && n.Contains("at most", StringComparison.Ordinal)) == true;
             return catalog.Judge(endpoint.Protocol == "SSH", software, own.Any(described.Contains), old, today, on => ended.GetValueOrDefault((on.Name.ToLowerInvariant(), on.Release)));
         });
