@@ -103,4 +103,31 @@ public sealed class SupplierFollowUpTests(CoveFixture fx)
         Assert.Equal(new DateOnly(2027, 1, 6), await db.SupplierStatements.Where(s => s.NativeKey == "c").Select(s => s.FollowUpDate).SingleAsync());
         Assert.Equal("not_found", (await Assert.ThrowsAsync<WorkflowException>(() => plan.SetFollowUpAsync(Guid.NewGuid(), new(null, null), default))).Code);
     }
+
+    [Fact]
+    public async Task A_letter_about_two_releases_keeps_a_date_for_each()
+    {
+        await using var scope = fx.Factory.Services.CreateAsyncScope();
+        var (sp, db) = (scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<CoveDbContext>());
+        var site = new Site { Code = "fu-" + Guid.NewGuid().ToString("N")[..8], Name = "Test site", CreatedAt = DateTimeOffset.UtcNow };
+        db.Sites.Add(site);
+        await db.SaveChangesAsync();
+        sp.GetRequiredService<SiteContext>().Set(site.Id, "ana", "user");
+        var now = DateTimeOffset.UtcNow;
+        var source = new SourceInstance { Code = "f", Name = "f", AdapterKind = "cove.facts", PermittedEvidenceStates = "claimed", CreatedAt = now };
+        EvidenceFact Fact(string key, string release) => new() { NativeKey = key, FactKind = FactKinds.SupplierResponse, SubjectType = "product", SubjectKey = "Box", Product = "Box", Release = release, Reference = "L-1", AttributesJson = """{"supplier":"Example Ltd","response":"noResponse"}""", EvidenceState = "claimed", SourceInstanceId = source.Id, FirstKnownAt = now, UpdatedAt = now };
+        SupplierStatement Statement(string key, string? release, DateOnly? again = null) => new() { NativeKey = key, Supplier = "Example Ltd", Product = "Box", Release = release, StatementKind = "noResponse", Reference = "L-1", FollowUpDate = again, EvidenceState = "claimed", SourceInstanceId = source.Id, FirstKnownAt = now, UpdatedAt = now };
+        var (one, two) = (Fact("a1", "1"), Fact("a2", "2"));
+        var day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(20);
+        // The third row names no release, so its date shows on the first statement of the letter.
+        db.AddRange(source, one, two, Statement("b1", "1"), Statement("b2", "2"), Statement("b3", null, day.AddDays(-5)));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await sp.GetRequiredService<PlanningService>().SetFollowUpAsync(one.Id, new(day, day.AddDays(-5)), default);
+        db.ChangeTracker.Clear();
+        var shown = await ServiceConstraints.StatementsAsync(db, DateOnly.FromDateTime(now.UtcDateTime), default);
+        Assert.Equal([("1", day), ("2", (DateOnly?)null)], shown.Select(s => (s.Release!, s.FollowUpDate)));
+        Assert.Equal([("b1", day), ("b2", null), ("b3", (DateOnly?)null)], (await db.SupplierStatements.OrderBy(s => s.NativeKey).ToListAsync()).Select(s => (s.NativeKey, s.FollowUpDate)));
+    }
 }
