@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Cove.Data.Planning;
+using Cove.Connectors.Readiness;
 using Cove.Data.Queries;
 using Cove.Reporting;
 using Cove.Reporting.Writers;
@@ -153,6 +154,19 @@ public sealed partial class PdfTests
         Assert.Contains("The figure was 1 of 3 on 2026-11-05.", Front(Day(1, 0, 0, 3), Day(5, 1, 1, 1), Day(24, 2, 1, 1)), StringComparison.Ordinal);
         Assert.Contains("The figure was the same on 2026-11-05.", Front(Day(5, 2, 1, 1), Day(24, 2, 1, 1)), StringComparison.Ordinal);
         Assert.DoesNotContain("The figure was", Front(Day(24, 2, 1, 1)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_front_page_counts_the_servers_that_still_accept_classical_key_exchange()
+    {
+        var data = TestData.Executive();
+        static EndpointCapabilityDto Server(int id, string state) => new(TestData.Id(id), "a.example.test", 443, "gw", null, null, "offered", ["X25519MLKEM768"], [], "") { Classical = ClassicalFallback.NotTested with { State = state } };
+        string Front(params EndpointCapabilityDto[] servers) => string.Join(' ', PageText(Parsed.Read(PdfReportWriter.Write(Executive(data with { Capability = data.Capability with { Endpoints = servers } }))), 0).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("Of the 2 that accept it, 1 still accept classical key exchange too, 0 require quantum-safe, and for 1 it is not known.", Front(Server(30, "alsoClassical"), Server(31, "notKnown")), StringComparison.Ordinal);
+        // No test says anything: the warning in general, and no zero that reads as a result.
+        var general = Front(Server(30, "notKnown"), Server(31, "notKnown"));
+        Assert.Contains("A server that accepts it can still talk to some clients without it.", general, StringComparison.Ordinal);
+        Assert.DoesNotContain("still accept classical", general, StringComparison.Ordinal);
     }
 
     [Fact]

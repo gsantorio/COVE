@@ -128,6 +128,41 @@ export function methodText(endpoint: Endpoint): string | undefined {
     : `Accepted a test connection with ${named}${kind}.`;
 }
 
+/** Whether it accepts classical key exchange too, in a few words. Undefined where it accepts nothing quantum-safe. */
+export function classicalText({ classical }: Endpoint): string | undefined {
+  if (!classical) return undefined;
+  if (classical.state === 'required') return 'Requires quantum-safe';
+  if (classical.state === 'alsoClassical') return 'Still accepts classical';
+  return classical.refused.length > 0 ? 'Refuses classical in TLS 1.3, TLS 1.2 not tested' : 'Classical not tested';
+}
+
+/** The same for all addresses of a system. Where they differ, how many still accept it. */
+export function classicalSummary(endpoints: readonly Endpoint[]): string | undefined {
+  const said = new Set(endpoints.map(classicalText));
+  if (said.size === 1) return [...said][0];
+  const also = endpoints.filter(({ classical }) => classical?.state === 'alsoClassical').length;
+  return also > 0 ? `${formatCount(also)} of ${endpoints.length} still accept classical` : 'See each address';
+}
+
+/** The quantum-safe servers by whether they accept classical key exchange too. The three add up to `safe`. */
+export function classicalTally(endpoints: readonly Endpoint[]) {
+  const safe = endpoints.filter((endpoint) => stateOf(endpoint) === 'safe');
+  const count = (state: string) => safe.filter(({ classical }) => classical?.state === state).length;
+  const [also, required] = [count('alsoClassical'), count('required')];
+  return { also, required, notKnown: safe.length - also - required };
+}
+
+/** "Of these, 2 still accept classical, 1 requires quantum-safe, 1 not known." Undefined where there is nothing to split. */
+export function classicalLine(endpoints: readonly Endpoint[]): string | undefined {
+  const { also, required, notKnown } = classicalTally(endpoints);
+  const parts = [
+    also > 0 && `${formatCount(also)} still ${also === 1 ? 'accepts' : 'accept'} classical`,
+    required > 0 && `${formatCount(required)} ${required === 1 ? 'requires' : 'require'} quantum-safe`,
+    notKnown > 0 && `${formatCount(notKnown)} not known`,
+  ].filter(Boolean);
+  return parts.length === 0 ? undefined : `Of the quantum-safe ones, ${parts.join(', ')}.`;
+}
+
 export const STANDARD: Record<NonNullable<Endpoint['standard']>, string> = {
   nist: 'ML-KEM, a NIST standard',
   other: 'not a NIST standard',
@@ -204,7 +239,6 @@ const NOTE_LABELS: Record<string, string> = {
   weak: 'Weak today',
   'key exchange': 'Key exchange',
   preference: 'Preference',
-  classical: 'Also accepts',
 };
 
 /** More names than this make no short line. The rest are counted here and named in the reason. */

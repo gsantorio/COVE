@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Cove.Connectors.Readiness;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
@@ -35,6 +36,8 @@ public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, in
 {
     /// <summary>How it proves who it is, apart from key exchange. Null when nothing is known.</summary>
     public ServerAuthenticationDto? Authentication { get; init; }
+    /// <summary>Whether it also accepts classical key exchange. Null unless it accepts quantum-safe.</summary>
+    public ClassicalFallback? Classical { get; init; }
     /// <summary>The connections that describe or tested this server address, by name. It is counted once whatever their number.</summary>
     public IReadOnlyList<string> SeenBy { get; init; } = [];
     /// <summary>Every system that uses this address. `SystemName` is only the first of them. For goals, which are counted on the server.</summary>
@@ -46,7 +49,7 @@ public sealed record EndpointCapabilityDto(Guid EndpointId, string? Hostname, in
     /// <summary>Every record of this address, itself first. For <see cref="WhatItTakesQueries"/>.</summary>
     [JsonIgnore] public IReadOnlyList<Guid> EndpointIds { get; init; } = [];
     /// <summary>What it takes to make this address quantum-safe. Null until it is asked for, and without a current test.</summary>
-    public Cove.Connectors.Readiness.WhatItTakes? Takes { get; init; }
+    public WhatItTakes? Takes { get; init; }
 }
 public sealed record CapabilityDto(WindowDto Window, int Offered, int Negative, int Conflicting, int Untested, int Total, Rate OfferedRate, IReadOnlyList<EndpointCapabilityDto> Endpoints, string Definition)
 {
@@ -112,16 +115,16 @@ public sealed class ScopeQueries(CoveDbContext db)
         select new EarlierScan { Scan = s, Revision = r });
 
     /// <summary>One scanner result about an endpoint, from its row or from the history.</summary>
-    private sealed record Tested(Guid Id, Guid EndpointId, Guid Source, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, string? State, IReadOnlyList<string> Offered, IReadOnlyList<string> Notes, IReadOnlyList<InventoryItem> Items, Guid? EvidenceId);
+    private sealed record Tested(Guid Id, Guid EndpointId, Guid Source, string ScanId, string PluginId, string ResultKind, DateTimeOffset? ObservedAt, string? State, IReadOnlyList<string> Offered, IReadOnlyList<string> Notes, IReadOnlyList<InventoryItem> Items, Guid? EvidenceId, string? Context);
 
     private async Task<ILookup<Guid, Tested>> TestedAsync(List<Guid> endpoints, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
     {
         var (fits, earlier) = ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.EndpointId != null && endpoints.Contains(s.EndpointId.Value) && s.RecordKind == RecordKinds.ScanResult && s.RetiredAt == null && s.FirstKnownAt <= asOf), end, asOf);
         var tested = (await fits.Where(s => s.ObservedAt != null && (s.ResultKind == ScanResultKinds.PqcOffered || s.ResultKind == ScanResultKinds.PqcNotOffered)).ToListAsync(ct))
-            .Select(s => new Tested(s.Id, s.EndpointId!.Value, s.SourceInstanceId, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.State, List(s.OfferedGroupsJson), List(s.NotesJson), Items(s.ItemsJson), s.CurrentRevisionId)).ToList();
+            .Select(s => new Tested(s.Id, s.EndpointId!.Value, s.SourceInstanceId, s.ScanId, s.PluginId, s.ResultKind, s.ObservedAt, s.State, List(s.OfferedGroupsJson), List(s.NotesJson), Items(s.ItemsJson), s.CurrentRevisionId, s.TestContext)).ToList();
         foreach (var e in await earlier.Select(e => new { e.Scan.Id, EndpointId = e.Scan.EndpointId!.Value, e.Scan.SourceInstanceId, RevisionId = e.Revision.Id, e.Revision.ExtractJson }).ToListAsync(ct))
             if (Canonical.Deserialize(e.ExtractJson) is ScanResultRecord { ResultKind: ScanResultKinds.PqcOffered or ScanResultKinds.PqcNotOffered } r)
-                tested.Add(new Tested(e.Id, e.EndpointId, e.SourceInstanceId, r.ScanId, r.PluginId, r.ResultKind, r.ObservedAt, r.State, r.OfferedGroups, r.Uncertainty, r.Items, e.RevisionId));
+                tested.Add(new Tested(e.Id, e.EndpointId, e.SourceInstanceId, r.ScanId, r.PluginId, r.ResultKind, r.ObservedAt, r.State, r.OfferedGroups, r.Uncertainty, r.Items, e.RevisionId, r.TestContext));
         return tested.ToLookup(t => t.EndpointId);
     }
 
@@ -276,6 +279,7 @@ public sealed class ScopeQueries(CoveDbContext db)
                     ? ServerAuthenticationDto.OfHostKeys(evidence.Select(s => s.HostKeys).FirstOrDefault(k => k.Count > 0) ?? [])
                     : ServerAuthenticationDto.Of(current.OrderByDescending(s => s.ObservedAt).Select(s => s.Items.FirstOrDefault(i => i.Function == CryptoFunction.HandshakeAuthentication && i.ProtocolVersion is null)?.Name).FirstOrDefault(name => name is not null),
                         presented.GetValueOrDefault(t.Endpoint.Id)),
+                Classical = status == "offered" ? ClassicalOf(current) : null,
                 SeenBy = [.. alike[t.Endpoint.Id].SelectMany(id => describing[id]).Concat(mine.Select(s => s.Source)).Distinct().Select(id => sources.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)],
                 SystemId = t.SystemId,
                 AssetId = t.Endpoint.AssetId,
@@ -287,6 +291,14 @@ public sealed class ScopeQueries(CoveDbContext db)
         return new CapabilityDto(new WindowDto(w.From, w.To, w.AsOf), counts.Offered, counts.Negative, counts.Conflicting, counts.Untested, counts.Total, Rate.Of(counts.Offered, counts.Total), rows,
             "Server addresses that a current scan found to accept quantum-safe key exchange, over all server addresses in scope that people and programs connect to, untested ones included. Outside services found in traffic are not counted.");
     }
+
+    /// <summary>
+    /// What the newest current scan that tried classical key exchange says. A scan that did not try it is passed over: it changes nothing about
+    /// one that did. When several were made at that moment and one was accepted, it is accepted.
+    /// </summary>
+    private static ClassicalFallback ClassicalOf(IEnumerable<Tested> current) =>
+        current.Where(s => s.ResultKind == ScanResultKinds.PqcOffered).Select(s => (s.ObservedAt, Said: ClassicalFallback.Of(s.PluginId, s.Offered, s.Context))).Where(x => x.Said != ClassicalFallback.NotTested)
+            .OrderByDescending(x => x.ObservedAt).ThenByDescending(x => x.Said.State == ClassicalState.AlsoClassical).ThenByDescending(x => x.Said.State == ClassicalState.NotKnown).Select(x => x.Said).FirstOrDefault() ?? ClassicalFallback.NotTested;
 
     /// <summary>Whole days read better than 192 hours.</summary>
     private static string Span(int hours) => hours % 24 == 0 ? Policy.Said.Of(hours / 24, "day") : Policy.Said.Of(hours, "hour");

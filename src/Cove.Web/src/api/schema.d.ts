@@ -832,7 +832,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. Without `detail.read` the answer has counts, releases and steps only. */
+        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only. */
         get: operations["getServiceClients"];
         put?: never;
         post?: never;
@@ -4422,8 +4422,57 @@ export interface components {
             servers: components["schemas"]["ServerClients"][];
             /** @description Addresses left out of this answer. */
             moreServers: number;
+            /** @description Every address of this service with encrypted connections in the window, and what would happen to its clients if it required more. A reading of what was seen, not a promise: a client that did not connect in the window is not in it. */
+            ifRequired: components["schemas"]["ServerRequirement"][];
+            /** @description Addresses left out of `ifRequired`. */
+            moreIfRequired: number;
             /** @description The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown. */
             detailHidden: boolean;
+        };
+        ServerRequirement: {
+            hostname: string | null;
+            port: number | null;
+            protocol: string | null;
+            /** @description A current test or a connection in the window shows that it accepts quantum-safe key exchange. */
+            accepts: boolean;
+            /** @description A log that names only clients without quantum-safe key exchange is part of it, so clients that would keep the connection can be missing. */
+            oneSided: boolean;
+            quantumSafe: components["schemas"]["Requirement"];
+            /** @description Null for SSH. */
+            tls13: components["schemas"]["Requirement"] | null;
+        };
+        /** @description The clients seen, by what would happen to them. A client is one program on one machine or address. */
+        Requirement: {
+            keep: number;
+            lose: number;
+            notKnown: number;
+            /** @description Connections that name no client. They are in none of the three counts. */
+            unnamed: number;
+            groups: components["schemas"]["RequirementClients"][];
+            /** @description Groups left out of `groups`. The counts include them. */
+            moreGroups: number;
+        };
+        RequirementClients: {
+            /**
+             * @description keep: it used what would be required, here or with another server in the window. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it.
+             * @enum {string}
+             */
+            verdict: "keep" | "lose" | "notKnown";
+            reason: string;
+            /** @description Null when it is not known or not for this role. */
+            program: string | null;
+            /** @description "product|release", the same key the clientRelease filter takes. Null when none is on record. */
+            release: string | null;
+            clients: number;
+            /** @description At most 50 of them. Empty without `detail.read`. */
+            seen: {
+                /** Format: uuid */
+                assetId: string | null;
+                name: string | null;
+                address: string | null;
+                /** Format: date-time */
+                lastSeenAt: string | null;
+            }[];
         };
         ServerClients: {
             hostname: string | null;
@@ -4975,10 +5024,25 @@ export interface components {
             discovered?: boolean;
             /** @description How it proves who it is, apart from key exchange. Null when nothing is known. */
             authentication?: components["schemas"]["ServerAuthentication"] | null;
+            /** @description Whether it also accepts classical key exchange. Null unless `status` is offered. It changes no count of quantum-safe servers. */
+            classical?: components["schemas"]["ClassicalFallback"] | null;
             /** @description Names of every connection that describes it. It is one thing and counts once. */
             seenBy?: string[];
             /** @description What it takes to make this address quantum-safe. Absent without a current test, because the test comes first. */
             takes?: components["schemas"]["WhatItTakes"] | null;
+        };
+        /** @description Read from the newest current scan that tried classical key exchange. Accepting quantum-safe key exchange is not requiring it. */
+        ClassicalFallback: {
+            /**
+             * @description required: nothing but quantum-safe key exchange is accepted, shown by the full list of an SSH server. alsoClassical: a classical method was accepted too. notKnown: not tested, or not for every client; `reason` says which.
+             * @enum {string}
+             */
+            state: "required" | "alsoClassical" | "notKnown";
+            /** @description Classical methods it accepted. */
+            accepted: string[];
+            /** @description Classical groups it refused in TLS 1.3 when each was offered alone. That says nothing about a client that has only TLS 1.2. */
+            refused: string[];
+            reason: string;
         };
         /** @description Worked out when read, from the software on record for the machine and the catalog shipped with this release. It says what a version can do, never what the server does. Without detail.read only the verdict is filled. */
         WhatItTakes: {

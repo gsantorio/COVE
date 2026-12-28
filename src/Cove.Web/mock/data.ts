@@ -157,6 +157,8 @@ type FlowSeed = {
   at: string;
   group: string | null;
   classification: S['CryptoClass'];
+  /** TLS 1.3 unless it says otherwise. */
+  version?: '1.2';
   completion: S['HandshakeCompletion'];
   client: [name: string | null, computer: string, process: string | null];
   release: [product: string, version: string] | null;
@@ -192,7 +194,7 @@ function flow(seed: FlowSeed, target: Target | null, matched?: MockFlow['matched
     },
     transport: 'TCP',
     protocol: 'TLS',
-    version: '1.3',
+    version: seed.version ?? '1.3',
     selectedGroup: seed.group,
     classification: seed.classification,
     protection:
@@ -226,7 +228,9 @@ function flow(seed: FlowSeed, target: Target | null, matched?: MockFlow['matched
         : [],
     },
     uncertainty: [
-      'Server authentication is encrypted in TLS 1.3 and was not reported by the server',
+      seed.version
+        ? 'The server did not report how it proved who it is'
+        : 'Server authentication is encrypted in TLS 1.3 and was not reported by the server',
       ...(seed.completion === 'unconfirmed' ? ['The server did not confirm that the connection was completed'] : []),
     ],
     product: seed.release?.[0] ?? null,
@@ -414,6 +418,8 @@ const west: MockFlow[] = [
       id: 1009,
       at: '2026-12-01T15:00:00Z',
       ...X25519,
+      // The gateway accepts TLS 1.3, so this client does not offer it.
+      version: '1.2',
       completion: 'unconfirmed',
       client: ['batch-pay-02', 'BATCH-PAY-02', 'java.exe'],
       release: java,

@@ -113,8 +113,8 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         });
     }
 
-    private static string Sensed(string uid, int second, string address, string group) =>
-        $$"""{"ts":{{1796731200 + second}}.5,"uid":"{{uid}}","id.orig_h":"{{address}}","id.orig_p":5{{second:0000}},"id.resp_h":"10.77.8.1","id.resp_p":443,"version":"TLSv13","cipher":"TLS_AES_128_GCM_SHA256","curve":"{{group}}","server_name":"behind.example.test","established":true}""";
+    private static string Sensed(string uid, int second, string address, string group, string version = "TLSv13") =>
+        $$"""{"ts":{{1796731200 + second}}.5,"uid":"{{uid}}","id.orig_h":"{{address}}","id.orig_p":5{{second:0000}},"id.resp_h":"10.77.8.1","id.resp_p":443,"version":"{{version}}","cipher":"TLS_AES_128_GCM_SHA256","curve":"{{group}}","server_name":"behind.example.test","established":true}""";
 
     [Fact]
     public async Task A_sensor_the_logs_of_an_ssh_server_and_cloudtrail_name_the_clients_by_the_addresses_inventory_holds()
@@ -162,6 +162,95 @@ public sealed class ClientsBehindTests(CoveFixture fx) : IAsyncLifetime
         Assert.Equal(["login-01.example.test", null], stripped.Servers.OrderBy(x => x.Port).Select(x => x.Hostname));
         Assert.DoesNotContain("198.51.100.77", JsonSerializer.Serialize(stripped), StringComparison.Ordinal);
         Assert.DoesNotContain("behind-known", JsonSerializer.Serialize(stripped), StringComparison.Ordinal);
+    }
+
+    private static (int Lose, int NotKnown, int Keep) Counts(JsonElement of) => (Number(of, "lose"), Number(of, "notKnown"), Number(of, "keep"));
+
+    [Fact]
+    public async Task What_a_stricter_server_would_do_to_the_clients_seen_is_judged_and_named_only_to_readers_of_details()
+    {
+        await ConnectAsync("strict-cmdb", "cmdb.snapshot");
+        await SendAsync("strict-cmdb", Cmdb(), complete: true);
+        await ConnectAsync("strict-zeek", "zeek.ssl-log");
+        // Before anything shows that the server speaks TLS 1.3, an old version may be the server's doing.
+        await SendAsync("strict-zeek", Sensed("CStrict1", 5, "198.51.100.41", "x25519", "TLSv12") + "\n", file: "ssl.log");
+        var service = await ServiceAsync(_all, Site, "Behind Login", Day);
+        async Task<JsonElement> ServerAsync() => Assert.Single(List(await _all.GetAsync(Site, $"/api/v1/services/{service}/clients?{Day}"), "ifRequired"));
+        var alone = await ServerAsync();
+        Assert.Equal((false, (0, 1, 0), (0, 1, 0)), (alone.GetProperty("accepts").GetBoolean(), Counts(alone.GetProperty("quantumSafe")), Counts(alone.GetProperty("tls13"))));
+
+        await SendAsync("strict-zeek", Sensed("CStrict2", 1, "198.51.100.50", "x25519") + "\n" + Sensed("CStrict3", 2, "198.51.100.77", "X25519MLKEM768") + "\n", file: "ssl.log");
+        var server = await ServerAsync();
+        Assert.True(server.GetProperty("accepts").GetBoolean());
+        // Old version: lost either way. Classical in TLS 1.3: it may support more than it chose. Quantum-safe: kept.
+        Assert.Equal(((1, 1, 1), (1, 0, 2)), (Counts(server.GetProperty("quantumSafe")), Counts(server.GetProperty("tls13"))));
+        var groups = List(server.GetProperty("quantumSafe"), "groups");
+        Assert.Equal([("lose", "behind-cloud"), ("notKnown", "behind-known"), ("keep", "198.51.100.77")], groups.Select(g => (Text(g, "verdict")!, Assert.Single(List(g, "seen")) is var m ? Text(m, "name") ?? Text(m, "address")! : "")));
+
+        // The same counts without details, and nothing that names a machine.
+        await using (var scope = fx.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+            scope.ServiceProvider.GetRequiredService<SiteContext>().Set(await db.Sites.Where(x => x.Code == Site).Select(x => x.Id).FirstAsync(), "test", "system");
+            var day = new QueryWindow(new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero), new(2026, 12, 9, 0, 0, 0, TimeSpan.Zero), DateTimeOffset.UtcNow.AddYears(1));
+            var stripped = Assert.Single((await scope.ServiceProvider.GetRequiredService<ReadQueries>().ClientsAsync(Guid.Parse(service), day, detail: false, CancellationToken.None))!.IfRequired);
+            Assert.Equal((1, 1, 1), (stripped.QuantumSafe.Lose, stripped.QuantumSafe.NotKnown, stripped.QuantumSafe.Keep));
+            Assert.All(stripped.QuantumSafe.Groups, g => Assert.Empty(g.Seen));
+            var text = JsonSerializer.Serialize(stripped);
+            foreach (var name in (string[])["behind-cloud", "behind-known", "198.51.100", "behind.example.test"]) Assert.DoesNotContain(name, text, StringComparison.Ordinal);
+        }
+
+        // Another site: neither the service nor its clients.
+        Assert.Equal(404, await _all.StatusAsync("west", $"/api/v1/services/{service}/clients?{Day}"));
+    }
+
+    [Fact]
+    public async Task A_client_that_used_it_with_another_server_would_keep_the_connection_and_another_site_is_no_evidence()
+    {
+        static object Call(int n, string address, string service, string group) => new
+        {
+            eventVersion = "1.11", eventTime = $"2026-12-08T{n:00}:05:00Z", eventSource = service + ".amazonaws.com", eventName = "Read", awsRegion = "us-west-2", sourceIPAddress = address, userAgent = "aws-cli/2.40.1 os/linux", eventID = $"strict-{service}-{n}",
+            eventType = "AwsApiCall", eventCategory = "Management", tlsDetails = new { tlsVersion = "TLSv1.3", cipherSuite = "TLS_AES_128_GCM_SHA256", clientProvidedHostHeader = service + ".us-west-2.amazonaws.com", keyExchange = group },
+        };
+        static string Trail(params object[] calls) => JsonSerializer.Serialize(new { Records = calls });
+        // On the other site the second client did use it. That belongs to the other site.
+        var made = await _admin.SendAsync(HttpMethod.Post, "west", "/api/v1/connectors", JsonContent.Create(new { code = "strict-elsewhere", name = "strict-elsewhere", adapterKind = "aws.cloudtrail", authoritative = false }));
+        Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        var other = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        try
+        {
+            await _all.ImportFileAsync("west", "strict-elsewhere", "/upload/trail.json", false, "succeeded", Encoding.UTF8.GetBytes(Trail(Call(1, "198.51.100.92", "sts", "X25519MLKEM768"))));
+            await ConnectAsync("strict-trail", "aws.cloudtrail");
+            await SendAsync("strict-trail", Trail(Call(2, "198.51.100.91", "kms", "x25519"), Call(3, "198.51.100.91", "sts", "X25519MLKEM768"), Call(4, "198.51.100.92", "kms", "x25519")));
+            var service = await ServiceAsync(_all, Site, "amazonaws.com", Day);
+            var kms = Assert.Single(List(await _all.GetAsync(Site, $"/api/v1/services/{service}/clients?{Day}"), "ifRequired"), s => Text(s, "hostname") == "kms.us-west-2.amazonaws.com");
+            Assert.Equal((0, 1, 1), Counts(kms.GetProperty("quantumSafe")));
+            var kept = Assert.Single(List(kms.GetProperty("quantumSafe"), "groups"), g => Text(g, "verdict") == "keep");
+            Assert.Equal(("198.51.100.91", "Used quantum-safe key exchange with another server."), (Text(Assert.Single(List(kept, "seen")), "address"), Text(kept, "reason")));
+        }
+        finally
+        {
+            var preview = await _admin.GetAsync("west", $"/api/v1/connectors/{other}/removal");
+            await _admin.SendAsync(HttpMethod.Post, "west", $"/api/v1/connectors/{other}/removal", JsonContent.Create(new { name = preview.GetProperty("name").GetString(), version = preview.GetProperty("version").GetString() }));
+        }
+    }
+
+    [Theory]
+    [InlineData("""["X25519MLKEM768","X25519"]""", """["secp256r1"]""", "alsoClassical", "Also accepts X25519.")]
+    [InlineData("""["X25519MLKEM768"]""", """["X25519","secp256r1"]""", "notKnown", "Refused X25519, secp256r1 in TLS 1.3. Not tested:")]
+    [InlineData("""["X25519MLKEM768"]""", "[]", "notKnown", "Not tested:")]
+    [InlineData("""["X25519"]""", """["X25519MLKEM768"]""", null, null)]
+    public async Task A_scan_says_whether_a_server_still_accepts_classical_key_exchange(string accepted, string refused, string? state, string? reason)
+    {
+        await ConnectAsync("strict-scan", "cove.tls-scan");
+        await SendAsync("strict-scan", $$"""{"schema":"cove.tls-scan/1","scanId":"strict-1","scanner":"COVE TLS scan diver 5","tls":"OpenSSL 3.5.0","range":"10.79.9.0/24","startedAt":"2026-12-08T03:00:00Z","hosts":[{"address":"10.79.9.1","hostname":"strict.example.test","endpoints":[{"port":443,"observedAt":"2026-12-08T03:00:00Z","protocol":"TLSv1.3","cipher":"TLS_AES_256_GCM_SHA384","groupsAccepted":{{accepted}},"groupsRefused":{{refused}}}]}]}""");
+        var capability = await _all.GetAsync(Site, "/api/v1/capability?" + Day);
+        var server = Assert.Single(List(capability, "endpoints"), e => Text(e, "hostname") == "strict.example.test");
+        var classical = server.GetProperty("classical");
+        Assert.Equal(state is null ? "negative" : "offered", Text(server, "status"));
+        if (state is null) { Assert.Equal(JsonValueKind.Null, classical.ValueKind); return; }
+        Assert.Equal(state, Text(classical, "state"));
+        Assert.StartsWith(reason!, Text(classical, "reason"), StringComparison.Ordinal);
     }
 
     [Fact]

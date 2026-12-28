@@ -15,7 +15,12 @@ public sealed record ClientProgramDto(string? Program, string? Release, int NotQ
 /// <param name="Connections">Every encrypted connection whose handshake did not fail. Null when a log names only those that are not quantum-safe, because a share of them would be wrong.</param>
 /// <param name="NotRead">Those of them whose key exchange is not known.</param>
 public sealed record ServerClientsDto(string? Hostname, int? Port, string? Protocol, string AcceptedBy, DateTimeOffset? AcceptedAt, int? Connections, int NotQuantumSafe, int NotRead, int Machines, IReadOnlyList<ClientProgramDto> Programs, int MorePrograms);
-public sealed record ServiceClientsDto(WindowDto Window, IReadOnlyList<ServerClientsDto> Servers, int MoreServers, bool DetailHidden);
+public sealed record ServiceClientsDto(WindowDto Window, IReadOnlyList<ServerClientsDto> Servers, int MoreServers, bool DetailHidden)
+{
+    /// <summary>What would happen to the clients of each address if it required more. Every address with encrypted connections is here.</summary>
+    public IReadOnlyList<ServerRequirementDto> IfRequired { get; init; } = [];
+    public int MoreIfRequired { get; init; }
+}
 
 public sealed partial class ReadQueries
 {
@@ -23,6 +28,13 @@ public sealed partial class ReadQueries
     /// <param name="Client">What tells one client from another. Null when nothing does.</param>
     private sealed record Seen(string? Host, int? Port, Guid? EndpointId, bool Ssh, string? Protocol, bool OneSided, string? Client, Guid? Asset, string? Name, string? Address, string? Program, string? Release, string? Exchange, string Kind, int N, DateTimeOffset? Latest)
     {
+        public DateTimeOffset? First { get; init; }
+        /// <summary>The TLS version by its one name.</summary>
+        public string? Version { get; init; }
+        /// <summary>The program also when the reader may not see it. To judge by, never to send.</summary>
+        public string? RealProgram { get; init; }
+        /// <summary>The computer that reported its own connection, where inventory does not know it.</summary>
+        public string? Computer { get; init; }
         public bool Safe => Kind == Protection.QuantumSafe;
         public bool Behind => Kind == Protection.NotQuantumSafe;
     }
@@ -40,10 +52,10 @@ public sealed partial class ReadQueries
         var window = new WindowDto(w.From, w.To, w.AsOf);
         string[] encrypted = [Protection.QuantumSafe, Protection.NotQuantumSafe, Protection.Unreadable];
         var rows = await FlowsAsOf(w).Where(x => x.Flow.ServiceId == serviceId && x.Rev.HandshakeCompletion != HandshakeCompletion.Failed)
-            .GroupBy(x => new { x.Flow.EndpointId, Host = x.Rev.Sni ?? x.Rev.DestinationAddress, x.Rev.DestinationPort, x.Rev.Protocol, x.Flow.ClientAssetId, x.Rev.SourceAddress, x.Flow.Computer, Inbound = x.Rev.ObservedRole == ObservedRole.Server, x.Rev.ProcessName, x.Flow.ClientRelease, x.Rev.SelectedGroup, x.Rev.SelectedGroupId, x.Rev.CipherSuiteName, x.Rev.Classification })
-            .Select(g => new { g.Key, N = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt) }).ToListAsync(ct);
+            .GroupBy(x => new { x.Flow.EndpointId, Host = x.Rev.Sni ?? x.Rev.DestinationAddress, x.Rev.DestinationPort, x.Rev.Protocol, x.Rev.ProtocolVersion, x.Flow.ClientAssetId, x.Rev.SourceAddress, x.Flow.Computer, Inbound = x.Rev.ObservedRole == ObservedRole.Server, x.Rev.ProcessName, x.Flow.ClientRelease, x.Rev.SelectedGroup, x.Rev.SelectedGroupId, x.Rev.CipherSuiteName, x.Rev.Classification })
+            .Select(g => new { g.Key, N = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt), First = g.Min(x => x.Rev.ObservedAt) }).ToListAsync(ct);
         rows.RemoveAll(r => !encrypted.Contains(Protection.Of(r.Key.Classification, r.Key.Protocol)));
-        if (!rows.Any(r => Protection.Of(r.Key.Classification, r.Key.Protocol) == Protection.NotQuantumSafe)) return new(window, [], 0, !detail);
+        if (rows.Count == 0) return new(window, [], 0, !detail);
 
         var tested = new Dictionary<Guid, EndpointCapabilityDto>();
         var shown = new HashSet<(string, int)>();
@@ -78,8 +90,11 @@ public sealed partial class ReadQueries
             var exchange = AlgorithmRegistry.ClassifyKeyExchange(k.SelectedGroup, k.SelectedGroupId, k.CipherSuiteName);
             return new Seen(at.Host?.ToLowerInvariant(), at.Port, k.EndpointId, k.Protocol == AlgorithmRegistry.Ssh, AlgorithmRegistry.IsTls(k.Protocol) ? "TLS" : k.Protocol,
                 k.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase), asset?.ToString() ?? computer?.ToLowerInvariant() ?? k.SourceAddress, asset, asset is { } a ? names.GetValueOrDefault(a) : computer,
-                k.SourceAddress, detail ? program : null, k.ClientRelease, exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest);
+                k.SourceAddress, detail ? program : null, k.ClientRelease, exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest)
+            { First = r.First, Version = AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), RealProgram = program, Computer = computer };
         }).ToList();
+        // The address that clients connect to is on the Systems page of every role. Any other is mostly the name of a machine.
+        bool Named(string? host, int? port) => detail || (host is not null && port is { } at && shown.Contains((host, at)));
         foreach (var server in seen.GroupBy(s => (s.Host, s.Port, s.Ssh)))
         {
             var behind = server.Where(s => s.Behind).ToList();
@@ -101,13 +116,12 @@ public sealed partial class ReadQueries
                     ClientStep.For(server.Key.Ssh, g.Key.Program, release?[0], release is [_, var version] && version != "unknown" ? version : null, othersDo, today),
                     machines.Count(m => m.Known), detail ? [.. machines.Take(MaxClientMachines).Select(m => m.Dto)] : []);
             }).OrderByDescending(p => p.Machines).ThenByDescending(p => p.NotQuantumSafe).ThenBy(p => p.Release ?? p.Program, StringComparer.Ordinal).ToList();
-            // The address that clients connect to is on the Systems page of every role. Any other is mostly the name of a machine.
-            var named = detail || (server.Key.Host is { } host && server.Key.Port is { } port && shown.Contains((host, port)));
-            servers.Add(new ServerClientsDto(named ? server.Key.Host : null, server.Key.Port, server.Select(s => s.Protocol).FirstOrDefault(p => p is not null), test is null ? "traffic" : "test",
+            servers.Add(new ServerClientsDto(Named(server.Key.Host, server.Key.Port) ? server.Key.Host : null, server.Key.Port, server.Select(s => s.Protocol).FirstOrDefault(p => p is not null), test is null ? "traffic" : "test",
                 test?.LastTestedAt ?? server.Where(s => s.Safe).Max(s => s.Latest), server.Any(s => s.OneSided) ? null : server.Sum(s => s.N), behind.Sum(s => s.N), server.Where(s => s.Kind == Protection.Unreadable).Sum(s => s.N),
                 behind.Where(s => s.Client is not null).Select(s => s.Client).Distinct().Count(), [.. programs.Take(MaxClientPrograms)], Math.Max(0, programs.Count - MaxClientPrograms)));
         }
         var ordered = servers.OrderByDescending(s => s.Machines).ThenByDescending(s => s.NotQuantumSafe).ThenBy(s => s.Hostname, StringComparer.Ordinal).ThenBy(s => s.Port).ToList();
-        return new(window, [.. ordered.Take(MaxClientServers)], Math.Max(0, ordered.Count - MaxClientServers), !detail);
+        var required = await RequirementsAsync(w, seen, tested, Named, detail, ct);
+        return new(window, [.. ordered.Take(MaxClientServers)], Math.Max(0, ordered.Count - MaxClientServers), !detail) { IfRequired = [.. required.Take(MaxClientServers)], MoreIfRequired = Math.Max(0, required.Count - MaxClientServers) };
     }
 }

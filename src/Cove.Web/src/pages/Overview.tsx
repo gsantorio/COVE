@@ -14,7 +14,7 @@ import { ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../compon
 import { can } from '../lib/access';
 import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
-import { notKnownText, stateOf, tally } from '../lib/systems';
+import { classicalLine, notKnownText, stateOf, tally } from '../lib/systems';
 
 export function Overview() {
   const { me } = useScope();
@@ -257,7 +257,7 @@ function Capability() {
               text={
                 !counts.known
                   ? `${notKnownText(counts)}.`
-                  : `${shareNoun(counts.safe, counts.total, 'server address', 'server addresses')} can. Offering it is not the same as using it.${counts.obsolete > 0 ? ' The old draft was withdrawn, so it does not count.' : ''}`
+                  : `${shareNoun(counts.safe, counts.total, 'server address', 'server addresses')} can. Offering it is not the same as using it.${counts.obsolete > 0 ? ' The old draft was withdrawn, so it does not count.' : ''} ${classicalLine(data.endpoints) ?? ''}`.trim()
               }
             >
               <StatusCounts
