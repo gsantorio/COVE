@@ -22,6 +22,11 @@ ALTER ROLE cove_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 ALTER ROLE cove_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT cove_app TO cove_service;
 SELECT $$CREATE DATABASE cove OWNER cove_migrator ENCODING 'UTF8' TEMPLATE template0$$ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'cove') \gexec
+-- A login may give itself defaults (default_transaction_read_only, statement_timeout), and they outlive its password. A machine
+-- that was broken into could stop COVE everywhere with them. COVE uses none, so none stays.
+SELECT format('ALTER ROLE %I%s RESET ALL', r.rolname, CASE WHEN d.oid IS NULL THEN '' ELSE format(' IN DATABASE %I', d.datname) END)
+  FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole LEFT JOIN pg_database d ON d.oid = s.setdatabase
+  WHERE r.rolname IN ('cove_migrator', 'cove_service', 'cove_replica') \gexec
 REVOKE ALL ON DATABASE cove FROM PUBLIC;
 GRANT CONNECT ON DATABASE cove TO cove_app, cove_reporting;
 SQL

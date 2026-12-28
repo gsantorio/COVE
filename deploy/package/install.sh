@@ -189,6 +189,13 @@ v_common() { v_host "$1" >/dev/null && ! is_local "$1" || { echo "Several machin
 role_of() { case "$1" in 1|run) echo run ;; 2|standby) echo standby ;; 3|both) echo both ;; esac; }
 v_role() { [ -n "$(role_of "$1")" ] || { echo "Choose 1, 2 or 3 (or run, standby, both)."; return 1; }; }
 v_node() { is_ipv4 "$1" || { echo "Give this machine's own IPv4 address, for example 192.0.2.11. The other machines and the load balancer reach it by that."; return 1; }; }
+v_hosts() { # one address of a machine with a database, or two
+  local host list; IFS=, read -r -a list <<< "$1"
+  [ ${#list[@]} -ge 1 ] && [ ${#list[@]} -le 2 ] && [ "$(IFS=,; echo "${list[*]}")" = "$1" ] || return 1
+  for host in "${list[@]}"; do is_ipv4 "$host" || return 1; done
+}
+v_number() { [[ "$1" =~ ^[0-9]{1,15}$ ]]; }
+v_size() { [[ "$1" =~ ^[0-9]{1,9}(kB|MB|GB|TB)?$ ]]; }
 v_join() { join_check "$1"; }
 v_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || { echo "A port is a number from 1 to 65535."; return 1; }; }
 v_listen() { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo "Give an IPv4 address of this machine: 127.0.0.1 for this machine only, 0.0.0.0 for every address it has."; return 1; }; }
@@ -289,6 +296,8 @@ open_join() { # reads the join file into IN and IN_FILES. Nothing is written: no
   [ -n "$file" ] || return 0   # named in MISSING_FILE
   reason="$(join_check "$file")" || die "$reason"
   made="$(sed -n '2s/^version //p' "$file")"
+  # Nothing vouches for this line before a code is typed, so nothing but a version may reach the screen.
+  [[ "$made" =~ ^[0-9A-Za-z.+-]{1,40}$ ]] || die "the join file does not say which version made it. Make a new one where the main database is. Nothing was changed."
   [ "$made" = "$VERSION" ] || die "the join file is from COVE $made and this package is $VERSION. Use the same package as the machine that made the file, or update that one first and make a new join file there. Nothing was changed."
   if [ -z "${CFG[JOIN_CODE_FILE]:-}" ] && [ "$INTERACTIVE" = 0 ]; then
     if ! { : > /dev/tty; } 2>/dev/null; then echo JOIN_CODE_FILE >> "$MISSING_FILE"; return 0; fi
@@ -324,6 +333,13 @@ open_join() { # reads the join file into IN and IN_FILES. Nothing is written: no
   done <<< "$content"
   for key in ADDRESS EXPIRES COVE_HOST_NAME COVE_DB_HOSTS COVE_DB_PORT COVE_DB_NAME COVE_DB_USER; do [ -n "${IN[$key]:-}" ] || die "the join file is incomplete ($key). Make a new one where the main database is."; done
   for key in "${!IN[@]}"; do ! unsafe "${IN[$key]}" || die "the join file holds an unusable value ($key). Nothing was changed."; done
+  known() { # KEY validator : a value the file may leave out, but not get wrong
+    [ -z "${IN[$1]:-}" ] || "$2" "${IN[$1]}" >/dev/null || die "the join file holds an unusable value ($1). Nothing was changed."
+  }
+  # Whoever has the code can put anything into the file, and these go into the connection to the database.
+  known ADDRESS v_node; known MAIN v_node; known EXPIRES v_number; known COVE_DB_HOSTS v_hosts; known COVE_DB_PORT v_port; known COVE_DB_NAME v_dbname
+  known COVE_DB_USER v_dbname; known COVE_HOST_NAME v_host; known COVE_HTTPS_PORT v_port; known COVE_DB_MAX_CONNECTIONS v_number; known COVE_DB_STANDBY_KEEP v_size
+  known COVE_WEBHOOK_URL v_https; known COVE_WEBHOOK_POLL_MINUTES v_number
   [ "$(date +%s)" -lt "${IN[EXPIRES]}" ] || die "the join file has expired: it was good until $(date -u -d "@${IN[EXPIRES]}" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "24 hours after it was made") UTC, and this machine's clock says $(date -u '+%Y-%m-%d %H:%M'). Make a new one where the main database is: ./cove node invite --address ${IN[ADDRESS]}. Nothing was changed."
   # The rest of the installer takes these as if they came from an answers file.
   for key in OIDC_AUTHORITY OIDC_CLIENT_ID OIDC_AUDIENCE; do CFG[$key]="${IN[COVE_$key]:-}"; done
@@ -608,6 +624,14 @@ if [ -n "$DB_PEER" ] && [ "$OLD_NODE" = first ]; then
   esac
 fi
 [ "$JOINING" = 0 ] || MAIN=0
+if [ -n "$DB_PEER" ] && [ "$JOINING" = 0 ]; then
+  # With another authority or password the two could not ask each other who is the main one, and the database would stay closed.
+  for f in nodes/ca.crt secrets/ca_key secrets/cove_replica_password; do
+    [ ! -s "$DIR/$f" ] || continue
+    [ "$MAIN" = 1 ] || die "$DIR/$f is missing. Make a new join file on $DB_PEER, './cove node invite --address $NODE_ADDRESS --standby', and use it here: ./install.sh --join FILE. Nothing was changed."
+    die "$DIR/$f is missing, and the standby on $DB_PEER needs the same one. Take the standby out first: $DIR/cove node remove --address $DB_PEER. Then run this again, and invite it again with --standby. Nothing was changed."
+  done
+fi
 if [ "$NODE" = first ] && { [ "$OLD_NODE" != first ] || [ "$NODE_ADDRESS:$DB_LISTEN_PORT" != "${OLD[COVE_NODE_ADDRESS]:-}:${OLD[COVE_DB_LISTEN_PORT]:-}" ]; } && port_busy "$NODE_ADDRESS" "$DB_LISTEN_PORT"; then
   die "port $DB_LISTEN_PORT on $NODE_ADDRESS is already in use, and the other machines need it for the database. Choose another one (DATABASE_LISTEN_PORT in an answers file). Nothing was changed."
 fi
@@ -719,6 +743,15 @@ for f in "${!IN_FILES[@]}"; do
   case "$f" in secrets/tls_*|secrets/oidc_*) continue ;; esac   # put in place below, like files from an answers file
   base64 -d <<< "${IN_FILES[$f]}" > "$DIR/$f"; chmod "$([ "$f" = secrets/ca_key ] && echo 600 || echo 644)" "$DIR/$f"
 done
+if [ -n "${IN[ADDRESS]:-}" ]; then
+  # What the other machine has no more must not stay in use here. Files whose names a join file cannot carry were copied by hand.
+  [ -n "${IN_FILES[secrets/webhook_token]:-}" ] || rm -f "$DIR/secrets/webhook_token"
+  for f in "$DIR"/trusted-ca/* "$DIR"/connection-keys/*; do
+    f="${f#"$DIR"/}"
+    [ -f "$DIR/$f" ] && [[ "${f##*/}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] && [ -z "${IN_FILES[$f]:-}" ] || continue
+    rm -f "$DIR/$f"; note "removed $f, which is not on the machine that made the join file"
+  done
+fi
 
 self_signed() { # a certificate of this machine's own, unless the present one is still good for this name
   local file="$DIR/secrets/tls_certificate" names n i made
@@ -761,6 +794,7 @@ database_certificate() { # the first of several: an authority of this installati
   local authority="$DIR/nodes/ca.crt" key="$DIR/secrets/ca_key" file="$DIR/nodes/database.crt" made
   # Joined machines hold the authority, so it is made once. The database's certificate is made anew two years before it ends.
   if [ ! -s "$authority" ] || [ ! -s "$key" ]; then
+    [ "$OLD_NODE" != first ] || NEW_AUTHORITY=1
     # shellcheck disable=SC2016 # expanded by the inner shell
     made="$(boxed sh -c 'umask 077; d="$(mktemp -d)" && cat > "$d/c" && openssl req -x509 -sha256 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 7300 -config "$d/c" -keyout "$d/k" -out "$d/o" 2>/dev/null && cat "$d/o" "$d/k"; s=$?; rm -rf "$d"; exit $s' <<CONF
 [req]
@@ -803,7 +837,7 @@ relabel() { # Docker with SELinux labeling refuses files without the container l
 [ ! -f "$DIR/.env" ] || cp -p "$DIR/.env" "$DIR/.env.previous"
 if [ "$TLS" = site ]; then put "$TLS_CERT" tls_certificate; put "$TLS_KEY" tls_key; fi
 if [ "$TLS" = self-signed ]; then self_signed; fi
-MOVED=0
+MOVED=0 NEW_AUTHORITY=0
 [ "$NODE" != first ] || database_certificate
 if [ -n "$OIDC_SECRET_FILE" ]; then put_line "$OIDC_SECRET_FILE" oidc_client_secret; else rm -f "$DIR/secrets/oidc_client_secret"; fi
 if [ "$DATABASE" = external ]; then
@@ -819,7 +853,7 @@ done
 # makes the containers again. Of the secret files it uses the time of the last change, never the content.
 stamp="$(cd "$DIR" && { cat trusted-ca/* 2>/dev/null; if [ "$TLS" != none ]; then cat secrets/tls_certificate; fi
   if [ "$NODE" = joined ] || [ -n "$DB_PEER" ]; then cat nodes/ca.crt; fi
-  for f in oidc_client_secret cove_db_password; do stat -c '%n %Y' "secrets/$f" 2>/dev/null || true; done; } | sha256sum | cut -c1-16)"
+  for f in oidc_client_secret cove_db_password webhook_token; do stat -c '%n %Y' "secrets/$f" 2>/dev/null || true; done; } | sha256sum | cut -c1-16)"
 
 db_stamp="$(cd "$DIR" && { cat nodes/database.crt dbshare.sh 2>/dev/null; stat -c '%n %Y' secrets/cove_replica_password 2>/dev/null || true; } | sha256sum | cut -c1-16)"
 
@@ -1028,6 +1062,7 @@ fi
 say ""
 if [ "$APPS" = 0 ]; then
   say "This machine holds a database of COVE $VERSION and does not run COVE itself."
+  [ "$NEW_AUTHORITY" = 0 ] || say "  The database has a new certificate authority. Every other machine needs a new join file, and does not reach the database until then."
   say "  Manage     $DIR/cove db status | db promote | db rejoin, and status | stop | start | logs | uninstall"
   say "  Guide      $DIR/docs/operations/several-machines.md"
   exit 0
@@ -1045,6 +1080,7 @@ elif [ "$NODE" = first ]; then
   say "  Machines   to let another one join: $DIR/cove node invite --address ITS-ADDRESS"
   [ "$MOVED" = 0 ] || say "             This machine's address changed. The machines that joined need a new join file each."
 fi
+[ "$NEW_AUTHORITY" = 0 ] || say "             The database has a new certificate authority. Every other machine needs a new join file, and does not reach the database until then."
 if [ "$TLS" = none ]; then
   say "             From another computer: ssh -L $PORT:127.0.0.1:$PORT USER@THIS-MACHINE, then open http://127.0.0.1:$PORT there"
 fi

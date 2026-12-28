@@ -8,6 +8,7 @@ name_of() { case "$1" in "$A") echo "$prefix-a" ;; "$B") echo "$prefix-b" ;; *) 
 at() { local m; m="$(name_of "$1")"; shift; docker exec -i "$m" "$@"; }   # address command...
 where() { at "$A" "$@"; }   # lib.sh runs its requests on machine A, against whichever machine 'ask' chose
 cleanup() {
+  rm -rf "${work_dir:-}"
   [ "$keep" = 1 ] && { echo "kept: docker exec -it $prefix-a bash   (also -b, -c; remove with: docker rm -fv NAME, docker network rm $prefix)"; return; }
   docker rm -fv "$prefix-a" "$prefix-b" "$prefix-c" >/dev/null 2>&1 || true
   docker network rm "$prefix" >/dev/null 2>&1 || true

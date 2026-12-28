@@ -184,6 +184,7 @@ On the machine with the main database:
 | `./cove node invite --address A` | Lets the machine at A join. With `--standby`, it can also hold the standby database. Running it again makes a new file and code |
 | `./cove node list` | The invited machines, the version each runs, whether its API and worker run, and whether it is connected now |
 | `./cove node remove --address A` | Shuts a machine out of the database and closes its connections |
+| `./cove end-sessions` | Signs everyone out, on every machine. Works on any machine that runs COVE |
 
 `backup`, `restore`, `setup-code` and `node` belong on the machine with the main database. Elsewhere they stop and say where to run them. `status`, `logs`, `stop`, `start` and `restart` work on each machine, for that machine.
 
@@ -221,7 +222,22 @@ A new package can bring a newer minor version of PostgreSQL. Between steps 1 and
 2. Where the main database is: `./cove node remove --address 192.0.2.12`. If that machine held the standby, the main database restarts once.
 3. On that machine: `./cove uninstall`. This removes COVE and its settings there. The records are where the main database is, and stay.
 
-If the machine was stolen or broken into, do step 2 at once. It had the password of COVE's ordinary database login and access to everything COVE holds, so treat the records, the sessions and the secrets kept in COVE as known to others. If it held the standby, it had every record and every password of the database. To give the database a new password: on the machine with the main database, delete `secrets/cove_db_password` in the installation folder, run `./install.sh` from the package, then invite every other machine again (the standby with `--standby`) and run `./install.sh --join` there. The other passwords of the database, `postgres_password`, `cove_migrator_password` and `cove_replica_password`, are only on the machines with a database.
+### A machine was stolen or broken into
+
+Whoever has the machine could read and change every record, and copy the keys that open sessions and the secrets kept in COVE. Removing the machine closes the database to it, and nothing else. **Do all of this, in this order**, where the main database is unless it says otherwise:
+
+1. `./cove node remove --address 192.0.2.12`. Take the machine out of the load balancer or DNS.
+2. **New database password.** Delete `secrets/cove_db_password` in the installation folder. If the machine held the standby, also delete `secrets/cove_migrator_password`, `secrets/cove_replica_password` and `secrets/ca_key`. Then run `./install.sh` from the package. It also clears settings that the machine may have left on the logins to stop COVE.
+3. **Let the other machines in again.** Invite each one again (the standby with `--standby`) and run `./install.sh --join` there. Until then they do not reach the database.
+4. `./cove end-sessions`. It signs everyone out. Before it, a session that the thief made up himself works from any computer, without the database.
+5. **Look for what was added**, in the console: accounts, administrators, roles, groups, sign-in providers, connections, and keys of divers and pipelines. Remove what nobody knows. The audit trail helps, but the machine could write false entries into it.
+6. **New passwords** for all accounts with a password, the root administrator first (`./cove reset-root`). Set up two-step sign-in again for everyone who uses it.
+7. **New certificate and key** for the address people open: Admin → Server certificate. If COVE made the certificate itself, delete `secrets/tls_certificate` before step 2 instead. If it came from your certificate authority, have the old one revoked.
+8. **New secrets at the other systems**: the client secrets of sign-in providers, the files in `connection-keys/`, keys and tokens that were pasted into COVE, and the token for [alerts](monitoring.md). After a change of files, give the other machines a new join file.
+
+If records may have been changed, compare them with a [backup](backup-restore.md) from before.
+
+If it was the machine with the **main database**, take over on the standby first ([Take over](#take-over)), then do these steps there. Without a standby, install a new first machine and restore a backup. The backup holds the old keys and sessions, so do steps 4 to 8 there as well.
 
 To change a machine's address, remove it and invite it again. When the address of the **machine with the database** changes, take the standby out first if there is one. Then run `./install.sh --reconfigure` on it, and give every other machine a new join file.
 
@@ -256,9 +272,27 @@ Nothing here takes over by itself.
 
 ## How the database is protected
 
-PostgreSQL answers on the own address of the machine that holds it only, and only over TLS 1.3. Its access list (`pg_hba.conf`) has one line for each invited address, for one login and one database, with a password (SCRAM). COVE's own containers on that machine use Docker's internal network. Nobody else is let in, whatever password they have. Docker opens the port itself, and rules of `ufw` or `firewalld` on that machine usually do not apply to it, so block the port for others in your network if you want a second barrier.
+PostgreSQL answers on the own address of the machine that holds it only, and only over TLS 1.3. Its access list (`pg_hba.conf`) has one line for each invited address, for one login and one database, with a password (SCRAM). COVE's own containers on that machine use Docker's internal network. Nobody else is let in, whatever password they have.
+
+**Put a firewall in front of port 5432 as well.** The list decides who may sign in. It does not stop a computer that opens connections and says nothing: each takes one of the 400 places for up to 10 seconds, and enough of them block the database, and COVE with it. Rules of `ufw` or `firewalld` usually do not apply to a port that Docker opens. Use your network's firewall, or Docker's own chain on each machine with a database. This lets one other machine in. Repeat the second rule for each further one, with its address:
+
+```bash
+iptables -I DOCKER-USER -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.0.2.11 --ctorigdstport 5432 -j DROP
+iptables -I DOCKER-USER -s 192.0.2.12 -p tcp -m conntrack --ctdir ORIGINAL --ctorigdst 192.0.2.11 --ctorigdstport 5432 -j RETURN
+```
+
+`192.0.2.11` is the machine with the database, where the rules go. They are gone after a restart of the machine: have your system load them again, after Docker has started. If your Docker uses its `nftables` backend, this chain does not exist; use your network's firewall.
 
 The installer makes a small certificate authority for this installation. A joined machine accepts only a database certificate from that authority, for the address it connects to (`SSL Mode=VerifyFull`). It has nothing to do with the certificate that browsers see.
+
+**These certificates end.** `./cove status` shows the days left.
+
+| | Lasts | Renewed |
+|---|---|---|
+| The database's certificate | 10 years | When `install.sh` runs on that machine during the last two years, by an update for example. The other machines need nothing |
+| The authority | 20 years | Never by itself. Take the standby out (`./cove node remove`), delete `secrets/ca_key` on the machine with the main database, run `./install.sh` there, then give every other machine a new join file, the standby with `--standby` |
+
+If `secrets/ca_key` is lost, the next `install.sh` makes a new authority and says so. Every other machine then needs a new join file, and does not reach the database until it has one.
 
 With a standby, each of the two machines has one more line for the other one, for the login `cove_replica`. That login can copy the whole database, and can do nothing else in it. The list of machines is a table in the database, so the standby has it too and lets the same machines in after a take-over. The standby uses PostgreSQL's streaming replication with a replication slot.
 

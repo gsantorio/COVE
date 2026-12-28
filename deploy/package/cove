@@ -37,6 +37,15 @@ certificate() { # host:port of the health port -> one line about the certificate
       elif .status == "notYetValid" then "Certificate: it is not valid yet (\($which)). Check the clock of this machine. \($how)"
       else "Certificate: \(.status) (\($which)). \($how)" end'
 }
+database_certificate() { # days left of the certificates between the machines, where several share a database
+  local file end days
+  for file in database.crt ca.crt; do
+    [ -s "nodes/$file" ] || continue
+    end="$(boxed openssl x509 -noout -enddate < "nodes/$file" 2>/dev/null | sed 's/^notAfter=//')" && days=$((($(date -d "$end" +%s) - $(date +%s)) / 86400)) 2>/dev/null || { echo "The certificate nodes/$file cannot be read."; continue; }
+    case "$file" in database.crt) echo "Database certificate: $days days left.$([ "$days" -ge 730 ] || echo " To renew it, run ./install.sh from the package on this machine.")" ;;
+      *) echo "Database authority: $days days left.$([ "$days" -ge 730 ] || echo " Replace it in time: docs/operations/several-machines.md, 'How the database is protected'.")" ;; esac
+  done
+}
 provider_says() { # reason code -> what to do, in plain words
   case "$1" in
     certificate) echo "COVE does not trust its certificate. Put your certificate authority's file (PEM) into $DIR/trusted-ca, then: ./cove restart" ;;
@@ -128,7 +137,7 @@ pair_with() { # address of the other machine with a database, or nothing : resta
   PEER="$1"
 }
 node_invite() {
-  local address="" out="" code standby="" others
+  local address="" out="" code standby="" others new=0 paired=0
   local how="usage: ./cove node invite --address ADDRESS [--standby] [--out FILE]"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -151,14 +160,22 @@ node_invite() {
     if [ -z "$PEER" ]; then
       echo "Preparing the database for a standby. It restarts now, and COVE stops answering for some seconds on every machine."
       pair_with "$address" || die "the database did not start with the new settings, so the old ones are back. See ./cove logs db"
+      paired=1
     fi
   fi
-  code="$(join_code)" || die "the system gave no random numbers."
+  give_up() { # why : nothing that this call allowed may stay allowed
+    rm -f "$out"
+    if [ "$new" = 1 ]; then db_sql "DELETE FROM cove_machines WHERE address = '$address'" && in_db access || echo "cove: $address may still be on the list. Take it out: ./cove node remove --address $address" >&2; fi
+    if [ "$paired" = 1 ]; then pair_with "" && in_db forget || echo "cove: this machine may still be set up for a standby at $address. See ./cove db status" >&2; fi
+    die "$1"
+  }
+  code="$(join_code)" || give_up "the system gave no random numbers."
   ( umask 077; set -o noclobber; join_content "$address" "$standby" | join_seal "$(join_code_clean "$code")" "$(setting COVE_VERSION)" > "$out" ) \
-    || { rm -f "$out"; die "could not write $out."; }
+    || give_up "could not write $out. Nothing was handed out."
   # This machine is on the list too: when the other one takes over, this one connects to it like any machine.
+  invited "$address" || new=1
   if ! db_sql "INSERT INTO cove_machines (address) VALUES ('$ADDRESS'), ('$address') ON CONFLICT DO NOTHING" || ! in_db access; then
-    rm -f "$out"; die "the database did not take the new address. Nothing was handed out. See './cove logs db', then try again."
+    give_up "the database did not take the new address. Nothing was handed out. See './cove logs db', then try again."
   fi
   cat <<TEXT
 The join file for $address: $out
@@ -366,6 +383,7 @@ COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) [ -n "$PE
   ./cove logs [SERVICE]      api, worker, migrate, db, dbsetup (add -f to follow)
   ./cove setup-code          a code for COVE's first page, while no administrator exists yet
   ./cove reset-root          a new temporary password for the root administrator
+  ./cove end-sessions        sign everyone out, on every machine, for example after a machine was stolen
   ./cove tls-reset           answer with the installer's certificate again, not the one chosen in the console
   ./cove grant ...           give or take a role at a sign-in provider (docs/operations/sign-in.md)
   ./cove requeue ...         run set-aside imports or reports again (docs/runbooks/growing-queues.md)
@@ -396,10 +414,12 @@ case "${1:-}" in
     echo
     if [ -n "$PEER" ]; then
       db=0; db_status || db=1; echo
+      runs_cove || database_certificate
       runs_cove || exit "$db"
     fi
     if ready "$(health)" 2>/dev/null; then echo "COVE answers (version $(setting COVE_VERSION))."; else echo "COVE does NOT answer on $(health). Try './cove logs api'."; exit 1; fi
     certificate "$(health)" 2>/dev/null || echo "Certificate: COVE did not say which one it uses."
+    database_certificate
     answers="$(sign_in "$(health)" 2>/dev/null)" || answers="-	unknown"
     failed="${db:-0}"
     while IFS=$'\t' read -r code answer; do
@@ -421,6 +441,13 @@ case "${1:-}" in
   setup-code | reset-root | tls-reset)
     [ "$1" != setup-code ] || main_here "the setup code"
     own_accounts; app "$@" ;;
+  end-sessions)
+    own_accounts
+    echo "This signs everyone out, on every machine: people, and anyone who made or stole a session. Records stay."
+    printf 'Type end to go on: '
+    IFS= read -r reply || reply=""
+    [ "$reply" = end ] || die "nothing was changed."
+    app end-sessions ;;
   requeue)
     shift; app requeue "$@" ;;
   sample-data)

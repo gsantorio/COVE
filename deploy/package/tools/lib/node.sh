@@ -10,7 +10,9 @@
 #   check   tells a wrong code from a changed file. It comes from the same derivation and gives nothing else away.
 # 'openssl enc' has no authenticated mode, and 'openssl dgst' takes a key only on its command line, where anyone on the
 # machine can read it in 'ps'. So the HMAC is put together here from plain SHA-256 (RFC 2104); tests/install/cluster.sh
-# compares it with openssl's. Code and keys pass through pipes and the shell's own memory only.
+# compares it with openssl's. Code and keys pass through pipes and the shell's own
+# memory. Bash may also put a large text it hands to a program into a temporary file that only its user can read and that
+# is deleted at once. None of them is on a command line.
 
 boxed() { # runs a program of this machine, or the one in COVE's image when this machine has no openssl
   if command -v openssl >/dev/null 2>&1; then "$@"

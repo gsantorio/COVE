@@ -10,7 +10,8 @@
 #
 # Who may connect (pg_hba.conf), and nothing else:
 #   - the administrator 'postgres', from inside this container
-#   - COVE's own containers, over Docker's internal network of this installation, with a password
+#   - COVE's own containers, over Docker's internal network of this installation, with a password: COVE's logins to its
+#     database, and those that dbsetup.sh needs to the database 'postgres'
 #   - each machine in the table cove_machines: one /32 line, TLS only, password only, one login and one database
 #   - the other machine with a database: one more /32 line, for the login that may replicate
 # The table is in the database, so the copy has it too, and lets the same machines in when it takes over.
@@ -48,19 +49,26 @@ rules() {
   own="$(own_networks)"; [ -n "$own" ] || { echo "dbshare: no internal network found" >&2; return 1; }
   echo "local all postgres peer"
   echo "host all all 127.0.0.1/32 scram-sha-256"
-  while read -r address; do echo "host all all $address scram-sha-256"; done <<< "$own"
+  while read -r address; do
+    echo "host cove cove_service,cove_migrator $address scram-sha-256"
+    echo "host postgres postgres,cove_replica $address scram-sha-256"
+  done <<< "$own"
   # The list as it was last read from the table. At the start of the container there is no server to ask yet.
   while read -r address; do echo "hostssl cove cove_service $address/32 scram-sha-256"; done < <(cat "$keep/machines" 2>/dev/null)
   [ -z "$peer" ] || echo "hostssl replication cove_replica $peer/32 scram-sha-256"
 }
-write_rules() { rules > "$out/hba.new"; mv "$out/hba.new" "$out/hba"; }
+write_rules() { rules > "$out/hba.new" && mv "$out/hba.new" "$out/hba"; }
 sql() { psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 list() { sql -c 'SELECT host(address) FROM cove_machines ORDER BY address'; }
 
-apply() { # the rules from $keep/machines, now
+apply() { # file with the list of machines : takes it and lets exactly these in, now. If that fails, the list and the rules are as before.
   local allowed own
-  write_rules
-  [ "$(sql -c "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL")" = 0 ] || { echo "dbshare: PostgreSQL does not accept the new rules" >&2; return 1; }
+  cp "$out/hba" "$out/hba.old"; cp "$keep/machines" "$keep/machines.old" 2>/dev/null || : > "$keep/machines.old"
+  cat "$1" > "$keep/machines"
+  if ! write_rules || [ "$(sql -c "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL")" != 0 ]; then
+    mv "$out/hba.old" "$out/hba"; mv "$keep/machines.old" "$keep/machines"
+    echo "dbshare: PostgreSQL does not accept the new rules. The present ones stay." >&2; return 1
+  fi
   sql -c 'SELECT pg_reload_conf()' >/dev/null
   sleep 1   # the server reads the rules a moment later; a machine that is cut off before that would come right back
   allowed="$({ cat "$keep/machines"; [ -z "$peer" ] || echo "$peer"; } | paste -sd, -)"
@@ -112,7 +120,7 @@ guard() { # next to the running server
   local other mine
   while sleep 5; do
     # A copy gets changes of the list with everything else, and has to let the same machines in.
-    if list > "$out/list" 2>/dev/null && ! cmp -s "$out/list" "$keep/machines"; then cat "$out/list" > "$keep/machines"; apply || true; fi
+    if list > "$out/list" 2>/dev/null && ! cmp -s "$out/list" "$keep/machines"; then apply "$out/list" || true; fi
     [ "$(sql -c 'SELECT pg_is_in_recovery()' 2>/dev/null)" = f ] || continue
     # From here on, the other machine could take over without this one knowing.
     if [ ! -f "$keep/followed" ] && [ "$(sql -c "SELECT count(*) FROM pg_stat_replication WHERE application_name = '$slot' AND state = 'streaming'" 2>/dev/null)" = 1 ]; then : > "$keep/followed"; fi
@@ -142,7 +150,9 @@ case "${1:-}" in
     done
     trap - INT TERM; rm -f "$out/closed"
     options=(-c "hba_file=$out/hba" -c ssl=on -c "ssl_cert_file=$out/crt" -c "ssl_key_file=$out/key" -c ssl_min_protocol_version=TLSv1.3
-      -c "max_connections=${COVE_DB_MAX_CONNECTIONS:-400}")
+      -c "max_connections=${COVE_DB_MAX_CONNECTIONS:-400}"
+      # A connection takes a place before the rules are asked. One that never signs in gives it back after this time, not after 60 s.
+      -c authentication_timeout=10s)
     if [ -n "$peer" ]; then
       # Both machines get the same settings. PostgreSQL uses the 'primary_' ones only while this is a copy.
       options+=(-c "primary_conninfo=$conninfo application_name=$slot" -c "primary_slot_name=$slot" -c "max_slot_wal_keep_size=${COVE_DB_STANDBY_KEEP:-8GB}")
@@ -150,7 +160,7 @@ case "${1:-}" in
     fi
     exec docker-entrypoint.sh "$@" "${options[@]}" ;;
   access)
-    umask 077; list > "$keep/machines.new"; mv "$keep/machines.new" "$keep/machines"; apply ;;
+    umask 077; list > "$out/list.new"; apply "$out/list.new" ;;
   copy)
     prepare
     if [ "${2:-}" != replace ] && [ -s "$PGDATA/PG_VERSION" ]; then

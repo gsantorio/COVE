@@ -226,6 +226,20 @@ pair() {
   back "$A"; becomes "A follows again by itself" 90 yes follows "$B"
   becomes "all three are ready" 90 "200 200 200" ready_all
 
+  echo "== C was broken into: a new database password, with a standby"
+  for f in ca_key cove_replica_password; do
+    at "$B" mv $DIR/secrets/$f /root/kept; RC=0; OUT="$(at "$B" /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?
+    [ "$RC" != 0 ] && grep -q "Take the standby out first" <<<"$OUT" && ok "without secrets/$f the installer stops, because the standby needs the same one" || bad "without $f: $RC $(tail -2 <<<"$OUT")"
+    at "$B" mv /root/kept $DIR/secrets/$f
+  done
+  does "node remove for C" "no longer accepts" "$B" node remove --address "$C"
+  at "$B" rm $DIR/secrets/cove_db_password; RC=0; OUT="$(at "$B" /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?
+  same "B makes a new password" 0 "$RC"; [ "$RC" = 0 ] || shown
+  same "and still holds the main database" main "$(role "$B")"; becomes "A follows it, as before" 60 yes follows "$B"
+  invite "$B" "$A" --standby; join_now "$A"; same "A takes the new password from a new join file" 0 "$RC"; [ "$RC" = 0 ] || shown
+  invite "$B" "$C"; join_now "$C"; same "and C, set up again" 0 "$RC"; [ "$RC" = 0 ] || shown
+  becomes "all three are ready again" 90 "200 200 200" ready_all; becomes "and A follows still" 60 yes follows "$B"
+
   echo "== a newer package"
   newer() { # address : the same programs under the next version's names, so every container is made again
     if [ -n "$newer" ]; then at "$1" sh -c 'mkdir /srv/n && tar -xf /media/newer.tar -C /srv/n && mv /srv/n/cove-* /srv/newer'; return; fi
@@ -237,6 +251,7 @@ pair() {
   [ -n "$newer" ] || at "$A" sh -c "cp /srv/newer/migrations/cove-idempotent.sql /root/m.sql; echo \"'29991231235959_Later'\" >> /srv/newer/migrations/cove-idempotent.sql"
   update "$A"; [ "$RC" != 0 ] && grep -q "Update the machine with the main database ($B)" <<<"$OUT" && ok "the standby first: the installer says where to start" || bad "update of the standby first: $RC $(tail -2 <<<"$OUT")"
   [ -n "$newer" ] || at "$A" cp /root/m.sql /srv/newer/migrations/cove-idempotent.sql
+  ask "$B"; password_works "on B, before the update"   # the session from before went when the machine lost its power
   update "$B"; same "the update where the main database is" 0 "$RC"; [ "$RC" = 0 ] || shown
   if [ -n "$newer" ]; then
     becomes "the updated machine is ready, and the others are not, so a balancer leaves them out" 30 "503 200 503" ready_all
@@ -268,6 +283,9 @@ holder() {
   echo "== B holds the standby and does not run COVE"
   where() { at "$A" "$@"; }
   first_machine; start_machine "$B"
+  RC=0; at "$A" sh -c "cd $DIR && mv secrets/ca_key /root/ && ./cove node invite --address $B --standby --out /root/no.join; s=\$?; mv /root/ca_key secrets/; exit \$s" >/dev/null 2>&1 </dev/null || RC=$?
+  same "an invitation for a standby that fails leaves no standby in the settings" "1 0" "$RC $(at "$A" grep -c '^COVE_DB_PEER=..*' $DIR/.env || true)"
+  becomes "and COVE answers" 60 200 ready_at "$A"
   invite "$A" "$B"; install_at "$B" --skip-verify --join /root/new.join <<<$'JOIN_CODE_FILE=/root/code\nTHIS_MACHINE=standby'
   [ "$RC" != 0 ] && grep -q -- "--standby" <<<"$OUT" && ok "an ordinary join file does not give a machine the database" || bad "standby with an ordinary file: $RC"
   join_now "$B"; same "B joins and runs COVE only" "0 api worker" "$RC $(at "$B" sh -c 'cd /opt/cove && docker compose ps -a --format "{{.Service}}"' | sort | paste -sd' ' -)"
