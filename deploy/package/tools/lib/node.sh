@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by install.sh and ./cove: addresses, and the join file that carries what another machine needs to run COVE.
+# Shared by install.sh and ./cove: addresses, settings for several machines, and the join file that carries what another machine needs to run COVE.
 # Source this file. The caller sets APP_IMAGE.
 #
 # The join file is text:
@@ -10,7 +10,9 @@
 #   check   tells a wrong code from a changed file. It comes from the same derivation and gives nothing else away.
 # 'openssl enc' has no authenticated mode, and 'openssl dgst' takes a key only on its command line, where anyone on the
 # machine can read it in 'ps'. So the HMAC is put together here from plain SHA-256 (RFC 2104); tests/install/cluster.sh
-# compares it with openssl's. Code and keys pass through pipes and the shell's own memory only.
+# compares it with openssl's. Code and keys pass through pipes and the shell's own
+# memory. Bash may also put a large text it hands to a program into a temporary file that only its user can read and that
+# is deleted at once. None of them is on a command line.
 
 boxed() { # runs a program of this machine, or the one in COVE's image when this machine has no openssl
   if command -v openssl >/dev/null 2>&1; then "$@"
@@ -23,6 +25,24 @@ is_ipv4() { # an address a machine can have, written the usual way
   IFS=. read -r -a parts <<< "$1"
   for part in "${parts[@]}"; do [ "$part" = "$((10#$part))" ] && [ "$part" -le 255 ] || return 1; done
   [ "${parts[0]}" -ge 1 ] && [ "${parts[0]}" != 127 ] && [ "${parts[0]}" -lt 224 ]
+}
+
+db_parameters() { # the list of database hosts -> what follows the login in the connection string of a machine without a database
+  # The database must show a certificate of this installation's own authority, for the address it is reached by.
+  printf ';SSL Mode=VerifyFull;Root Certificate=/run/cove/nodes/ca.crt'
+  # Two: the one that accepts writes. A host that is gone must not take the usual 15 seconds of each attempt.
+  case "$1" in *,*) printf ';Target Session Attributes=primary;Timeout=5' ;; esac
+}
+pair_compose() { local v; v="$(docker compose version --short 2>/dev/null)"; [ "$(printf '%s\n2.24.4\n' "${v#v}" | sort -V | head -1)" = 2.24.4 ]; }   # its files need this version or a later one
+env_set() { # KEY=VALUE... : changes these lines of ./.env, or adds them
+  local pair key
+  cp -p .env .env.new
+  for pair in "$@"; do
+    key="${pair%%=*}"
+    if grep -q "^$key=" .env.new; then K="$key" V="$pair" awk 'index($0, ENVIRON["K"] "=") == 1 { $0 = ENVIRON["V"] } 1' .env.new > .env.edit && cat .env.edit > .env.new
+    else printf '%s\n' "$pair" >> .env.new; fi
+  done
+  rm -f .env.edit; mv .env.new .env
 }
 
 JOIN_FIRST_LINE="COVE join file 1"

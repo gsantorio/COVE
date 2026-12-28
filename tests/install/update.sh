@@ -23,7 +23,7 @@ if [ -z "$mode" ]; then case "$(tar -tf "$old" | head -1)" in cove-0.2.0/*) mode
 [ "$several" = 0 ] || [ "$mode$open" = install1 ] || { echo "$usage" >&2; exit 64; }
 # shellcheck source=tests/install/lib.sh
 source "$(dirname "$0")/lib.sh"
-name="cove-install-test-update-$mode"; DIR=/opt/cove
+name="${COVE_TEST_PREFIX:-cove-install-test}-update-$mode"; DIR=/opt/cove
 where() { docker exec -i "$name" "$@"; }
 cleanup() {
   [ "$keep" = 1 ] && { echo "kept: docker exec -it $name bash   (remove with: docker rm -fv $name)"; return; }
