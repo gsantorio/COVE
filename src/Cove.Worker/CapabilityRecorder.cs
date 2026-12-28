@@ -15,7 +15,7 @@ public sealed class CapabilityRecorder(IServiceScopeFactory scopes, TimeProvider
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await TickAsync(stoppingToken); }
+            try { await scopes.DatabaseFitsAsync(stoppingToken); await TickAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { log.LogWarning("Recording the daily server figure failed: {Error}", ex.GetType().Name); }
             try { await Task.Delay(Wait(clock.GetUtcNow()), stoppingToken); } catch (OperationCanceledException) { }

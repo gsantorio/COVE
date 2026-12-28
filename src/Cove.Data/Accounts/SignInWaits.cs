@@ -13,7 +13,10 @@ public sealed class SignInWaits(CoveDbContext db, TimeProvider clock)
 {
     public const int FreeFailures = 5, FirstWaitSeconds = 30, LongestWaitSeconds = 15 * 60;
 
-    public static string ForUsername(string username) => "u:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(username.Trim().ToLowerInvariant())));
+    public static string ForUsername(string username) => "u:" + Hashed(username.Trim().ToLowerInvariant());
+    /// <param name="neighborhood">One address, or one network where a single machine has many.</param>
+    public static string ForAddress(string neighborhood) => "a:" + Hashed(neighborhood);
+    private static string Hashed(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     /// <summary>A browser that signed in to this account before has a count of its own, so a stranger's guesses do not keep the person out.</summary>
     public static string ForBrowser(Guid browser) => "d:" + browser.ToString("N");
     /// <param name="browser">One that this account signed in from before has a count of its own here too: someone who found out the password does not keep the person out.</param>
@@ -40,6 +43,23 @@ public sealed class SignInWaits(CoveDbContext db, TimeProvider clock)
         if (counted.Count > 0) return null;
         var until = await db.SignInWaits.AsNoTracking().Where(w => w.Key == key).Select(w => w.WaitUntil).FirstOrDefaultAsync(ct);
         return until is { } time && time > now ? time - now : TimeSpan.FromSeconds(1);
+    }
+
+    /// <summary>
+    /// Counts an attempt from one network address and says whether it is still within the limit for a minute. Counted here because a limit in the memory of each
+    /// machine would give someone who guesses that many tries at every machine.
+    /// </summary>
+    public async Task<bool> WithinMinuteAsync(string neighborhood, int most, CancellationToken ct)
+    {
+        var (key, now) = (ForAddress(neighborhood), clock.GetUtcNow());
+        var count = await db.Database.SqlQuery<int>($"""
+            INSERT INTO "SignInWaits" AS w ("Key", "Failures", "LastAt", "WaitUntil") VALUES ({key}, 1, {now}, {now.AddMinutes(1)})
+            ON CONFLICT ("Key") DO UPDATE SET "LastAt" = excluded."LastAt",
+                "Failures" = CASE WHEN w."WaitUntil" > excluded."LastAt" THEN least(w."Failures", 1000000) + 1 ELSE 1 END,
+                "WaitUntil" = CASE WHEN w."WaitUntil" > excluded."LastAt" THEN w."WaitUntil" ELSE excluded."WaitUntil" END
+            RETURNING w."Failures" AS "Value"
+            """).ToListAsync(ct);
+        return count.Single() <= most;
     }
 
     /// <summary>The attempt was right: the count starts again.</summary>

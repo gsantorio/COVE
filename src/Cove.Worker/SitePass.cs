@@ -1,4 +1,16 @@
+using Cove.Data;
+
 namespace Cove.Worker;
+
+internal static class WorkerGate
+{
+    /// <summary>Returns when this version and the database fit together. Every worker role waits here before it does anything.</summary>
+    public static async Task DatabaseFitsAsync(this IServiceScopeFactory scopes, CancellationToken ct, Action? waiting = null)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<DatabaseVersion>().WaitAsync(ct, waiting);
+    }
+}
 
 /// <summary>Work done for one site after the other.</summary>
 internal static class SitePass

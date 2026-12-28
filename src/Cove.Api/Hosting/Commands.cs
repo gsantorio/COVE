@@ -27,7 +27,10 @@ public static class Commands
             // A dedicated migrator connection never inherits the application password.
             PasswordFile = options.Database.MigratorConnectionString is null ? options.Database.PasswordFile : options.Database.MigratorPasswordFile,
         };
-        var connectionString = ConnectionStrings.Build(migrator);
+        // Of several databases, the main one.
+        using var main = new MainDatabase(new CoveOptions { Database = migrator }, Microsoft.Extensions.Logging.Abstractions.NullLogger<MainDatabase>.Instance);
+        await main.LookAsync(ct);
+        var connectionString = main.ConnectionString;
         var dbOptions = new DbContextOptionsBuilder<CoveDbContext>();
         // An hour: a migration can build an index on the largest table.
         dbOptions.UseCovePostgres(connectionString, retries: 10, commandTimeoutSeconds: 3600);

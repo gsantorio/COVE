@@ -379,6 +379,9 @@
             "Disable"
           ]
         },
+        "acceptNewerSchema": {
+          "type": "boolean"
+        },
         "maximumPoolSize": {
           "type": "integer",
           "minimum": 5,

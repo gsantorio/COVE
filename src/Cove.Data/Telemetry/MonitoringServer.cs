@@ -64,11 +64,12 @@ public sealed class MonitoringServer(PrometheusExporter exporter, GaugeSampler s
                 await http.Response.WriteAsJsonAsync(new Dictionary<string, object> { ["status"] = "live" }, http.RequestAborted);
                 break;
             case "/health/ready":
-                var state = await ReadyAsync(http.RequestAborted);
+                var (state, reason) = await ReadyAsync(http.RequestAborted);
                 var ready = state.Values.All(v => v);
                 http.Response.StatusCode = ready ? 200 : 503;
-                var body = state.ToDictionary(s => s.Key, s => (object)s.Value);
+                var body = state.ToDictionary(s => s.Key, s => (object?)s.Value);
                 body["status"] = ready ? "ready" : "not_ready";
+                body["reason"] = reason;
                 await http.Response.WriteAsJsonAsync(body, http.RequestAborted);
                 break;
             default:
@@ -77,21 +78,25 @@ public sealed class MonitoringServer(PrometheusExporter exporter, GaugeSampler s
         }
     }
 
-    private async Task<Dictionary<string, bool>> ReadyAsync(CancellationToken aborted)
+    private async Task<(Dictionary<string, bool> State, string? Reason)> ReadyAsync(CancellationToken aborted)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         limit.CancelAfter(ProbeLimit);
         var ct = limit.Token;
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CoveDbContext>();
+        var version = services.GetRequiredService<DatabaseVersion>();
+        var fit = DatabaseFit.Unknown;
+        await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown);
         var state = new Dictionary<string, bool>
         {
-            ["database"] = await Try(() => db.Database.CanConnectAsync(ct)),
+            ["database"] = fit != DatabaseFit.Unknown && await Try(() => db.Database.CanConnectAsync(ct)),
             // A role that is given no object-store credentials (the scheduler) does not use the store and does not check it.
             ["evidenceStore"] = !EvidenceAccess.Granted(coveOptions) || await Try(() => services.GetRequiredService<IEvidenceStore>().IsAvailableAsync(ct)),
         };
-        state["migrationsApplied"] = state["database"] && await Try(async () => !(await db.Database.GetPendingMigrationsAsync(ct)).Any());
-        return state;
+        state["migrationsApplied"] = state["database"] && fit != DatabaseFit.DatabaseOlder;
+        state["migrationsKnown"] = state["database"] && (fit != DatabaseFit.DatabaseNewer || version.Usable(fit));
+        return (state, !state["database"] ? version.Reason(DatabaseFit.Unknown) : version.Reason(fit) ?? (state["evidenceStore"] ? null : "The evidence store does not answer."));
 
         static async Task<bool> Try(Func<Task<bool>> check)
         {

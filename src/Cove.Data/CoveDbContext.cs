@@ -46,6 +46,7 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
     public DbSet<EndedSession> EndedSessions => Set<EndedSession>();
     public DbSet<AccountSecret> AccountSecrets => Set<AccountSecret>();
     public DbSet<SignInWait> SignInWaits => Set<SignInWait>();
+    public DbSet<RunningProcess> RunningProcesses => Set<RunningProcess>();
     public DbSet<InstanceState> InstanceState => Set<InstanceState>();
     public DbSet<SignInProvider> SignInProviders => Set<SignInProvider>();
     public DbSet<ServerCertificate> ServerCertificates => Set<ServerCertificate>();
@@ -287,6 +288,13 @@ public sealed partial class CoveDbContext(DbContextOptions<CoveDbContext> option
             e.Property(x => x.Key).HasMaxLength(80).UseCollation("C");
             e.HasIndex(x => x.AccountId);
             e.HasIndex(x => x.LastAt);
+        });
+        b.Entity<RunningProcess>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Machine).HasMaxLength(200);
+            e.Property(x => x.Role).HasMaxLength(16);
+            e.Property(x => x.Version).HasMaxLength(40);
         });
         b.Entity<InstanceState>(e =>
         {
