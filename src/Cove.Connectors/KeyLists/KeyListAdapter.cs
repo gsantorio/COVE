@@ -293,6 +293,8 @@ public sealed partial class KeyListAdapter : IFileAdapter
 
         public void Complete()
         {
+            var byArn = Rows.Where(r => r.Provider == KeySpecs.Aws).ToLookup(r => r.Id, StringComparer.Ordinal);
+            var byShortId = Rows.Where(r => r.Provider == KeySpecs.Aws && r.Id.Contains(":key/", StringComparison.Ordinal)).ToLookup(r => r.Id[(r.Id.IndexOf(":key/", StringComparison.Ordinal) + 5)..], StringComparer.Ordinal);
             foreach (var (item, alias) in _later)
             {
                 var id = Text(item, alias ? "TargetKeyId" : "KeyId");
@@ -300,7 +302,7 @@ public sealed partial class KeyListAdapter : IFileAdapter
                 if (alias && id is null) continue;
                 // A key with a copy in another region has the same short ID there. The ARN of an alias says which one it means.
                 var region = alias && Text(item, "AliasArn") is { } arn && arn.LastIndexOf(":alias/", StringComparison.Ordinal) is > 0 and var end ? arn[..(end + 1)] : "";
-                var matches = Rows.Where(r => r.Provider == KeySpecs.Aws && (r.Id == id || (r.Id.EndsWith(":key/" + id, StringComparison.Ordinal) && r.Id.StartsWith(region, StringComparison.Ordinal)))).ToList();
+                var matches = byArn[id ?? ""].Concat(byShortId[id ?? ""].Where(r => r.Id.StartsWith(region, StringComparison.Ordinal))).ToList();
                 if (matches.Count != 1)
                 {
                     if (alias) continue;

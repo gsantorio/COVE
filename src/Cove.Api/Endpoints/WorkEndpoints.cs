@@ -106,17 +106,20 @@ public static class WorkEndpoints
         {
             var (among, refused) = await LeftOfGoalAsync(http, goals, GoalMeasure.Certificates, ct);
             if (refused is not null) return refused;
+            var fewer = false;
             if (Common.Bounded(http.Request.Query["uses"], 100) is { } asked)
             {
-                var chosen = (await where.CertificatesOfAsync(CryptoSubject.Read(asked), ct)).Matches.Keys;
-                among = among is null ? chosen : [.. among.Intersect(chosen)];
+                var (matches, _, cut) = await where.CertificatesOfAsync(CryptoSubject.Read(asked), ct);
+                // Chosen from a part of the certificates, so there may be more, however short the list is after the other filters.
+                fewer = cut;
+                among = among is null ? matches.Keys : [.. among.Intersect(matches.Keys)];
             }
             var search = Common.Bounded(http.Request.Query["search"], 200);
             int? within = int.TryParse(http.Request.Query["expiringWithinDays"], out var d) ? Math.Clamp(d, 0, 36500) : null;
             var list = List(await q.CertificatesAsync(search, within, null, ct, among), InventoryQueries.MaxRows);
             // The long list is cut at those that end last, which is where authorities stand, so they come beside the whole list.
             var whole = search is not { Length: > 0 } && within is null && among is null;
-            return Results.Ok(new CertificateListDto(list.Items, list.Total, list.Cut, whole && http.Access().Has(Permissions.ReadDetail) ? await authorities.OutlivingAsync(ct) : null,
+            return Results.Ok(new CertificateListDto(list.Items, list.Total, list.Cut || fewer, whole && http.Access().Has(Permissions.ReadDetail) ? await authorities.OutlivingAsync(ct) : null,
                 whole ? await lifetimes.OfAsync(list.Cut ? await q.RenewedAsync(ct) : list.Items, http.Access().Has(Permissions.ReadAggregates), ct) : null, Cove.Data.Certificates.RootProgramsDto.Current,
                 whole && http.Access().Has(Permissions.ReadDetail) ? await q.InstalledAsync(ct) : null));
         }).Require(Permissions.ReadCertificates);

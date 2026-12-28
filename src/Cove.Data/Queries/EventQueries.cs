@@ -102,13 +102,17 @@ public sealed class EventQueries(CoveDbContext db, ISiteContext site, ChangeQuer
 
     /// <summary>
     /// A moment after which nothing older appears. An import shows its rows when it ends, with the time it began, so this waits for the
-    /// one being published. The time is a whole microsecond, as the database keeps it.
+    /// one being published. A policy run takes the time of its lines when it writes them, and this waits for that too. The time is a whole microsecond, as the database keeps it.
     /// </summary>
     private Task<DateTimeOffset> SettledAsync(CancellationToken ct) => db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        try { await db.LockInventoryAsync(site.SiteId, TimeSpan.FromSeconds(20), "An import is being published.", ct); }
-        catch (InvalidOperationException) { throw Policy.WorkflowException.Conflict("import_running", "An import is being published, and its lines come with it. Try again in a few minutes."); }
+        try
+        {
+            await db.LockInventoryAsync(site.SiteId, TimeSpan.FromSeconds(20), "An import is being published.", ct);
+            await db.LockFindingsAsync(site.SiteId, TimeSpan.FromSeconds(20), "A policy run is being saved.", ct);
+        }
+        catch (InvalidOperationException) { throw Policy.WorkflowException.Conflict("import_running", "An import or a policy run is being saved, and its lines come with it. Try again in a few minutes."); }
         await tx.CommitAsync(ct);
         var ticks = (clock.GetUtcNow() - Settled).UtcTicks;
         return new DateTimeOffset(ticks - (ticks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);

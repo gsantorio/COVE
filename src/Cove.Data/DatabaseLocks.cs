@@ -21,6 +21,12 @@ public static class DatabaseLocks
     /// </summary>
     public static Task LockInventoryAsync(this CoveDbContext db, Guid? siteId, TimeSpan wait, string refusal, CancellationToken ct) => db.LockAsync("cove-inventory-" + siteId, wait, refusal, ct);
 
+    /// <summary>
+    /// Held while a policy run that is no part of an import writes its lines. It is not the lock of the inventory, so a long import
+    /// does not keep the run waiting. Whoever needs both takes that one first.
+    /// </summary>
+    public static Task LockFindingsAsync(this CoveDbContext db, Guid? siteId, TimeSpan wait, string refusal, CancellationToken ct) => db.LockAsync("cove-findings-" + siteId, wait, refusal, ct);
+
     /// <summary>One request for a run of a connection at a time.</summary>
     public static Task LockRunRequestsAsync(this CoveDbContext db, Guid sourceId, CancellationToken ct) =>
         db.LockAsync("cove-run-" + sourceId, TimeSpan.FromSeconds(15), "Another run of this connection is still being requested.", ct);

@@ -180,8 +180,27 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
         if (!request.Simulate)
             foreach (var r in results.Where(r => r.Segment is not null))
                 await ApplyToFindingAsync(profile, r.Rule, r.Service!, r.Segment!, r.Assessment, r.Failing, r.Rows, now, ct);
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         return [.. results.Select(r => r.Assessment)];
+    }
+
+    /// <summary>
+    /// A run can take minutes, and a reader of events may have passed the time it began. So its lines carry the time they are written, taken
+    /// under a lock that a reader waits for. In an import, the time and the lock are those of the import.
+    /// </summary>
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is not null) { await db.SaveChangesAsync(ct); return; }
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await db.LockFindingsAsync(site.SiteId, TimeSpan.FromMinutes(5), "Another policy run is still being saved.", ct);
+            var at = clock.GetUtcNow();
+            foreach (var added in db.ChangeTracker.Entries<FindingEvent>().Where(e => e.State == EntityState.Added)) added.Entity.At = at;
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+            await tx.CommitAsync(ct);
+        });
+        db.ChangeTracker.AcceptAllChanges();
     }
 
     /// <summary>Stable finding key: profile, logical rule, cryptographic purpose and service segment (which carries the client group).</summary>

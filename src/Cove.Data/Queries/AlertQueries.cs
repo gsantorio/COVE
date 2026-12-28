@@ -63,7 +63,9 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
                 var seen = Addresses(c.Uses.Where(u => CertificateSightings.IsSeen(u.EvidenceState)));
                 // An authority's export can state a binding that nothing has seen.
                 var (word, at) = seen.Count > 0 ? ("Seen", seen) : ("Declared", Addresses(c));
-                var where = at.Count > 0 ? $" {word} at {string.Join(", ", at.Take(5))}." : "";
+                // Nobody may have looked since, and then nothing says that it was replaced.
+                var last = c.Uses.Where(u => CertificateSightings.IsSeen(u.EvidenceState) && u is { Hostname: not null, Port: not null }).Max(u => u.ObservedAt);
+                var where = at.Count == 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {word} at {string.Join(", ", at.Take(5))}{(last is { } seenOn ? $", last on {seenOn.UtcDateTime:MMMM d, yyyy}" : "")}.");
                 if (Expires(alert, c)) notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}", "certificate", $"The certificate for {name} {when}", $"Alert \"{alert.Name}\" ({alert.DaysBefore} days before expiry).{where}"));
                 // A key of its own: having said this must not silence the word that it expires, nor the other way round.
                 if (LosesTrust(alert, c))

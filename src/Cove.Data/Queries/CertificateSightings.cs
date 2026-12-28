@@ -18,7 +18,7 @@ internal sealed record SeenCertificate(string Hostname, int Port, string Sha256,
 
 /// <summary>
 /// The one rule of which certificates are in use at a place, a host and port: every one that a source saw there, in a scan or in traffic, until
-/// others were seen there without it for longer than <see cref="Alternation"/>. Where a page names one certificate, it is the one seen last.
+/// others were seen in its part of the chain without it for longer than <see cref="Alternation"/>. Where a page names one certificate, it is the one seen last.
 /// An export that names a certificate there saw nothing. It neither shows that the certificate is there nor that another one left.
 /// </summary>
 internal static class CertificateSightings
@@ -39,6 +39,16 @@ internal static class CertificateSightings
 
     /// <summary><see cref="IsSeen"/>, for the database.</summary>
     public static IQueryable<CertificateUse> Seen(this IQueryable<CertificateUse> uses) => uses.Where(u => u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested);
+
+    /// <summary>
+    /// Whether a look that showed one certificate could have shown another one, had it still been there: only in the same part of the chain. Many
+    /// sources name the server's own certificate alone, and some no more than the first authority. An export may leave the position of an authority out.
+    /// </summary>
+    public static bool CouldShow(string seenRole, int? seenPosition, string role, int? position) =>
+        IsAuthority(role) ? IsAuthority(seenRole) && (position is null || position == seenPosition) : role == seenRole;
+
+    /// <summary>Whether it was sent above a certificate, and not as the certificate of a server or a client.</summary>
+    public static bool IsAuthority(string role) => role is "intermediate" or "root";
 
     /// <summary>
     /// The server certificate each of these addresses presented last before <paramref name="end"/>, as far as it was known at <paramref name="asOf"/>:

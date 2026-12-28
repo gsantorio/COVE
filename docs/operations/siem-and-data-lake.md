@@ -98,7 +98,7 @@ Accept an `event` you do not know: more can come.
 
 ## What to know before you rely on it
 
-- **Lines appear two minutes after they were recorded.** While an import is being published, the answer waits for it, up to 20 seconds, and is then `409 import_running`. Try again later with the same cursor. This is why no line is missed.
+- **Lines appear two minutes after they were recorded.** While an import or a policy run is being saved, the answer waits for it, up to 20 seconds, and is then `409 import_running`. Try again later with the same cursor. A policy run can take longer than two minutes: its lines carry the time it saved them, not the time it began. This is why no line is missed.
 - `serverGotWorse` compares the time of your last cursor with now. A server that got worse and better again in between has no line. A first call without `since` has nothing to compare with, so it has none.
 - New programs, outside destinations and quiet connections are on Home and not here. They are worked out from connections, which can arrive late and would then be missed.
 - A finding whose connection was removed is left out, as in the list of findings. What was retired before you read it is left out too.

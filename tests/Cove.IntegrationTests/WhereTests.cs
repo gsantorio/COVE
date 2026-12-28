@@ -6,6 +6,7 @@ using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cove.IntegrationTests;
@@ -253,5 +254,26 @@ public sealed class WhereTests(CoveFixture fx)
         Assert.Contains("X25519,traffic,used,observed", lines, StringComparison.Ordinal);
         Assert.Contains("X25519,software,notLookedAt", lines, StringComparison.Ordinal);
         Assert.Equal((int)HttpStatusCode.Forbidden, await (await fx.SignInAsync("demo:helpdesk.west")).StatusAsync("west", "/api/v1/where/export?algorithm=RSA"));
+    }
+
+    [Fact]
+    public async Task A_list_chosen_from_a_part_of_the_certificates_says_that_it_is_cut()
+    {
+        var ana = await fx.SignInAsync("demo:ana.west");
+        var west = await InSiteAsync(Guid.Empty, (_, db) => db.Sites.Where(s => s.Code == "west").Select(s => s.Id).SingleAsync());
+        var name = "cut-" + Guid.NewGuid().ToString("N")[..8];
+        await InSiteAsync(west, async (_, db) =>
+        {
+            var source = await db.SourceInstances.Select(s => s.Id).FirstAsync();
+            db.AddRange(Enumerable.Range(0, 5001).Select(i => new Certificate { Sha256 = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), SubjectCommonName = $"{name}-{i:0000}", SubjectKeyAlgorithm = "RSA", SubjectKeyBits = 2048, NotAfter = Now.AddYears(50).AddHours(i), Origin = "observed", EvidenceState = "observed", SourceInstanceId = source, FirstKnownAt = Now, UpdatedAt = Now }));
+            return await db.SaveChangesAsync();
+        });
+        try
+        {
+            var list = await ana.GetAsync("west", $"/api/v1/certificates?uses=RSA&search={name}-5000");
+            Assert.Equal((1, true), (list.GetProperty("items").GetArrayLength(), list.GetProperty("cut").GetBoolean()));
+            Assert.False((await ana.GetAsync("west", $"/api/v1/certificates?search={name}-5000")).GetProperty("cut").GetBoolean());
+        }
+        finally { await InSiteAsync(west, (_, db) => db.Certificates.Where(c => c.SubjectCommonName!.StartsWith(name)).ExecuteDeleteAsync()); }
     }
 }

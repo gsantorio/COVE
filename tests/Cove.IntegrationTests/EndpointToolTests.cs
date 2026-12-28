@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -12,6 +13,7 @@ using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -109,6 +111,67 @@ public sealed class EndpointToolTests(CoveFixture fx)
         Assert.Null(installed.CertificateId);
         Assert.Equal("unknown", installed.KeyClassification);
         Assert.Equal(1, await InAsync(site, (_, db) => db.Certificates.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Certificates_on_machines_are_counted_in_the_database_and_not_read_for_each_machine()
+    {
+        var (site, other) = (await SiteAsync(), await SiteAsync());
+        var sources = new[] { "osquery.results", "defender.vulnerability-export" }.Select(k => new SourceInstance { Code = k.Replace('.', '-'), Name = k, AdapterKind = k, PermittedEvidenceStates = "installed", CreatedAt = Now }).ToList();
+        static string Print(int n) => n.ToString("x40", System.Globalization.CultureInfo.InvariantCulture);
+        EvidenceFact Fact(int source, string machine, int print, int endsIn, double daysAgo, bool named = true)
+        {
+            var said = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["machine"] = machine, ["notAfter"] = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(endsIn).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) };
+            if (named) said["subjectCommonName"] = "c" + print;
+            return new() { SourceInstanceId = sources[source].Id, NativeKey = $"{machine}/certificate/{Print(print)}", FactKind = FactKinds.InstalledCertificate, SubjectType = FactSubjects.Certificate, SubjectKey = Print(print), AttributesJson = JsonSerializer.Serialize(said, Canonical.Json), EvidenceState = EvidenceState.Installed, ObservedAt = Now.AddDays(-daysAgo), FirstKnownAt = Now, UpdatedAt = Now };
+        }
+        Task AddAsync(IEnumerable<object> rows) => InAsync(site, async (_, db) => { db.AddRange(rows); return await db.SaveChangesAsync(); });
+        static string Machine(int n) => $"PC-{n:0000}.example.test";
+        await AddAsync([.. sources,
+            // 510 certificates on one machine, the last to end first. The second tool writes the name of machine 1 in its own way and names no subject.
+            .. Enumerable.Range(1, 510).Select(n => Fact(0, Machine(1), n, 1000 - n, 2)), Fact(1, "pc-0001.example.test", 510, 490, 1, named: false),
+            .. Enumerable.Range(2, 59).Select(m => Fact(0, Machine(m), 510, 490, 2))]);
+
+        async Task<(InstalledCertificatesDto List, int Commands, int Rows)> ReadAsync()
+        {
+            using var counter = new ReadCounter();
+            using var subscription = DiagnosticListener.AllListeners.Subscribe(counter);
+            return (await InstalledAsync(site), counter.Commands, counter.Rows);
+        }
+        var few = await ReadAsync();
+        Assert.Equal((510, 500), (few.List.Total, few.List.Items.Count));
+        Assert.Equal(Enumerable.Range(11, 500).Reverse().Select(Print), few.List.Items.Select(i => i.Sha1));
+        var first = few.List.Items[0];
+        Assert.Equal((60, 50, "c510"), (first.Machines, first.On.Count, first.SubjectCommonName));
+        Assert.Equal(Enumerable.Range(1, 50).Select(Machine), first.On);
+        Assert.Equal(["defender.vulnerability-export", "osquery.results"], first.Sources);
+        Assert.Equal((1, "c11"), (few.List.Items[^1].Machines, few.List.Items[^1].SubjectCommonName));
+
+        await AddAsync(Enumerable.Range(61, 2000).Select(m => Fact(0, Machine(m), 510, 490, 2)));
+        var many = await ReadAsync();
+        Assert.Equal((2060, 50), (many.List.Items[0].Machines, many.List.Items[0].On.Count));
+        Assert.Equal((few.Commands, few.Rows), (many.Commands, many.Rows));
+        Assert.Equal(0, (await InstalledAsync(other)).Total);
+    }
+
+    /// <summary>Counts the commands the database was sent, and the rows that came back.</summary>
+    private sealed class ReadCounter : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly List<IDisposable> _subscriptions = [];
+        private int _commands, _rows;
+        public int Commands => _commands;
+        public int Rows => _rows;
+        public void OnNext(DiagnosticListener value) { if (value.Name == DbLoggerCategory.Name) _subscriptions.Add(value.Subscribe(this)); }
+        public void OnNext(KeyValuePair<string, object?> value)
+        {
+            // Only what this list reads: other parts of the program may be at work.
+            if (value.Value is not DataReaderDisposingEventData read || !(read.Command.CommandText is { } text && (text.Contains("\"EvidenceFacts\"", StringComparison.Ordinal) || text.Contains("\"Certificates\"", StringComparison.Ordinal)))) return;
+            Interlocked.Increment(ref _commands);
+            Interlocked.Add(ref _rows, read.ReadCount);
+        }
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void Dispose() => _subscriptions.ForEach(s => s.Dispose());
     }
 
     [Fact]

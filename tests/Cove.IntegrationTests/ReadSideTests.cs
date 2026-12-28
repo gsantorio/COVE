@@ -207,7 +207,7 @@ public sealed class ReadSideTests(CoveFixture fx)
             Assert.Equal(("Declared at 1 place, not seen in use.", "Seen in use at 1 place."), (binding[declared], binding[both]));
             var notices = (await sp.GetRequiredService<AlertQueries>().PendingAsync(default)).ToDictionary(n => n.Title, n => n.Text);
             Assert.EndsWith(" Declared at declared.example.test:443.", notices["The certificate for declared.example.test expires in 5 days"], StringComparison.Ordinal);
-            Assert.EndsWith(" Seen at both.example.test:443.", notices["The certificate for both.example.test expires in 5 days"], StringComparison.Ordinal);
+            Assert.EndsWith(string.Create(CultureInfo.InvariantCulture, $" Seen at both.example.test:443, last on {Ago(1).UtcDateTime:MMMM d, yyyy}."), notices["The certificate for both.example.test expires in 5 days"], StringComparison.Ordinal);
             var held = (await sp.GetRequiredService<RegisterQueries>().CertificatesAsync(default)).Holders;
             Assert.Equal([(false, "both.example.test:443"), (true, "declared.example.test:443"), (true, "stated.example.test:443")], held.Select(h => (h.Declared!.Value, h.Address!)).OrderBy(h => h.Item2, StringComparer.Ordinal));
             return 0;
@@ -292,6 +292,40 @@ public sealed class ReadSideTests(CoveFixture fx)
         ]);
         var held = await lab.RunAsync((sp, _) => sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default));
         Assert.Equal(["gone everywhere"], held.Where(c => c.Replaced).Select(c => c.SubjectCommonName));
+    }
+
+    [Fact]
+    public async Task Only_a_look_that_could_have_shown_a_certificate_replaces_it()
+    {
+        var lab = await Lab.CreateAsync(fx);
+        // A server for each case: where in the chain a scan saw the certificate twelve days ago, and where a scan saw another one yesterday.
+        (string Case, int Was, int Since, bool Replaced)[] cases =
+        [
+            ("authority, then a source without the chain", 1, 0, false),
+            ("authority, then another one in its position", 1, 1, true),
+            ("root, then a source that names only the first authority", 2, 1, false),
+            ("server's own, then a source that names only an authority", 0, 1, false),
+            ("server's own, then a source without the chain", 0, 0, true),
+        ];
+        object[] At(string sha, string host, int position, double daysAgo)
+        {
+            var rows = lab.Seen(sha, host, Ago(daysAgo));
+            (((CertificateUse)rows[1]).Role, ((CertificateUse)rows[1]).ChainPosition) = (position == 0 ? "serverLeaf" : "intermediate", position);
+            return rows;
+        }
+        await lab.AddAsync(
+        [
+            new CertificateAlert { Name = "Month", DaysBefore = 30, CreatedBy = "test", CreatedAt = Ago(1) },
+            .. cases.SelectMany((c, i) => (object[])[lab.Certificate(Sha(735_000 + i), c.Case, Now.AddDays(5.5)), .. At(Sha(735_000 + i), $"case-{i}.example.test", c.Was, 12), .. At(Sha(735_100 + i), $"case-{i}.example.test", c.Since, 1)]),
+        ]);
+        await lab.RunAsync(async (sp, _) =>
+        {
+            var held = await sp.GetRequiredService<InventoryQueries>().CertificatesAsync(null, null, null, default);
+            Assert.Equal(cases.Select(c => (c.Case, c.Replaced)), cases.Select(c => (c.Case, held.Single(h => h.SubjectCommonName == c.Case).Replaced)));
+            var firing = (await sp.GetRequiredService<AlertQueries>().CertificateAlertsAsync(default)).Certificates.Select(c => c.SubjectCommonName);
+            Assert.Equal(cases.Where(c => !c.Replaced).Select(c => c.Case).Order(), firing.Order());
+            return 0;
+        });
     }
 
     [Fact]
