@@ -127,7 +127,7 @@ JOIN_CODE_FILE=$4"
   local rules; rules="$(hba)"
   rc=0; where sh -c 'cd /opt/cove && docker compose exec -T -e COVE_DB_PEER=999.1.1.1 db bash /run/cove/dbshare.sh access' >/dev/null 2>&1 || rc=$?
   same "a rule that PostgreSQL does not take is refused" 1 "$rc"; same "and the rules are the ones from before" "$rules" "$(hba)"
-  where sh -c 'cd /opt/cove && docker compose exec -T db mkdir /var/run/postgresql/cove/list.new' >/dev/null 2>&1   # so that 'access' cannot work
+  where sh -c 'cd /opt/cove && docker compose exec -T db sh -c "cd /var/run/postgresql/cove && rm -f list.new && mkdir list.new"' >/dev/null 2>&1   # so that 'access' cannot work
   rc=0; out="$(where $DIR/cove node invite --address 192.0.2.77 --out /root/no.join 2>&1)" || rc=$?
   where sh -c 'cd /opt/cove && docker compose exec -T db rmdir /var/run/postgresql/cove/list.new' >/dev/null 2>&1
   [ "$rc" = 1 ] && grep -q "Nothing was handed out" <<<"$out" && ! where test -e /root/no.join && ok "an invitation that fails hands nothing out" || bad "a failing invitation: $rc $out"
