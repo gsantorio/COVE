@@ -62,7 +62,7 @@ it.each(['analyst.west', 'owner.west', 'auditor.west'])(
     expect(within(await panel()).getByRole('textbox', { name: 'Title' })).toHaveValue(TITLE);
     const text = (ticket() as HTMLTextAreaElement).value;
     for (const part of [
-      '1 of 4 connections on this path uses a key exchange method the rule does not accept (X25519).',
+      '4 connections were seen on this path step in the window; 1 of them uses a key exchange method the rule does not accept (X25519).',
       'Server address: timekeeping.example.test:443',
       '- wks-time-07 (firefox.exe, Firefox 115.9.0)',
       'Update the browser on the affected workstation.',

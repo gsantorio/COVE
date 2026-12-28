@@ -4,13 +4,28 @@ import { stateOf } from './systems';
 type Endpoint = Schemas['EndpointCapability'];
 type Verdict = Schemas['WhatItTakes']['verdict'];
 
-/** What a server that is not quantum-safe needs, from the least work to the most, with the unknown last. */
+/**
+ * What a server that is not quantum-safe needs, from the least work to the most, with the unknown last. `verb` starts the
+ * next step on Home; `how` ends it for a reader who may not see the server's own step.
+ */
 export const TAKES = [
-  { value: 'settingOnly', text: 'Only a setting', short: 'only a setting', todo: 'Change a setting' },
-  { value: 'upgrade', text: 'An upgrade', short: 'an upgrade', todo: 'Upgrade it' },
-  { value: 'replace', text: 'A replacement', short: 'a replacement', todo: 'Replace it' },
-  { value: 'notKnown', text: 'Not known', short: 'not known', todo: 'Find out what it runs' },
-] as const satisfies readonly { value: Verdict; text: string; short: string; todo: string }[];
+  {
+    ...{ value: 'settingOnly', text: 'Only a setting', short: 'only a setting', todo: 'Change a setting' },
+    ...{ verb: 'Change a setting on', how: 'The version it runs supports it, so change its settings.' },
+  },
+  {
+    ...{ value: 'upgrade', text: 'An upgrade', short: 'an upgrade', todo: 'Upgrade it' },
+    ...{ verb: 'Upgrade', how: 'Update its encryption software.' },
+  },
+  {
+    ...{ value: 'replace', text: 'A replacement', short: 'a replacement', todo: 'Replace it' },
+    ...{ verb: 'Replace', how: 'Support for what it runs has ended, so plan a replacement.' },
+  },
+  {
+    ...{ value: 'notKnown', text: 'Not known', short: 'not known', todo: 'Find out what it runs' },
+    ...{ verb: 'Find out what runs', how: 'The software on record does not say what it takes.' },
+  },
+] as const satisfies readonly (Record<'text' | 'short' | 'todo' | 'verb' | 'how', string> & { value: Verdict })[];
 
 export type Needed = (typeof TAKES)[number]['value'];
 
@@ -35,11 +50,13 @@ export const takesOf = (endpoints: readonly Endpoint[]) =>
     count: endpoints.filter((endpoint) => neededBy(endpoint) === kind.value).length,
   }));
 
-/** The next step for one server, by its words in the list, for the answers that are not simply an upgrade. */
-export const NEXT: Partial<Record<string, { verb: string; how: string }>> = {
-  'Change a setting': { verb: 'Change a setting on', how: 'The version it runs supports it, so change its settings' },
-  'Replace it': { verb: 'Replace', how: 'Support for what it runs has ended, so plan a replacement' },
-};
-
-/** What to do about one server, in a few words for a list. */
-export const todoFor = (endpoint: Endpoint) => TAKES.find(({ value }) => value === neededBy(endpoint))?.todo ?? '';
+/** What to do about one server: in a few words for a list, and as the next step, with the sentence Systems shows. */
+export function todoFor(endpoint: Endpoint) {
+  const kind = TAKES.find(({ value }) => value === neededBy(endpoint));
+  const how = endpoint.takes?.step ?? kind?.how;
+  return {
+    todo: kind?.todo ?? '',
+    // Finding out what a server runs changes nothing on it, so a new scan would say the same.
+    next: kind && { verb: kind.verb, how: kind.value === 'notKnown' ? `${how}` : `${how} Then scan again.` },
+  };
+}

@@ -24,6 +24,9 @@ const ABOUT: Record<S['PolicyRule']['purpose'], string> = {
   issuerSignature: 'How a certificate was signed by its issuer',
   protocolVersion: 'Which version of TLS, the standard for encrypted connections, is used',
   dataProtection: 'How strongly the data itself is encrypted',
+  sshHostKeys: 'How an SSH server proves who it is',
+  sshCiphers: 'Which encryption an SSH server offers',
+  sshMacs: 'How an SSH server lets a client detect changed data',
 };
 
 export function Purpose({ value }: { value: S['PolicyRule']['purpose'] }) {

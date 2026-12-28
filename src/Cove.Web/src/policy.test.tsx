@@ -24,7 +24,7 @@ describe('policy templates', () => {
     await open(user, 'Start from published guidance');
     const cnsa = await screen.findByRole('article', { name: /^CNSA 2.0/ });
     expect(cnsa).toHaveTextContent(
-      'A starting point prepared by COVE on 2026-12-24 from CNSA Suite 2.0 Profile for TLS 1.3',
+      'A starting point prepared by COVE on 2026-12-27 from CNSA Suite 2.0 Profile for TLS 1.3',
     );
     // Said once, above the list, and not again under every starting point.
     expect(screen.getAllByText(/not a\s+statement of compliance/)).toHaveLength(1);

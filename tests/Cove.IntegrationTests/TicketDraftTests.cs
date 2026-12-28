@@ -23,7 +23,7 @@ public sealed class TicketDraftTextTests
 {
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 14, 0, 0, TimeSpan.Zero);
 
-    private static AssessmentDto Assessment(string result = "fail", string purpose = "keyEstablishment", string reason = "2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).", IReadOnlyList<string>? gaps = null, IReadOnlyList<EvidenceItem>? other = null) =>
+    private static AssessmentDto Assessment(string result = "fail", string purpose = "keyEstablishment", string reason = "7 connections were seen on this path step in the window; 2 of them use a key exchange method the rule does not accept (X25519).", IReadOnlyList<string>? gaps = null, IReadOnlyList<EvidenceItem>? other = null) =>
         new(Guid.NewGuid(), 1, Guid.NewGuid(), "kx-orchid", purpose, result, reason, [Guid.NewGuid(), Guid.NewGuid()], gaps ?? [], 7, 2, Day, Day.AddDays(1), Day, null, false, "manual", "demo:ana.west", Day, null, null, "orchid-clients", null, false, other ?? []);
 
     private static TicketSubject Subject(IReadOnlyList<AssessmentDto>? assessments = null, string purpose = "keyEstablishment", IReadOnlyList<Certificate>? certificates = null, string owner = "Dana Orchid <dana@orchid.example.test>", string service = "Orchid", string clients = "orchid-clients") => new(
@@ -122,7 +122,7 @@ public sealed class TicketDraftTextTests
         var text = TicketDrafts.Text(WithMachines(Subject()));
         Assert.Equal(text, TicketDrafts.Text(WithMachines(Subject())));
         Assert.All([
-            "What is wrong\n2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).\nLast seen: Dec 1, 2026.\n",
+            "What is wrong\n7 connections were seen on this path step in the window; 2 of them use a key exchange method the rule does not accept (X25519).\nLast seen: Dec 1, 2026.\n",
             "Finding fnd-000077, rule kx-orchid, to be met by Mar 31, 2027.", "System: Orchid Suite", "Service: Orchid, path step Clients → orchid gateway", "Server address: gw.orchid.example.test:443",
             "- batch-orchid-01 (java.exe, OrchidClient 4.1)", "- pc-sam-orchid", "- and 10 more", "Owner: Dana Orchid", "What to do\nCompare the affected client.", "Finish by Mar 31, 2027.", "How to check it is fixed\nAfter the change,"],
             part => Assert.Contains(part, text));
@@ -216,12 +216,12 @@ public sealed class TicketDraftTextTests
     {
         var item = new EvidenceItem(EvidenceItem.Certificate, Guid.NewGuid(), "pay.example.test", "ab");
         var certificate = new Certificate { Id = item.Id, Sha256 = "ab", SubjectCommonName = item.Name, SubjectKeyAlgorithm = "RSA", SubjectKeyBits = 2048, NotAfter = Day, Origin = "observed", EvidenceState = "observed" };
-        var failed = Assessment(purpose: "certificateSubjectKey", other: [item], reason: "2 of 7 certificates on this path do not meet the rule: pay.example.test (key RSA, 2048 bits, valid until 2026-12-01).",
+        var failed = Assessment(purpose: "certificateSubjectKey", other: [item], reason: "7 certificates were seen on this path step in the window; 2 of them do not meet the rule: pay.example.test (key RSA, 2048 bits, valid until 2026-12-01).",
             gaps: ["1 certificate does not show enough to judge: Hidden CA (key not known, end date not known)."]);
         var later = Assessment("insufficientEvidence", "certificateSubjectKey", "No certificate was seen on this path in the window.");
         var sent = Plain(TicketDrafts.Facts(Subject([failed, later], "certificateSubjectKey", [certificate]), names: false));
         Assert.All(["pay.example.test", "Hidden CA"], name => Assert.DoesNotContain(name, sent));
-        Assert.All(["2 of 7 certificates on this path do not meet the rule.", "1 certificate does not show enough to judge", "\"name\":\"[CERTIFICATE-1]\"", "\"key\":\"RSA\"", "\"validUntil\":\"Dec 1, 2026\"", "No certificate was seen", "not known: there is not enough evidence"], fact => Assert.Contains(fact, sent));
+        Assert.All(["7 certificates were seen on this path step in the window; 2 of them do not meet the rule.", "1 certificate does not show enough to judge", "\"name\":\"[CERTIFICATE-1]\"", "\"key\":\"RSA\"", "\"validUntil\":\"Dec 1, 2026\"", "No certificate was seen", "not known: there is not enough evidence"], fact => Assert.Contains(fact, sent));
     }
 
     [Fact]

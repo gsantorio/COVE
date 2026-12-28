@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Data.Policy;
 
 /// <summary>
-/// Evidence for policy checks that is not one connection: the certificates servers presented, and what scans say servers accept.
+/// Evidence for policy checks that is not one connection: the certificates servers presented, what scans say servers accept, how
+/// a server signed a scan's test connection, and what SSH servers list.
 /// It is read from what COVE already stores and tied to a service segment by the segment's own endpoint; nothing is guessed.
 /// </summary>
 public sealed class PolicyEvidence
@@ -106,12 +107,23 @@ public sealed class PolicyEvidence
             }
 
             var segmentsOf = segments.Where(s => s.TargetEndpointId != null).ToLookup(s => s.TargetEndpointId!.Value, s => s.Id);
+            var details = new List<(Guid Endpoint, Sample Sample)>();
             foreach (var r in results)
             {
                 var offered = Offered(r.ItemsJson, r.Extract);
-                if (offered.Count == 0) continue;
+                var (signature, lists) = Details(r.Extract);
+                if (offered.Count == 0 && signature is null && lists.Count == 0) continue;
                 var item = new EvidenceItem(EvidenceItem.ScanResult, r.Id, $"Scan of {r.TargetHostname ?? r.TargetAddress ?? "the server"}{(r.Port is { } p ? ":" + p : "")}, {r.ObservedAt:yyyy-MM-dd}");
-                offers.AddRange(segmentsOf[r.EndpointId].Select(segment => (segment, new Sample(Guid.Empty, segment, null, null, r.ObservedAt, null, CryptoClass.Unknown, HandshakeCompletion.Unconfirmed, null) { Offered = offered, Other = item })));
+                offers.AddRange(segmentsOf[r.EndpointId].Select(segment => (segment, new Sample(Guid.Empty, segment, null, null, r.ObservedAt, null, CryptoClass.Unknown, HandshakeCompletion.Unconfirmed, null) { Offered = offered, Other = item })).Where(_ => offered.Count > 0));
+                var look = new Sample(Guid.Empty, null, null, null, r.ObservedAt, null, CryptoClass.Unknown, HandshakeCompletion.EndpointConfirmed, signature) { Other = item };
+                if (signature is not null) details.Add((r.EndpointId, look with { Tested = true }));
+                if (lists.Count > 0) details.Add((r.EndpointId, look with { SshLists = lists }));
+            }
+            // How a server proves who it is, and what it lists, is a state: only the newest look says how it stands.
+            foreach (var kind in details.GroupBy(d => (d.Endpoint, d.Sample.Tested)))
+            {
+                var newest = kind.Max(d => d.Sample.ObservedAt);
+                foreach (var (endpoint, sample) in kind.Where(d => d.Sample.ObservedAt == newest)) offers.AddRange(segmentsOf[endpoint].Select(segment => (segment, sample with { SegmentId = segment })));
             }
         }
 
@@ -137,6 +149,17 @@ public sealed class PolicyEvidence
     }
 
     public static string Address(string host, int port) => host.ToLowerInvariant() + ":" + port;
+
+    /// <summary>The signature of a scan's test handshake, and the lists of an SSH server. A result the source calls settled no longer speaks for the server.</summary>
+    private static (string? Signature, IReadOnlyList<InventoryItem> Ssh) Details(string? extract)
+    {
+        if (extract is null || !extract.Contains("\"items\"", StringComparison.Ordinal)) return (null, []);
+        ScanResultRecord? record;
+        try { record = Canonical.Deserialize(extract) as ScanResultRecord; }
+        catch (JsonException) { return (null, []); }
+        if (record is null or { State: "mitigated" }) return (null, []);
+        return (record.Items.FirstOrDefault(i => i.Function == CryptoFunction.HandshakeAuthentication && i.ProtocolVersion is null)?.Name, [.. record.Items.Where(i => i.ProtocolVersion == AlgorithmRegistry.Ssh)]);
+    }
 
     /// <summary>Protocol versions and cipher suites a scan states: the lines of an inventory, or the version one test handshake ended on.</summary>
     private static List<string> Offered(string? itemsJson, string? extract)

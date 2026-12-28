@@ -13,7 +13,7 @@ public sealed class PolicyTemplateTests
     private static string Result(string template, string rule, Sample[] flows, params Sample[] standing)
     {
         var r = PolicyTemplates.Find(template)!.Rules.Rules.Single(x => x.Key == rule);
-        return PolicyPurposes.IsBeyondHandshake(r.Purpose) ? PolicyChecks.Judge(r, flows, standing, End).Result : PolicyEvaluator.Judge(r, flows, End).Result;
+        return PolicyPurposes.UsesScans(r.Purpose) ? PolicyChecks.Judge(r, flows, standing, End).Result : PolicyEvaluator.Judge(r, flows, End).Result;
     }
 
     private static Sample Flow(string group, string? signature, string version, string cipher) =>
@@ -44,6 +44,7 @@ public sealed class PolicyTemplateTests
             Assert.InRange(PolicyTemplates.Reasoning(t).Length, 1, 4000);
             Assert.All(t.Rules.Rules, r => Assert.All(r.AcceptedAlgorithms, a => Assert.True(
                 r.Purpose == CryptoFunction.DataProtection ? AlgorithmRegistry.IsCipherName(a)
+                : r.Purpose == CryptoFunction.SshCiphers ? AlgorithmRegistry.ClassifySsh(CryptoFunction.DataProtection, a) is { Classification: CryptoClass.Symmetric, Weakness: null }
                 : AlgorithmRegistry.IsPqSelection((r.Purpose == CryptoFunction.KeyEstablishment ? AlgorithmRegistry.ClassifyGroup(a) : AlgorithmRegistry.ClassifySignature(a)).Classification), $"{t.Key}/{r.Key}: {a}")));
         });
     }
@@ -108,7 +109,9 @@ public sealed class PolicyTemplateTests
     {
         var flow = Flow("MLKEM1024", "0x0906", "1.3", "TLS_AES_256_GCM_SHA384");
         var certificate = Cert("ML-DSA-87", null, "2.16.840.1.101.3.4.3.19", 2045);
-        Assert.All(PolicyTemplates.Find("cnsa-2.0")!.Rules.Rules, r => Assert.Equal(AssessmentResult.Pass, Result("cnsa-2.0", r.Key, [flow], certificate)));
+        var ssh = new Sample(Guid.Empty, Guid.Empty, null, null, End.AddHours(-1), null, CryptoClass.Unknown, HandshakeCompletion.EndpointConfirmed, null)
+        { SshLists = [new(CryptoFunction.DataProtection, "aes256-gcm@openssh.com", null, "SSH")], Other = new(EvidenceItem.ScanResult, Guid.NewGuid(), "Scan") };
+        Assert.All(PolicyTemplates.Find("cnsa-2.0")!.Rules.Rules, r => Assert.Equal(AssessmentResult.Pass, Result("cnsa-2.0", r.Key, [flow], certificate, ssh)));
         Assert.All(PolicyTemplates.Find("nist-ir-8547")!.Rules.Rules, r => Assert.Equal(AssessmentResult.Pass, Result("nist-ir-8547", r.Key, [flow], certificate)));
     }
 

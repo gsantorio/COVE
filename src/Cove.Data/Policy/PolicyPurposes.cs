@@ -16,17 +16,25 @@ public sealed record EvidenceItem(string Kind, Guid Id, string Name, string? Ref
 public static class PolicyPurposes
 {
     public static readonly IReadOnlyList<string> All =
-        [CryptoFunction.KeyEstablishment, CryptoFunction.HandshakeAuthentication, CryptoFunction.CertificateSubjectKey, CryptoFunction.IssuerSignature, CryptoFunction.ProtocolVersion, CryptoFunction.DataProtection];
+        [CryptoFunction.KeyEstablishment, CryptoFunction.HandshakeAuthentication, CryptoFunction.CertificateSubjectKey, CryptoFunction.IssuerSignature, CryptoFunction.ProtocolVersion, CryptoFunction.DataProtection,
+            CryptoFunction.SshHostKeys, CryptoFunction.SshCiphers, CryptoFunction.SshMacs];
 
     public static bool IsCertificate(string purpose) => purpose is CryptoFunction.CertificateSubjectKey or CryptoFunction.IssuerSignature;
+    /// <summary>Judged by the lists an SSH server sends, so a rule names what may be on them.</summary>
+    public static bool IsSsh(string purpose) => purpose is CryptoFunction.SshHostKeys or CryptoFunction.SshCiphers or CryptoFunction.SshMacs;
     /// <summary>Judged by <see cref="PolicyChecks"/>. Key exchange and handshake signature are judged by <see cref="PolicyEvaluator.Judge"/>.</summary>
-    public static bool IsBeyondHandshake(string purpose) => IsCertificate(purpose) || purpose is CryptoFunction.ProtocolVersion or CryptoFunction.DataProtection;
+    public static bool IsBeyondHandshake(string purpose) => IsCertificate(purpose) || IsSsh(purpose) || purpose is CryptoFunction.ProtocolVersion or CryptoFunction.DataProtection;
+    /// <summary>A scan says something about it. For key exchange it does not: what a server accepts is not what a client used.</summary>
+    public static bool UsesScans(string purpose) => IsBeyondHandshake(purpose) || purpose == CryptoFunction.HandshakeAuthentication;
+
+    /// <summary>The function under which a scan result keeps this SSH list.</summary>
+    internal static string ListOf(string purpose) => purpose switch { CryptoFunction.SshHostKeys => CryptoFunction.HandshakeAuthentication, CryptoFunction.SshCiphers => CryptoFunction.DataProtection, _ => CryptoFunction.Hash };
 
     /// <summary>What a rule of this purpose is missing, or states without any effect. A field that does nothing would mislead its reader.</summary>
     public static IEnumerable<string> Validate(PolicyRule r)
     {
         var certificate = IsCertificate(r.Purpose);
-        if (r.AcceptedAlgorithms.Count > 100 || (r.AcceptedAlgorithms.Count == 0 && !IsBeyondHandshake(r.Purpose))) yield return "acceptedAlgorithms must list between 1 and 100 algorithm names.";
+        if (r.AcceptedAlgorithms.Count > 100 || (r.AcceptedAlgorithms.Count == 0 && (IsSsh(r.Purpose) || !IsBeyondHandshake(r.Purpose)))) yield return "acceptedAlgorithms must list between 1 and 100 algorithm names.";
         if (r.NoClassicalAfter is not null && !certificate) yield return "noClassicalAfter is only for certificateSubjectKey and issuerSignature.";
         if (r.MinimumVersion is not null && r.Purpose != CryptoFunction.ProtocolVersion) yield return "minimumVersion is only for protocolVersion.";
         if (r.MinimumStrengthBits is not null && r.Purpose != CryptoFunction.DataProtection) yield return "minimumStrengthBits is only for dataProtection.";
@@ -46,6 +54,12 @@ public static class PolicyPurposes
             if (r.AcceptedAlgorithms.Count == 0 && r.MinimumStrengthBits is null) yield return "set minimumStrengthBits, or list acceptedAlgorithms.";
             foreach (var name in r.AcceptedAlgorithms.Where(a => a is null || !AlgorithmRegistry.IsCipherName(a))) yield return Unknown(name);
         }
+        else if (IsSsh(r.Purpose))
+        {
+            // One list says it all, so a number of connections would do nothing.
+            if (r.MinimumSamples != 1) yield return "minimumSamples has no use here: one scan reads the whole list of the server.";
+            foreach (var name in r.AcceptedAlgorithms.Where(a => a is null || AlgorithmRegistry.ClassifySsh(ListOf(r.Purpose), a).Classification == CryptoClass.Unknown)) yield return Unknown(name);
+        }
     }
 
     private static readonly string[] Versions = ["TLS 1.0", "TLS 1.1", "TLS 1.2", "TLS 1.3"];
@@ -62,6 +76,18 @@ public static class Said
 {
     public static string Of(int count, string noun) => string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? "" : "s")}");
     public static string Verb(int count, string one, string many) => count == 1 ? one : many;
+
+    /// <summary>A failed handshake is in the whole and never in the part, so a reader who adds up is told.</summary>
+    public static string LeftOut(int count) => $"{Of(count, "connection")} {Verb(count, "is", "are")} among those seen but not held against the rule, because {Verb(count, "its", "their")} handshake failed.";
+
+    /// <summary>
+    /// "7 connections were seen on this path step in the window; 2 of them use": both numbers say what they count. The whole is every
+    /// connection on record there, also those that show nothing or were never confirmed.
+    /// </summary>
+    public static string Seen(int part, int whole, string noun, string one, string many) =>
+        whole == 1 ? $"The only {noun} seen on this path step in the window {one}"
+        : part == whole ? string.Create(CultureInfo.InvariantCulture, $"All {whole} {noun}s seen on this path step in the window {many}")
+        : string.Create(CultureInfo.InvariantCulture, $"{whole} {noun}s were seen on this path step in the window; {part} of them {Verb(part, one, many)}");
 }
 
 public static class PolicyChecks
@@ -75,6 +101,8 @@ public static class PolicyChecks
     public static Check Of(PolicyRule rule, Sample s)
     {
         if (PolicyPurposes.IsCertificate(rule.Purpose)) return OfCertificate(rule, s.Certificate);
+        if (PolicyPurposes.IsSsh(rule.Purpose)) return OfSsh(rule, s);
+        if (rule.Purpose == CryptoFunction.HandshakeAuthentication) return s.Used(rule) is { } signature ? new(signature, rule.Accepts(signature)) : new(null, null);
         if (s.Offered is { } offered)
         {
             var below = offered.Where(o => Value(rule, "TLS", o, o).Meets == false).Select(o => Value(rule, "TLS", o, o).Shown!).Distinct(StringComparer.Ordinal).ToList();
@@ -117,6 +145,28 @@ public static class PolicyChecks
         return new(shown, parts.Contains(false) ? false : parts.Contains(null) ? null : true);
     }
 
+    /// <summary>
+    /// A list meets the rule when everything on it is accepted. A connection used one method of it: that can break the rule, and
+    /// says nothing about the rest of the list.
+    /// </summary>
+    private static Check OfSsh(PolicyRule rule, Sample s)
+    {
+        if (s.SshLists is { } lists)
+        {
+            var names = lists.Where(i => i.Function == PolicyPurposes.ListOf(rule.Purpose)).Select(i => i.Name).Distinct(StringComparer.Ordinal).ToList();
+            var refused = names.Where(n => !AcceptsSsh(rule, n)).ToList();
+            return names.Count == 0 ? new(null, null) : new(string.Join(", ", refused.Count > 0 ? refused : names), refused.Count == 0);
+        }
+        var used = !IsSshFlow(s) ? null : rule.Purpose switch { CryptoFunction.SshHostKeys => s.HandshakeSignature, CryptoFunction.SshCiphers => s.CipherSuite, _ => null };
+        return used is null or "" || AcceptsSsh(rule, used) ? new(null, null) : new(used, false);
+    }
+
+    private static bool IsSshFlow(Sample s) => s.Protocol?.StartsWith(AlgorithmRegistry.Ssh, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>By name alone. SSH software puts its own name behind an @ while a method is not registered: that part does not count.</summary>
+    private static bool AcceptsSsh(PolicyRule rule, string name) => rule.AcceptedAlgorithms.Any(a => string.Equals(Bare(a), Bare(name), StringComparison.OrdinalIgnoreCase));
+    private static string Bare(string name) => name.Trim().Split('@')[0];
+
     public static string Name(Certificate c) => c.SubjectCommonName ?? "certificate " + c.Sha256[..Math.Min(12, c.Sha256.Length)];
 
     /// <summary>Whether a sample may count toward a pass. A certificate was presented, whatever became of the connection.</summary>
@@ -125,15 +175,17 @@ public static class PolicyChecks
     /// <param name="flows">The connections on the segment.</param>
     /// <param name="standing">Certificates presented on the segment, and what scans say its server accepts.</param>
     /// <param name="frozen">True for a snapshot, which holds connections and no scan results.</param>
-    public static Verdict Judge(PolicyRule rule, IReadOnlyList<Sample> flows, IReadOnlyList<Sample> standing, DateTimeOffset windowEnd, bool frozen = false)
+    /// <param name="speaks">What the inventory says this path step speaks. Only the SSH rules ask.</param>
+    public static Verdict Judge(PolicyRule rule, IReadOnlyList<Sample> flows, IReadOnlyList<Sample> standing, DateTimeOffset windowEnd, bool frozen = false, string? speaks = null)
     {
+        if (rule.Purpose == CryptoFunction.HandshakeAuthentication) return JudgeSignature(rule, flows, standing, windowEnd, frozen);
+        if (PolicyPurposes.IsSsh(rule.Purpose)) return JudgeSsh(rule, flows, standing, windowEnd, speaks, frozen);
         var gaps = new List<string>();
         var certificates = PolicyPurposes.IsCertificate(rule.Purpose);
         var protocol = rule.Purpose == CryptoFunction.ProtocolVersion;
         var rows = certificates ? standing.Where(s => s.Certificate is not null).ToList() : protocol ? [.. flows.Where(s => AlgorithmRegistry.IsTls(s.Protocol))] : flows.ToList();
         var offers = certificates ? [] : standing.Where(s => s.Offered is not null).ToList();
-        // "1 of 7 connections uses": the noun goes with the whole, the verb with the part.
-        var all = Said.Of(rows.Count, certificates ? "certificate" : "connection") + " on this path";
+        string Seen(int part, string one, string many) => Said.Seen(part, rows.Count, certificates ? "certificate" : "connection", one, many);
         string Accepted(int count) => Said.Of(count, certificates ? "accepted certificate" : "accepted connection");
         var freshFrom = rule.FreshnessHours is { } hours ? windowEnd.AddHours(-hours) : DateTimeOffset.MinValue;
 
@@ -147,6 +199,7 @@ public static class PolicyChecks
         var stillAccepts = offers.Select(s => (Sample: s, Check: Of(rule, s))).Where(o => o.Check.Meets == false).ToList();
 
         if (conflicted.Count > 0) gaps.Add($"{Said.Of(conflicted.Count, "connection")} arrived twice with different content and {Said.Verb(conflicted.Count, "waits", "wait")} for review.");
+        if (!certificates && known.Count(k => k.Check.Meets == false) - failing.Count is > 0 and var broken) gaps.Add(Said.LeftOut(broken));
         if (unknown.Count > 0)
             gaps.Add(certificates ? $"{Said.Of(unknown.Count, "certificate")} {Said.Verb(unknown.Count, "does", "do")} not show enough to judge: {Listed(unknown.Select(k => k.Check.Shown ?? "no details"))}."
                 : protocol ? $"{Said.Of(unknown.Count, "connection")} {Said.Verb(unknown.Count, "does", "do")} not show the TLS version."
@@ -164,8 +217,8 @@ public static class PolicyChecks
         {
             var parts = new List<string>();
             if (failing.Count > 0)
-                parts.Add(certificates ? $"{failing.Count} of {all} {Said.Verb(failing.Count, "does", "do")} not meet the rule: {Listed(failing.Select(f => f.Check.Shown!))}."
-                    : $"{failing.Count} of {all} {Said.Verb(failing.Count, "uses", "use")} {(protocol ? "a TLS version" : "a cipher")} the rule does not accept ({Listed(failing.Select(f => f.Check.Shown!))}).");
+                parts.Add(certificates ? $"{Seen(failing.Count, "does", "do")} not meet the rule: {Listed(failing.Select(f => f.Check.Shown!))}."
+                    : $"{Seen(failing.Count, "uses", "use")} {(protocol ? "a TLS version" : "a cipher")} the rule does not accept ({Listed(failing.Select(f => f.Check.Shown!))}).");
             if (stillAccepts.Count > 0)
                 parts.Add($"A scan found that the server still accepts {(protocol ? "a TLS version" : "a cipher")} the rule does not allow ({Listed(stillAccepts.Select(o => o.Check.Shown!))}).");
             return Give(AssessmentResult.Fail, string.Join(" ", parts), [.. failing.Concat(stillAccepts).Select(f => f.Sample)], failed: true);
@@ -173,10 +226,10 @@ public static class PolicyChecks
         if (rows.Count == 0)
             return Give(AssessmentResult.InsufficientEvidence, certificates ? "No certificate was seen on this path in the window." : "No connection was seen on this path step in the window.", []);
         if (conflicted.Count > 0)
-            return Give(AssessmentResult.ConflictingEvidence, $"{conflicted.Count} of {all} arrived twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.", conflicted);
+            return Give(AssessmentResult.ConflictingEvidence, $"{Seen(conflicted.Count, "arrived", "arrived")} twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.", conflicted);
         // One unreadable certificate could be the one that breaks the rule, and there are few of them. Connections are many samples of one setting.
         if (certificates && unknown.Count > 0)
-            return Give(AssessmentResult.InsufficientEvidence, $"{unknown.Count} of {all} {Said.Verb(unknown.Count, "does", "do")} not show what the rule asks about. Missing evidence is not a pass.", fresh);
+            return Give(AssessmentResult.InsufficientEvidence, $"{Seen(unknown.Count, "does", "do")} not show what the rule asks about. Missing evidence is not a pass.", fresh);
         if (fresh.Count >= rule.MinimumSamples)
             return Give(AssessmentResult.Pass, $"{Accepted(fresh.Count)} {Said.Verb(fresh.Count, "meets", "meet")} the rule (at least {rule.MinimumSamples} required) and no evidence contradicts it.", fresh);
         return Give(AssessmentResult.InsufficientEvidence, accepted.Count == 0
@@ -184,8 +237,81 @@ public static class PolicyChecks
             : PolicyEvaluator.TooFew(rule, fresh.Count, certificates ? "certificate" : "connection"), fresh);
 
         Verdict Give(string result, string reason, List<Sample> support, bool failed = false) =>
-            new(result, reason, FlowsOf(support), gaps, failed ? support : [], [.. support.Select(s => s.Other).OfType<EvidenceItem>().DistinctBy(e => (e.Id, e.Reference))], rows.Count + offers.Count);
+            new(result, reason, FlowsOf(support), gaps, failed ? support : [], EvidenceOf(support), rows.Count + offers.Count);
     }
+
+    /// <summary>
+    /// The lists an SSH server sends before any login. They are complete, so one scan can prove the rule as well as break it.
+    /// </summary>
+    private static Verdict JudgeSsh(PolicyRule rule, IReadOnlyList<Sample> flows, IReadOnlyList<Sample> standing, DateTimeOffset windowEnd, string? protocol, bool frozen)
+    {
+        var what = rule.Purpose switch { CryptoFunction.SshHostKeys => "host key method", CryptoFunction.SshCiphers => "cipher", _ => "MAC" };
+        var gaps = new List<string>();
+        var ssh = flows.Where(IsSshFlow).ToList();
+        var lists = standing.Where(s => s.SshLists is not null).Select(s => (Sample: s, Check: Of(rule, s))).ToList();
+        if (frozen) gaps.Add("A snapshot holds connections only, so scan results were not used.");
+        if (lists.Count + ssh.Count == 0 && !string.Equals(protocol, AlgorithmRegistry.Ssh, StringComparison.OrdinalIgnoreCase))
+            return protocol is not null || flows.Any(f => f.Protocol is not null) ? Give(AssessmentResult.NotApplicable, "This path step does not use SSH.", [])
+                : Give(AssessmentResult.InsufficientEvidence, "It is not known whether this path step uses SSH.", []);
+
+        var used = ssh.Where(s => !s.Conflicted && s.Completion != HandshakeCompletion.Failed && Of(rule, s).Meets == false).ToList();
+        var refused = lists.Where(l => l.Check.Meets == false).ToList();
+        if (refused.Count + used.Count > 0)
+        {
+            var parts = new List<string>();
+            if (refused.Count > 0)
+            {
+                var names = refused.SelectMany(l => l.Check.Shown!.Split(", ")).Distinct(StringComparer.Ordinal).ToList();
+                parts.Add($"The SSH server offers {Said.Of(names.Count, what)} the rule does not accept ({Listed(names)}).");
+            }
+            if (used.Count > 0)
+                parts.Add($"{Said.Seen(used.Count, ssh.Count, "SSH connection", "uses", "use")} a {what} the rule does not accept ({Listed(used.Select(u => Of(rule, u).Shown!))}).");
+            return Give(AssessmentResult.Fail, string.Join(" ", parts), [.. refused.Select(r => r.Sample), .. used], failed: true);
+        }
+        var read = lists.Where(l => l.Check.Meets == true).ToList();
+        if (read.Count == 0) return Give(AssessmentResult.InsufficientEvidence, $"No scan has read the {what}s this SSH server offers.", []);
+        if (rule.FreshnessHours is { } hours && read.TrueForAll(l => !(l.Sample.ObservedAt >= windowEnd.AddHours(-hours))))
+            return Give(AssessmentResult.InsufficientEvidence, $"The newest scan of the {what}s this SSH server offers is older than the rule's freshness limit.", [.. read.Select(r => r.Sample)]);
+        return Give(AssessmentResult.Pass, $"The rule accepts every {what} the SSH server offers ({Listed(read.SelectMany(l => l.Check.Shown!.Split(", ")))}).", [.. read.Select(r => r.Sample)]);
+
+        Verdict Give(string result, string reason, List<Sample> support, bool failed = false) => new(result, reason, FlowsOf(support), gaps, failed ? support : [], EvidenceOf(support), ssh.Count + lists.Count);
+    }
+
+    /// <summary>
+    /// Adds to what connections show the signature a scan got from the server in a test connection of its own. TLS 1.3 hides the
+    /// signature of other connections, so this is often the only place it can be read. It is one completed connection: it can meet
+    /// the rule and break it, as a certificate a scan saw can.
+    /// </summary>
+    private static Verdict JudgeSignature(PolicyRule rule, IReadOnlyList<Sample> flows, IReadOnlyList<Sample> standing, DateTimeOffset windowEnd, bool frozen)
+    {
+        var seen = PolicyEvaluator.Judge(rule, flows, windowEnd);
+        if (frozen) seen.Gaps.Add("A snapshot holds connections only, so scan results were not used.");
+        var tests = standing.Where(s => s.Tested).ToList();
+        var refused = tests.Where(s => !rule.Accepts(s.Used(rule))).ToList();
+        var accepted = tests.Except(refused).ToList();
+        var fresh = accepted.Where(s => rule.FreshnessHours is not { } hours || s.ObservedAt >= windowEnd.AddHours(-hours)).ToList();
+        if (accepted.Count - fresh.Count is > 0 and var old) seen.Gaps.Add($"{Said.Of(old, "scan result")} {Said.Verb(old, "is", "are")} older than the rule's freshness limit.");
+
+        var (result, reason, support) = (seen.Result, seen.Reason, new List<Sample>());
+        if (refused.Count > 0)
+        {
+            support = refused;
+            reason = (result == AssessmentResult.Fail ? reason + " " : "") + $"A scan found that the server signs with a method the rule does not accept ({Listed(refused.Select(s => s.Used(rule)!))}).";
+            result = AssessmentResult.Fail;
+        }
+        else if (fresh.Count > 0 && result is AssessmentResult.Pass or AssessmentResult.InsufficientEvidence)
+        {
+            support = fresh;
+            var enough = result == AssessmentResult.Pass || seen.Supporting.Count + fresh.Count >= rule.MinimumSamples;
+            reason = result == AssessmentResult.Pass ? reason
+                : enough ? $"A scan found that the server signs with {Listed(fresh.Select(s => s.Used(rule)!))}, which the rule accepts, and no connection contradicts it."
+                : PolicyEvaluator.TooFew(rule, seen.Supporting.Count + fresh.Count, "connection");
+            result = enough ? AssessmentResult.Pass : AssessmentResult.InsufficientEvidence;
+        }
+        return new(result, reason, seen.Supporting, seen.Gaps, [.. seen.Failing, .. refused], EvidenceOf(support), flows.Count + tests.Count);
+    }
+
+    private static List<EvidenceItem> EvidenceOf(IEnumerable<Sample> samples) => [.. samples.Select(s => s.Other).OfType<EvidenceItem>().DistinctBy(e => (e.Id, e.Reference))];
 
     /// <summary>The connections behind samples. A certificate sample stands for every connection that showed it.</summary>
     public static List<Guid> FlowsOf(IEnumerable<Sample> samples) => [.. samples.SelectMany(s => s.Other is null ? [s.FlowId] : s.ShownBy).Distinct()];

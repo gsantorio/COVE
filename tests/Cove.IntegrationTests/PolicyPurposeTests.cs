@@ -53,7 +53,7 @@ public sealed class PolicyPurposeTests(CoveFixture fx)
             var first = Import(source.Id);
             var server = new Asset { NativeKey = "srv", Name = "srv-01", SystemId = system.Id, SourceInstanceId = source.Id, FirstKnownAt = Ago(40), UpdatedAt = Ago(40) };
             var address = new Endpoint { AssetId = server.Id, Hostname = "orders.example.test", Port = 443, Transport = "tcp", FirstKnownAt = Ago(40) };
-            var segment = new ServiceSegment { NativeKey = "g", ServiceId = service.Id, ServiceNativeKey = "v1", Name = "Clients", InitiatorClientGroup = "clients", TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetHostname = "orders.example.test", TargetPort = 443, TargetTransport = "tcp", SourceInstanceId = source.Id, FirstKnownAt = Ago(40), UpdatedAt = Ago(40) };
+            var segment = new ServiceSegment { NativeKey = "g", ServiceId = service.Id, ServiceNativeKey = "v1", Name = "Clients", InitiatorClientGroup = "clients", TargetAssetId = server.Id, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetHostname = "orders.example.test", TargetPort = 443, TargetTransport = "tcp", TargetProtocol = "TLS", SourceInstanceId = source.Id, FirstKnownAt = Ago(40), UpdatedAt = Ago(40) };
             db.AddRange(source, first, system, service, server, address, segment);
             await db.SaveChangesAsync();
             (_source, _run, _segment, _endpoint) = (source.Id, first.Id, segment.Id, address.Id);
@@ -200,6 +200,67 @@ public sealed class PolicyPurposeTests(CoveFixture fx)
         Assert.Equal(("key", AssessmentResult.ApplicabilityPending), (pending.RuleKey, pending.Result));
         Assert.Equal("printer.example.test", Assert.Single(pending.OtherEvidence).Name);
         Assert.Equal([CryptoFunction.ProtocolVersion], await RunAsync((_, db) => db.Findings.AsNoTracking().Select(f => f.Purpose).ToListAsync()));
+    }
+
+    /// <summary>One result of a scan, as an import stores it: the row, and the record it came from.</summary>
+    private void Scan(CoveDbContext db, DateTimeOffset at, Guid run, Guid endpoint, params InventoryItem[] items)
+    {
+        var record = new ScanResultRecord { NativeKey = "scan/" + endpoint, SourceRevision = "1", RevisionMethod = "digest", ObservedAt = at, ContentDigest = "d", RowLocator = "r", ScanId = "1", PluginId = "1", ResultKind = ScanResultKinds.PqcOffered, Items = items, EvidenceState = EvidenceState.Tested, Method = ObservationMethod.Scanner };
+        var raw = Raw(db, at, run);
+        (raw.RecordKind, raw.ObservedAt, raw.ExtractJson) = (RecordKinds.ScanResult, at, Canonical.Serialize(record));
+        db.Add(new ScanResult { NativeKey = raw.NativeKey, RecordKind = RecordKinds.ScanResult, ScanId = "1", PluginId = "1", ResultKind = ScanResultKinds.PqcOffered, EvidenceState = EvidenceState.Tested, EndpointId = endpoint, TargetHostname = "orders.example.test", Port = 443, ObservedAt = at, CurrentRevisionId = raw.Id, SourceInstanceId = _source, FirstKnownAt = at, UpdatedAt = at, ItemsJson = JsonSerializer.Serialize(items, Canonical.Json) });
+    }
+
+    [Fact]
+    public async Task A_scan_of_ssh_lists_and_signatures_is_judged_when_it_arrives()
+    {
+        await SetUpAsync();
+        const string Own = """
+            {"schema":"cove.policy-rules/1","rules":[
+            {"key":"sig","title":"Signature","purpose":"handshakeAuthentication","acceptedAlgorithms":["ML-DSA-65"],"deadline":"2031-12-31"},
+            {"key":"ssh","title":"SSH ciphers","purpose":"sshCiphers","acceptedAlgorithms":["aes256-gcm@openssh.com"]},
+            {"key":"mac","title":"SSH MACs","purpose":"sshMacs","acceptedAlgorithms":["hmac-sha2-256"]}]}
+            """;
+        var (run, login) = await RunAsync(async (_, db) =>
+        {
+            await db.PolicyVersions.Where(v => v.Id == _version).ExecuteUpdateAsync(u => u.SetProperty(v => v.RulesJson, Own));
+            var web = await db.ServiceSegments.AsNoTracking().SingleAsync(s => s.Id == _segment);
+            var address = new Endpoint { AssetId = web.TargetAssetId!.Value, Hostname = "orders.example.test", Port = 22, Transport = "tcp", Protocol = "SSH", FirstKnownAt = Ago(40) };
+            var step = new ServiceSegment { NativeKey = "g22", ServiceId = web.ServiceId, ServiceNativeKey = "v1", Name = "Logins", InitiatorClientGroup = "clients", TargetAssetId = web.TargetAssetId, TargetAssetNativeKey = "srv", TargetEndpointId = address.Id, TargetHostname = "orders.example.test", TargetPort = 22, TargetTransport = "tcp", TargetProtocol = "SSH", SourceInstanceId = _source, FirstKnownAt = Ago(40), UpdatedAt = Ago(40) };
+            var import = Import(_source);
+            db.AddRange(address, step, import);
+            await db.SaveChangesAsync();
+            Scan(db, Ago(1), import.Id, _endpoint, new InventoryItem(CryptoFunction.HandshakeAuthentication, "rsa_pss_rsae_sha256", null, null));
+            Scan(db, Ago(1), import.Id, address.Id, new InventoryItem(CryptoFunction.DataProtection, "aes256-gcm@openssh.com", null, "SSH"), new InventoryItem(CryptoFunction.DataProtection, "aes128-cbc", null, "SSH"), new InventoryItem(CryptoFunction.Hash, "hmac-sha2-256", null, "SSH"));
+            await db.SaveChangesAsync();
+            return (import.Id, step.Id);
+        });
+
+        await RunAsync(async (sp, _) => { await sp.GetRequiredService<PolicyEvaluator>().OnScansChangedAsync(run, default); return 0; });
+        var stored = await RunAsync((_, db) => db.Assessments.AsNoTracking().ToListAsync());
+        string? Of(string rule, Guid step) => stored.SingleOrDefault(a => a.RuleKey == rule && a.SegmentId == step)?.Result;
+        Assert.Equal((AssessmentResult.Fail, AssessmentResult.Fail, AssessmentResult.Pass), (Of("sig", _segment), Of("ssh", login), Of("mac", login)));
+        // The import said nothing about SSH on the web address, nor about a TLS signature on the SSH one.
+        Assert.Equal((null, null), (Of("ssh", _segment), Of("sig", login)));
+        var findings = await RunAsync((sp, _) => sp.GetRequiredService<WorkQueries>().FindingsAsync(new FindingFilter(null, null, null, null, null), default));
+        Assert.Equal([CryptoFunction.HandshakeAuthentication, CryptoFunction.SshCiphers], findings.Select(f => f.Purpose).Order(StringComparer.Ordinal));
+        var ssh = await RunAsync((sp, _) => sp.GetRequiredService<WorkQueries>().FindingAsync(findings.Single(f => f.Purpose == CryptoFunction.SshCiphers).PublicId, default));
+        Assert.Equal("srv-01", Assert.Single(ssh!.Machines!).Name);
+        Assert.Contains("aes128-cbc", Assert.Single(ssh.Assessments).Reason, StringComparison.Ordinal);
+        Assert.Contains("SSH server's settings", ssh.NextAction!.Value.GetProperty("action").GetString(), StringComparison.Ordinal);
+
+        // A later scan is the newest look: the repaired list passes, and the web address is outside the SSH rules.
+        await RunAsync(async (_, db) =>
+        {
+            Scan(db, Ago(0.5), _run, _endpoint, new InventoryItem(CryptoFunction.HandshakeAuthentication, "ML-DSA-65", null, null));
+            return await db.SaveChangesAsync();
+        });
+        var again = await EvaluateAsync();
+        Assert.Equal(AssessmentResult.Pass, again.Single(a => a.RuleKey == "sig" && a.SegmentId == _segment).Result);
+        Assert.Equal(AssessmentResult.NotApplicable, again.Single(a => a.RuleKey == "ssh" && a.SegmentId == _segment).Result);
+        // A snapshot froze connections and no scan: it says so and passes nothing.
+        var snapshot = await RunAsync(async (sp, _) => (await sp.GetRequiredService<SnapshotService>().CreateAsync("Then", Ago(2), Now, null, default)).Id);
+        Assert.DoesNotContain(await EvaluateAsync(snapshot: snapshot, simulate: true), a => a.Result is AssessmentResult.Pass or AssessmentResult.Fail);
     }
 
     [Fact]

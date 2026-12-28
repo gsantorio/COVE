@@ -925,6 +925,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Also requires the export entitlement (403 `forbidden`). Findings and changes of the site as JSON lines, one `EventLine` in each line, in the order they were recorded, for a SIEM or a data lake that comes and asks; the server sends nothing. Keep `X-Cove-Cursor` and send it as `after` to go on, at once while `X-Cove-More` is `true`. Lines appear two minutes after they were recorded, so that none is missed. A machine account and a pipeline key cannot read this. Audited when it returns lines. 409 `import_running`; 422 `invalid_time`, `invalid_limit`, `invalid_cursor`, `invalid_filter`. */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/traffic-groups": {
         parameters: {
             query?: never;
@@ -1406,6 +1423,23 @@ export interface paths {
         /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). The suppliers that hold work up, one entry each: what they promised, since when an answer is missing, and the services that wait. The same statements as `/services/{id}/constraints`. Latest promised date first, then suppliers without a date, the oldest missing answer first. Each entry has the text of a request to the supplier. A person sends it; the server sends nothing. */
         get: operations["listSuppliersWaiting"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suppliers/{id}/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Requires `plan.write` and `detail.read` (analyst, serviceOwner, dataSteward). Sets or takes away the day to ask a supplier again; `id` is the statement in `/suppliers` or `/suppliers/waiting`. The date is this site's plan, not part of what the supplier said. It stands when the same statement is delivered again, until the file brings another answer or another date. Audited with the old and the new date. 404; 409 `stale_version`; 422 `invalid_date`. */
+        put: operations["setSupplierFollowUp"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5775,6 +5809,50 @@ export interface components {
             /** @description A starting point for a purchase clause, the same for every site. Not legal advice. */
             purchaseClause: string;
         };
+        /** @description One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed. */
+        EventLine: {
+            /** @enum {string} */
+            schema: "cove.event/1";
+            /** @description The same when a line is read twice. */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            site: string;
+            /** @enum {string} */
+            type: "finding" | "change";
+            /** @description What the history of a finding calls it, such as `detected`, `statusChanged`, `verified` or `reopened`; for a change `systemFirstSeen`, `serverAddressFirstSeen`, `certificateFirstSeen` or `serverGotWorse`. */
+            event: string;
+            /** Format: uuid */
+            recordId: string;
+            name: string;
+            detail: string | null;
+            findingId: string | null;
+            /** @description The status the event led to. */
+            status: string | null;
+            previousStatus: string | null;
+            /** @description The result of the finding when the line was read, not when the event happened. */
+            currentResult: string | null;
+            purpose: string | null;
+            policy: string | null;
+            rule: string | null;
+            service: string | null;
+            pathStep: string | null;
+            clientGroup: string | null;
+            /** @description The account or program that caused the event. */
+            by: string | null;
+        };
+        FollowUpChange: {
+            /**
+             * Format: date
+             * @description Today or later. Null takes the date away.
+             */
+            followUpDate: string | null;
+            /**
+             * Format: date
+             * @description The date you read. 409 when it is another one by now.
+             */
+            was: string | null;
+        };
         SupplierWait: {
             supplier: string;
             /**
@@ -6288,12 +6366,12 @@ export interface components {
             title: string;
             family?: string;
             /**
-             * @description What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher. A value COVE does not hold is not known: never a pass, never a failure.
+             * @description What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher; sshHostKeys, sshCiphers and sshMacs, everything an SSH server offers there. A value COVE does not hold is not known: never a pass, never a failure.
              * @enum {string}
              */
-            purpose: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection";
+            purpose: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection" | "sshHostKeys" | "sshCiphers" | "sshMacs";
             scope?: components["schemas"]["RuleScope"];
-            /** @description At least one for keyEstablishment and handshakeAuthentication. For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion. */
+            /** @description At least one for keyEstablishment, handshakeAuthentication and the three SSH purposes, which compare names (the part from an @ on does not count). For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion. */
             acceptedAlgorithms: string[];
             /**
              * Format: date
@@ -9992,6 +10070,42 @@ export interface operations {
             422: components["responses"]["Problem"];
         };
     };
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description First call only: what was recorded after this time. Everything on record when absent. */
+                since?: string;
+                /** @description The `X-Cove-Cursor` of the last answer. */
+                after?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines. No line when nothing is new. The last answer of a pull adds the servers that got worse, beyond `limit`. */
+            200: {
+                headers: {
+                    /** @description Where to go on. */
+                    "X-Cove-Cursor"?: string;
+                    /** @description `true` when more lines are ready. */
+                    "X-Cove-More"?: "true" | "false";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["EventLine"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     listTrafficGroups: {
         parameters: {
             query?: {
@@ -10868,6 +10982,39 @@ export interface operations {
             403: components["responses"]["Problem"];
         };
     };
+    setSupplierFollowUp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpChange"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppliersWaiting"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     listCryptoUses: {
         parameters: {
             query?: {
@@ -10949,7 +11096,7 @@ export interface operations {
             query?: {
                 status?: "active" | "open" | "assigned" | "inProgress" | "awaitingVerification" | "verifiedClosed";
                 serviceId?: string;
-                purpose?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection";
+                purpose?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "protocolVersion" | "dataProtection" | "sshHostKeys" | "sshCiphers" | "sshMacs";
                 result?: components["schemas"]["AssessmentResult"];
                 overdue?: boolean;
                 /** @description Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else. */

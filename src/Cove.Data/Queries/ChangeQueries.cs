@@ -61,13 +61,20 @@ public sealed class ChangeQueries(CoveDbContext db, ScopeQueries scope)
         select new ChangeItemDto(e.Id, (e.Hostname ?? a.Name) + ":" + e.Port, y == null ? (facing ? null : a.Name) : y.Name, e.FirstKnownAt);
 
     /// <summary>The newest test then and now, by the same rule as the Systems page. An address nobody tested, or whose test aged out, did not get worse.</summary>
-    private async Task<ChangeGroupDto> WorseAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, bool detail, CancellationToken ct)
+    private async Task<ChangeGroupDto> WorseAsync(DateTimeOffset since, DateTimeOffset until, DateTimeOffset asOf, bool detail, CancellationToken ct) =>
+        Cut("worseServers", await WorseAsync(new QueryWindow(null, since, asOf), new QueryWindow(null, until, asOf), detail, ct));
+
+    /// <summary>What was known at the one moment against what was known at the other, so a scan that arrived late counts when it arrived. For a reader of details.</summary>
+    internal Task<IReadOnlyCollection<ChangeItemDto>> WorseBetweenAsync(DateTimeOffset since, DateTimeOffset until, CancellationToken ct) =>
+        WorseAsync(new QueryWindow(null, since, since), new QueryWindow(null, until, until), detail: true, ct);
+
+    private async Task<IReadOnlyCollection<ChangeItemDto>> WorseAsync(QueryWindow then, QueryWindow later, bool detail, CancellationToken ct)
     {
         static int Rank(string status) => status switch { "offered" => 2, "conflicting" => 1, "negative" => 0, _ => -1 };
-        var before = (await scope.CapabilityAsync(new QueryWindow(null, since, asOf), ct)).Endpoints.ToDictionary(e => e.EndpointId, e => Rank(e.Status));
-        var now = (await scope.CapabilityAsync(new QueryWindow(null, until, asOf), ct)).Endpoints;
-        return Cut("worseServers", [.. now.Where(e => Rank(e.Status) >= 0 && before.GetValueOrDefault(e.EndpointId, -1) > Rank(e.Status))
-            .Select(e => new ChangeItemDto(e.EndpointId, (e.Hostname ?? (detail ? e.AssetName : "An address without a name, port")) + (e.Hostname is null && !detail ? " " : ":") + e.Port, e.Status == "negative" ? "The newest test found no quantum-safe key exchange. The one before did." : "The newest tests disagree. The one before found quantum-safe key exchange.", e.LastTestedAt))]);
+        var before = (await scope.CapabilityAsync(then, ct)).Endpoints.ToDictionary(e => e.EndpointId, e => Rank(e.Status));
+        var now = (await scope.CapabilityAsync(later, ct)).Endpoints;
+        return [.. now.Where(e => Rank(e.Status) >= 0 && before.GetValueOrDefault(e.EndpointId, -1) > Rank(e.Status))
+            .Select(e => new ChangeItemDto(e.EndpointId, (e.Hostname ?? (detail ? e.AssetName : "An address without a name, port")) + (e.Hostname is null && !detail ? " " : ":") + e.Port, e.Status == "negative" ? "The newest test found no quantum-safe key exchange. The one before did." : "The newest tests disagree. The one before found quantum-safe key exchange.", e.LastTestedAt))];
     }
 
     /// <summary>Every revision of a connection sent by a computer of the site, as known at the cutoff and observed before the end. One of a removed connection is not counted anywhere.</summary>

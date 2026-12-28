@@ -65,6 +65,8 @@ public static class CryptoFunction
     public const string IdentitySignature = "identitySignature";
     /// <summary>What encrypts sign-in tokens and SAML messages. Apart from <see cref="KeyEstablishment"/>, which is about connections.</summary>
     public const string IdentityEncryption = "identityEncryption";
+    /// <summary>The three lists an SSH server sends to every caller. Policy rules name them; an inventory keeps them under the functions above.</summary>
+    public const string SshHostKeys = "sshHostKeys", SshCiphers = "sshCiphers", SshMacs = "sshMacs";
 }
 
 /// <summary>

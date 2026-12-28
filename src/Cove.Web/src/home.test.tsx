@@ -498,7 +498,8 @@ describe('the next step', () => {
     expect(renew.words).toContain('Renew the certificate on srv-3.example.test:443');
     expect([renew.path, renew.find.get('system')]).toEqual(['/systems', 'System 3']);
     const one = await step({ endpoints: all, certificates: [] });
-    expect(one.words).toContain('Upgrade srv-1.example.test:443');
+    // No answer on what it takes is "not known" on Systems, and here.
+    expect(one.words).toContain('Find out what runs srv-1.example.test:443');
     expect(one.find.get('system')).toBe('System 1');
     const two = await step({ endpoints: [endpoint(1, refuses), endpoint(2, refuses)], certificates: [] });
     expect(two.words).toContain('Fix 2 server addresses');
@@ -518,6 +519,24 @@ describe('the next step', () => {
       others: { matches: { items: [], total: 0, cut: false } },
     });
     expect(done.words).toContain('Nothing needs doing');
+  });
+
+  it('says of one server what Systems says it takes, in the same words', async () => {
+    const takes = (verdict: 'settingOnly' | 'upgrade' | 'replace' | 'notKnown', step: string | null = null) =>
+      step1([endpoint(1, { ...refuses, takes: { verdict, step, basis: [] } })]);
+    const step1 = async (endpoints: ReturnType<typeof endpoint>[]) => (await step({ endpoints, certificates: [] })).words;
+    const unknown = await takes('notKnown', 'No software on record says what this server runs. Import its installed software.');
+    expect(unknown).toContain('Find out what runs srv-1.example.test:443');
+    expect(unknown).toContain('Import its installed software.');
+    expect(unknown).not.toMatch(/upgrade|scan again/i);
+    const upgrade = await takes('upgrade', 'Upgrade to OpenSSH 9.9 or later.');
+    expect(upgrade).toContain('Upgrade srv-1.example.test:443');
+    expect(upgrade).toContain('Upgrade to OpenSSH 9.9 or later. Then scan again.');
+    // Without the right to details there is no step, and the verdict still decides the words.
+    expect(await takes('settingOnly')).toContain('Change a setting on srv-1.example.test:443');
+    expect(await takes('replace')).toContain('Replace srv-1.example.test:443');
+    const disagree = await step1([endpoint(1, { status: 'conflicting', standard: null })]);
+    expect(disagree).toContain('Check srv-1.example.test:443');
   });
 
   it('is an overdue finding before a server to upgrade and after a certificate about to end', async () => {
@@ -585,7 +604,7 @@ describe('the next step for a certificate alert', () => {
   it('comes after a server to upgrade and before one to test', async () => {
     home({ endpoints: [endpoint(1), endpoint(2, refuses), endpoint(3, untested)], certificates, firing });
     await waitFor(async () => expect(await rows()).toHaveLength(3));
-    expect(await next()).toHaveTextContent('Upgrade srv-2.example.test:443');
+    expect(await next()).toHaveTextContent('Find out what runs srv-2.example.test:443');
     cleanup();
     home({ endpoints: [endpoint(1), endpoint(3, untested)], certificates, firing });
     await waitFor(async () => expect(await rows()).toHaveLength(2));

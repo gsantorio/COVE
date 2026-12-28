@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Schemas } from '../api/client';
-import { suppliersWaitingQuery } from '../api/queries';
+import { api, unwrap, type Schemas } from '../api/client';
+import { useSiteMutation } from '../api/mutations';
+import { siteHeader, suppliersWaitingQuery } from '../api/queries';
+import { can } from '../lib/access';
 import { formatDayOf, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { DataTable, QueryView, type Column } from './data';
+import { Form, TextField } from './forms';
 import { CopyButton } from './howTo';
 import { FormPanel } from './openForm';
 import { Badge } from './ui';
@@ -46,6 +49,7 @@ export function SupplierWaits() {
       <QueryView query={query} subject="the suppliers that hold up work">
         {({ items, asOf, withoutService, purchaseClause }) => (
           <>
+            <Overdue suppliers={items.filter(({ products }) => products.some((product) => overdue(product, asOf)))} />
             {items.length === 0 ? (
               <p className="text-muted">No statement on record says that a supplier holds up a service.</p>
             ) : (
@@ -66,6 +70,19 @@ export function SupplierWaits() {
         )}
       </QueryView>
     </section>
+  );
+}
+
+/** The day we meant to ask again has passed, and what the supplier said still holds work up. */
+const overdue = ({ followUpDate }: { followUpDate: string | null }, asOf: string) =>
+  followUpDate !== null && followUpDate < asOf;
+
+function Overdue({ suppliers }: { suppliers: readonly Wait[] }) {
+  if (suppliers.length === 0) return null;
+  return (
+    <p className="mb-2 font-medium text-warn">
+      Overdue for an answer: {suppliers.map(({ supplier }) => supplier).join(', ')}.
+    </p>
   );
 }
 
@@ -97,11 +114,12 @@ const columnsOf = (asOf: string, clause: string): Column<Wait>[] => [
   {
     header: 'Follow up',
     kind: 'tight',
-    cell: ({ products }) => {
-      const next = products.flatMap(({ followUpDate }) => followUpDate ?? []).sort()[0];
-      if (!next) return 'Not planned';
-      return next < asOf ? <Badge tone="warn">Was due {formatDayOf(next)}</Badge> : formatDayOf(next);
-    },
+    cell: ({ supplier, products }) => (
+      <div className="space-y-1.5">
+        <NextDay day={products.flatMap(({ followUpDate }) => followUpDate ?? []).sort()[0]} asOf={asOf} />
+        <SetFollowUp supplier={supplier} products={products} asOf={asOf} />
+      </div>
+    ),
   },
   {
     header: 'Request',
@@ -112,6 +130,66 @@ const columnsOf = (asOf: string, clause: string): Column<Wait>[] => [
     ),
   },
 ];
+
+function NextDay({ day, asOf }: { day: string | undefined; asOf: string }) {
+  if (!day) return <div>Not planned</div>;
+  return <div>{day < asOf ? <Badge tone="warn">Was due {formatDayOf(day)}</Badge> : formatDayOf(day)}</div>;
+}
+
+/** Each product has a day of its own, because one supplier can owe two answers. */
+function SetFollowUp({ supplier, products, asOf }: { supplier: string; products: Wait['products']; asOf: string }) {
+  const { me } = useScope();
+  if (!can(me, 'plan.write')) return null;
+  return (
+    <FormPanel
+      title={products.some(({ followUpDate }) => followUpDate) ? 'Change the date' : 'Set a date'}
+      label={`Set when to ask ${supplier} again`}
+    >
+      {products.map((product) => (
+        <FollowUp key={product.id} product={product} asOf={asOf} />
+      ))}
+    </FormPanel>
+  );
+}
+
+function FollowUp({ product, asOf }: { product: S['WaitedProduct']; asOf: string }) {
+  const set = useSiteMutation((followUpDate: string | null, site) =>
+    unwrap(
+      api.PUT('/suppliers/{id}/follow-up', {
+        params: { path: { id: product.id }, header: siteHeader(site) },
+        body: { followUpDate, was: product.followUpDate },
+      }),
+    ),
+  );
+  const name = [product.product, product.release].filter(Boolean).join(' ');
+  return (
+    <div className="space-y-2">
+      <Form
+        label={`When to ask about ${name} again`}
+        submit="Save"
+        pending={set.isPending}
+        error={set.error}
+        onSubmit={(values) => {
+          const day = values('day') ?? null;
+          if (day && day < asOf) return { field: 'day', message: 'Choose today or a later day' };
+          set.mutate(day);
+          return undefined;
+        }}
+      >
+        <TextField
+          name="day"
+          text={`Ask about ${name} again on`}
+          type="date"
+          width="w-44"
+          defaultValue={product.followUpDate ?? ''}
+        />
+      </Form>
+      {set.isSuccess && (
+        <p role="status">{product.followUpDate ? `Saved: ${formatDayOf(product.followUpDate)}.` : 'Saved: no date.'}</p>
+      )}
+    </div>
+  );
+}
 
 function Services({ products }: { products: Wait['products'] }) {
   const scoped = useScopedLink();
@@ -166,11 +244,12 @@ function Request({ supplier, request, clause }: { supplier: string; request: str
         </div>
       </details>
       <p className="text-xs text-muted">
-        To record that you asked, put the date you expect an answer in the column nextReviewDate of the{' '}
+        Once you have asked, set the date you expect an answer under Follow up. To record the answer itself, an
+        integration operator uploads the{' '}
         <a className="link" href="/files/templates/supplierResponse.csv" download="supplierResponse.csv">
           template for a supplier’s answer
         </a>
-        . An integration operator uploads it.
+        .
       </p>
     </div>
   );

@@ -60,11 +60,17 @@ public sealed class PolicyJudgeTests
     public void One_and_many_are_written_as_people_say_them()
     {
         var one = PolicyEvaluator.Judge(Rule(), [Flow("X25519"), Flow(null), Flow(Hybrid)], End);
-        Assert.Equal("1 of 3 connections on this path uses a key exchange method the rule does not accept (X25519).", one.Reason);
+        Assert.Equal("3 connections were seen on this path step in the window; 1 of them uses a key exchange method the rule does not accept (X25519).", one.Reason);
         Assert.Equal(["1 connection shows no known key exchange method."], one.Gaps);
         var two = PolicyEvaluator.Judge(Rule(), [Flow("X25519"), Flow("X25519"), Flow(null), Flow(null)], End);
-        Assert.Equal("2 of 4 connections on this path use a key exchange method the rule does not accept (X25519).", two.Reason);
+        Assert.Equal("4 connections were seen on this path step in the window; 2 of them use a key exchange method the rule does not accept (X25519).", two.Reason);
         Assert.Equal(["2 connections show no known key exchange method."], two.Gaps);
+        Assert.StartsWith("The only connection seen on this path step in the window uses a ", PolicyEvaluator.Judge(Rule(), [Flow("X25519")], End).Reason, StringComparison.Ordinal);
+        Assert.StartsWith("All 2 connections seen on this path step in the window use a ", PolicyEvaluator.Judge(Rule(), [Flow("X25519"), Flow("X25519")], End).Reason, StringComparison.Ordinal);
+        // The whole counts a connection whose handshake failed, the part does not, and the gaps say so.
+        var failed = PolicyEvaluator.Judge(Rule(), [Flow("X25519"), Flow("X25519", HandshakeCompletion.Failed)], End);
+        Assert.StartsWith("2 connections were seen on this path step in the window; 1 of them uses a ", failed.Reason, StringComparison.Ordinal);
+        Assert.Equal(["1 connection is among those seen but not held against the rule, because its handshake failed."], failed.Gaps);
         Assert.Equal("The rule needs 3 connections that meet it, and there is 1. Missing evidence is not a pass.", PolicyEvaluator.Judge(Rule(), [Flow(Hybrid)], End).Reason);
         Assert.Equal("1 accepted connection meets the rule (at least 1 required) and no connection contradicts it.", PolicyEvaluator.Judge(Rule(1), [Flow(Hybrid)], End).Reason);
         // No sentence leaves the choice to the reader, whatever the evidence is.

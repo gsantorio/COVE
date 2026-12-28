@@ -1,3 +1,4 @@
+using Cove.Data.Planning;
 using System.Text.Json;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
@@ -153,8 +154,9 @@ public sealed partial class RecordPublisher
                         ?? Start(db.SupplierStatements, new SupplierStatement { NativeKey = r.NativeKey, Supplier = r.Supplier, Product = r.Product, StatementKind = r.StatementKind, EvidenceState = r.EvidenceState }, source, now);
                     if (IsNewer(e, order, r.ContentDigest))
                     {
+                        e.FollowUpDate = await FollowUpAsync(e, e.FollowUpDate, r.FollowUpDate, e.StatementKind == r.StatementKind, ct);
                         e.Supplier = r.Supplier; e.Product = r.Product; e.Release = r.Release; e.StatementKind = r.StatementKind; e.TargetRelease = r.TargetRelease;
-                        e.CommittedDate = r.CommittedDate; e.Capability = r.Capability; e.Reference = r.Reference; e.FollowUpDate = r.FollowUpDate;
+                        e.CommittedDate = r.CommittedDate; e.Capability = r.Capability; e.Reference = r.Reference;
                         e.EvidenceState = r.EvidenceState; e.ObservedAt = r.ObservedAt;
                         Current(e, revision, order, observed);
                     }
@@ -172,8 +174,15 @@ public sealed partial class RecordPublisher
                     {
                         // A statement about something else has nothing to do with the record it was tied to before.
                         if (e.SubjectType != r.SubjectType || e.SubjectKey != r.SubjectKey) e.SystemId = e.ServiceId = e.ServiceSegmentId = e.AssetId = null;
+                        var attributes = new SortedDictionary<string, string>(r.Attributes.ToDictionary(k => k.Key, v => v.Value), StringComparer.Ordinal);
+                        if (r.FactKind == FactKinds.SupplierResponse && JsonSerializer.Deserialize<Dictionary<string, string>>(e.AttributesJson, Canonical.Json) is { } was)
+                        {
+                            var again = await FollowUpAsync(e, SupplierFollowUp.Of(was), SupplierFollowUp.Of(attributes), was.GetValueOrDefault("response") == attributes.GetValueOrDefault("response"), ct);
+                            if (again is { } day) attributes[SupplierFollowUp.Attribute] = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                            else if (SupplierFollowUp.Of(attributes) is not null) attributes.Remove(SupplierFollowUp.Attribute);
+                        }
                         e.FactKind = r.FactKind; e.SubjectType = r.SubjectType; e.SubjectKey = r.SubjectKey; e.Product = r.Product; e.Release = r.Release;
-                        e.AttributesJson = JsonSerializer.Serialize(new SortedDictionary<string, string>(r.Attributes.ToDictionary(k => k.Key, v => v.Value), StringComparer.Ordinal), Canonical.Json);
+                        e.AttributesJson = JsonSerializer.Serialize(attributes, Canonical.Json);
                         e.ValidFrom = r.ValidFrom; e.ValidTo = r.ValidTo; e.Reference = r.Reference; e.EvidenceState = r.EvidenceState; e.ObservedAt = r.ObservedAt;
                         Current(e, revision, order, observed);
                     }
@@ -183,6 +192,17 @@ public sealed partial class RecordPublisher
             default:
                 throw new InvalidOperationException("Unknown record kind.");
         }
+    }
+
+    /// <summary>
+    /// When to ask a supplier again, after a newer delivery of the same statement. A person may have changed the date on the page
+    /// Suppliers: that stands while the file still says what it said before, and ends with a new answer or a new date in the file.
+    /// </summary>
+    private async Task<DateOnly?> FollowUpAsync(NativeEntity e, DateOnly? now, DateOnly? inFile, bool sameAnswer, CancellationToken ct)
+    {
+        if (!sameAnswer || now == inFile || e.CurrentRevisionId is not { } last) return inFile;
+        var before = await db.SourceRecordRevisions.AsNoTracking().Where(r => r.Id == last).Select(r => r.ExtractJson).FirstOrDefaultAsync(ct);
+        return before is not null && SupplierFollowUp.Of(Canonical.Deserialize(before)) == inFile ? now : inFile;
     }
 
     /// <summary>Public metadata only. A later source may fill a field an earlier one left unknown; it never blanks one.</summary>

@@ -81,7 +81,10 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                     var findings = await work.FindingsAsync(new FindingFilter(F("status") == "all" ? null : F("status"), Id("serviceId"), F("purpose"), F("result"), F("overdue") is { } o ? o == "true" : null), ct);
                     // No more of them than findings, which are held to the same limit.
                     var items = await work.WorkItemsAsync(null, null, null, ct, [.. findings.Select(f => f.WorkItem?.Id).OfType<Guid>().Distinct()]);
-                    return (ReportBuilders.OwnerActions(findings, items), Limited(("Findings", findings.Count, WorkQueryLimit)));
+                    // Work started from a system has no service, purpose or result to compare, so a filter by one of these leaves it out, and the report says so.
+                    var alone = F("serviceId") is null && F("purpose") is null && F("result") is null
+                        ? await work.WorkWithoutFindingAsync(F("status") == "all" ? null : F("status"), F("overdue") is { } late ? late == "true" : null, ct) : null;
+                    return (ReportBuilders.OwnerActions(findings, items, alone), Limited(("Findings", findings.Count, WorkQueryLimit), ("Work without a finding", alone?.Count ?? 0, WorkQueryLimit)));
                 }
             case ReportKinds.EvidenceRegister:
                 {

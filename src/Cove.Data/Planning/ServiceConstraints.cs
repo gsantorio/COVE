@@ -25,6 +25,14 @@ public sealed record ProductStatement(Guid Id, string Kind, string Product, stri
     public DateOnly? FollowUpDate { get; init; }
 }
 
+/// <summary>When to ask a supplier again, in each form a statement comes in.</summary>
+public static class SupplierFollowUp
+{
+    public const string Attribute = "nextReviewDate";
+    public static DateOnly? Of(IReadOnlyDictionary<string, string> attributes) => ServiceConstraints.Date(attributes.GetValueOrDefault(Attribute));
+    public static DateOnly? Of(NormalizedRecord record) => record switch { SupplierStatementRecord s => s.FollowUpDate, EvidenceFactRecord f => Of(f.Attributes), _ => null };
+}
+
 /// <summary>
 /// Ties what suppliers and owners say about a product to the services that run it. The tie is the exact product and release that
 /// inventory lists on a device of the service's path (client groups included), or a shared upgrade that names the service.
@@ -64,7 +72,7 @@ public static class ServiceConstraints
         if (f.FactKind == FactKinds.SupplierResponse)
             return Supplier(f.Id, f.Product!, f.Release, A("function"), A("supplier"), A("response") ?? "other", A("targetRelease"),
                 Date(A("committedDate")), f.Reference, f.EvidenceState) with
-            { FollowUpDate = Date(A("nextReviewDate")) };
+            { FollowUpDate = SupplierFollowUp.Of(a) };
         int? lead = int.TryParse(A("leadDays"), NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
         var name = f.Release is null ? f.Product! : f.Product + " " + f.Release;
         var needs = new[] { ("needsSupplier", "the supplier"), ("needsEquipment", "new equipment"), ("needsOutage", "an outage") }.Where(n => A(n.Item1) == "true").Select(n => n.Item2).ToList();

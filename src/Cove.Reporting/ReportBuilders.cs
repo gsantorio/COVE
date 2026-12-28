@@ -157,7 +157,7 @@ public static class ReportBuilders
 
     // ---------- Detail registers ----------
 
-    public static IReadOnlyList<ReportSection> OwnerActions(IReadOnlyList<FindingSummaryDto> findings, IReadOnlyList<WorkItemDto> work) =>
+    public static IReadOnlyList<ReportSection> OwnerActions(IReadOnlyList<FindingSummaryDto> findings, IReadOnlyList<WorkItemDto> work, IReadOnlyList<WorkItemDto>? withoutFinding = null) =>
     [
         T("findings", "Findings in priority order", findings.Count == 0 ? "No finding matches the filters." : "Ordering: " + ReportWords.Sentence(findings[0].Priority.Ordering) + ".",
             [new("rank", "Rank", 0.7), new("findingId", "Finding"), new("title", "Title", 3), new("status", "Status"), new("currentResult", "Result"), new("purpose", "Purpose", 1.3), new("policyProfile", "Policy profile"), new("rule", "Rule"), new("fictionalPolicy", "Fictional policy"),
@@ -172,6 +172,10 @@ public static class ReportBuilders
                 new("changeReference", "Change reference", 1.3), new("changeRecordedAt", "Change recorded", 1.3), new("implementer", "Implementer", 1.3), new("verifiedBy", "Verified by", 1.3), new("verifiedAt", "Verified at", 1.3), new("findings", "Findings", 1.5)],
             work.OrderBy(w => w.PublicId, StringComparer.Ordinal).Select(w => new object?[] { w.PublicId, w.Type, w.Title, w.Status, w.AssigneeName ?? w.Assignee, w.DueDate, w.Overdue, w.Blockers, w.ChangeReference, w.ChangeRecordedAt, w.Implementer, w.VerifiedBy, w.VerifiedAt,
                 w.Findings.Select(f => f.PublicId).ToList() })),
+        T("workWithoutFinding", "Work without a finding", withoutFinding is null ? "Not listed: the filters by service, purpose and result compare findings, and this work has none." : "Work that belongs to no finding, most of it started from a system. Earliest due date first.",
+            [new("workItemId", "Work item"), new("system", "Started from", 1.5), new("type", "Type", 1.3), new("title", "Title", 3), new("status", "Status", 1.3), new("assignee", "Assignee", 1.3), new("dueDate", "Due date"), new("overdue", "Overdue"), new("blockers", "Blockers", 2),
+                new("changeReference", "Change reference", 1.3), new("changeRecordedAt", "Change recorded", 1.3), new("implementer", "Implementer", 1.3), new("verifiedBy", "Verified by", 1.3), new("verifiedAt", "Verified at", 1.3), new("createdAt", "Started", 1.3)],
+            (withoutFinding ?? []).Select(w => new object?[] { w.PublicId, w.SystemName, w.Type, w.Title, w.Status, w.AssigneeName ?? w.Assignee, w.DueDate, w.Overdue, w.Blockers, w.ChangeReference, w.ChangeRecordedAt, w.Implementer, w.VerifiedBy, w.VerifiedAt, w.CreatedAt })),
     ];
 
     public static IReadOnlyList<ReportSection> EvidenceRegister(EvidenceRegisterData d)

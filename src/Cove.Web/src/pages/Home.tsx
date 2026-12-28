@@ -54,7 +54,7 @@ import {
   type SystemEndpoint,
   type SystemRow,
 } from '../lib/systems';
-import { NEXT, todoFor } from '../lib/takes';
+import { todoFor } from '../lib/takes';
 import { HARVEST, spanText, threatText } from '../lib/threat';
 
 const DAY_MS = 86_400_000;
@@ -415,10 +415,10 @@ function nextStep(
       : {
           title: (
             <>
-              {NEXT[weak[0].todo]?.verb ?? 'Upgrade'} <Host name={weak[0].address} />
+              {weak[0].next?.verb ?? 'Fix'} <Host name={weak[0].address} />
             </>
           ),
-          text: `${weak[0].why}. ${NEXT[weak[0].todo]?.how ?? 'Update its encryption software or change its settings'}, then scan again.`,
+          text: `${weak[0].why}. ${weak[0].next?.how ?? ''}`,
           to: '/systems',
           filter: { system: weak[0].name },
           action: 'See how to fix it',
@@ -758,6 +758,8 @@ type Fix = {
   /** For the next step, where the address stands beside it. */
   why: string;
   todo: string;
+  /** The next step for one server that is not quantum-safe, by the verdict Systems shows. */
+  next?: { verb: string; how: string };
   days: number;
   addresses: string[];
   of: number;
@@ -803,7 +805,7 @@ const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: n
 });
 
 /** What is wrong with one address, in the words Home and the next step use. `scans`: the reader can start a scan. */
-function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
+function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'next' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
   const state = stateOf(endpoint);
   const again = scans ? 'Scan it again' : 'Have it scanned again';
   const keyExchange =
@@ -812,10 +814,11 @@ function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): 
           what: 'Scans disagree on quantum-safe',
           why: 'Scans disagree about its key exchange',
           todo: again,
+          next: { verb: 'Check', how: 'One finds it quantum-safe and one does not: compare them.' },
         }
       : endpoint.status === 'negative'
-        ? { what: 'Not quantum-safe', why: 'It does not accept quantum-safe key exchange', todo: todoFor(endpoint) }
-        : { what: 'Only an old draft, withdrawn', why: 'It offers only an old draft method', todo: todoFor(endpoint) };
+        ? { what: 'Not quantum-safe', why: 'It does not accept quantum-safe key exchange', ...todoFor(endpoint) }
+        : { what: 'Only an old draft, withdrawn', why: 'It offers only an old draft method', ...todoFor(endpoint) };
   const tested = staleSince(endpoint);
   return [
     ...(state === 'unsafe' ? [{ ...keyExchange, kind: 'unsafe' as const, tone: 'warn' as const, days: 0 }] : []),

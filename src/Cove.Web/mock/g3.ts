@@ -1069,6 +1069,15 @@ export function createG3() {
     switch (resource) {
       case 'suppliers': {
         if (id === 'waiting') return json(waiting(state.west));
+        if (write && child === 'follow-up') {
+          const said = STATEMENTS.find((statement) => statement.id === id);
+          if (!said || !state.west) return missing();
+          const day = text('followUpDate');
+          if (day && day < TODAY) return invalid('invalid_date', 'The follow-up date must be today or later.');
+          if (said.followUpDate !== text('was')) return stale();
+          said.followUpDate = day;
+          return json(waiting(state.west));
+        }
         const wanted = (params.get('search') ?? '').toLowerCase();
         const items = west(STATEMENTS).filter(({ supplier, product }) => `${supplier}\n${product}`.toLowerCase().includes(wanted));
         return json({ items, total: items.length, cut: false });

@@ -519,6 +519,26 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Changes' } } } }
         '422': { $ref: '#/components/responses/Problem' }
+  /events:
+    get:
+      tags: [findings]
+      operationId: listEvents
+      description: "Requires `detail.read` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Also requires the export entitlement (403 `forbidden`). Findings and changes of the site as JSON lines, one `EventLine` in each line, in the order they were recorded, for a SIEM or a data lake that comes and asks; the server sends nothing. Keep `X-Cove-Cursor` and send it as `after` to go on, at once while `X-Cove-More` is `true`. Lines appear two minutes after they were recorded, so that none is missed. A machine account and a pipeline key cannot read this. Audited when it returns lines. 409 `import_running`; 422 `invalid_time`, `invalid_limit`, `invalid_cursor`, `invalid_filter`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { name: since, in: query, description: 'First call only: what was recorded after this time. Everything on record when absent.', schema: { type: string, format: date-time } }
+        - { name: after, in: query, description: 'The `X-Cove-Cursor` of the last answer.', schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 1000 } }
+      responses:
+        '200':
+          description: The lines. No line when nothing is new. The last answer of a pull adds the servers that got worse, beyond `limit`.
+          headers:
+            X-Cove-Cursor: { description: Where to go on., schema: { type: string } }
+            X-Cove-More: { description: '`true` when more lines are ready.', schema: { type: string, enum: ['true', 'false'] } }
+          content: { application/x-ndjson: { schema: { $ref: '#/components/schemas/EventLine' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /traffic-groups:
     get:
       tags: [observations]
@@ -836,6 +856,21 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/SuppliersWaiting' } } } }
         '403': { $ref: '#/components/responses/Problem' }
+  /suppliers/{id}/follow-up:
+    put:
+      tags: [inventory]
+      operationId: setSupplierFollowUp
+      description: "Requires `plan.write` and `detail.read` (analyst, serviceOwner, dataSteward). Sets or takes away the day to ask a supplier again; `id` is the statement in `/suppliers` or `/suppliers/waiting`. The date is this site's plan, not part of what the supplier said. It stands when the same statement is delivered again, until the file brings another answer or another date. Audited with the old and the new date. 404; 409 `stale_version`; 422 `invalid_date`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FollowUpChange' } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/SuppliersWaiting' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /crypto-uses:
     get:
       tags: [inventory]
@@ -875,7 +910,7 @@ paths:
         - { $ref: '#/components/parameters/Site' }
         - { name: status, in: query, schema: { type: string, enum: [active, open, assigned, inProgress, awaitingVerification, verifiedClosed], description: active is everything not verified closed. } }
         - { name: serviceId, in: query, schema: { type: string, format: uuid } }
-        - { name: purpose, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection] } }
+        - { name: purpose, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection, sshHostKeys, sshCiphers, sshMacs] } }
         - { name: result, in: query, schema: { $ref: '#/components/schemas/AssessmentResult' } }
         - { name: overdue, in: query, schema: { type: boolean } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
@@ -4202,6 +4237,37 @@ components:
         total: { type: integer }
         withoutService: { type: integer, description: "Statements that would hold work up, about products that no service on record uses. They are not in `items`." }
         purchaseClause: { type: string, description: "A starting point for a purchase clause, the same for every site. Not legal advice." }
+    EventLine:
+      type: object
+      description: "One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed."
+      required: [schema, id, at, site, type, event, recordId, name, detail, findingId, status, previousStatus, currentResult, purpose, policy, rule, service, pathStep, clientGroup, by]
+      properties:
+        schema: { type: string, enum: [cove.event/1] }
+        id: { type: string, description: "The same when a line is read twice." }
+        at: { type: string, format: date-time }
+        site: { type: string }
+        type: { type: string, enum: [finding, change] }
+        event: { type: string, description: "What the history of a finding calls it, such as `detected`, `statusChanged`, `verified` or `reopened`; for a change `systemFirstSeen`, `serverAddressFirstSeen`, `certificateFirstSeen` or `serverGotWorse`." }
+        recordId: { type: string, format: uuid }
+        name: { type: string }
+        detail: { type: [string, 'null'] }
+        findingId: { type: [string, 'null'] }
+        status: { type: [string, 'null'], description: "The status the event led to." }
+        previousStatus: { type: [string, 'null'] }
+        currentResult: { type: [string, 'null'], description: "The result of the finding when the line was read, not when the event happened." }
+        purpose: { type: [string, 'null'] }
+        policy: { type: [string, 'null'] }
+        rule: { type: [string, 'null'] }
+        service: { type: [string, 'null'] }
+        pathStep: { type: [string, 'null'] }
+        clientGroup: { type: [string, 'null'] }
+        by: { type: [string, 'null'], description: "The account or program that caused the event." }
+    FollowUpChange:
+      type: object
+      required: [followUpDate, was]
+      properties:
+        followUpDate: { type: [string, 'null'], format: date, description: "Today or later. Null takes the date away." }
+        was: { type: [string, 'null'], format: date, description: "The date you read. 409 when it is another one by now." }
     SupplierWait:
       type: object
       required: [supplier, latestDate, products, request]
@@ -4606,10 +4672,10 @@ components:
         family: { type: string }
         purpose:
           type: string
-          enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection]
-          description: "What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher. A value COVE does not hold is not known: never a pass, never a failure."
+          enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, protocolVersion, dataProtection, sshHostKeys, sshCiphers, sshMacs]
+          description: "What the rule judges: keyEstablishment, the selected key exchange; handshakeAuthentication, the handshake signature; certificateSubjectKey, the key in a certificate; issuerSignature, the signature on a certificate; protocolVersion, the TLS version; dataProtection, the negotiated cipher; sshHostKeys, sshCiphers and sshMacs, everything an SSH server offers there. A value COVE does not hold is not known: never a pass, never a failure."
         scope: { $ref: '#/components/schemas/RuleScope' }
-        acceptedAlgorithms: { type: array, items: { type: string }, description: "At least one for keyEstablishment and handshakeAuthentication. For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion." }
+        acceptedAlgorithms: { type: array, items: { type: string }, description: "At least one for keyEstablishment, handshakeAuthentication and the three SSH purposes, which compare names (the part from an @ on does not count). For certificates an exact algorithm (ML-DSA-87), a family (RSA) or a smallest key (RSA-3072); may be empty with noClassicalAfter. For dataProtection a cipher (AES-256-GCM, AES-256); may be empty with minimumStrengthBits. Always empty for protocolVersion." }
         noClassicalAfter: { type: string, format: date, description: "Certificates only: one that is still valid after this day must not use a classical algorithm here." }
         minimumVersion: { type: string, enum: [TLS 1.0, TLS 1.1, TLS 1.2, TLS 1.3], description: "protocolVersion only, and needed there: the oldest TLS version allowed." }
         minimumStrengthBits: { type: integer, enum: [128, 192, 256], description: "dataProtection only: the smallest strength of the negotiated cipher." }

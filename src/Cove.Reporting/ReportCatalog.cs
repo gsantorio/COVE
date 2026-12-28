@@ -68,7 +68,7 @@ public static class ReportCatalog
     [
         new(ReportKinds.ExecutiveReadiness, "Executive readiness", "One front page for leaders: how many servers accept quantum-safe key exchange, certificates, biggest risks, cost, finish dates and what is not known. The figures behind it follow.", Summary, ReportAudience.Aggregate),
         new(ReportKinds.BaselineComparison, "Baseline comparison", "Two dated snapshots compared: what is seen now and was not before, changed policies, and connections that behave differently.", Summary, ReportAudience.Aggregate),
-        new(ReportKinds.OwnerActions, "Owner action list", "Findings in priority order with owner, corrective work, due dates and reasons for review.", Tabular, ReportAudience.Detail),
+        new(ReportKinds.OwnerActions, "Owner action list", "Findings in priority order with owner, corrective work, due dates and reasons for review. Work without a finding follows.", Tabular, ReportAudience.Detail),
         new(ReportKinds.EvidenceRegister, "Technical evidence register", "Every connection in the window with its evidence ID, and the scan results of each server address, untested ones included.", Tabular, ReportAudience.Detail),
         new(ReportKinds.Certificates, "Certificate usage and expiry", "Every known certificate: its key and signature, when it ends and where it was seen in use.", Tabular, ReportAudience.Detail),
         new(ReportKinds.Suppliers, "Supplier response tracker", "Release-specific supplier statements, commitments and follow-up dates.", Tabular, ReportAudience.Detail),
