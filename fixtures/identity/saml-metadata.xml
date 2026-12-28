@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<md:EntitiesDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:alg="urn:oasis:names:tc:SAML:metadata:algsupport">
+  <md:EntityDescriptor entityID="https://login.example.test/saml">
+    <md:Extensions>
+      <alg:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+      <alg:SigningMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>
+      <alg:SigningMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+    </md:Extensions>
+    <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+      <md:KeyDescriptor use="signing">
+        <ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIIDMTCCAZmgAwIBAgICEAEwDQYJKoZIhvcNAQELBQAwPzEfMB0GA1UECgwWU3ludGhldGljIGV4YW1wbGUgb25seTEcMBoGA1UEAwwTU3ludGhldGljIEJ1bmRsZSBDQTAeFw0yNjEyMjQwMzQ4MDJaFw0yOTAzMjgwMzQ4MDJaMD8xHzAdBgNVBAoMFlN5bnRoZXRpYyBleGFtcGxlIG9ubHkxHDAaBgNVBAMME2J1bmRsZS5leGFtcGxlLnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATo7t4vAna9g0mjz8Ef4zODmbjzfeNSQoKY18K+/yNL3eM5LqgQZIvI3CTlRL5M7ek4UIopUaJk6q85aeM35VpIo4GBMH8wPQYDVR0RBDYwNIITYnVuZGxlLmV4YW1wbGUudGVzdIIXd3d3LmJ1bmRsZS5leGFtcGxlLnRlc3SHBMAAAiwwHQYDVR0OBBYEFJJiwl8PlVnvVGIS65BBdEPVjwEeMB8GA1UdIwQYMBaAFCsoxqTONXJwZZJ0++CGCvk7gV43MA0GCSqGSIb3DQEBCwUAA4IBgQANdGiy+H5FGbYG3uBWufYQLnGwrnCsI8lXyqUwG5hQ5TkDn3cbBPU7WowtNc/GAhbwszeSHkg3+rM+jcF8TQxBJOFY9H7qO+3BLOIIJYOj7/So/kwJUsCx4lACujuzyP+DGD+9765qxFOP1+1VDrD5f05sIhnj4wQksUcg7xg8Vs+PSzC6kMuXW8r4pBOW8EbEO9O4DZFAgrzPO/3Oehb0wmHl9dTFGO0SzEZ+pY8Qxk9nulhFdNSz9ZGo0BJTS3c5JklBt3cW5j8XkeqZlUBsNub+MbO0hp2ZKhHCJp4mUepaq554+KdP1XceoIK3GDJrCsf4FtV2Y81OxJfyYjioTQ4HbMa+trITJC/Eg+ALkm7Hx/lDLs51/4DRIFSqEtBThczC61sh3THCDRTV9pZO1qoJBLHu45UBk1L+426eQPnCmM9dyWtyNbxSzABoQ5mgZr1mhC7GrTa5k0jIGFcD98zHqtT9kcrEVEexuu6REdmgBclCvWVvzookE1RlYvA=</ds:X509Certificate></ds:X509Data></ds:KeyInfo>
+      </md:KeyDescriptor>
+      <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://login.example.test/saml/sso"/>
+    </md:IDPSSODescriptor>
+  </md:EntityDescriptor>
+  <md:EntityDescriptor entityID="https://payroll.example.test/saml">
+    <md:SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+      <md:KeyDescriptor use="encryption">
+        <ds:KeyInfo><ds:KeyName>payroll-encryption</ds:KeyName><ds:KeyValue><ds:RSAKeyValue><ds:Modulus>3nEOJ/rDBlH0rzw6gHrNH8DlXkFX4X1tKF9+Y2BHBkRmlv14GNnTWKoD8x5au369NTh4n5sHt3MVHQrb8pZOxMRx2P7Od7lgkHIsZii+2FIruBq1g1ekLdTdm1kzCrV/biLLxx+0U404KeQMyD0k3dInW0lUo+dhlN2VINWtJkkAzIKxwIbV2jybxDZUJfETQ+qTvM4JZePgvQHfNRiaOmz6uAFHGveT0EKcTRhcwVQJnzSQyzkNVCMd2zg1wM3U1u2SAtkxLZXKhOk+Rx61z93jFKGPUZYqMuavU/mMdciiQypIpjGxqQp7PdDmNMj2ex/VRfWaDaBI0oulMlnHJJ53Cbekzkvmcc7tybtTHbwqowTbBiYFG+mQpzVErMyglYFaCC0UQSDrUaoNj2e7mz/zosJHcWTio+k3B4PY9qbbAi3P98WZYGlXcX9Kdyfv86xlSp0zH6UEK/S72ZWIbjSTTL873m/roUHihdaisHP009hK1V5gnmPhpAlsSCi9</ds:Modulus><ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue></ds:KeyInfo>
+        <md:EncryptionMethod Algorithm="http://www.w3.org/2009/xmlenc11#aes256-gcm"/>
+        <md:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p"/>
+      </md:KeyDescriptor>
+      <md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://payroll.example.test/saml/acs" index="0"/>
+    </md:SPSSODescriptor>
+  </md:EntityDescriptor>
+</md:EntitiesDescriptor>

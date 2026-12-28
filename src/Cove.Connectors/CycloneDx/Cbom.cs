@@ -22,6 +22,8 @@ public static class CbomOrigin
     public const string Observed = "observed";
     public const string Code = "code";
     public const string Supplier = "supplier";
+    /// <summary>Read from a sign-in or domain file that is about the system.</summary>
+    public const string Identity = "identity";
 }
 
 /// <summary>What an asset is. <see cref="Key"/> is related-crypto-material in CycloneDX.</summary>
@@ -84,8 +86,8 @@ public static partial class Cbom
     public static string? Use(string? function) => function switch
     {
         CryptoFunction.KeyEstablishment => CodeFunction.KeyExchange,
-        CryptoFunction.HandshakeAuthentication or CryptoFunction.IssuerSignature => CodeFunction.Signature,
-        CryptoFunction.DataProtection => CodeFunction.Encryption,
+        CryptoFunction.HandshakeAuthentication or CryptoFunction.IssuerSignature or CryptoFunction.IdentitySignature => CodeFunction.Signature,
+        CryptoFunction.DataProtection or CryptoFunction.IdentityEncryption => CodeFunction.Encryption,
         _ => function,
     };
 

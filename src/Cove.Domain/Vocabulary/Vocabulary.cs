@@ -58,6 +58,13 @@ public static class CryptoFunction
     public static readonly IReadOnlyList<string> All = [KeyEstablishment, HandshakeAuthentication, CertificateSubjectKey, IssuerSignature, DataProtection, Hash];
     /// <summary>Not a cryptographic function, so it is not in <see cref="All"/>. Scanner inventories and policy rules speak of it by this name.</summary>
     public const string ProtocolVersion = "protocolVersion";
+    /// <summary>
+    /// What signs sign-in tokens, SAML messages and DNS zones. Not in <see cref="All"/>: no scanner reports it and no rule judges it, and it
+    /// never counts for the key exchange of a system.
+    /// </summary>
+    public const string IdentitySignature = "identitySignature";
+    /// <summary>What encrypts sign-in tokens and SAML messages. Apart from <see cref="KeyEstablishment"/>, which is about connections.</summary>
+    public const string IdentityEncryption = "identityEncryption";
 }
 
 /// <summary>

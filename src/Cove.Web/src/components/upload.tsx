@@ -5,6 +5,7 @@ import { siteHeader } from '../api/queries';
 import { applicationOf } from './applications';
 import { CsvFields, csvManifest, takesCsv } from './csvOptions';
 import { Refusal } from './forms';
+import { IdentityFields, identityManifest, isIdentity } from './identityOptions';
 import { ImportProgress } from './ImportProgress';
 import { ActionButton, Notice } from './ui';
 
@@ -38,8 +39,8 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
   const picker = useRef<HTMLInputElement>(null);
   const source = sources.find((candidate) => candidate.code === code) ?? sources[0];
 
-  const preview = useSiteMutation(({ chosen, csv }: { chosen: File; csv?: Partial<S['FileManifest']> }, site) => {
-    const manifest: S['FileManifest'] = { sourceCode: source?.code ?? '', fileName: chosen.name, ...csv };
+  const preview = useSiteMutation(({ chosen, more }: { chosen: File; more?: Partial<S['FileManifest']> }, site) => {
+    const manifest: S['FileManifest'] = { sourceCode: source?.code ?? '', fileName: chosen.name, ...more };
     return unwrap(
       api.POST('/imports/preview', {
         params: { header: siteHeader(site) },
@@ -90,13 +91,18 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
             setProblem('Choose a file first');
             return;
           }
-          const csv = csvFile ? csvManifest(source.adapterKind, new FormData(event.currentTarget)) : undefined;
-          if (typeof csv === 'string') {
-            setProblem(csv);
+          const entered = new FormData(event.currentTarget);
+          const more = csvFile
+            ? csvManifest(source.adapterKind, entered)
+            : isIdentity(source.adapterKind)
+              ? identityManifest(entered, file)
+              : undefined;
+          if (typeof more === 'string') {
+            setProblem(more);
             return;
           }
           setProblem(undefined);
-          preview.mutate({ chosen: file, csv });
+          preview.mutate({ chosen: file, more });
         }}
       >
         <p className="text-muted">
@@ -144,6 +150,7 @@ export function UploadFile({ sources }: { sources: S['Connector'][] }) {
           </ActionButton>
         </div>
         {csvFile && source && <CsvFields key={source.adapterKind} adapterKind={source.adapterKind} />}
+        {source && isIdentity(source.adapterKind) && <IdentityFields />}
         {problem && (
           <p role="alert" className="text-bad">
             {problem}

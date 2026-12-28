@@ -18,6 +18,7 @@ import { Card } from '../components/charts';
 import { ROLES } from '../components/data';
 import { ConfirmButton, Form, Refusal, TextField, UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
+import { IdentitySignatures } from '../components/identitySignatures';
 import { RenewalsAhead } from '../components/renewalsAhead';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can, eitherRole, rolesWith } from '../lib/access';
@@ -658,6 +659,7 @@ export function Certificates() {
           {alerts.data && <Alerts alerts={alerts.data.items} sentOut={alerts.data.sentOut} />}
         </div>
       )}
+      <IdentitySignatures />
     </>
   );
 }

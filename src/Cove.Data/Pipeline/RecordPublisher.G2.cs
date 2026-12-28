@@ -164,7 +164,7 @@ public sealed partial class RecordPublisher
             case EvidenceFactRecord r:
                 {
                     // The contract is enforced here as well as in the adapters: an unknown kind or attribute never reaches a table.
-                    if (!FactKinds.IsKnown(r.FactKind) || !FactSubjects.All.Contains(r.SubjectType) || r.Attributes.Keys.Any(k => !FactKinds.Attributes[r.FactKind].Contains(k) || FactKinds.LooksSecret(k)))
+                    if (FactKinds.Permitted(r.FactKind) is not { } permitted || !(FactSubjects.All.Contains(r.SubjectType) || r.SubjectType == FactSubjects.Identity) || r.Attributes.Keys.Any(k => !permitted.Contains(k) || FactKinds.LooksSecret(k)))
                         throw new InvalidOperationException("Fact kind, subject type or attribute is not in the contract.");
                     var e = await FindNativeAsync(db.EvidenceFacts, source, r.NativeKey, ct)
                         ?? Start(db.EvidenceFacts, new EvidenceFact { NativeKey = r.NativeKey, FactKind = r.FactKind, SubjectType = r.SubjectType, SubjectKey = r.SubjectKey, AttributesJson = "{}", EvidenceState = r.EvidenceState }, source, now);

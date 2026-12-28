@@ -11,6 +11,7 @@ import { Identity } from '../components/identity';
 import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
 import { RemoveDiscovered } from '../components/discovered';
+import { IdentitySignatures } from '../components/identitySignatures';
 import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { can } from '../lib/access';
 import { NONE, releaseLabel } from '../lib/format';
@@ -159,6 +160,8 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
           </ul>
         )}
       </section>
+
+      <IdentitySignatures systemId={data.id} />
     </>
   );
 }

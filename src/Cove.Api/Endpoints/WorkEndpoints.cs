@@ -143,6 +143,13 @@ public static class WorkEndpoints
                 s, ct)));
         }).Require(Permissions.ReadDetail);
 
+        api.MapGet("/identity-signatures", async (HttpContext http, IdentityQueries q, TimeProvider clock, CancellationToken ct) =>
+        {
+            var w = Common.Window(http, clock);
+            if (w.Error is not null) return w.Error;
+            return !Common.TryId(http, "serviceId", out var s, out var refused) ? refused! : Results.Ok(await q.ListAsync(w.Value!.AsOf, s, ct));
+        }).Require(Permissions.ReadDetail);
+
         // ---------- Findings and work ----------
         api.MapGet("/findings", async (HttpContext http, WorkQueries q, WorkflowService work, GoalQueries goals, CancellationToken ct) =>
         {

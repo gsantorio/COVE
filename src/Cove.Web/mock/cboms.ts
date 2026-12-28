@@ -291,7 +291,7 @@ export function createCboms() {
       asOf: row.asOf,
       complete: true,
       mayExport: user.export ?? false,
-      origins: (['observed', 'code', 'supplier'] as const).filter((origin) =>
+      origins: (['observed', 'code', 'supplier', 'identity'] as const).filter((origin) =>
         row.assets.some((item) => item.origin === origin),
       ),
     });
