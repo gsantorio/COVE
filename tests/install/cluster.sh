@@ -206,8 +206,8 @@ JOIN_CODE_FILE=$4"
   update_b; [ "$RC" != 0 ] && grep -q "Update the first machine" <<<"$OUT" && ok "a newer package on B stops and says so" || bad "newer package: $RC $(tail -2 <<<"$OUT")"
   same "and B still answers" 200 "$(ready_at "$B")"
   at "$B" cp /root/m.sql /srv/cove/migrations/cove-idempotent.sql
-  update_b; same "the same package runs again on B" 0 "$RC"; same "and keeps its settings" "" "$(at "$B" sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -v '#' || true)"
-  RC=0; OUT="$(where /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?; same "and on A" 0 "$RC"; same "which keeps its settings too" "" "$(where sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -v '#' || true)"
+  update_b; same "the same package runs again on B" 0 "$RC"; same "and keeps its settings" "0 changes" "$(at "$B" sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -vc '#' || true) changes"
+  RC=0; OUT="$(where /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?; same "and on A" 0 "$RC"; same "which keeps its settings too" "0 changes" "$(where sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -vc '#' || true) changes"
   becomes "B is ready after that" 60 200 ready_at "$B"
 
   echo "== backup and restore on the first machine"
