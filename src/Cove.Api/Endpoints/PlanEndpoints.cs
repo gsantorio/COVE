@@ -60,6 +60,7 @@ public static class PlanEndpoints
             var installed = await q.InstalledSoftwareAsync(Id(http, "serviceId"), ct);
             return Results.Ok(new WorkEndpoints.ListDto<InstalledSoftwareDto>(installed, installed.Count, installed.Count >= PlanningQueries.MaxFacts));
         }).Require(Permissions.ReadDetail);
+        api.MapGet("/tunnels", async (Cove.Data.Queries.TunnelQueries q, CancellationToken ct) => Results.Ok(await q.ListAsync(ct))).Require(Permissions.ReadDetail);
         api.MapGet("/build-dependencies", async (PlanningQueries q, CancellationToken ct) =>
         {
             var built = await q.BuildDependenciesAsync(ct);

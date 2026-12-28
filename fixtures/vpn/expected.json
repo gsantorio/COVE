@@ -1,0 +1,43 @@
+{
+  "west/swanctl.txt": {
+    "accepted": 10,
+    "rejected": []
+  },
+  "west/swanctl-later.txt": {
+    "accepted": 1,
+    "rejected": []
+  },
+  "malformed/no-heading.txt": {
+    "documentError": "unsupported_schema"
+  },
+  "malformed/local-time.txt": {
+    "documentError": "invalid_value"
+  },
+  "malformed/raw.txt": {
+    "documentError": "unsupported_schema"
+  },
+  "malformed/starts-in-the-middle.txt": {
+    "documentError": "malformed_document"
+  },
+  "malformed/session-key.txt": {
+    "documentError": "prohibited_content"
+  },
+  "malformed/kernel-key.txt": {
+    "documentError": "prohibited_content"
+  },
+  "malformed/secrets-file.txt": {
+    "documentError": "prohibited_content"
+  },
+  "malformed/ipsec-secrets.txt": {
+    "documentError": "prohibited_content"
+  },
+  "malformed/rows.txt": {
+    "accepted": 1,
+    "rejected": [
+      "invalid_value",
+      "malformed_row",
+      "malformed_row",
+      "missing_field"
+    ]
+  }
+}

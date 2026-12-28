@@ -2263,6 +2263,16 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/InstalledSoftware' } }, total: { type: integer }, cut: { type: boolean, description: 'True when more software is on record than was read, so the list and the total are incomplete.' } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
+  /tunnels:
+    get:
+      tags: [facts]
+      operationId: listTunnels
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). VPN tunnels with a verdict for each. What a gateway has in use, what it is configured for and what a person stated are separate items and are never merged. Tunnels are in no other count."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/TunnelList' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
   /build-dependencies:
     get:
       tags: [facts]
@@ -5058,7 +5068,7 @@ components:
         sha256: { type: [string, 'null'] }
         rowCount: { type: [integer, 'null'] }
         failureCode: { type: [string, 'null'] }
-    FactKind: { type: string, enum: [designation, softwareInstall, buildDependency, storageProtection, signingTrust, dataLifetime, changePath, productLifecycle, supplierResponse, segmentResponsibility, moduleValidation, pilotResult, trainingRequirement, trainingAttendance, roleAssignment] }
+    FactKind: { type: string, enum: [designation, softwareInstall, buildDependency, storageProtection, signingTrust, dataLifetime, changePath, productLifecycle, supplierResponse, segmentResponsibility, moduleValidation, pilotResult, trainingRequirement, trainingAttendance, roleAssignment, vpnTunnel] }
     FactSubjectType: { type: string, enum: [system, service, serviceSegment, asset, product, certificate, person, role] }
     FactKindInfo:
       type: object
@@ -5221,6 +5231,44 @@ components:
         lastInventoryAt: { type: [string, 'null'] }
         evidenceState: { $ref: '#/components/schemas/EvidenceState' }
         runtimeUse: { type: string, enum: [notEstablished], description: "An inventory never shows use at run time." }
+    TunnelList:
+      type: object
+      required: [items, total, earlier, cut]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Tunnel' } }
+        total: { type: integer }
+        earlier: { type: integer, description: "Tunnels that only an older list of the same gateway names. They are not in the items." }
+        cut: { type: boolean, description: "True when more tunnels are on record than were read, so the list and both numbers are incomplete." }
+    Tunnel:
+      type: object
+      required: [factId, name, subjectType, subject, systemId, systemName, localGateway, remoteGateway, ikeVersion, keyExchange, additionalKeyExchanges, keyExchangeState, keyExchangeReason, postQuantumPresharedKey, usesPresharedKey, authentication, authenticationState, authenticationReason, encryption, integrity, lifetimeSeconds, weak, evidenceState, observedAt, source, unresolvedReason]
+      properties:
+        factId: { type: string, format: uuid }
+        name: { type: string }
+        subjectType: { $ref: '#/components/schemas/FactSubjectType' }
+        subject: { type: string, description: "The gateway, system or service, as the source names it." }
+        systemId: { type: [string, 'null'], format: uuid }
+        systemName: { type: [string, 'null'] }
+        localGateway: { type: [string, 'null'] }
+        remoteGateway: { type: [string, 'null'] }
+        ikeVersion: { type: [string, 'null'] }
+        keyExchange: { type: array, items: { type: string }, description: "The choices for the first key exchange. Any one of them may be used." }
+        additionalKeyExchanges: { type: array, items: { type: string }, description: "Exchanges made on top (RFC 9370). All of them go into the key." }
+        keyExchangeState: { type: string, enum: [quantumSafe, notQuantumSafe, unknown], description: "A post-quantum preshared key never changes this." }
+        keyExchangeReason: { type: [string, 'null'] }
+        postQuantumPresharedKey: { type: [string, 'null'], enum: ['yes', optional, 'no', null], description: "Whether a post-quantum preshared key is mixed in (RFC 8784). optional: the tunnel can come up without it. Never the key." }
+        usesPresharedKey: { type: [boolean, 'null'] }
+        authentication: { type: [string, 'null'] }
+        authenticationState: { type: string, enum: [quantumSafe, notQuantumSafe, sharedKey, unknown] }
+        authenticationReason: { type: [string, 'null'] }
+        encryption: { type: [string, 'null'] }
+        integrity: { type: [string, 'null'] }
+        lifetimeSeconds: { type: [integer, 'null'] }
+        weak: { type: array, items: { type: string }, description: "What is a problem today, before any quantum computer." }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        observedAt: { type: [string, 'null'], format: date-time }
+        source: { type: string }
+        unresolvedReason: { type: [string, 'null'] }
     BuildDependency:
       type: object
       required: [factId, product, release, artifactDigest, dependencyName, dependencyVersion, dependencyDigest, dependencyType, deployedOn, assets, unmatchedReason]

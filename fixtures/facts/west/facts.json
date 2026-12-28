@@ -548,6 +548,61 @@
       }
     },
     {
+      "kind": "vpnTunnel",
+      "subjectType": "asset",
+      "subjectKey": "gw-payroll-01",
+      "reference": "NET-EX-011",
+      "evidenceState": "declared",
+      "attributes": {
+        "tunnelName": "Branch office east",
+        "localGateway": "192.0.2.10",
+        "remoteGateway": "198.51.100.20",
+        "ikeVersion": "2",
+        "keyExchange": "group19",
+        "additionalKeyExchanges": "ML-KEM-768",
+        "authentication": "rsa",
+        "encryption": "AES-256-GCM",
+        "integrity": "HMAC-SHA2-384",
+        "usesPresharedKey": "no",
+        "postQuantumPresharedKey": "no",
+        "lifetimeSeconds": "14400"
+      }
+    },
+    {
+      "kind": "vpnTunnel",
+      "subjectType": "asset",
+      "subjectKey": "gw-payroll-01",
+      "reference": "NET-EX-012",
+      "evidenceState": "declared",
+      "attributes": {
+        "tunnelName": "Bank connection",
+        "localGateway": "192.0.2.10",
+        "remoteGateway": "203.0.113.40",
+        "ikeVersion": "2",
+        "keyExchange": "group20",
+        "authentication": "ecdsa",
+        "encryption": "AES-256-GCM",
+        "integrity": "HMAC-SHA2-384",
+        "usesPresharedKey": "no",
+        "postQuantumPresharedKey": "yes",
+        "lifetimeSeconds": "28800"
+      }
+    },
+    {
+      "kind": "vpnTunnel",
+      "subjectType": "system",
+      "subjectKey": "Payroll",
+      "evidenceState": "declared",
+      "attributes": {
+        "tunnelName": "Backup site",
+        "remoteGateway": "backup.example.test",
+        "ikeVersion": "1",
+        "keyExchange": "group14; group5",
+        "authentication": "presharedKey",
+        "usesPresharedKey": "yes"
+      }
+    },
+    {
       "kind": "trainingAttendance",
       "subjectType": "person",
       "subjectKey": "demo:owner.west",

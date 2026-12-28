@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,tunnelName,localGateway,remoteGateway,ikeVersion,keyExchange,additionalKeyExchanges,authentication,encryption,integrity,usesPresharedKey,postQuantumPresharedKey,lifetimeSeconds,psk
+vpnTunnel,,asset,gw-payroll-01,,,,,,declared,Backup site,,,,group14,,,,,,,,PLANTED-PLANTED-09

@@ -1,0 +1,2 @@
+# cove.swanctl/1 gateway=gw-payroll-01 taken=2026-12-01T18:00:00Z
+list-sa event {branch-east {uniqueid=2 version=2 state=ESTABLISHED}}

@@ -934,6 +934,57 @@ function planDocument(state: State, site: MockSite): S['PlanDocument'] {
   };
 }
 
+/** What the server makes of the tunnels in the owner's file. */
+const JUDGED: Record<string, Pick<S['Tunnel'], 'keyExchangeState' | 'authenticationState' | 'weak'>> = {
+  'Branch office east': { keyExchangeState: 'quantumSafe', authenticationState: 'notQuantumSafe', weak: [] },
+  'Bank connection': { keyExchangeState: 'notQuantumSafe', authenticationState: 'notQuantumSafe', weak: [] },
+  'Backup site': {
+    keyExchangeState: 'notQuantumSafe',
+    authenticationState: 'sharedKey',
+    weak: [
+      'This Diffie-Hellman group is smaller than 2048 bits. NIST does not allow it (SP 800-131A).',
+      'IKE version 1 is out of date (RFC 9395).',
+    ],
+  },
+};
+const names = (text: string | undefined) => text?.split(/[;,]/).map((name) => name.trim()) ?? [];
+
+function tunnels(): S['Tunnel'][] {
+  return ofKind('vpnTunnel').map(({ id, subjectType, subjectKey, attributes, evidenceState, observedAt, unresolvedReason }) => {
+    const name = attributes.tunnelName ?? subjectKey;
+    const uses = attributes.usesPresharedKey;
+    return {
+      factId: id,
+      name,
+      subjectType,
+      subject: subjectKey,
+      systemId: systemId('Payroll'),
+      systemName: 'Payroll',
+      localGateway: attributes.localGateway ?? null,
+      remoteGateway: attributes.remoteGateway ?? null,
+      ikeVersion: attributes.ikeVersion ?? null,
+      keyExchange: names(attributes.keyExchange),
+      additionalKeyExchanges: names(attributes.additionalKeyExchanges),
+      keyExchangeState: 'unknown',
+      keyExchangeReason: null,
+      postQuantumPresharedKey: (attributes.postQuantumPresharedKey as S['Tunnel']['postQuantumPresharedKey']) ?? null,
+      usesPresharedKey: uses ? uses === 'yes' : null,
+      authentication: attributes.authentication ?? null,
+      authenticationState: 'unknown',
+      authenticationReason: null,
+      encryption: attributes.encryption ?? null,
+      integrity: attributes.integrity ?? null,
+      lifetimeSeconds: attributes.lifetimeSeconds ? Number(attributes.lifetimeSeconds) : null,
+      weak: [],
+      evidenceState,
+      observedAt,
+      source: 'Owner templates',
+      unresolvedReason,
+      ...JUDGED[name],
+    };
+  });
+}
+
 // --- requests -----------------------------------------------------------------------------------
 
 const READS: Record<string, Permission> = {
@@ -945,6 +996,7 @@ const READS: Record<string, Permission> = {
   'threat-date': 'plan.read',
   'installed-software': 'detail.read',
   'build-dependencies': 'detail.read',
+  tunnels: 'detail.read',
   responsibilities: 'detail.read',
   obligations: 'plan.read',
   milestones: 'plan.read',
@@ -1073,6 +1125,10 @@ export function createG3() {
       }
       case 'installed-software':
         return list(west(installed(site, params.get('serviceId'))));
+      case 'tunnels': {
+        const items = west(tunnels());
+        return json({ items, total: items.length, earlier: 0, cut: false } satisfies S['TunnelList']);
+      }
       case 'build-dependencies':
         return list(west(buildDependencies()));
 

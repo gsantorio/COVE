@@ -308,7 +308,7 @@ describe('dependencies', () => {
 
   it('lists every statement by kind, and the unresolved ones with the reason', async () => {
     const { user, url } = renderApp('/dependencies/facts');
-    expect(await screen.findByText('38 statements')).toBeVisible();
+    expect(await screen.findByText('41 statements')).toBeVisible();
     await user.selectOptions(screen.getByLabelText('Tied to inventory'), 'true');
     expect(url().params.get('unresolved')).toBe('true');
     expect(await screen.findByText('1 statement')).toBeVisible();

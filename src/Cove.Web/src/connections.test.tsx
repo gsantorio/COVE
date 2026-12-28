@@ -475,7 +475,7 @@ describe('the rest of the page', () => {
     const door = await screen.findByText('Not covered yet');
     expect(door.closest('summary')).toHaveTextContent(`${NOT_COVERED.flatMap(({ items }) => items).length} things no connection can see`);
     await user.click(door);
-    expect(screen.getByText('VPN and IPsec, SSL VPN and SD-WAN')).toBeVisible();
+    expect(screen.getByText('VPN gateways other than strongSwan, SSL VPN and SD-WAN')).toBeVisible();
     const today = NOT_COVERED.flatMap(({ items }) => items.flatMap((item) => item.today ?? []));
     const named = today.flatMap((text) => [...text.matchAll(/Owner template (\w+)/g)].map(([, kind]) => kind));
     expect(named.length).toBeGreaterThan(0);

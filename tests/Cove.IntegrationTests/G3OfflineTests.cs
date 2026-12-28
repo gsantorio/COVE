@@ -29,7 +29,7 @@ public sealed class G3OfflineTests(CoveFixture fx)
             Site = "west",
             Origin = new PackageOrigin { SourceCode = source, Label = "West disconnected enclave (synthetic)" },
             Destination = new PackageDestination { Instance = instance, Site = destinationSite },
-            Files = [new PackageInput { Name = "facts.json", AdapterKind = "cove.facts", RecordCount = 38, Open = () => File.OpenRead(path) }],
+            Files = [new PackageInput { Name = "facts.json", AdapterKind = "cove.facts", RecordCount = 41, Open = () => File.OpenRead(path) }],
         }, output);
         return output.ToArray();
     }
@@ -83,7 +83,7 @@ public sealed class G3OfflineTests(CoveFixture fx)
         // The file went through the ordinary pipeline, with the signed hash and count as expectations.
         Assert.Equal("succeeded", await ops.WaitAsync("west", import.GetProperty("importId").GetString()!));
         var run = await ops.GetAsync("west", "/api/v1/imports/" + import.GetProperty("importId").GetString());
-        Assert.Equal(38, run.GetProperty("counts").GetProperty("accepted").GetInt32() + run.GetProperty("counts").GetProperty("duplicate").GetInt32());
+        Assert.Equal(41, run.GetProperty("counts").GetProperty("accepted").GetInt32() + run.GetProperty("counts").GetProperty("duplicate").GetInt32());
         Assert.Equal(0, StagedEntries());
 
         // The same package again is a replay, from any replica: the memory is in the database.

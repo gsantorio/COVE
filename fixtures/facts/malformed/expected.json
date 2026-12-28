@@ -135,6 +135,9 @@
   "secret-column.csv": {
     "documentError": "prohibited_content"
   },
+  "tunnel-key-column.csv": {
+    "documentError": "prohibited_content"
+  },
   "wrong-kind.csv": {
     "accepted": 1,
     "rejected": [

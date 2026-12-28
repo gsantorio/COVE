@@ -170,7 +170,7 @@ public class FactFileAdapterTests
         ];
         foreach (var name in FactTemplates.KeyReferences)
         {
-            var fact = FactFixtures.Fact(FactKinds.StorageProtection);
+            var fact = FactFixtures.Fact(FactKinds.Attributes[FactKinds.VpnTunnel].Contains(name) ? FactKinds.VpnTunnel : FactKinds.StorageProtection);
             foreach (var key in keys)
             {
                 fact["attributes"]![name] = key;
@@ -367,5 +367,68 @@ public class FactFileAdapterTests
         fact["subjectKey"] = string.Join(' ', Enumerable.Repeat("name", 41));
         fact["product"] = string.Join(' ', Enumerable.Repeat("name", 41));
         Assert.Equal(ErrorCodes.LimitExceeded, (await FactFixtures.ReadFacts(fact)).Rejected().Code);
+    }
+}
+
+public class TunnelTemplateTests
+{
+    private static Task<List<AdapterRow>> With(string attribute, string value)
+    {
+        var fact = FactFixtures.Fact(FactKinds.VpnTunnel);
+        fact["attributes"]![attribute] = value;
+        return FactFixtures.ReadFacts(fact);
+    }
+
+    [Theory]
+    [InlineData("psk")]
+    [InlineData("ppk")]
+    [InlineData("PSK value")]
+    [InlineData("presharedKey")]
+    [InlineData("pre-shared key")]
+    [InlineData("preshared_key")]
+    [InlineData("sharedKey")]
+    [InlineData("ike key")]
+    [InlineData("postQuantumPresharedKeyValue")]
+    [InlineData("secret")]
+    public async Task A_column_for_a_key_refuses_the_whole_file(string column)
+    {
+        var header = string.Join(',', FactTemplates.Columns(FactKinds.VpnTunnel)) + "," + column + "\r\n";
+        var error = await Assert.ThrowsAsync<AdapterDocumentException>(() => FactFixtures.ReadCsv(header + "vpnTunnel,,asset,gw,,,,,,,T1,,,,,,,,,,,,PLANTED\r\n"));
+        Assert.Equal(ErrorCodes.ProhibitedContent, error.Code);
+        Assert.DoesNotContain("PLANTED", error.Message, StringComparison.Ordinal);
+        error = await Assert.ThrowsAsync<AdapterDocumentException>(() => With(column, "PLANTED"));
+        Assert.Equal(ErrorCodes.ProhibitedContent, error.Code);
+    }
+
+    [Theory]
+    [InlineData("usesPresharedKey", "correct horse")]
+    [InlineData("postQuantumPresharedKey", "correct horse")]
+    [InlineData("tunnelName", "0123456789abcdef0123456789abcdef")]
+    [InlineData("keyExchange", "UExBTlRFRFBMQU5URURQTEFOVEVE==")]
+    [InlineData("integrity", "0123456789abcdef0123456789abcdef")]
+    public async Task A_key_typed_into_another_column_refuses_the_row_and_is_not_repeated(string attribute, string value)
+    {
+        var refused = (await With(attribute, value)).Rejected();
+        Assert.DoesNotContain(value, JsonSerializer.Serialize(refused), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_preshared_key_that_authenticates_cannot_be_stated_as_not_used()
+    {
+        var fact = FactFixtures.Fact(FactKinds.VpnTunnel);
+        fact["attributes"]!["authentication"] = "presharedKey";
+        fact["attributes"]!["usesPresharedKey"] = "no";
+        Assert.Equal("attributes.usesPresharedKey", (await FactFixtures.ReadFacts(fact)).Rejected().Field);
+    }
+
+    [Theory]
+    [InlineData("observed")]
+    [InlineData("configured")]
+    [InlineData("tested")]
+    public async Task What_a_person_fills_in_is_a_statement(string state)
+    {
+        var fact = FactFixtures.Fact(FactKinds.VpnTunnel);
+        fact["evidenceState"] = state;
+        Assert.NotNull((await FactFixtures.ReadFacts(fact)).Rejected());
     }
 }

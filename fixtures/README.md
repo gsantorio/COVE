@@ -44,6 +44,10 @@ Three deliberate departures from what a real collector would show:
 
 One directory per connector. `expected.json` lists the outcome of every file under the default limits: either a document error, or accepted and rejected rows. Coverage: malformed JSON, missing field, incompatible version, invalid UTF-8, oversized line, duplicate, late correction, interrupted transfer, and unlisted fields with planted values that must never appear in output.
 
+## `vpn/`
+
+Invented output of strongSwan's `swanctl --list-sas` and `--list-conns`, in the layout of its own source. `malformed/` holds files that must be refused, some with invented secrets that must never appear anywhere. `generate.py` writes them and `check.sh` compares.
+
 ## `zeek/` and `certificates/`
 
 `zeek/ssl.tsv` and `zeek/ssl.jsonl` are the same ten invented handshakes in Zeek's two layouts, and `zeek/x509.jsonl` is one invented certificate entry. `certificates/bundle.crt` holds two real but meaningless certificates from a throwaway authority whose keys were deleted. These files are written by hand and have no generator.

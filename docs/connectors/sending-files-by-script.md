@@ -101,6 +101,7 @@ These have no one-call route. Send the file to be checked, wait for `previewed`,
 |---|---|
 | `zeek.ssl-log` | `ssl.log` or `x509.log`, uncompressed |
 | `x509.certificate-bundle` | PEM or DER |
+| `strongswan.swanctl` | Text, as in [vpn.md](vpn.md) |
 | `cmdb.snapshot` | JSON, or one CSV file per table with the options in [cmdb.md](cmdb.md) |
 
     file=ssl.log   # or certificates.pem, or cmdb.json

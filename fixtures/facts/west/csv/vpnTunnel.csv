@@ -1,0 +1,4 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,tunnelName,localGateway,remoteGateway,ikeVersion,keyExchange,additionalKeyExchanges,authentication,encryption,integrity,usesPresharedKey,postQuantumPresharedKey,lifetimeSeconds
+vpnTunnel,,asset,gw-payroll-01,,,,,NET-EX-011,declared,Branch office east,192.0.2.10,198.51.100.20,2,group19,ML-KEM-768,rsa,AES-256-GCM,HMAC-SHA2-384,no,no,14400
+vpnTunnel,,asset,gw-payroll-01,,,,,NET-EX-012,declared,Bank connection,192.0.2.10,203.0.113.40,2,group20,,ecdsa,AES-256-GCM,HMAC-SHA2-384,no,yes,28800
+vpnTunnel,,system,Payroll,,,,,,declared,Backup site,,backup.example.test,1,group14; group5,,presharedKey,,,yes,,

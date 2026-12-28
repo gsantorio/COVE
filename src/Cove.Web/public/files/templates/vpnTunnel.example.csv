@@ -1,0 +1,2 @@
+kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,tunnelName,localGateway,remoteGateway,ikeVersion,keyExchange,additionalKeyExchanges,authentication,encryption,integrity,usesPresharedKey,postQuantumPresharedKey,lifetimeSeconds
+vpnTunnel,,asset,vpn-west-01,,,,,,declared,Branch office east,192.0.2.10,198.51.100.20,2,group19,ML-KEM-768,rsa,AES-256-GCM,HMAC-SHA2-256,no,no,14400

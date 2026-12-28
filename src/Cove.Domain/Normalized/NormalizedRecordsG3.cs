@@ -73,6 +73,9 @@ public static class FactKinds
     /// <summary>FR-06. A person holding a role. Subject: person.</summary>
     public const string RoleAssignment = "roleAssignment";
 
+    /// <summary>A VPN tunnel and its IKE settings. Whether preshared keys are used, never a key. Subject: the gateway (asset), a system or a service.</summary>
+    public const string VpnTunnel = "vpnTunnel";
+
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy",
@@ -94,6 +97,8 @@ public static class FactKinds
         [TrainingRequirement] = ["course", "dueWithinDays"],
         [TrainingAttendance] = ["course", "completedOn", "provider"],
         [RoleAssignment] = ["role", "team"],
+        [VpnTunnel] = ["tunnelName", "localGateway", "remoteGateway", "ikeVersion", "keyExchange", "additionalKeyExchanges", "authentication", "encryption", "integrity",
+            "usesPresharedKey", "postQuantumPresharedKey", "lifetimeSeconds"],
     };
 
     public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);

@@ -59,7 +59,7 @@ public class FactContractTests
     public void There_is_one_definition_and_one_template_for_every_kind_and_no_other()
     {
         var kinds = FactKinds.Attributes.Keys.Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(15, kinds.Count);
+        Assert.Equal(16, kinds.Count);
         Assert.Equal(kinds, FactTemplates.Rules.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(kinds.SelectMany(k => new[] { k + ".csv", k + ".example.csv" }).Order(StringComparer.Ordinal),
             Directory.GetFiles(Templates).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));

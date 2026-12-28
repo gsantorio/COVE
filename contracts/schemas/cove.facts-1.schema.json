@@ -74,6 +74,9 @@
           },
           {
             "$ref": "#/$defs/roleAssignment"
+          },
+          {
+            "$ref": "#/$defs/vpnTunnel"
           }
         ]
       }
@@ -203,6 +206,48 @@
         "",
         null
       ]
+    },
+    "ikeVersion": {
+      "enum": [
+        "1",
+        "2",
+        "",
+        null
+      ]
+    },
+    "authentication": {
+      "enum": [
+        "presharedKey",
+        "rsa",
+        "ecdsa",
+        "eddsa",
+        "mlDsa",
+        "slhDsa",
+        "publicKey",
+        "eap",
+        "other",
+        "",
+        null
+      ]
+    },
+    "usesPresharedKey": {
+      "enum": [
+        "yes",
+        "no",
+        "",
+        null
+      ],
+      "description": "Whether a preshared key is used. Never the key."
+    },
+    "postQuantumPresharedKey": {
+      "enum": [
+        "yes",
+        "optional",
+        "no",
+        "",
+        null
+      ],
+      "description": "Whether a post-quantum preshared key is mixed in (RFC 8784). optional: the tunnel can come up without it. Never the key."
     },
     "softwareType": {
       "enum": [
@@ -2066,6 +2111,142 @@
           },
           "required": [
             "role"
+          ]
+        }
+      }
+    },
+    "vpnTunnel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "subjectType",
+        "subjectKey",
+        "attributes"
+      ],
+      "properties": {
+        "kind": {
+          "const": "vpnTunnel"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "not": {
+            "type": "string",
+            "pattern": "-----BEGIN|PRIVATE KEY"
+          }
+        },
+        "subjectType": {
+          "enum": [
+            "asset",
+            "system",
+            "service"
+          ]
+        },
+        "subjectKey": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 300,
+          "not": {
+            "type": "string",
+            "pattern": "-----BEGIN|PRIVATE KEY"
+          }
+        },
+        "product": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "not": {
+            "type": "string",
+            "pattern": "-----BEGIN|PRIVATE KEY"
+          }
+        },
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100,
+          "not": {
+            "type": "string",
+            "pattern": "-----BEGIN|PRIVATE KEY"
+          }
+        },
+        "validFrom": {
+          "$ref": "#/$defs/date"
+        },
+        "validTo": {
+          "$ref": "#/$defs/date"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "not": {
+            "type": "string",
+            "pattern": "-----BEGIN|PRIVATE KEY"
+          }
+        },
+        "evidenceState": {
+          "enum": [
+            "declared",
+            "claimed",
+            "",
+            null
+          ]
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tunnelName": {
+              "$ref": "#/$defs/keyLocator",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "localGateway": {
+              "$ref": "#/$defs/text"
+            },
+            "remoteGateway": {
+              "$ref": "#/$defs/text"
+            },
+            "ikeVersion": {
+              "$ref": "#/$defs/ikeVersion"
+            },
+            "keyExchange": {
+              "$ref": "#/$defs/keyLocator"
+            },
+            "additionalKeyExchanges": {
+              "$ref": "#/$defs/keyLocator"
+            },
+            "authentication": {
+              "$ref": "#/$defs/authentication"
+            },
+            "encryption": {
+              "$ref": "#/$defs/keyLocator"
+            },
+            "integrity": {
+              "$ref": "#/$defs/keyLocator"
+            },
+            "usesPresharedKey": {
+              "$ref": "#/$defs/usesPresharedKey"
+            },
+            "postQuantumPresharedKey": {
+              "$ref": "#/$defs/postQuantumPresharedKey"
+            },
+            "lifetimeSeconds": {
+              "$ref": "#/$defs/wholeNumber"
+            }
+          },
+          "required": [
+            "tunnelName"
           ]
         }
       }
