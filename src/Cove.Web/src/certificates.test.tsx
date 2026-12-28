@@ -1,6 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './api/client';
+import { ChainAnswer } from './components/chainDistrust';
 import { adviceOn, BY_CHAIN, countByIssuer, issuerText } from './lib/certificates';
 import { renderApp } from './test/render';
 
@@ -76,9 +77,32 @@ describe('an authority with a P-256 key above a certificate', () => {
     expect(table.queryByText(/key \(P-256\)/)).toBeNull();
   });
 
+  it('claims a chain without a P-256 key only where the keys were read', () => {
+    const says = (answer: Schemas['ChainDistrust']['answer'], chainRead?: boolean) => {
+      const { container, unmount } = render(
+        <ChainAnswer
+          certificate={row({
+            chainDistrust: { answer, chainRead, beforeEnd: false, date: null, days: null, programs: [], basis: 'Because.' },
+          })}
+          programs={undefined}
+        />,
+      );
+      const text = container.textContent;
+      unmount();
+      return text;
+    };
+    expect(says('notAffected', true)).toMatch(/^No P-256 authority above it\. Because\./);
+    // The organization's own authority: nobody looked at its keys.
+    expect(says('notAffected', false)).toMatch(/^Not a public authority\. Because\./);
+    expect(says('notAffected')).toMatch(/^Not a public authority\./);
+    // The chain is on record and one key counts, so there is no chain left to look up.
+    expect(says('unknown', true)).toBe('Could not judge. Because.A browser may build another chain than the one on record.');
+    expect(says('unknown', false)).toMatch(/^Chain not known\. Because\.Look at the chain/);
+  });
+
   it('lists those whose chain is not known apart, and never as fine', async () => {
     const { user } = renderApp('/certificates?site=west');
-    await user.click(await screen.findByRole('link', { name: 'Chain not known: 2' }));
+    await user.click(await screen.findByRole('link', { name: 'Could not judge: 2' }));
     const table = within(await screen.findByRole('region', { name: 'Certificates' }));
     expect(table.getAllByText('Chain not known.')).toHaveLength(2);
     expect(table.queryByText('No P-256 authority above it.')).toBeNull();

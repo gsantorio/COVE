@@ -46,6 +46,8 @@ public sealed record CertificateIssuerDto(string Kind, bool Certain, string Basi
     [JsonIgnore] public bool Renewed { get; init; }
     /// <summary>For an authority that is not public: its root is on record, or someone marked it as the organization's own. False while the chain stops short.</summary>
     [JsonIgnore] public bool TopKnown { get; init; }
+    /// <summary>Nobody marked it as their own: its root is only missing from the shipped list, which is Mozilla's. Another program may still trust it.</summary>
+    [JsonIgnore] public bool Unlisted { get; init; }
     /// <summary>The organization of the public root it leads to.</summary>
     [JsonIgnore] public string? Organization { get; init; }
 
@@ -108,9 +110,10 @@ public sealed partial class CertificateIssuers(IReadOnlyList<ChainLink> above, I
         if (chain.Count == 1 && !certificate.SelfIssued)
             return Is(CertificateIssuerDto.Unknown, false, certificate.Issuer is null ? "No issuer is on record." : "Only the name of its issuer is on record, not the chain above it.");
         var top = chain[^1].Link;
-        return Is(CertificateIssuerDto.Own, false, certificate.SelfIssued && chain.Count == 1
+        var (unlisted, _) = Is(CertificateIssuerDto.Own, false, certificate.SelfIssued && chain.Count == 1
             ? "It names itself as its issuer and is not on the list of public roots."
             : $"Its chain leads to {(top.SelfIssued ? top.Subject : top.Issuer) ?? top.Subject ?? "an authority without a name"}, which is not on the list of public roots.", topKnown: top.SelfIssued);
+        return (unlisted with { Unlisted = true }, false);
     }
 
     /// <summary>The certificate and everything on record above it, nearest first. Certain while each step went by fingerprint.</summary>

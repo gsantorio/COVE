@@ -50,6 +50,9 @@ public sealed record ChainDistrustDto(string Answer, DateOnly? Date, int? Days, 
 {
     public const string Affected = "affected", NotAffected = "notAffected", Unknown = "unknown";
 
+    /// <summary>The keys above it are on record and were read. False with notAffected: the authority is the organization's own, and nobody looked at its keys.</summary>
+    public bool ChainRead { get; init; }
+
     /// <summary>It fails before its own end date, so its end date says nothing of it.</summary>
     [JsonIgnore] public bool StopsEarly => Answer == Affected && BeforeEnd;
 }
@@ -99,16 +102,22 @@ public sealed partial class CertificateIssuers
         ChainDistrustDto Say(string answer, string basis) => new(answer, null, null, answer == ChainDistrustDto.Unknown && Outlives(RootPrograms.First), [], basis);
 
         if (issuer.Kind == CertificateIssuerDto.Own)
-            return issuer.TopKnown
-                ? Say(ChainDistrustDto.NotAffected, $"{issuer.Basis} The announced dates are about public authorities.")
-                : Say(ChainDistrustDto.Unknown, $"{issuer.Basis} The root itself is not on record. If the authority is your own, the announced dates are not about it.");
+        {
+            if (!issuer.TopKnown) return Say(ChainDistrustDto.Unknown, $"{issuer.Basis} The root itself is not on record. If the authority is your own, Chrome, Firefox, Apple and Windows do not act on it. Edge did not say.");
+            if (!issuer.Unlisted) return Say(ChainDistrustDto.NotAffected, $"{issuer.Basis} Chrome, Firefox, Apple and Windows named public authorities only. Edge did not say whether private ones are included.");
+            // The shipped list is Mozilla's. Missing from it is no proof that no other program trusts the root, so the keys decide.
+            var keys = certificate.SelfIssued ? new(false, "No authority stands above it.") : Above(certificate, new(StringComparer.OrdinalIgnoreCase) { certificate.Sha256 });
+            return keys.P256 is false
+                ? Say(ChainDistrustDto.NotAffected, $"{issuer.Basis} {keys.Basis}") with { ChainRead = true }
+                : Say(ChainDistrustDto.Unknown, $"{keys.Basis} The root is not on Mozilla’s list. Microsoft or Apple may still trust it, and then their dates apply.") with { ChainRead = keys.P256 is true };
+        }
         if (issuer.Kind == CertificateIssuerDto.Unknown) return Say(ChainDistrustDto.Unknown, issuer.Basis);
 
         var found = Above(certificate, new(StringComparer.OrdinalIgnoreCase) { certificate.Sha256 });
-        if (found.P256 is not true) return Say(found.P256 is false ? ChainDistrustDto.NotAffected : ChainDistrustDto.Unknown, found.Basis);
+        if (found.P256 is not true) return Say(found.P256 is false ? ChainDistrustDto.NotAffected : ChainDistrustDto.Unknown, found.Basis) with { ChainRead = found.P256 is false };
         var programs = RootPrograms.All.Where(p => (!p.RootsOnly || found.RootToo) && (p.AnyPurpose || servesTls)).ToList();
         var date = programs.Min(p => p.Date);
-        return new(ChainDistrustDto.Affected, date, (int)Math.Floor((Start(date) - now).TotalDays), Outlives(date), [.. programs.Select(p => p.Id)], found.Basis);
+        return new(ChainDistrustDto.Affected, date, (int)Math.Floor((Start(date) - now).TotalDays), Outlives(date), [.. programs.Select(p => p.Id)], found.Basis) { ChainRead = true };
     }
 
     private static DateTimeOffset Start(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
