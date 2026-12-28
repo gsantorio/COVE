@@ -6,7 +6,7 @@
 # The machines are simulated on one host: see machines.sh and the head of cluster.sh, also for what that does not prove.
 #   pair     A is the first of several, C joins, B joins with the standby and runs COVE too. A is lost, B takes over; A
 #            comes back and stays closed, then follows; the planned switch back; two main databases that could not see
-#            each other; both machines restart; backup, restore and invitation on whichever holds the main database; an update
+#            each other; a main machine that freezes; both machines restart; backup, restore and invitation on whichever holds the main database; an update
 #   holder   B holds the standby and does not run COVE, takes over, and the commands work there
 # At most three machines run at once. Needs what cluster.sh needs. COVE_TEST_PREFIX as there.
 set -euo pipefail
@@ -195,6 +195,18 @@ pair() {
   becomes "once they see each other, A closes" 40 closed closed_as_loser "$A"
   same "one main database, on B" "1 main" "$(mains) $(role "$B")"
   does "A follows after rejoin" "now the standby of $B" "$A" db rejoin
+
+  echo "== the main machine freezes: connections to it hang instead of failing"
+  becomes "A follows" 30 yes follows "$B"; source_made before-freeze || bad "a record before"; sleep 2
+  docker pause "$(name_of "$B")" >/dev/null
+  start=$SECONDS; take_over "$A"
+  becomes "C is ready with A's database" 60 200 ready_at "$C"; becomes "so is A" 60 200 ready_at "$A"; echo "     $((SECONDS - start)) s from the command to both ready"
+  source_made during-freeze && ok "people can work" || bad "a record during the freeze"
+  docker unpause "$(name_of "$B")" >/dev/null
+  becomes "B wakes up and closes" 30 closed closed_as_loser "$B"
+  same "one main database, with both records" "1 1 1" "$(mains) $(both_at "$A" before-freeze during-freeze)"
+  does "B follows after rejoin" "now the standby of $A" "$B" db rejoin
+  cove "$A" stop >/dev/null </dev/null; take_over "$B"; does "and the two change places again" "now the standby of $B" "$A" db rejoin
 
   echo "== both machines lose their power, and the one with the main database comes back first"
   becomes "A follows" 30 yes follows "$B"; sleep 6
