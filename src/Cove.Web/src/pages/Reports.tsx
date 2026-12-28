@@ -8,7 +8,7 @@ import { Refusal } from '../components/forms';
 import { StatusBadge } from '../components/status';
 import { ActionButton, Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can, eitherRole } from '../lib/access';
-import { clockName, formatPeriod, formatWhen, label, plural, whenHeading } from '../lib/format';
+import { clockName, formatDay, formatPeriod, formatWhen, label, plural, whenHeading } from '../lib/format';
 import { save } from '../lib/save';
 import { useScope } from '../lib/scope';
 
