@@ -251,6 +251,47 @@ function withoutMachines(service: S['ServiceDetail']): S['ServiceDetail'] {
   };
 }
 
+/** Like the server: per address that some connection shows to accept it, the clients that connected without it, by program and release. */
+function clientsBehind(service: MockService, inWindow: MockFlow[], window: S['Window'], details: boolean): S['ServiceClients'] {
+  const servers = service.segments.flatMap(({ id, target }): S['ServerClients'][] => {
+    const flows = inWindow.filter((flow) => flow.segmentId === id && ['quantumSafe', 'notQuantumSafe', 'unreadable'].includes(flow.protection));
+    const behind = flows.filter((flow) => flow.protection === 'notQuantumSafe');
+    const safe = flows.filter((flow) => flow.protection === 'quantumSafe');
+    if (behind.length === 0 || safe.length === 0) return [];
+    const latest = (of: MockFlow[]) => of.map((flow) => flow.observedAt ?? '').sort().at(-1) || null;
+    const by = (of: MockFlow[], key: (flow: MockFlow) => string) =>
+      [...new Set(of.map(key))].map((value) => of.filter((flow) => key(flow) === value));
+    return [
+      {
+        ...{ hostname: target.hostname ?? null, port: target.port, protocol: target.protocol ?? null },
+        ...{ acceptedBy: 'traffic', acceptedAt: latest(safe), connections: flows.length, notQuantumSafe: behind.length },
+        notRead: flows.length - behind.length - safe.length,
+        machines: by(behind, (flow) => flow.client.name ?? '').length,
+        programs: by(behind, (flow) => `${flow.client.process} ${flow.client.release}`).map((group): S['ClientProgram'] => {
+          const machines = by(group, (flow) => flow.client.name ?? '');
+          return {
+            program: details ? (group[0]?.client.process ?? null) : null,
+            release: group[0]?.product ? releaseKey(group[0]) : null,
+            notQuantumSafe: group.length,
+            lastSeenAt: latest(group),
+            keyExchanges: [...new Set(group.flatMap((flow) => flow.selectedGroup ?? []))],
+            step: 'Upgrade to Java (JDK or JRE) 25.0.5 or 27 or later.',
+            machines: machines.length,
+            seen: details
+              ? machines.map((of) => ({
+                  ...{ assetId: null, name: of[0]?.client.name ?? null, address: of[0]?.client.address ?? null },
+                  ...{ notQuantumSafe: of.length, lastSeenAt: latest(of), alsoQuantumSafe: false },
+                }))
+              : [],
+          };
+        }),
+        morePrograms: 0,
+      },
+    ];
+  });
+  return { window, servers, moreServers: 0, detailHidden: !details };
+}
+
 const trafficCounts = (flows: MockFlow[]): S['TrafficCounts'] => {
   const count = (value: S['Protection']) => flows.filter((flow) => flow.protection === value).length;
   return {
@@ -517,6 +558,7 @@ export function createMock(
       case 'services': {
         if (id) {
           const service = site.services.find((candidate) => candidate.id === id);
+          if (service && child === 'clients') return json(clientsBehind(service, inWindow, window, can(user, 'detail.read')));
           if (!service || child) return notFound();
           const whole = detail(site, service, inWindow, params.get('clientRelease'), window);
           return json(can(user, 'detail.read') ? whole : withoutMachines(whole));

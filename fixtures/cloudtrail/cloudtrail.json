@@ -1,0 +1,388 @@
+{
+ "Records": [
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:05:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.40",
+   "userAgent": "aws-sdk-java/2.30.22 md/io#async md/http#AwsCommonRuntime app/PLANTED-app",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-1",
+   "eventID": "PLANTED-event-1",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_256_GCM_SHA384",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com",
+    "keyExchange": "X25519MLKEM768"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:10:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.41",
+   "userAgent": "aws-cli/2.40.1 md/awscrt#PLANTED-md ua/2.1 os/linux",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-2",
+   "eventID": "PLANTED-event-2",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com",
+    "keyExchange": "x25519"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:40:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.41",
+   "userAgent": "aws-cli/2.40.1 md/awscrt#PLANTED-md ua/2.1 os/linux",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-3",
+   "eventID": "PLANTED-event-3",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com",
+    "keyExchange": "x25519"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T10:10:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.41",
+   "userAgent": "aws-cli/2.40.1 md/awscrt#PLANTED-md ua/2.1 os/linux",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-4",
+   "eventID": "PLANTED-event-4",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com",
+    "keyExchange": "x25519"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:20:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.42",
+   "userAgent": "PLANTED agent without a version",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-5",
+   "eventID": "PLANTED-event-5",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.2",
+    "cipherSuite": "ECDHE-RSA-AES128-GCM-SHA256",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:21:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.42",
+   "userAgent": "aws-cli/2.40.1 md/awscrt#PLANTED-md ua/2.1 os/linux",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-6",
+   "eventID": "PLANTED-event-6",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "kms.us-west-2.amazonaws.com"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:30:00Z",
+   "eventSource": "s3.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "198.51.100.43",
+   "userAgent": "aws-cli/2.40.1 md/awscrt#PLANTED-md ua/2.1 os/linux",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-7",
+   "eventID": "PLANTED-event-7",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management",
+   "tlsDetails": {
+    "tlsVersion": "TLSv1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "clientProvidedHostHeader": "planted-111122223333.s3-accesspoint.us-west-2.amazonaws.com",
+    "keyExchange": "x25519"
+   }
+  },
+  {
+   "eventVersion": "1.11",
+   "userIdentity": {
+    "type": "AssumedRole",
+    "principalId": "PLANTED-principal:PLANTED-session",
+    "arn": "arn:aws:sts::111122223333:assumed-role/PLANTED-role/PLANTED-session",
+    "accountId": "111122223333",
+    "accessKeyId": "PLANTED-access-key-id",
+    "sessionContext": {
+     "attributes": {
+      "mfaAuthenticated": "false"
+     }
+    }
+   },
+   "eventTime": "2026-12-08T09:31:00Z",
+   "eventSource": "kms.amazonaws.com",
+   "eventName": "Decrypt",
+   "awsRegion": "us-west-2",
+   "sourceIPAddress": "AWS Internal",
+   "userAgent": "AWS Internal",
+   "requestParameters": {
+    "keyId": "PLANTED-key-id",
+    "encryptionContext": {
+     "Department": "PLANTED-context"
+    }
+   },
+   "responseElements": {
+    "credentials": {
+     "sessionToken": "PLANTED-session-token"
+    }
+   },
+   "requestID": "PLANTED-request-8",
+   "eventID": "PLANTED-event-8",
+   "resources": [
+    {
+     "accountId": "111122223333",
+     "ARN": "PLANTED-resource"
+    }
+   ],
+   "eventType": "AwsApiCall",
+   "recipientAccountId": "111122223333",
+   "eventCategory": "Management"
+  }
+ ]
+}

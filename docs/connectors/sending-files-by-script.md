@@ -100,6 +100,8 @@ These have no one-call route. Send the file to be checked, wait for `previewed`,
 | Kind of connection | Format |
 |---|---|
 | `zeek.ssl-log` | `ssl.log` or `x509.log`, uncompressed |
+| `aws.cloudtrail` | JSON, uncompressed. See [cloudtrail.md](cloudtrail.md) |
+| `openssh.sshd-journal` | Lines of `journalctl -o json`. See [sshd.md](sshd.md) |
 | `x509.certificate-bundle` | PEM or DER |
 | `strongswan.swanctl` | Text, as in [vpn.md](vpn.md) |
 | `cmdb.snapshot` | JSON, or one CSV file per table with the options in [cmdb.md](cmdb.md) |

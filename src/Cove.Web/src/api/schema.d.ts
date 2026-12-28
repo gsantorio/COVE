@@ -825,6 +825,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{id}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. Without `detail.read` the answer has counts, releases and steps only. */
+        get: operations["getServiceClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{id}/dependencies": {
         parameters: {
             query?: never;
@@ -4348,6 +4365,65 @@ export interface components {
             confirmed: components["schemas"]["ConfirmedCounts"];
             /** @description The caller has no `detail.read`, so names of machines are empty, and so is the address that a machine connects to. Empty then means hidden, not unknown. */
             detailHidden?: boolean;
+        };
+        ServiceClients: {
+            window: components["schemas"]["Window"];
+            servers: components["schemas"]["ServerClients"][];
+            /** @description Addresses left out of this answer. */
+            moreServers: number;
+            /** @description The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown. */
+            detailHidden: boolean;
+        };
+        ServerClients: {
+            hostname: string | null;
+            port: number | null;
+            protocol: string | null;
+            /**
+             * @description How it is known that the server accepts quantum-safe key exchange. test: a current scan found it on offer. traffic: a connection in the window used it.
+             * @enum {string}
+             */
+            acceptedBy: "test" | "traffic";
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** @description Every encrypted connection whose handshake did not fail. Null when a log names only those that are not quantum-safe, because a share of them would be wrong. */
+            connections: number | null;
+            notQuantumSafe: number;
+            /** @description Connections whose key exchange is not known. */
+            notRead: number;
+            /** @description Different machines or addresses among those connections. */
+            machines: number;
+            programs: components["schemas"]["ClientProgram"][];
+            morePrograms: number;
+        };
+        ClientProgram: {
+            /** @description Null when it is not known or not for this role. */
+            program: string | null;
+            /** @description "product|release", the same key the clientRelease filter takes. Null when none is on record. */
+            release: string | null;
+            notQuantumSafe: number;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            keyExchanges: string[];
+            /** @description What to do about these clients. */
+            step: string;
+            machines: number;
+            /** @description At most 50 of them. Empty without `detail.read`. */
+            seen: components["schemas"]["ClientMachine"][];
+        };
+        ClientMachine: {
+            /** Format: uuid */
+            assetId: string | null;
+            /** @description Null when inventory does not hold the address for exactly one machine. */
+            name: string | null;
+            address: string | null;
+            notQuantumSafe: number;
+            /**
+             * Format: date-time
+             * @description Its newest connection that was not quantum-safe.
+             */
+            lastSeenAt: string | null;
+            /** @description Its newest connection was quantum-safe. */
+            alsoQuantumSafe: boolean;
         };
         DependencyGraph: {
             /** Format: uuid */
@@ -9574,6 +9650,40 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceDetail"];
                 };
             };
+            404: components["responses"]["Problem"];
+        };
+    };
+    getServiceClients: {
+        parameters: {
+            query?: {
+                /** @description Inclusive UTC start of the observation window. */
+                from?: components["parameters"]["From"];
+                /** @description Exclusive UTC end of the observation window. */
+                to?: components["parameters"]["To"];
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceClients"];
+                };
+            };
+            403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };
     };

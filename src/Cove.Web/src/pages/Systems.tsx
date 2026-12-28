@@ -12,6 +12,7 @@ import { SystemWork, useOpenWork, WorkBadge } from '../components/openWork';
 import { OutsideServices } from '../components/traffic';
 import { TUNNELS_ID, Tunnels, tunnelsOf, useTunnels } from '../components/tunnels';
 import { Identity, showsIdentity } from '../components/identity';
+import { CLIENTS_HASH } from '../components/ClientsBehind';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { TakesBasisList, WhatItTakes } from '../components/whatItTakes';
 import { can } from '../lib/access';
@@ -129,12 +130,22 @@ function Facts(fact: Fact) {
  * What connections used, which is not what the server agreed to in a test: a server can accept quantum-safe key exchange
  * and still have clients that do not use it.
  */
-function UseBadge({ used, state }: { used: Schemas['TrafficGroup'] | undefined; state: State }) {
+function UseBadge({
+  used,
+  state,
+  serviceId,
+}: {
+  used: Schemas['TrafficGroup'] | undefined;
+  state: State;
+  serviceId: string | undefined;
+}) {
+  const scoped = useScopedLink();
   if (!used) return null;
   const total = encryptedOf(used);
   const unsafe = `${formatCount(used.notQuantumSafe)} of ${plural(total, 'connection')} not quantum-safe`;
   const unread = used.unreadable > 0 && `${formatCount(used.unreadable)} not read`;
   const accepted = state === 'safe' && used.notQuantumSafe > 0;
+  const counted = [unsafe, unread].filter(Boolean).join(', ');
   return (
     <>
       {used.notQuantumSafe > 0 && (
@@ -144,8 +155,12 @@ function UseBadge({ used, state }: { used: Schemas['TrafficGroup'] | undefined; 
           </span>
         </Badge>
       )}
-      {accepted ? (
-        <span className="text-sm text-muted">{[unsafe, unread].filter(Boolean).join(', ')}</span>
+      {accepted && serviceId ? (
+        <Link className="link text-sm" to={scoped(`/services/${serviceId}`) + CLIENTS_HASH}>
+          {counted}
+        </Link>
+      ) : accepted ? (
+        <span className="text-sm text-muted">{counted}</span>
       ) : (
         unread && (
           <span className="text-sm text-muted">
@@ -253,7 +268,7 @@ function System({
           <Badge tone={TONE[row.state]}>{summaryText(row)}</Badge>
         </span>
         <span className="contents @2xl:flex @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-1 *:whitespace-normal">
-          <UseBadge used={used} state={row.state} />
+          <UseBadge used={used} state={row.state} serviceId={serviceId} />
           {/* Opened, the row says both in full. */}
           <span className="contents in-open:hidden">
             {takes && (

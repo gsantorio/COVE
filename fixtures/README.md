@@ -58,6 +58,10 @@ Invented output of strongSwan's `swanctl --list-sas` and `--list-conns`, in the 
 
 SAML metadata, an OpenID configuration, its key set and the DNSSEC records of `example.test`, all made up. They hold public halves only, and every key number is a hash of a label, so no private key exists for any of them. The certificate is the first one of `certificates/bundle.crt`. `python3 fixtures/identity/generate.py` writes them, and `check.sh` compares.
 
+## `cloudtrail/` and `sshd/`
+
+`cloudtrail/cloudtrail.json` holds eight invented calls in the layout of AWS's published examples, and `sshd/journal.jsonl` five invented journal lines around the warning in the source of OpenSSH 10.6. Values marked `PLANTED`, and the account number `111122223333` that AWS uses in its own examples, must never be stored. Each directory has a `generate.py`, and `check.sh` proves the file is what it writes.
+
 ## `cmdb/`
 
 `table-api-export.json` is what `tools/export/cmdb-export.sh` wrote from an invented Table API answer. It shows the shape of the output, not a real instance.

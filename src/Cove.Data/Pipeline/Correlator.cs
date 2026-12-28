@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
@@ -44,6 +45,12 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
             var others = endpoints.Where(e => e.SupersededById != null).Select(e => e.SupersededById!.Value).Where(id => endpoints.All(e => e.Id != id)).Distinct().ToList();
             endpoints.RemoveAll(e => e.SupersededById != null);
             if (others.Count > 0) endpoints.AddRange(await db.Endpoints.AsNoTracking().Where(e => others.Contains(e.Id) && e.RetiredAt == null).ToListAsync(ct));
+            // An SSH server's log names its machine and no port, so the SSH address is found by the machine.
+            if (flows.Any(f => f.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase)))
+            {
+                var here = endpoints.Select(e => e.Id).ToList();
+                endpoints.AddRange(await db.Endpoints.AsNoTracking().Where(e => answeringIds.Contains(e.AssetId) && e.Protocol == AlgorithmRegistry.Ssh && e.RetiredAt == null && !here.Contains(e.Id)).ToListAsync(ct));
+            }
             var endpointIds = endpoints.Select(e => e.Id).ToList();
             // Endpoints COVE added itself from traffic: a match to one of them is said to be that, not a match to described inventory.
             var endpointAssetIds = endpoints.Select(e => e.AssetId).Distinct().ToList();
@@ -51,7 +58,7 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
             var segments = await db.ServiceSegments.AsNoTracking()
                 .Where(s => s.TargetEndpointId != null && endpointIds.Contains(s.TargetEndpointId.Value) && s.RetiredAt == null && s.ServiceId != null).ToListAsync(ct);
             // A network sensor sits between the two ends. The client is whoever owns the address the connection left from.
-            var senders = flows.Where(NetworkSensor).Select(f => revs.GetValueOrDefault(f.CurrentRevisionId ?? Guid.Empty)?.SourceAddress?.Trim().ToLowerInvariant()).OfType<string>().Distinct().ToList();
+            var senders = flows.Where(f => LoggedBy.NotTheClient(f.Computer)).Select(f => revs.GetValueOrDefault(f.CurrentRevisionId ?? Guid.Empty)?.SourceAddress?.Trim().ToLowerInvariant()).OfType<string>().Distinct().ToList();
             var sending = senders.Count == 0 ? null : (await discovery.KnownAssetsAsync(senders, ct)).ToLookup(a => a.Value, a => a.AssetId);
             var assetIds = aliases.Select(a => a.AssetId).Concat(sending?.SelectMany(g => g) ?? []).Distinct().ToList();
             var assets = await db.Assets.AsNoTracking().Where(a => assetIds.Contains(a.Id) && a.RetiredAt == null).ToDictionaryAsync(a => a.Id, ct);
@@ -101,15 +108,18 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
                 var key = SubjectKey(flow);
                 var assetDecision = decisions.FirstOrDefault(d => d.SubjectKey == key && d.Aspect == "clientAsset" && d.ChosenAssetId != null && assets.ContainsKey(d.ChosenAssetId.Value));
                 var endpointDecision = decisions.FirstOrDefault(d => d.SubjectKey == key && d.Aspect == "endpoint" && d.ChosenEndpointId != null && endpoints.Any(e => e.Id == d.ChosenEndpointId));
-                var sensor = NetworkSensor(flow);
+                // The client is known by its address only: a sensor on the network, or the server's side, logged the connection.
+                var sensor = LoggedBy.NotTheClient(flow.Computer);
+                var sshd = flow.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase);
+                var logged = sshd ? "The server's own log names this connection." : flow.Computer.StartsWith(LoggedBy.CloudTrail, StringComparison.OrdinalIgnoreCase) ? "The AWS service logged this connection." : "A network sensor saw this connection.";
                 if (assetDecision is not null) { client = assets[assetDecision.ChosenAssetId!.Value]; reasons.Add($"Reviewer {assetDecision.Reviewer} confirmed machine '{client.Name}': {assetDecision.Reason}"); }
                 else if (sensor)
                 {
                     // The sensor is not the client, so its own name is never looked up. No question is raised either: a busy
                     // log would raise one per connection, and the answer is to describe the client in inventory.
                     var owners = rev?.SourceAddress?.Trim().ToLowerInvariant() is { } from && sending is not null ? sending[from].Where(assets.ContainsKey).Distinct().ToList() : [];
-                    if (owners.Count == 1) { client = assets[owners[0]]; reasons.Add($"A network sensor saw the connection leave an address that inventory holds for '{client.Name}'."); }
-                    else reasons.Add(owners.Count == 0 ? "A network sensor saw this connection. No machine in inventory has the address it left from, so the client is not known." : "A network sensor saw this connection. More than one machine in inventory has the address it left from, so the client is not known.");
+                    if (owners.Count == 1) { client = assets[owners[0]]; reasons.Add($"{logged} It left from an address that inventory holds for '{client.Name}'."); }
+                    else reasons.Add(owners.Count == 0 ? $"{logged} No machine in inventory has the address it left from, so the client is not known." : $"{logged} More than one machine in inventory has the address it left from, so the client is not known.");
                 }
                 else if (rev?.ObservedRole == ObservedRole.Server)
                     problems.Add(("clientAsset", "The sensor saw this connection from the server's side, which does not show which computer made it.", null, false));
@@ -127,6 +137,16 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
                 Endpoint? endpoint = null;
                 Guid? assigned = null;
                 if (endpointDecision is not null) { endpoint = endpoints.First(e => e.Id == endpointDecision.ChosenEndpointId); reasons.Add($"Reviewer {endpointDecision.Reviewer} confirmed the server address: {endpointDecision.Reason}"); }
+                else if (sshd && rev is not null && Host(rev) is { } login)
+                {
+                    // The log names the machine and not the port its SSH server listens on. Where inventory holds one SSH address for it, that is the one.
+                    var owners = answering[login].Distinct().ToList();
+                    var hits = endpoints.Where(e => e.Protocol == AlgorithmRegistry.Ssh && (called.Contains((e.Id, login)) || (owners.Count == 1 && e.AssetId == owners[0]))).DistinctBy(e => e.Id).ToList();
+                    var services = owners.Count == 1 && answeringAssets.TryGetValue(owners[0], out var there) ? systemServices[there.SystemId!.Value].ToList() : [];
+                    if (hits.Count == 1) { endpoint = hits[0]; reasons.Add("The log's machine has one SSH address in this site's inventory."); }
+                    else if (services.Count == 1) { assigned = services[0].Id; reasons.Add($"The log's machine is '{answeringAssets[owners[0]].Name}' in inventory. Which SSH address it was is not known, so no path step applies."); }
+                    else problems.Add(("endpoint", "This site's inventory does not show which SSH address the log's machine has.", null, false));
+                }
                 else if (rev is null || Host(rev) is not { } host || rev.DestinationPort is null)
                     problems.Add(("endpoint", "This connection shows no server name or port, so its server address is not known.", null, false));
                 else
@@ -154,9 +174,9 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
                         (s.InitiatorAssetId == client.Id || (s.InitiatorClientGroup != null && s.InitiatorClientGroup == client.ClientGroup))).ToList();
                     if (segs.Count == 1) { segment = segs[0]; reasons.Add($"The client is one that path step '{segment.Name}' starts from."); }
                     // A computer COVE added on its own was never declared as anyone's client. Its connection still belongs to the
-                    // service that owns the endpoint, when only one does.
-                    else if (segs.Count == 0 && client.ClientGroup == TrafficDiscovery.Clients && segments.Where(s => s.TargetEndpointId == endpoint.Id).Select(s => s.ServiceId).Distinct().ToList() is [{ } only])
-                    { assigned = only; reasons.Add("The server address belongs to one service. The client was added automatically and is not named as the start of a path step, so no path step applies."); }
+                    // service that owns the endpoint, when only one does. The same holds for a client known by its address only.
+                    else if (segs.Count == 0 && (sensor || client.ClientGroup == TrafficDiscovery.Clients) && segments.Where(s => s.TargetEndpointId == endpoint.Id).Select(s => s.ServiceId).Distinct().ToList() is [{ } only])
+                    { assigned = only; reasons.Add($"The server address belongs to one service. The client {(client.ClientGroup == TrafficDiscovery.Clients ? "was added automatically and " : "")}is not named as the start of a path step, so no path step applies."); }
                     else if (segs.Count == 0) problems.Add(("segment", "No path step that leads to this server address starts from this client.", null, false));
                     else problems.Add(("segment", "The client and server address fit more than one path step.", segs.Select(s => new { segmentId = s.Id, s.Name }), true));
                 }
@@ -167,7 +187,9 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
 
                 // Client release: an installed product that runs as the observed process on the client. Installation is not runtime proof; it only labels the client population.
                 string? release = null;
-                if (client is not null && rev?.ProcessName is { Length: > 0 } proc)
+                // CloudTrail holds what the client said of itself: a program with its version.
+                if (flow.Computer.StartsWith(LoggedBy.CloudTrail, StringComparison.OrdinalIgnoreCase)) release = rev?.ProcessName?.Replace('/', '|');
+                else if (client is not null && rev?.ProcessName is { Length: > 0 } proc)
                 {
                     var deps = deployments.Where(d => d.AssetId == client.Id && d.ProcessNames!.Contains("|" + proc + "|", StringComparison.Ordinal)).ToList();
                     if (deps.Count == 1) release = deps[0].Product + "|" + (deps[0].Release ?? "unknown");
@@ -210,9 +232,6 @@ public sealed class Correlator(CoveDbContext db, TrafficDiscovery discovery)
     }
 
     /// <summary>What the connection called its destination: the name it sent, or the address when it sent none.</summary>
-    /// <summary>A connection reported by a sensor on the network (Zeek), which is at neither end of it.</summary>
-    private static bool NetworkSensor(Flow flow) => flow.Computer.StartsWith("zeek:", StringComparison.OrdinalIgnoreCase);
-
     private static string? Host(FlowRevision r) => (r.Sni ?? r.DestinationAddress)?.Trim().TrimEnd('.').ToLowerInvariant() is { Length: > 0 } host ? host : null;
 
     /// <summary>Stable identity of a flow for reviewer decisions: source and native key, never a row ID.</summary>

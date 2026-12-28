@@ -13,7 +13,7 @@ namespace Cove.Data.Pipeline;
 /// Automatic discovery from observed traffic (owner's decision, 2026-12-23): the computer that reports a connection is
 /// added as a computer, and a destination nobody has described yet is added as a system, once per organization.
 /// Everything made here goes through the normal publisher as records of the reporting source, is labeled as
-/// discovered, and says what is not known. It runs only for sources fed by a diver that watches a computer's traffic.
+/// discovered, and says what is not known. It runs only for sources fed by a diver that watches a computer's traffic, and for CloudTrail.
 /// A destination that inventory already describes is left to the correlator, so one device does not get two records.
 /// </summary>
 public sealed class TrafficDiscovery(CoveDbContext db, ISiteContext site)
@@ -27,8 +27,9 @@ public sealed class TrafficDiscovery(CoveDbContext db, ISiteContext site)
     public const string OutsideClass = "Outside service";
     private static readonly string[] SecondLevels = ["co", "com", "org", "net", "gov", "ac", "edu"];
 
-    public Task<bool> AppliesAsync(SourceInstance source, CancellationToken ct) =>
-        db.Divers.AnyAsync(d => d.SourceInstanceId == source.Id && d.Kind == DiverKind, ct);
+    /// <summary>CloudTrail counts too: the AWS service itself says it was called, and it is an outside service nobody describes in inventory.</summary>
+    public async Task<bool> AppliesAsync(SourceInstance source, CancellationToken ct) => source.AdapterKind == Cove.Connectors.CloudTrail.CloudTrailAdapter.Kind ||
+        await db.Divers.AnyAsync(d => d.SourceInstanceId == source.Id && d.Kind == DiverKind, ct);
 
     /// <summary>The organization a public name belongs to, as far as the name alone tells: its last two labels, or three under a country's second level.</summary>
     public static string Organization(string host)
@@ -96,7 +97,7 @@ public sealed class TrafficDiscovery(CoveDbContext db, ISiteContext site)
         string[] reported = ["Added automatically because this computer reported its own traffic. Owner and purpose are not known."];
 
         // Computers: the name a sensor gives itself is its name. One that inventory already knows is left alone.
-        var computers = seen.Select(s => s.Computer).Where(c => c.Length > 0).Distinct().ToList();
+        var computers = seen.Select(s => s.Computer).Where(c => c.Length > 0 && !LoggedBy.NotTheClient(c)).Distinct().ToList();
         var known = await db.AssetAliases.AsNoTracking().Where(a => computers.Contains(a.Value) && a.Status == "approved" && a.ValidTo == null && (a.AliasKind == "computer" || a.AliasKind == "hostname"))
             .Select(a => a.Value).ToListAsync(ct);
         foreach (var computer in computers.Except(known))
