@@ -1505,7 +1505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited. */
+        /** @description Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at, or that could not show it everywhere. Audited. */
         get: operations["exportWhereUsed"];
         put?: never;
         post?: never;
@@ -6267,11 +6267,11 @@ export interface components {
         WhereGroup: {
             key: components["schemas"]["WhereGroupKey"];
             /**
-             * @description Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it.
+             * @description Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it, or none was found and some of them could not have shown it, such as a server test that never tried this group.
              * @enum {string}
              */
             status: "looked" | "noPermission" | "noSource" | "cannotTell";
-            /** @description Null when it was looked at. */
+            /** @description Why there is no answer. With `looked`: how many records could not have shown it, or null. */
             reason: string | null;
             count: number;
             /** @description What may be it and does not say so. Never part of count. */

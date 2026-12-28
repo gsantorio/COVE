@@ -927,7 +927,7 @@ paths:
     get:
       tags: [inventory]
       operationId: exportWhereUsed
-      description: "Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited."
+      description: "Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at, or that could not show it everywhere. Audited."
       parameters:
         - { $ref: '#/components/parameters/Site' }
         - { $ref: '#/components/parameters/From' }
@@ -4554,8 +4554,8 @@ components:
       required: [key, status, reason, count, notStated, states, places, systems, owners, notPlaced, items, cut, namesHidden]
       properties:
         key: { $ref: '#/components/schemas/WhereGroupKey' }
-        status: { type: string, enum: [looked, noPermission, noSource, cannotTell], description: "Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it." }
-        reason: { type: [string, 'null'], description: Null when it was looked at. }
+        status: { type: string, enum: [looked, noPermission, noSource, cannotTell], description: "Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it, or none was found and some of them could not have shown it, such as a server test that never tried this group." }
+        reason: { type: [string, 'null'], description: "Why there is no answer. With `looked`: how many records could not have shown it, or null." }
         count: { type: integer }
         notStated: { type: integer, description: "What may be it and does not say so. Never part of count." }
         states: { type: array, items: { type: object, required: [evidenceState, count, notStated], properties: { evidenceState: { $ref: '#/components/schemas/EvidenceState' }, count: { type: integer }, notStated: { type: integer } } } }

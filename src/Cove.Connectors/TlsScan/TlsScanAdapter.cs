@@ -546,6 +546,9 @@ public sealed partial class TlsScanAdapter : IFileAdapter
         return Stamp(record, TenableDigest.ScanResult(record));
     }
 
+    /// <summary>What stands before and after the groups with a result in the context of a TLS test: our own scan's, then a tool's. Older records hold these words, so they stay.</summary>
+    public static readonly (string Before, string After) ScanTried = (" Tested: ", ". Other groups were not tested."), ToolTried = (" Key-exchange groups with a result: ", ". No other group has one.");
+
     private static string Tested(IReadOnlyList<string> groups) => $"Tested: {(groups.Count == 0 ? "none" : string.Join(", ", groups))}.";
 
     [GeneratedRegex(@" Tested: ([A-Za-z0-9_-]+(?:, [A-Za-z0-9_-]+)*)\. Other groups were not tested\.")]

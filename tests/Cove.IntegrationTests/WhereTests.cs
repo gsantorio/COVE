@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.Json;
+using Cove.Connectors.TlsScan;
 using Cove.Data;
 using Cove.Data.Queries;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Cove.IntegrationTests;
@@ -48,7 +50,7 @@ public sealed class WhereTests(CoveFixture fx)
             var endpoint = new Endpoint { AssetId = machine.Id, Hostname = "ledger.example.test", Port = 443, Transport = "tcp", FirstKnownAt = Now.AddDays(-10) };
             db.AddRange(source, ledger, machine, endpoint, new OwnerAssignment { SubjectKind = "system", SubjectId = ledger.Id, Responsibility = "service", OwnerName = "Ledger team", EffectiveFrom = Now.AddDays(-10), KnownAt = Now.AddDays(-10) });
 
-            ScanResult Scan(string key, string host, Guid? at, string[] groups, InventoryItem[] items) => Known(new ScanResult
+            ScanResult Scan(string key, string host, Guid? at, string[] groups, InventoryItem[] items, string tried) => Known(new ScanResult
             {
                 NativeKey = key,
                 RecordKind = RecordKinds.ScanResult,
@@ -63,8 +65,9 @@ public sealed class WhereTests(CoveFixture fx)
                 AssetId = at is null ? null : machine.Id,
                 OfferedGroupsJson = JsonSerializer.Serialize(groups),
                 ItemsJson = JsonSerializer.Serialize(items, Canonical.Json),
+                TestContext = "A scan." + TlsScanAdapter.ScanTried.Before + tried + TlsScanAdapter.ScanTried.After + " No name was sent.",
             });
-            db.AddRange(Scan("a", "ledger.example.test", endpoint.Id, ["X25519", "secp256r1"], [new(CryptoFunction.HandshakeAuthentication, "ecdsa_secp256r1_sha256", null, null)]), Scan("b", "other.example.test", null, ["X25519MLKEM768"], []));
+            db.AddRange(Scan("a", "ledger.example.test", endpoint.Id, ["X25519", "secp256r1"], [new(CryptoFunction.HandshakeAuthentication, "ecdsa_secp256r1_sha256", null, null)], "X25519, secp256r1, secp384r1"), Scan("b", "other.example.test", null, ["X25519MLKEM768"], [], "X25519MLKEM768, secp384r1"));
 
             Certificate Leaf(string name, string sha, string key, int bits, string signature, string issuer) => new()
             {
@@ -155,9 +158,170 @@ public sealed class WhereTests(CoveFixture fx)
         Assert.Equal((WhereStatus.NoSource, WhereStatus.NoSource, WhereStatus.CannotTell), (Of(answer, WhereGroup.Traffic).Status, Of(answer, WhereGroup.Identity).Status, Of(answer, WhereGroup.Software).Status));
         Assert.All(answer.Groups.Where(g => g.Status != WhereStatus.Looked), g => Assert.False(string.IsNullOrEmpty(g.Reason)));
         // Looked at, and nothing there.
-        var none = Of(await AskAsync(site, "brainpoolP512r1"), WhereGroup.Servers);
+        var none = Of(await AskAsync(site, "P-384"), WhereGroup.Servers);
         Assert.Equal((WhereStatus.Looked, 0), (none.Status, none.Count));
         Assert.All((await AskAsync(await NewSiteAsync(), "RSA")).Groups, g => Assert.NotEqual(WhereStatus.Looked, g.Status));
+    }
+
+    /// <summary>A site with nothing but these tests of servers, each as a scan leaves it: the row, and its record in the history.</summary>
+    private async Task<Guid> TestedSiteAsync(params ScanResultRecord[] tests)
+    {
+        var site = await NewSiteAsync();
+        return await InSiteAsync(site, async (_, db) =>
+        {
+            var source = new SourceInstance { Code = "s", Name = "s", AdapterKind = "cove.tls-scan", PermittedEvidenceStates = "tested", CreatedAt = Now.AddDays(-50) };
+            db.Add(source);
+            foreach (var history in tests.GroupBy(t => t.NativeKey))
+            {
+                SourceRecordRevision? last = null;
+                foreach (var t in history.OrderBy(t => t.ObservedAt))
+                    db.Add(last = new() { SourceInstanceId = source.Id, RecordKind = RecordKinds.ScanResult, NativeKey = t.NativeKey, SourceRevision = t.SourceRevision, RevisionMethod = "digest", ContentDigest = t.ContentDigest, RowLocator = "row", Retained = "extract", ExtractJson = Canonical.Serialize(t), ObservedAt = t.ObservedAt, IngestedAt = t.ObservedAt!.Value });
+                var newest = history.MaxBy(t => t.ObservedAt)!;
+                db.Add(new ScanResult { NativeKey = newest.NativeKey, RecordKind = RecordKinds.ScanResult, ScanId = "1", PluginId = newest.PluginId, ResultKind = newest.ResultKind, TargetHostname = newest.TargetHostname, Port = newest.Port, EvidenceState = newest.EvidenceState, ObservedAt = newest.ObservedAt, OfferedGroupsJson = JsonSerializer.Serialize(newest.OfferedGroups), ItemsJson = JsonSerializer.Serialize(newest.Items, Canonical.Json), TestContext = newest.TestContext, CurrentRevisionId = last!.Id, SourceInstanceId = source.Id, FirstKnownAt = history.Min(t => t.ObservedAt)!.Value, UpdatedAt = Now });
+            }
+            await db.SaveChangesAsync();
+            return site;
+        });
+    }
+
+    private static ScanResultRecord Tested(string host, double daysAgo, string? service, string plugin, string[] offered, string? tried = null, params InventoryItem[] items)
+    {
+        var digest = Guid.NewGuid().ToString("N");
+        return new()
+        {
+            NativeKey = plugin + "/" + host,
+            SourceRevision = digest,
+            RevisionMethod = "digest",
+            ObservedAt = Now.AddDays(-daysAgo),
+            ContentDigest = digest,
+            RowLocator = "row",
+            ScanId = "1",
+            PluginId = plugin,
+            ResultKind = ScanResultKinds.Other,
+            TargetHostname = host,
+            Port = 443,
+            Service = service,
+            OfferedGroups = offered,
+            Items = items,
+            EvidenceState = EvidenceState.Tested,
+            Method = ObservationMethod.Scanner,
+            TestContext = tried is null ? null : "A test of COVE." + TlsScanAdapter.ToolTried.Before + tried + TlsScanAdapter.ToolTried.After
+        };
+    }
+
+    [Fact]
+    public async Task A_group_a_version_or_a_function_that_no_test_tried_is_not_looked_at()
+    {
+        // Two TLS servers: one tried for three curves, one for a quantum-safe group only.
+        var site = await TestedSiteAsync(Tested("a.example.test", 1, "TLSv1.3", TlsScanAdapter.GroupsPlugin, ["X25519"], "X25519, secp256r1, secp384r1", new InventoryItem(CryptoFunction.HandshakeAuthentication, "rsa_pss_rsae_sha256", null, null)),
+            Tested("b.example.test", 1, "TLSv1.2", TlsScanAdapter.GroupsPlugin, [], "X25519MLKEM768"), Tested("b.example.test", 1, null, "10863", []));
+        async Task<WhereGroupDto> ServersAsync(string asked, Guid? of = null) => Of(await AskAsync(of ?? site, asked), WhereGroup.Servers);
+        void NotLooked(WhereGroupDto servers, string reason) => Assert.Equal((WhereStatus.CannotTell, reason, 0, 0), (servers.Status, servers.Reason, servers.Count, servers.Places));
+
+        NotLooked(await ServersAsync("P-521"), "No server test tried P-521.");
+        NotLooked(await ServersAsync("P-256"), "1 of 2 server addresses with a test were not tested for P-256.");
+        // Nothing here lists the ciphers of a server.
+        NotLooked(await ServersAsync("AES-256"), "No server test tried AES-256.");
+        // A handshake ends on the newest version, so it says nothing about the older ones.
+        NotLooked(await ServersAsync("TLS 1.0"), "No server test tried TLS 1.0.");
+        var version = await ServersAsync("TLS 1.3");
+        Assert.Equal((WhereStatus.Looked, 1, null), (version.Status, version.Count, version.Reason));
+        // Found on one server, and the test of the other could not have shown it.
+        var found = await ServersAsync("RSA");
+        Assert.Equal((WhereStatus.Looked, 1, "1 of 2 server addresses with a test were not tested for RSA."), (found.Status, found.Count, found.Reason));
+
+        // An SSH server sends its whole list, so what is not on it was looked for.
+        var ssh = await TestedSiteAsync(Tested("s.example.test", 1, "SSH", TlsScanAdapter.SshPlugin, ["curve25519-sha256"], null, new InventoryItem(CryptoFunction.DataProtection, "aes128-ctr", null, AlgorithmRegistry.Ssh)));
+        foreach (var asked in new[] { "P-521", "AES-256" })
+            Assert.Equal((WhereStatus.Looked, 0, null), ((await ServersAsync(asked, ssh)).Status, (await ServersAsync(asked, ssh)).Count, (await ServersAsync(asked, ssh)).Reason));
+    }
+
+    [Fact]
+    public async Task A_question_about_the_past_is_answered_by_the_test_of_then()
+    {
+        var site = await TestedSiteAsync(Tested("a.example.test", 20, "TLSv1.2", TlsScanAdapter.GroupsPlugin, ["secp521r1"], "secp521r1"), Tested("a.example.test", 1, "TLSv1.3", TlsScanAdapter.GroupsPlugin, ["X25519"], "X25519"),
+            Tested("b.example.test", 30, "TLSv1.3", TlsScanAdapter.GroupsPlugin, ["X25519"], "X25519"));
+        async Task<WhereGroupDto> ThenAsync(string asked, double daysAgo) => Of(await InSiteAsync(site, (services, _) => services.GetRequiredService<WhereQueries>().ReadAsync(asked, Everything, new QueryWindow(null, Now.AddDays(-daysAgo), Now), 50, null, CancellationToken.None)), WhereGroup.Servers);
+        Assert.Equal(["a.example.test:443"], (await ThenAsync("P-521", 10)).Items.Select(i => i.Name));
+        Assert.Equal("1 of 2 server addresses with a test were not tested for P-521.", (await ThenAsync("P-521", 10)).Reason);
+        Assert.Equal("a.example.test:443", Assert.Single((await ThenAsync("TLS 1.2", 10)).Items).Name);
+        Assert.Equal("No server test tried P-521.", (await ThenAsync("P-521", 0)).Reason);
+        // Before the first test of the other server.
+        Assert.Equal("No server test tried P-521.", (await ThenAsync("P-521", 25)).Reason);
+    }
+
+    [Fact]
+    public async Task Connections_and_bills_that_do_not_report_it_are_no_zero_either()
+    {
+        var site = await NewSiteAsync();
+        await InSiteAsync(site, async (_, db) =>
+        {
+            var source = new SourceInstance { Code = "s", Name = "s", AdapterKind = "cove.facts", PermittedEvidenceStates = "declared", CreatedAt = Now.AddDays(-50) };
+            db.Add(source);
+            AddFlow(db, source.Id, Now.AddDays(-1), "TLS");
+            AddFlow(db, source.Id, Now.AddDays(-1), "DNS", suite: null);
+            db.Add(new SupplierStatement { NativeKey = "st", Supplier = "Example Vendor", Product = "Ledger Client", StatementKind = "plannedUpgrade", Capability = "Faster start", EvidenceState = EvidenceState.Claimed, SourceInstanceId = source.Id, FirstKnownAt = Now.AddDays(-10), UpdatedAt = Now });
+            return await db.SaveChangesAsync();
+        });
+        var signature = await AskAsync(site, "Ed25519");
+        Assert.Equal((WhereStatus.CannotTell, "1 of 2 connections do not report their signature."), (Of(signature, WhereGroup.Traffic).Status, Of(signature, WhereGroup.Traffic).Reason));
+        Assert.Equal((WhereStatus.CannotTell, "No bill of materials here lists algorithms."), (Of(signature, WhereGroup.Products).Status, Of(signature, WhereGroup.Products).Reason));
+        // The cipher suite is on record, so another cipher was looked for.
+        Assert.Equal((WhereStatus.Looked, 0), (Of(await AskAsync(site, "3DES"), WhereGroup.Traffic).Status, Of(await AskAsync(site, "3DES"), WhereGroup.Traffic).Count));
+    }
+
+    private static void AddFlow(CoveDbContext db, Guid source, DateTimeOffset at, string protocol, string? suite = "TLS_AES_128_GCM_SHA256", string? certificate = null)
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var raw = new SourceRecordRevision { SourceInstanceId = source, RecordKind = "flow", NativeKey = key, SourceRevision = "1", RevisionMethod = "test", ContentDigest = key, RowLocator = "row", Retained = "extract", ExtractJson = "{}", IngestedAt = at };
+        var flow = new Flow { SourceInstanceId = source, Lineage = "test", RunId = "run", FlowKey = key, NativeKey = key, Computer = "pc", MatchStatus = MatchStatus.Unresolved, Classification = CryptoClass.Classical, RevisionCount = 1, FirstIngestedAt = at, MatchedAt = at, ObservedAt = at };
+        db.AddRange(raw, flow, new FlowRevision { FlowId = flow.Id, SourceRevisionId = raw.Id, IngestedAt = at, ObservedAt = at, Classification = CryptoClass.Classical, Protocol = protocol, SelectedGroup = suite is null ? null : "x25519", CipherSuiteName = suite, CertificateSha256 = certificate, HandshakeCompletion = HandshakeCompletion.EndpointConfirmed, PeerVerification = "unknown", ObservedRole = ObservedRole.Client, EvidenceState = EvidenceState.Observed, Method = ObservationMethod.Packet });
+    }
+
+    [Fact]
+    public async Task The_answer_reads_the_window_and_a_few_texts_however_much_there_is()
+    {
+        const int Servers = 400, Old = 600;
+        var site = await TestedSiteAsync([.. Enumerable.Range(0, Servers).Select(i => Tested($"s{i:000}.example.test", 1, "TLSv1.3", TlsScanAdapter.GroupsPlugin, i == 0 ? ["secp521r1"] : ["X25519"], i == 0 ? "secp521r1" : "X25519, secp256r1"))]);
+        var certificate = new string('d', 64);
+        async Task FlowsAsync(int count, double daysAgo) => await InSiteAsync(site, async (_, db) =>
+        {
+            var source = await db.SourceInstances.Select(s => s.Id).SingleAsync();
+            for (var i = 0; i < count; i++) AddFlow(db, source, Now.AddDays(-daysAgo), "TLS", certificate: certificate);
+            return await db.SaveChangesAsync();
+        });
+        await InSiteAsync(site, async (_, db) =>
+        {
+            db.Add(new Certificate { Sha256 = certificate, SubjectCommonName = "ec.example.test", SubjectKeyAlgorithm = "id-ecPublicKey", SubjectKeyBits = 521, SignatureAlgorithm = "sha256WithRSAEncryption", NotAfter = Now.AddDays(90), Origin = "scan", EvidenceState = EvidenceState.Observed, SourceInstanceId = await db.SourceInstances.Select(s => s.Id).SingleAsync(), FirstKnownAt = Now.AddDays(-10), UpdatedAt = Now });
+            return await db.SaveChangesAsync();
+        });
+        await FlowsAsync(3, 1);
+        Task<(int Commands, List<(double Returned, Dictionary<string, double> Read)> Plans, WhereDto Answer)> ReadAsync(int most) => InSiteAsync(site, async (services, db) =>
+        {
+            using var log = new CommandLog(db);
+            var answer = await services.GetRequiredService<WhereQueries>().ReadAsync("P-521", Everything, new QueryWindow(Now.AddDays(-7), Now, Now), most, null, default);
+            var count = log.Count;
+            return (count, await log.PlansAsync(), answer);
+        });
+        await ReadAsync(5);
+        await FlowsAsync(Old, 100);
+        await using (var admin = new Npgsql.NpgsqlConnection(fx.AdminConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var analyze = new Npgsql.NpgsqlCommand("ANALYZE \"Flows\", \"FlowRevisions\", \"ScanResults\", \"SourceRecordRevisions\"", admin);
+            await analyze.ExecuteNonQueryAsync();
+        }
+        var (commands, plans, answer) = await ReadAsync(5);
+        Assert.Equal(1, Of(answer, WhereGroup.Servers).Count);
+        Assert.Equal("399 of 400 server addresses with a test were not tested for P-521.", Of(answer, WhereGroup.Servers).Reason);
+        // The certificate was seen in the window, whose connections are the only ones that count for it.
+        Assert.Equal(Now.AddDays(-1).UtcTicks / 10, Assert.Single(Of(answer, WhereGroup.Certificates).Items).LastSeen!.Value.UtcTicks / 10);
+        // Two texts and one server leave the database, not 400 records. Connections before the window are not opened for the traffic group.
+        Assert.All(plans, p => Assert.InRange(p.Returned, 0, 20));
+        var traffic = plans.Single(p => p.Read.ContainsKey("Flows") && p.Read.ContainsKey("FlowRevisions") && !p.Read.ContainsKey("Certificates") && p.Read["Flows"] > 0 && p.Read["Flows"] <= 3);
+        Assert.InRange(traffic.Read["FlowRevisions"], 1, 3);
+        // The file is one pass over the same questions, with more items.
+        Assert.Equal(commands, (await ReadAsync(10_000)).Commands);
     }
 
     [Fact]

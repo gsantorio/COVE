@@ -62,6 +62,7 @@ public static class WhereEndpoints
         var count = rows.Count;
         object?[] Note(string group, string said, string why) => [answer.Subject.Name, group, said, null, null, why, null, null, null, null, null];
         rows.AddRange(answer.Groups.Where(g => g.Status != WhereStatus.Looked).Select(g => Note(g.Key, "notLookedAt", g.Reason!)));
+        rows.AddRange(answer.Groups.Where(g => g is { Status: WhereStatus.Looked, Reason: not null }).Select(g => Note(g.Key, "incomplete", g.Reason!)));
         rows.AddRange(answer.Groups.Where(g => g.NamesHidden).Select(g => Note(g.Key, "numbersOnly", $"{g.Count} used, {g.NotStated} not stated which one. Your role does not show the names.")));
         if (answer.Groups.Any(g => g.Cut) || answer.Groups.Sum(g => g.Items.Count) > count) rows.Add(Note("all", "incomplete", "More is on record than this list holds."));
         rows.Add(Note("all", "notLookedAt", "What no connection reads yet: see Not covered yet on the page for this question."));

@@ -38,6 +38,13 @@ describe('where something is used', () => {
     expect(await within(skipped).findByText('Servers without a test')).toBeVisible();
   });
 
+  it('does not call it a zero when no server test tried it', async () => {
+    renderApp('/where?site=west&algorithm=brainpoolP512r1');
+    const skipped = await region('Not looked at');
+    expect(await within(skipped).findByText('No server test tried brainpoolP512r1.')).toBeVisible();
+    expect(screen.queryByRole('region', { name: /^Servers ·/ })).toBeNull();
+  });
+
   it('says for each kind of record that the role may not see it', async () => {
     renderApp('/where?site=west&algorithm=RSA', { user: 'viewer.west' });
     const skipped = await region('Not looked at');
