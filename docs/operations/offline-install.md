@@ -71,7 +71,7 @@ To check a signed package against the release's public key first, carry the key 
 
 ## Several machines
 
-COVE can run on two or more machines at one common address, to share the load or to have a spare. The first machine holds the database, and the others join it with a file and a code. You bring the load balancer or DNS. [COVE on several machines](several-machines.md) has the steps and the limits. An installation of one machine can become the first of several later, with `./install.sh --reconfigure`.
+COVE can run on two or more machines at one common address, to share the load or to have a spare. The first machine holds the database, and the others join it with a file and a code. One of them can hold a standby copy of the database, which one command makes the main one. You bring the load balancer or DNS. [COVE on several machines](several-machines.md) has the steps and the limits. An installation of one machine can become the first of several later, with `./install.sh --reconfigure`.
 
 ## The two ways to run
 
@@ -166,6 +166,7 @@ Everything lives in one folder, `/opt/cove` unless you chose another. `./cove` t
 | `./cove backup --out DIR --key KEY.pem` | A backup of the database, the files and the key ring, signed with your key. See [Backup and restore](backup-restore.md) |
 | `./cove restore --in DIR --public-key KEY.pub` | Put a backup in place of what is here now. It asks first |
 | `./cove node invite`, `node list`, `node remove` | Let other machines join, see them, shut one out. See [COVE on several machines](several-machines.md) |
+| `./cove db status`, `db promote`, `db rejoin` | With a standby database on a second machine: see it, take over, come back. See [COVE on several machines](several-machines.md#take-over) |
 | `./cove support` | One file with versions, states and recent logs, to send with a question. Read it first: logs can name your machines |
 | `./cove uninstall` | Remove the containers. Data and settings stay; `./install.sh` brings COVE back |
 | `./cove uninstall --delete-data` | Remove everything, after you type `delete` |
@@ -253,11 +254,11 @@ The installer prints the last lines of whichever part failed. The full output is
 | `/opt/cove/secrets/` | Passwords created by the installer, the certificate and its key, and the client secret of a provider from the answers file. Only the owner can open the folder |
 | `/opt/cove/trusted-ca/` | Certificate authority files COVE trusts in addition to the usual ones |
 | `/opt/cove/connection-keys/` | Keys that connections and COVE AI name by reference: one file for each key |
-| `/opt/cove/nodes/` | Only with several machines: the database's certificate and its authority and, on the first one, the list of invited machines |
+| `/opt/cove/nodes/` | Only with several machines: the database's certificate and its authority |
 | Docker volumes `<name>_cove-db`, `_cove-evidence`, `_cove-keys` | The database with the queue of waiting work, uploaded files and reports, and the key ring that protects sessions and the secrets kept in the database |
 | Ports | On this machine only: one HTTP port on `127.0.0.1`, 8080 or the next free one. For other computers: one HTTPS port, 443 or 8443, and one more on `127.0.0.1` for health checks, 8080 or the next free one |
 
-The database answers only inside Docker's own network. Nothing but the ports above is opened. The first of several machines also opens port 5432 on its own address, for the machines you invite.
+The database answers only inside Docker's own network. Nothing but the ports above is opened. The first of several machines, and one with a standby database, also open port 5432 on their own address, for the machines you invite.
 
 ## Building the package
 
@@ -272,7 +273,7 @@ It writes the package, a `SHA256SUMS` for it, its signature, and the public key.
 ## Not covered
 
 - **Docker itself**, the operating system and their updates.
-- **High availability.** One machine is one point of failure. [Several machines](several-machines.md) share the load and go on when one that joined fails, but the first one holds the database and nothing takes over for it by itself. With a PostgreSQL cluster of your own, use [Kubernetes](kubernetes.md).
+- **High availability.** One machine is one point of failure. [Several machines](several-machines.md) share the load and go on when one without a database fails. If the one with the main database fails, everything stops until a person runs one command on the standby, or restores a backup. Nothing takes over by itself. With a PostgreSQL cluster of your own, use [Kubernetes](kubernetes.md).
 - **Scheduled backups and their encryption.** See [Backup and restore](backup-restore.md).
 - **Image scanning and your transfer procedure** into the closed network.
 - **Evidence from other closed networks** arrives as signed data packages: see `docs/offline-packages.md`.

@@ -1,10 +1,12 @@
 # COVE on several machines
 
-One COVE can run on two or more Linux machines, installed from the [offline package](offline-install.md). People type one address; every machine answers with the same records, accounts and sessions. This shares the load, and people can go on working when a machine other than the first one fails.
+One COVE can run on two or more Linux machines, installed from the [offline package](offline-install.md). People type one address; every machine answers with the same records, accounts and sessions. This shares the load, and people can go on working when a machine fails.
 
-**Read this first: the first machine holds the database.** If it is lost, every machine stops until it is back or its backup is restored. A second copy of the database that can take over is a separate step and is not in this version. Until then, [backups](backup-restore.md) are what protects your records.
+**Read this first: one machine holds the main database, and every machine needs it.** If it is lost, COVE stops on every machine. A second machine can hold a **standby**: a live copy of the database. One command on that machine makes its copy the main one ([Take over](#take-over)). **Nothing does this by itself.** Until a person runs the command, nobody can work. Without a standby, you need the lost machine or a [backup](backup-restore.md).
 
-**What was tested:** `tests/install/cluster.sh`, with three machines simulated as containers on one host, each with its own Docker, on one network without a way out. **Not tested:** separate physical or virtual machines, a real load balancer, DNS with several addresses, machines on different networks, a firewall between them.
+A standby is not a backup. It repeats every change within moments, also a wrong one. Take backups as well.
+
+**What was tested:** `tests/install/cluster.sh` and `tests/install/standby.sh`, with up to three machines simulated as containers on one host, each with its own Docker, on one network without a way out. **Not tested:** separate physical or virtual machines, a real load balancer, DNS with several addresses, machines on different networks, a firewall between them, a large database, a slow network.
 
 A **node** in the name of a command is a machine that runs COVE.
 
@@ -19,9 +21,10 @@ A **node** in the name of a command is a machine that runs COVE.
 |---|---|---|---|
 | People, divers, pipelines | Load balancer, or every machine with DNS alone | 443 | COVE |
 | Load balancer | Every machine | 443 | COVE and the health check |
-| Every machine that joins | The first machine | 5432 | The database, over TLS |
+| Every machine | Each machine with a database, the standby too | 5432 | The database, over TLS |
 
-- One certificate for the common address. Without it every machine makes its own, and browsers warn again each time they reach another machine.
+- One certificate for the common address. Without it COVE makes one on the first machine, every machine that joins gets the same one, and browsers warn about it.
+- For a standby: Docker Compose 2.24.4 or later on both machines with a database, and a disk on each with room for **two** copies of the database.
 
 Kubernetes is the other way to run several machines: see [Kubernetes and OpenShift](kubernetes.md). Use it if you want COVE with a PostgreSQL cluster of your own.
 
@@ -42,7 +45,7 @@ This works with the PostgreSQL that COVE brings, not with `DATABASE=external`.
 
 ## 2. Let another machine join
 
-On the **first machine**, with the new machine's own address:
+On the **first machine**, with the new machine's own address (add `--standby` if it should hold the [standby database](#4-add-a-standby-database)):
 
 ```bash
 /opt/cove/cove node invite --address 192.0.2.12
@@ -62,7 +65,7 @@ It asks for the code and for this machine's own address, checks that it can reac
 
 Without questions, use an answers file with `MODE=join`, `JOIN_FILE`, `JOIN_CODE_FILE` and, if it differs from the one in the file, `NODE_ADDRESS`: see `answers.example.env`.
 
-**About the join file.** It holds the password of COVE's ordinary database login, the database's certificate authority, and your certificate with its key if you gave the installer one. It also holds what is in `trusted-ca/` and `connection-keys/`, and the sign-in provider from an answers file. It does not hold the passwords that can change tables or create logins. It is encrypted with the code. It can be used more than once until it ends, 24 hours after it was made. What stops someone who has both the file and the code is that time limit in the installer, and above all the first machine's list of addresses: from any other address the database refuses the connection.
+**About the join file.** It holds the password of COVE's ordinary database login, the database's certificate authority, and the certificate and key that COVE answers browsers with, yours or the one it made. It also holds what is in `trusted-ca/` and `connection-keys/`, and the sign-in provider from an answers file. It does not hold the passwords that can change tables or create logins; only a file made with `--standby` does. It is encrypted with the code. It can be used more than once until it ends, 24 hours after it was made. What stops someone who has both the file and the code is that time limit in the installer, and above all the list of addresses at the database: from any other address it refuses the connection.
 
 **These stay on the machine where you set them**, so set them on the others too if you change them later: files in `trusted-ca/` and `connection-keys/`, and a sign-in provider from an answers file. What you set in the console reaches every machine. Set the [address for alerts](monitoring.md) (`COVE_WEBHOOK_URL`) on **one** machine only; two would send some alerts twice. That machine must run for alerts to go out.
 
@@ -85,53 +88,157 @@ With TCP pass-through, some balancers hide where a connection comes from. COVE t
 
 Divers, pipelines and sign-in providers use the common address too, never the address of one machine.
 
+## 4. Add a standby database
+
+One other machine can hold the standby. It can be a new one, or one that joined already. On the **first machine**:
+
+```bash
+/opt/cove/cove node invite --address 192.0.2.12 --standby
+```
+
+The database restarts once for this, and COVE stops answering for some seconds on every machine. The join file then also holds the administrator's passwords of the database and the key of its certificate authority, because the standby has to be able to do everything the first machine does. **With its code, this file opens everything COVE keeps.** Delete it when the machine has joined.
+
+On the **other machine**, run `./install.sh --join` with the file, as in step 2. It asks what this machine does:
+
+| Choice | |
+|---|---|
+| `both` (default) | It runs COVE and holds the standby |
+| `standby` | It holds the standby only. Leave it out of the load balancer. After a take-over, `install.sh --reconfigure` with `THIS_MACHINE=both` in an answers file lets it run COVE too |
+| `run` | It runs COVE only, and there is no standby |
+
+The installer copies the whole database over the network and starts the standby. People go on working.
+
+**Machines that joined before** know only the first database. `node invite --standby` names them and prints the command to run on each, for example:
+
+```bash
+/opt/cove/cove db hosts 192.0.2.11,192.0.2.12
+```
+
+Without it, they do not find the standby after a take-over. Machines that join later know both.
+
+**Check it** on either of the two, now and then, or let your monitoring do it. The exit code is 0 only when one database accepts changes and the other one follows:
+
+```text
+$ /opt/cove/cove db status
+Main database     192.0.2.11, this machine. It accepts changes.
+Standby database  192.0.2.12 follows, 0 bytes behind (0 seconds).
+```
+
+A standby that vanished can still show as connected for up to a minute.
+
+**When the standby is away,** the main database keeps the changes it has not received, up to 8 GB, and sends them when it is back. So the disk of the main machine needs that much free room. After more than 8 GB, the main database stops keeping them, and `./cove db status` says that the standby needs a new copy: run `./cove db rejoin` on it. To change the limit, put for example `COVE_DB_STANDBY_KEEP=20GB` into `.env` on both machines and run `./cove start`.
+
+## Take over
+
+When the machine with the main database is lost:
+
+1. **Make sure that it is really off.** If it still runs and is only cut off from the standby, people and machines that reach it go on writing there, and that is lost later. Turn it off if you are not sure.
+2. On the machine with the **standby**: `./cove db promote`. It says from when its last change is, and asks you to type `promote`.
+3. Wait up to a minute. Every machine that knows both databases goes on with the new one by itself. People stay signed in.
+4. Take [backups](backup-restore.md) on this machine from now on. Move a scheduled backup here, with its signing key.
+
+`promote` refuses when the old main database still answers, because then nothing is lost yet. For a wanted switch, see below.
+
+**The lost machine comes back.** Its database asks the other machine before it opens. That one took over, so it stays closed. COVE itself runs there and uses the new main database. Make the machine the standby:
+
+```bash
+/opt/cove/cove db rejoin
+```
+
+It copies the database anew and follows it. The old database is kept on that machine, with any change that was never sent, until you run `./cove db delete-old`. COVE has no way to bring such changes over. From now on the pair works in the other direction.
+
+**It does not come back.** On the new main machine: `./cove node remove --address 192.0.2.11`, then invite another machine with `--standby`, and run `./cove db hosts` with the two new addresses on the machines that joined before.
+
+### Change places on purpose
+
+For maintenance of the machine with the main database. Nobody can work between steps 2 and 3, usually less than a minute or two. Nothing is lost, if step 1 says that the standby follows.
+
+1. `./cove db status` on either machine: the standby follows, 0 bytes or little behind.
+2. On the main machine: `./cove stop`. The database sends the standby everything before it stops.
+3. On the standby: `./cove db promote`.
+4. On the old main machine, when its maintenance is done: `./cove db rejoin`. It also starts COVE there.
+
+To go back, do the same the other way round.
+
+### How a second main database is prevented
+
+PostgreSQL counts each take-over in a **timeline** number. The database with the lower number is the old one.
+
+- **A main database that starts** asks the other machine first. It opens if that one is still its standby. It stays closed if that one took over. If there is no answer although the other machine held a copy, nobody can know, so it also stays closed and waits.
+- **A main database that runs** asks every 5 seconds, and shuts down when the other one took over.
+- **`promote`** refuses while the other main database answers. `--force` goes past this.
+
+What this guarantees: a main database that was off does not open by itself after a take-over, whether it sees the other machine or not.
+
+What it does not: if the two machines **cannot see each other while both run**, and someone promotes the standby, both accept changes until they see each other again. Then the old one shuts down within seconds, and what was written there since the take-over is lost to COVE. It is only in the folder that `rejoin` keeps aside. A machine that can reach both uses the one it was connected to, or the first in its list. That is why step 1 of a take-over is to turn the old machine off.
+
+**The price of this caution:** when the standby is broken or off, and then the main machine restarts too, its database waits and COVE is down. `./cove db status` says so. It opens by itself when the standby is back. If you know that the standby did not take over, run `./cove db open`. If the standby will be away for long, take it out: `./cove node remove`.
+
 ## Day to day
 
-On the first machine:
+On the machine with the main database:
 
 | Command | What it does |
 |---|---|
-| `./cove node invite --address A` | Lets the machine at A join. Running it again makes a new file and code |
+| `./cove node invite --address A` | Lets the machine at A join. With `--standby`, it can also hold the standby database. Running it again makes a new file and code |
 | `./cove node list` | The invited machines, and which are connected now |
 | `./cove node remove --address A` | Shuts a machine out of the database and closes its connections |
 
-`backup`, `restore`, `setup-code` and `node` belong on the first machine. `status`, `logs`, `stop`, `start` and `restart` work on each machine, for that machine.
+`backup`, `restore`, `setup-code` and `node` belong on the machine with the main database. Elsewhere they stop and say where to run them. `status`, `logs`, `stop`, `start` and `restart` work on each machine, for that machine.
 
-**A backup** is taken on the machine with the database, which is the first one. It holds everything, whichever machine did the work. **A restore** stops COVE only on the machine it runs on, the first one. So run `./cove stop` on every other machine before it, and `./cove start` there when it is done.
+On the two machines with a database:
 
-**How many machines.** Each one can open up to 80 connections to the database, and the database accepts 400. For more than four machines, add for example `COVE_DB_MAX_CONNECTIONS=800` to `.env` on the first one, run `./cove start`, and watch its memory. The database is one server for all, so more machines help with many people, imports and reports, and not with a slow database.
+| Command | What it does |
+|---|---|
+| `./cove db status` | Which one accepts changes, and how far the standby is behind |
+| `./cove db promote` | On the standby: makes it the main one |
+| `./cove db rejoin` | On the other one: takes a new copy and follows |
+| `./cove db delete-old` | Deletes the database that `rejoin` kept aside |
+| `./cove db open` | Opens a main database that waits because its standby does not answer |
+
+**A backup** is taken on the machine with the main database. It holds everything, whichever machine did the work. **A restore** stops COVE only on the machine it runs on, which is the same one. So run `./cove stop` on every other machine before it, and `./cove start` there when it is done. On the standby, `./cove compose stop api worker` is better, because the database there then goes on following. The standby receives the restored database like any other change.
+
+**How many machines.** Each one can open up to 80 connections to the database, and the database accepts 400. For more than four machines, add for example `COVE_DB_MAX_CONNECTIONS=800` to `.env` on the machine with the database, run `./cove start`, and watch its memory. With a standby, do this **on the standby first**: it stops following when the main one allows more connections than it does. The database is one server for all, so more machines help with many people, imports and reports, and not with a slow database.
 
 ## Update
 
 Take a backup. Then, with the same package everywhere:
 
-1. **The first machine:** `./install.sh` from the unpacked new package. It updates the database. No machine can work while the database restarts.
-2. **Each other machine**, right after: the same command. It has no database to update.
+1. **The machine with the main database:** `./install.sh` from the unpacked new package. It updates the database. No machine can work while the database restarts.
+2. **The machine with the standby**, right after: the same command. Its database restarts and catches up.
+3. **Each other machine**: the same command.
 
-Between the two steps the other machines run the older version on the newer database. Keep that time short.
+Between the steps the other machines run the older version on the newer database. Keep that time short.
 
-The installer on a joined machine compares its package with the database before it changes anything. If they do not fit, it stops and says which machine to update.
+The installer compares its package with the main database before it changes anything on the other machines. If they do not fit, it stops and says which machine to update first.
+
+A new package can bring a newer minor version of PostgreSQL. Between steps 1 and 2 the standby then runs the older one. PostgreSQL's documentation says this will probably work, promises nothing, and calls it safest to update standbys first. COVE cannot do that, because the main database has to be updated before anything else fits it. If the standby does not follow after step 2, run `./cove db rejoin` on it.
 
 ## Remove a machine
 
 1. Take it out of the load balancer or DNS.
-2. On the first machine: `./cove node remove --address 192.0.2.12`.
-3. On that machine: `./cove uninstall`. This removes COVE and its settings there. The records are on the first machine and stay.
+2. Where the main database is: `./cove node remove --address 192.0.2.12`. If that machine held the standby, the main database restarts once.
+3. On that machine: `./cove uninstall`. This removes COVE and its settings there. The records are where the main database is, and stay.
 
-If the machine was stolen or broken into, do step 2 at once. It had the password of COVE's ordinary database login and access to everything COVE holds, so treat the records, the sessions and the secrets kept in COVE as known to others. To give the database a new password: on the first machine, delete `secrets/cove_db_password` in the installation folder, run `./install.sh` from the package, then invite every other machine again and run `./install.sh --join` there.
+If the machine was stolen or broken into, do step 2 at once. It had the password of COVE's ordinary database login and access to everything COVE holds, so treat the records, the sessions and the secrets kept in COVE as known to others. If it held the standby, it had every record and every password of the database. To give the database a new password: on the machine with the main database, delete `secrets/cove_db_password` in the installation folder, run `./install.sh` from the package, then invite every other machine again (the standby with `--standby`) and run `./install.sh --join` there. The other passwords of the database, `postgres_password`, `cove_migrator_password` and `cove_replica_password`, are only on the machines with a database.
 
-To change a machine's address, remove it and invite it again. When the **first machine's** address changes, run `./install.sh --reconfigure` on it, then give every other machine a new join file.
+To change a machine's address, remove it and invite it again. When the address of the **machine with the database** changes, take the standby out first if there is one. Then run `./install.sh --reconfigure` on it, and give every other machine a new join file.
 
 ## When something fails
 
-| Lost | What happens | What is lost | What to do |
-|---|---|---|---|
-| A machine that joined | The others go on. With a load balancer, new connections go to them after its next checks. Requests that were running there fail | No record. An import or report it was working on starts again on another machine | Repair it, or remove it and invite another |
-| The first machine, or its database | **Everything stops, on every machine.** They go on by themselves once the database is back | Nothing, if its disk is intact | Bring it back |
-| The first machine and its disk | Everything stops until you restored a backup | Everything since the last backup | Install a new first machine, [restore the backup](backup-restore.md), then invite the others again |
-| The network between a machine and the first one | That machine is not ready; the others go on | Nothing | Repair the network |
+| Lost | What happens | What is lost | How long | What to do |
+|---|---|---|---|---|
+| A machine without a database | The others go on. With a load balancer, new connections go to them after its next checks | Requests that were running there. An import or report it was working on starts again on another machine | Not at all for the others | Repair it, or remove it and invite another |
+| The main machine, **with a standby** | **Everything stops, on every machine** | What the main database wrote in its last moments and had not sent. That is usually less than a second, and more if the standby was behind | Until someone runs `./cove db promote`, plus up to a minute | [Take over](#take-over) |
+| The main machine, no standby, disk intact | Everything stops | Nothing that was saved | Until it is back | Bring it back |
+| The main machine and its disk, no standby | Everything stops | Everything since the last backup | Until a backup is restored | Install a new first machine, [restore the backup](backup-restore.md), invite the others again |
+| The standby | People go on working. There is no second copy | Nothing | Not at all, unless the main machine restarts while the standby is away: then until `./cove db open` | Repair it, or remove it and invite another |
+| Both machines with a database, disks intact | Everything stops | Nothing that was saved | Until both are back, or one with `./cove db open` or `promote` | Bring back the main one first, if you can |
+| Both, and their disks | Everything stops | Everything since the last backup | Until a backup is restored | As above |
+| The network between the two with a database | People go on with the main one. The standby falls behind | Nothing, **if nobody promotes** | Not at all | Repair the network. Do not promote while the main machine runs |
+| The network between another machine and the main one | That machine is not ready; the others go on | Nothing | Until it is repaired | Repair the network |
 
-Nothing here takes over for the first machine by itself.
+Nothing here takes over by itself.
 
 ## When a machine does not join
 
@@ -141,14 +248,17 @@ Nothing here takes over for the first machine by itself.
 | `damaged or was changed` | Copy the file again. If that does not help, make a new one |
 | `the join file has expired` | Make a new one. If it is new, check the clocks of both machines |
 | `does not accept this machine: ... was not invited` | The message names the address the first machine sees. Invite that one. It can differ from what you expect if the machine has several addresses, or if something between the two rewrites them |
-| `no answer from the database` | COVE must run on the first machine, and port 5432 must be open from this one |
-| `not with the certificate of the installation this machine joins` | The first machine's address changed or it was installed anew: make a new join file. Otherwise find out what answers at that address |
-| `the join file is from COVE ...`, `the database is older` or `newer than this package` | Use the package that the first machine runs |
+| `no answer from the database` | COVE must run on the machine with the main database, and port 5432 must be open from this one |
+| `the database could not be copied` | The lines above it say why. Often the disk is too small. Run the same command again |
+| `not with the certificate of the installation this machine joins` | The address of the machine with the database changed or it was installed anew: make a new join file. Otherwise find out what answers at that address |
+| `the join file is from COVE ...`, `the database is older` or `newer than this package` | Use the package that the machine with the main database runs |
 
 ## How the database is protected
 
-PostgreSQL answers on the first machine's own address only, and only over TLS 1.3. Its access list (`pg_hba.conf`) has one line for each invited address, for one login and one database, with a password (SCRAM). COVE's own containers on the first machine use Docker's internal network. Nobody else is let in, whatever password they have. Docker opens the port itself, and rules of `ufw` or `firewalld` on that machine usually do not apply to it, so block the port for others in your network if you want a second barrier.
+PostgreSQL answers on the own address of the machine that holds it only, and only over TLS 1.3. Its access list (`pg_hba.conf`) has one line for each invited address, for one login and one database, with a password (SCRAM). COVE's own containers on that machine use Docker's internal network. Nobody else is let in, whatever password they have. Docker opens the port itself, and rules of `ufw` or `firewalld` on that machine usually do not apply to it, so block the port for others in your network if you want a second barrier.
 
 The installer makes a small certificate authority for this installation. A joined machine accepts only a database certificate from that authority, for the address it connects to (`SSL Mode=VerifyFull`). It has nothing to do with the certificate that browsers see.
 
-Sources, read on 2026-12-28: PostgreSQL 18, [pg_hba.conf](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html), [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html) and [connections](https://www.postgresql.org/docs/18/runtime-config-connection.html); Npgsql, [connection string](https://www.npgsql.org/doc/connection-string-parameters.html) and [security](https://www.npgsql.org/doc/security.html); Docker, [merging Compose files](https://docs.docker.com/reference/compose-file/merge/) and [firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+With a standby, each of the two machines has one more line for the other one, for the login `cove_replica`. That login can copy the whole database, and can do nothing else in it. The list of machines is a table in the database, so the standby has it too and lets the same machines in after a take-over. The standby uses PostgreSQL's streaming replication with a replication slot.
+
+Sources, read on 2026-12-28: PostgreSQL 18, [standby servers](https://www.postgresql.org/docs/18/warm-standby.html), [hot standby](https://www.postgresql.org/docs/18/hot-standby.html), [replication settings](https://www.postgresql.org/docs/18/runtime-config-replication.html), [replication protocol](https://www.postgresql.org/docs/18/protocol-replication.html), [pg_basebackup](https://www.postgresql.org/docs/18/app-pgbasebackup.html), [pg_promote](https://www.postgresql.org/docs/18/functions-admin.html), [pg_hba.conf](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html), [TLS](https://www.postgresql.org/docs/18/ssl-tcp.html) and [connections](https://www.postgresql.org/docs/18/runtime-config-connection.html); Npgsql, [several hosts](https://www.npgsql.org/doc/failover-and-load-balancing.html), [connection string](https://www.npgsql.org/doc/connection-string-parameters.html) and [security](https://www.npgsql.org/doc/security.html); Docker, [merging Compose files](https://docs.docker.com/reference/compose-file/merge/) and [firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/).

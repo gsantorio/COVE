@@ -23,74 +23,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tests/install/lib.sh
 source "$here/lib.sh"
 package="$(readlink -f "$package")"; prefix="${COVE_TEST_PREFIX:-cove-install-test}-cluster"
-A=10.213.77.11 B=10.213.77.12 C=10.213.77.13
-name_of() { case "$1" in "$A") echo "$prefix-a" ;; "$B") echo "$prefix-b" ;; *) echo "$prefix-c" ;; esac; }
-at() { local m; m="$(name_of "$1")"; shift; docker exec -i "$m" "$@"; }   # address command...
-where() { at "$A" "$@"; }   # lib.sh runs its requests on machine A, against whichever machine 'ask' chose
-cleanup() {
-  [ "$keep" = 1 ] && { echo "kept: docker exec -it $prefix-a bash   (also -b, -c; remove with: docker rm -fv NAME, docker network rm $prefix)"; return; }
-  docker rm -fv "$prefix-a" "$prefix-b" "$prefix-c" >/dev/null 2>&1 || true
-  docker network rm "$prefix" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-docker rm -fv "$prefix-a" "$prefix-b" "$prefix-c" >/dev/null 2>&1 || true; docker network rm "$prefix" >/dev/null 2>&1 || true
-docker network create --internal --subnet 10.213.77.0/24 "$prefix" >/dev/null
-
-DIR=/opt/cove; BASE=https://cove.example.test
-start_machine() { # address : with the package unpacked
-  machine "$(name_of "$1")" "$docker_version" --network "$prefix" --ip "$1" --hostname "$(name_of "$1" | sed 's/.*-/box-/')" -v "$package:/media/package.tar:ro"
-  at "$1" sh -c 'mkdir -p /srv && tar -xf /media/package.tar -C /srv && mv /srv/cove-* /srv/cove'
-}
-install_at() { # address, options... : answers on standard input. Its output goes to OUT, its exit code to RC
-  local to="$1"; shift
-  RC=0; OUT="$(at "$to" sh -c 'umask 077; cat > /root/answers.env; exec /srv/cove/install.sh --config /root/answers.env "$@"' install "$@" 2>&1)" || RC=$?
-}
-shown() { sed 's/^\( *Setup code \).*/\1(not shown)/; s/^/     /' <<<"$OUT"; }
-ask() { # address of the machine that answers for cove.example.test from now on
-  CURL=(--cacert /root/certificates.pem --resolve "cove.example.test:443:$1")
-  printf 'cacert=/root/certificates.pem\nresolve="cove.example.test:443:%s"\n' "$1" | where sh -c 'mkdir -p /root/curl && cat > /root/curl/.curlrc'
-}
-trust() { at "$1" cat "$DIR/secrets/tls_certificate" | where sh -c 'cat >> /root/certificates.pem'; }
-ready_at() { where curl -sk -m 10 -o /dev/null -w '%{http_code}' "https://$1/health/ready" || true; }
-becomes() { # what, seconds, wanted, command...
-  local what="$1" limit="$2" wanted="$3" found="" start=$SECONDS; shift 3
-  while [ $((SECONDS - start)) -le "$limit" ]; do found="$("$@")"; [ "$found" != "$wanted" ] || { ok "$what (after $((SECONDS - start)) s)"; return; }; sleep 2; done
-  bad "$what: expected '$wanted', found '$found' after $limit s"
-}
-sql() { where sh -c "cd $DIR && docker compose exec -T db psql -X -A -t -U postgres -d cove -c \"\$(cat)\"" <<<"$1"; }
-script() { # with the functions of tools/lib/api.sh, as the person signed in, against the machine 'ask' chose
-  { echo 'set -euo pipefail; cd /opt/cove; PATH="$PWD/bin:$PATH"; export CURL_HOME=/root/curl COVE_URL=https://cove.example.test; source tools/lib/api.sh; JAR=/tmp/cove-test-cookies'; cat; } | where bash -s -- "$@"
-}
-report_made() { # -> its number, once the worker finished it
-  script "$SITE" <<'S'
-id="$(cove_post "$1" /api/v1/reports '{"kind":"evidenceRegister","format":"json","from":"2026-12-01T00:00:00Z","to":"2026-12-02T00:00:00Z"}' | jq -r .id)"
-for _ in $(seq 120); do s="$(cove_get "$1" "/api/v1/reports/$id" | jq -r .status)"; [ "$s" != succeeded ] || { echo "$id"; exit 0; }; [ "$s" != failed ] || break; sleep 1; done
-echo "report $id: $s" >&2; exit 1
-S
-}
-report_digest() { script "$SITE" "$1" <<<'cove_get "$1" "/api/v1/reports/$2/download" | sha256sum | cut -d" " -f1'; }
-import_made() { # name of a new source -> what became of an import into it
-  script "$SITE" "$1" <<'S'
-cove_post "$1" /api/v1/connectors "{\"code\":\"$2\",\"name\":\"$2\",\"adapterKind\":\"cmdb.snapshot\",\"authoritative\":true,\"permittedEvidenceStates\":[\"installed\"]}" >/dev/null
-cove_import_file "$1" "$2" fixtures/payroll/west/cmdb-snapshot.json true
-S
-}
-imports_seen() { call GET /api/v1/imports "" -H "X-Cove-Site: $SITE"; field '[.items[] | select(.status == "succeeded" or .status == "partial")] | length'; }
-site_code() { call GET /api/v1/instance/sites; SITE="$(field '.items[0].code')"; if [ -n "$SITE" ] && [ "$SITE" != null ]; then ok "the first site exists ($SITE)"; else bad "no site: $STATUS"; fi; }
-
-watch_ps() { at "$1" sh -c 'rm -f /root/ps.log; touch /root/ps.on; (while [ -e /root/ps.on ]; do cat /proc/[0-9]*/cmdline; sleep 0.05; done > /root/ps.log 2>/dev/null) >/dev/null 2>&1 &'; }   # address: writes down every command line from now on
-unwatch_ps() { at "$1" rm -f /root/ps.on; sleep 1; }
-hidden() { # address, what, secret : on no command line, in no container's settings and in no log of that machine
-  local place=""
-  at "$1" grep -aq 'cove' /root/ps.log || place="nowhere, because no command line was written down"
-  if [ -n "$place" ]; then :
-  elif printf '%s' "$3" | at "$1" sh -c 'grep -aqF "$(cat)" /root/ps.log'; then place="a command line"
-  elif printf '%s' "$3" | at "$1" sh -c 'docker inspect $(docker ps -aq) | grep -qF "$(cat)"'; then place="docker inspect"
-  elif printf '%s' "$3" | at "$1" sh -c 'cat /opt/cove/.env /opt/cove/*.yaml /opt/cove/install.log | grep -qF "$(cat)"'; then place="a settings file or install.log"
-  elif at "$1" sh -c 'cd /opt/cove && docker compose logs --no-color 2>&1' | grep -F "$3" >/dev/null; then place="a log"; fi
-  if [ -z "$3" ] || [ -n "$place" ]; then bad "$2: found in ${place:-nothing, because it is empty}"; else ok "$2 is on no command line, in no 'docker inspect', settings file or log"; fi
-}
-code_of() { sed -n 's/^The code that opens it: *//p' <<<"$1"; }
+subnet=10.213.77
+# shellcheck source=tests/install/machines.sh
+source "$here/machines.sh"
 
 several() {
   echo "== A: the first of several"
@@ -123,8 +58,8 @@ several() {
   rc=0; where $DIR/cove node invite --address "$B" --out /root/b.join >/dev/null 2>&1 || rc=$?; same "an existing file is not overwritten" 1 "$rc"
   open_b() { printf '%s' "$1" | where bash -c 'source /srv/cove/tools/lib/node.sh; join_open "$(join_code_clean "$(cat)")" /root/b.join'; }
   plain="$(open_b "${code_b,,}")" && ok "the file opens with its code, in small letters too" || bad "the file does not open"
-  same "it carries these and nothing else" "nodes/ca.crt secrets/cove_db_password" "$(sed -n 's/^FILE \([^ ]*\) \([^ ]*\) .*/\1\/\2/p' <<<"$plain" | LC_ALL=C sort | paste -sd' ' -)"
-  for s in postgres_password cove_migrator_password ca_key; do
+  same "it carries these and nothing else" "nodes/ca.crt secrets/cove_db_password secrets/tls_certificate secrets/tls_key" "$(sed -n 's/^FILE \([^ ]*\) \([^ ]*\) .*/\1\/\2/p' <<<"$plain" | LC_ALL=C sort | paste -sd' ' -)"
+  for s in postgres_password cove_migrator_password cove_replica_password ca_key; do
     if grep -qF "$(where base64 -w0 "$DIR/secrets/$s")" <<<"$plain"; then bad "the join file holds $s"; else ok "the join file does not hold $s"; fi
   done
   where cat /root/b.join | grep -qF "$(printf '%s' "$password" | base64 -w0 | cut -c1-20)" && bad "the password can be read in the join file" || ok "nothing in the file can be read without the code"
@@ -161,22 +96,20 @@ JOIN_CODE_FILE=$4"
   same "secrets folder and settings are closed to other accounts" "700 600" "$(at "$B" stat -c %a $DIR/secrets $DIR/.env | paste -sd' ' -)"
   same "B answers its health check" 200 "$(ready_at "$B")"
   at "$B" $DIR/cove status >/dev/null 2>&1 && ok "cove status on B" || bad "cove status on B"
-  for c in backup restore setup-code "node list"; do rc=0; out="$(at "$B" $DIR/cove $c 2>&1)" || rc=$?; [ "$rc" = 1 ] && grep -q "first machine" <<<"$out" && ok "cove $c on B points to the first machine" || bad "cove $c on B: $rc $out"; done
+  for c in backup restore setup-code "node list"; do rc=0; out="$(at "$B" $DIR/cove $c 2>&1)" || rc=$?; [ "$rc" = 1 ] && grep -q "main database ($A)" <<<"$out" && ok "cove $c on B points to the machine with the database" || bad "cove $c on B: $rc $out"; done
   where $DIR/cove node list | sed 's/^/     /'
   where $DIR/cove node list | grep -qE "^$B .* connected \(" && ok "node list shows B connected" || bad "node list does not show B connected"
 
   echo "== the database's door"
-  psql_from() { # address, TLS mode, user, database -> what the server says
-    at "$1" sh -c 'cat > /dev/null; docker run --rm -i --entrypoint psql -e PGPASSWORD=none "$(sed -n s/^COVE_DB_IMAGE=//p /srv/cove/images.env)" -X -d "host='"$A"' port=5432 user='"$3"' dbname='"$4"' sslmode='"$2"' connect_timeout=5" -c "SELECT 1" 2>&1' </dev/null || true
-  }
-  psql_from "$B" disable cove_service cove | grep -q "no pg_hba.conf entry.*no encryption" && ok "B gets no connection without TLS" || bad "without TLS: $(psql_from "$B" disable cove_service cove)"
+  psql_from "$B" "$A" require cove_replica postgres | grep -q "no pg_hba.conf entry" && ok "B may not even try the login that copies the database" || bad "B as cove_replica"
+  psql_from "$B" "$A" disable cove_service cove | grep -q "no pg_hba.conf entry.*no encryption" && ok "B gets no connection without TLS" || bad "without TLS: $(psql_from "$B" "$A" disable cove_service cove)"
   for who in "postgres postgres" "cove_migrator cove" "cove_service postgres"; do
     # shellcheck disable=SC2086 # two words
-    psql_from "$B" require $who | grep -q "no pg_hba.conf entry" && ok "B may not even try ${who% *} on database ${who#* }" || bad "B as $who: $(psql_from "$B" require $who)"
+    psql_from "$B" "$A" require $who | grep -q "no pg_hba.conf entry" && ok "B may not even try ${who% *} on database ${who#* }" || bad "B as $who: $(psql_from "$B" "$A" require $who)"
   done
 
   echo "== one COVE on two machines"
-  trust "$B"
+  same "B answers with the certificate that COVE made on A" "$(served "$A")" "$(served "$B")"
   ask "$B"; call GET /auth/session; same "the session opened on A is valid on B" 200 "$STATUS"
   password_works "on B"
   ask "$A"; call GET /auth/session; same "the sign-in made on B is valid on A" 200 "$STATUS"
@@ -203,7 +136,7 @@ JOIN_CODE_FILE=$4"
   at "$B" sh -c 'cp /srv/cove/migrations/cove-idempotent.sql /root/m.sql; last=$(grep -oE "[0-9]{14}_[A-Za-z0-9_]+" /root/m.sql | sort | tail -1); grep -v "$last" /root/m.sql > /srv/cove/migrations/cove-idempotent.sql'
   update_b; [ "$RC" != 0 ] && grep -q "newer than this package" <<<"$OUT" && ok "an older package on B stops and says so" || bad "older package: $RC $(tail -2 <<<"$OUT")"
   at "$B" sh -c "{ cat /root/m.sql; echo \"'29991231235959_Later'\"; } > /srv/cove/migrations/cove-idempotent.sql"
-  update_b; [ "$RC" != 0 ] && grep -q "Update the first machine" <<<"$OUT" && ok "a newer package on B stops and says so" || bad "newer package: $RC $(tail -2 <<<"$OUT")"
+  update_b; [ "$RC" != 0 ] && grep -q "Update the machine with the main database" <<<"$OUT" && ok "a newer package on B stops and says so" || bad "newer package: $RC $(tail -2 <<<"$OUT")"
   same "and B still answers" 200 "$(ready_at "$B")"
   at "$B" cp /root/m.sql /srv/cove/migrations/cove-idempotent.sql
   update_b; same "the same package runs again on B" 0 "$RC"; same "and keeps its settings" "0 changes" "$(at "$B" sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -vc '#' || true) changes"
@@ -259,7 +192,6 @@ convert() {
   call POST $tls/certificates "$(where cat /root/r.pem | jq -Rsc '{ certificatePem: . }')"
   call PUT $tls/assignment "$(jq -nc --arg id "$(field .stored.id)" '{ certificateId: $id }')"; same "a certificate is chosen in the console" 200 "$STATUS"
   local chosen; chosen="$(where openssl x509 -in /root/r.crt -noout -fingerprint -sha256)"
-  served() { where sh -c "openssl s_client -connect $1:443 -servername cove.example.test </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256"; }
   becomes "COVE answers with it" 30 "$chosen" served "$A"
   # A report's file is gone: the installer must not switch, and COVE must go on as it was.
   where sh -c 'cd /opt/cove && docker compose exec -T api mv /var/lib/cove/evidence/reports /var/lib/cove/evidence/away'
@@ -289,7 +221,6 @@ convert() {
   rc=0; install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=one'; [ "$RC" != 0 ] && grep -q "cannot go back" <<<"$OUT" && ok "it does not go back to one machine, and says so" || bad "MACHINES=one: $RC"
 }
 
-SITE="" OUT="" RC=0
 [ "$only" = convert ] || several
 [ "$only" = several ] || convert
 
