@@ -48,7 +48,12 @@ take_over() { # address, options...
 lose() { docker kill "$(name_of "$1")" >/dev/null; }   # as if someone pulled the plug
 back() { # address : its Docker starts what ran before, as after a restart of the machine
   docker start "$(name_of "$1")" >/dev/null
-  for _ in $(seq 60); do ! at "$1" docker info >/dev/null 2>&1 || return 0; sleep 1; done; bad "the machine $1 did not come back"
+  # The image that plays the machine sometimes stops while it starts again ("sed: write error"), which no real machine does.
+  for _ in $(seq 60); do
+    ! at "$1" docker info >/dev/null 2>&1 || return 0
+    [ "$(docker inspect -f '{{.State.Running}}' "$(name_of "$1")")" = true ] || docker start "$(name_of "$1")" >/dev/null
+    sleep 1
+  done; bad "the machine $1 did not come back"
 }
 source_made() { # name : a small record written through COVE
   script "$SITE" "$1" <<<'cove_post "$1" /api/v1/connectors "{\"code\":\"$2\",\"name\":\"$2\",\"adapterKind\":\"cmdb.snapshot\",\"authoritative\":true,\"permittedEvidenceStates\":[\"installed\"]}" >/dev/null'
