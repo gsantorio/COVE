@@ -19,7 +19,7 @@ public static class FactTemplates
     public static IReadOnlyList<string> Columns(string kind) => [.. FixedColumns, .. FactKinds.Attributes[kind]];
 
     /// <summary>How many attributes a template had before columns were added at its end. A file with that shorter header is still read.</summary>
-    private static readonly Dictionary<string, int> FormerAttributes = new(StringComparer.Ordinal) { [FactKinds.Designation] = 6 };
+    private static readonly Dictionary<string, int> FormerAttributes = new(StringComparer.Ordinal) { [FactKinds.Designation] = 6, [FactKinds.ModuleValidation] = 9 };
 
     /// <summary>The kind whose template has this header, today or before columns were added. Null for any other header.</summary>
     public static string? KindOf(IReadOnlyList<string> header) => FactKinds.Attributes.Keys.FirstOrDefault(kind => Columns(kind).SequenceEqual(header, StringComparer.Ordinal)
@@ -71,7 +71,7 @@ public static class FactTemplates
     public static readonly IReadOnlySet<string> Dates = new HashSet<string>(StringComparer.Ordinal)
     {
         "sensitivityEndDate", "installDate", "lastInventoryAt", "protectUntil", "releaseDate", "endOfSupportDate", "endOfLifeDate",
-        "nextReviewDate", "committedDate", "assuranceReviewDate", "testedAt", "completedOn",
+        "nextReviewDate", "committedDate", "assuranceReviewDate", "sunsetDate", "testedAt", "completedOn",
     };
 
     public static readonly IReadOnlySet<string> Booleans = new HashSet<string>(StringComparer.Ordinal)

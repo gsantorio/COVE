@@ -339,6 +339,16 @@ public class FactFileAdapterTests
     }
 
     [Fact]
+    public async Task A_module_validation_file_from_before_the_new_columns_is_still_read()
+    {
+        const string former = "kind,id,subjectType,subjectKey,product,release,validFrom,validTo,reference,evidenceState,validationReference,standard,moduleName,moduleVersion,operatingEnvironment,mode,status,assuranceReviewDate,assuranceReviewer";
+        const string row = "moduleValidation,mod-9,product,Example Module,Example Module,1.0,,,,declared,9999,FIPS 140-3,,,,,active,,";
+        var now = string.Join(',', FactTemplates.Columns(FactKinds.ModuleValidation));
+        Assert.Equal(former + ",sunsetDate,approvedAlgorithms", now);
+        Assert.Equal((await FactFixtures.ReadCsv(former + "\r\n" + row + "\r\n")).Records().Select(FactFixtures.Content), (await FactFixtures.ReadCsv(now + "\r\n" + row + ",,\r\n")).Records().Select(FactFixtures.Content));
+    }
+
+    [Fact]
     public async Task Limits_resume_and_manifest_checks()
     {
         var adapter = new FactFileAdapter();

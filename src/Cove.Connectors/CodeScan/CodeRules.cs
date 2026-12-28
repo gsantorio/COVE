@@ -118,6 +118,12 @@ public sealed partial record CodeRules(string Version, string Aside, IReadOnlyDi
     [GeneratedRegex(@"(?m:^)[ \t]*(?:for[ \t]+)?(?<list>\w+(?:[ \t]*,[ \t]*\w+)*)[ \t]*(?::[^=\n]*)?(?:=[^=]|[ \t]in\b)", CodeRule.Options)]
     private static partial Regex Assignment();
 
+    private static readonly HashSet<string> Settings = new(StringComparer.Ordinal) { "ssh", "config", "data", "key" };
+
+    /// <summary>Whether a finding names its algorithm in a program, where only a new version changes it. A settings file and a TLS version are not that.</summary>
+    public bool IsFixedInCode(string path, string ruleId) =>
+        KindOf(path[(path.LastIndexOf('/') + 1)..]) is { } kind && !Settings.Contains(kind) && Rules.FirstOrDefault(r => r.Id == ruleId)?.Read != "protocol";
+
     /// <summary>The kind of a file by its name, or null when COVE does not read such files. ".env.*" stands for every name that starts with ".env.".</summary>
     internal string? KindOf(string fileName) =>
         Kinds.FirstOrDefault(k => k.Value.Endings.Any(e => e.EndsWith('*') ? fileName.StartsWith(e[..^1], StringComparison.OrdinalIgnoreCase) : e.StartsWith('.') ? fileName.EndsWith(e, StringComparison.OrdinalIgnoreCase) : fileName.Equals(e, StringComparison.OrdinalIgnoreCase))).Key;

@@ -607,6 +607,19 @@ export const constraintsQuery = (site: string, id: string) =>
       unwrap(api.GET('/services/{id}/constraints', { params: { header: siteHeader(site), path: { id } }, signal })),
   });
 
+/** How the cryptography of a service can change, and what the validations of its modules are worth. */
+export const agilityQuery = (scope: Scope, id: string) =>
+  queryOptions({
+    queryKey: ['site', scope.site, 'agility', id, windowQuery(scope)],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/services/{id}/agility', {
+          params: { header: siteHeader(scope.site), path: { id }, query: windowQuery(scope) },
+          signal,
+        }),
+      ),
+  });
+
 /** Goals with their progress as it is now. */
 export const goalsQuery = (site: string) =>
   queryOptions({

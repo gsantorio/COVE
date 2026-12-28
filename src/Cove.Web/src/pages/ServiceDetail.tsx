@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import type { Schemas } from '../api/client';
 import { capabilityQuery, certificatesQuery, serviceQuery } from '../api/queries';
 import { Address } from '../components/address';
+import { AgilityPanel } from '../components/agility';
 import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
@@ -105,6 +106,7 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
           <Definition term="System">{data.system?.name ?? NONE}</Definition>
         </dl>
         <Open data={data} />
+        {can(me, 'detail.read') && <AgilityPanel serviceId={data.id} />}
         {can(me, 'detail.read') && (
           <p className="mb-4">
             <Link className="link" to={scoped('/dependencies', { service: data.id })}>

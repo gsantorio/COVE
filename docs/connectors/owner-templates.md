@@ -60,7 +60,7 @@ The attributes of each kind are the template's columns after `evidenceState`. In
 
 Everything else is free text, up to 2000 characters.
 
-The last nine columns of `designation`, from `criticalFunction` on, fill the reports for auditors (see [Reports](../reports.md)). A CSV file with the former header, which ends at `approvedBy`, is still accepted.
+The last nine columns of `designation`, from `criticalFunction` on, fill the reports for auditors (see [Reports](../reports.md)). A CSV file with the former header, which ends at `approvedBy`, is still accepted. So is one for `moduleValidation` that ends at `assuranceReviewer`, without `sunsetDate` and `approvedAlgorithms`. [Validated modules](../operations/changing-cryptography.md#validated-modules) says what to copy from a certificate and how it is judged.
 
 ## Evidence state
 

@@ -18,7 +18,7 @@ public sealed record GeneratedReport(byte[] Content, ReportMetadata Metadata, in
 /// Loads one report through the shared query layer, inside the site already bound to the unit of work, and renders it.
 /// Direct table reads below fetch names and identity links only; every count and rate comes from the query layer.
 /// </summary>
-public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, LifetimeQueries lifetimes, PlanningQueries planning, GoalQueries goals, RegisterQueries registers, SnapshotService snapshots,
+public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQueries read, ScopeQueries scope, CapabilityHistory history, WorkQueries work, InventoryQueries inventory, LifetimeQueries lifetimes, PlanningQueries planning, GoalQueries goals, RegisterQueries registers, AgilityQueries agility, SnapshotService snapshots,
     WorkflowService workflow, CoveOptions options, TimeProvider clock)
 {
     /// <summary>Row limits. A table that reaches one says so in the file and in the metadata.</summary>
@@ -122,7 +122,7 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                     return (ReportBuilders.Baseline(new ComparisonData(baseline, current, await snapshots.CompareAsync(baseline.Id, current.Id, ct), services, segments)), []);
                 }
             case ReportKinds.FederalInventory:
-                return (AuditRegisters.FederalInventory(new(await registers.SystemsAsync(Day(w), ct), await registers.VulnerableAsync(w, ct))), []);
+                return (AuditRegisters.FederalInventory(new(await registers.SystemsAsync(Day(w), ct), await registers.VulnerableAsync(w, ct), await agility.ModulesAsync(ct), await agility.ServicesAsync(null, w, code: true, ct))), []);
             case ReportKinds.ProtocolRegister:
                 {
                     var register = await registers.ProtocolsAsync(w, ct);
@@ -147,7 +147,7 @@ public sealed class ReportGenerator(CoveDbContext db, ISiteContext site, ReadQue
                     if (job.Kind == ReportKinds.MigrationPlan) return (MigrationPlanReport.Build(data), limited);
                     Task<List<Cove.Data.Planning.FactDto>> Facts(string kind) => planning.FactsAsync(new FactFilter(kind, null, null, null, null, null, null), RegisterQueries.MaxRows, ct);
                     var protocols = await registers.ProtocolsAsync(w, ct);
-                    return (FederalPlanReport.Build(new(data, await registers.SystemsAsync(Day(w), ct), protocols, sources, await Facts(FactKinds.ChangePath), await Facts(FactKinds.RoleAssignment), await work.ExceptionsAsync(null, "approved", ct))),
+                    return (FederalPlanReport.Build(new(data, await registers.SystemsAsync(Day(w), ct), protocols, sources, await Facts(FactKinds.ChangePath), await Facts(FactKinds.RoleAssignment), await work.ExceptionsAsync(null, "approved", ct), await agility.ServicesAsync(null, w, code: true, ct))),
                         [.. limited, .. Cut(protocols.Cut)]);
                 }
             default:

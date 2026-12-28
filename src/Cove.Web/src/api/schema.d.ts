@@ -3100,6 +3100,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{id}/agility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). How the cryptography of this service can change, with every recorded fact that says so, and what the recorded validations of the cryptographic modules on its machines are worth. Not a score: the hardest fact gives the answer. Facts from code reviews need `code.read` too and are absent without it. The answer is worked out from current records; the window applies to scan results. */
+        get: operations["getServiceAgility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/findings/{id}/priority-override": {
         parameters: {
             query?: never;
@@ -7317,6 +7334,65 @@ export interface components {
             evidenceState: components["schemas"]["EvidenceState"];
             /** @description Whether the statement can delay a change. */
             holdsUp: boolean;
+        };
+        ServiceAgility: {
+            /** Format: uuid */
+            serviceId: string;
+            verdict: components["schemas"]["AgilityVerdict"];
+            /** @description The facts that gave the verdict first. Empty when nothing is on record, and the verdict is then `notKnown`. */
+            facts: components["schemas"]["AgilityFact"][];
+            /** @description Recorded validations of products that inventory lists on machines of this service. */
+            modules: components["schemas"]["ModuleValidation"][];
+        };
+        /**
+         * @description What a change of cryptography needs. `notKnown` outranks `configuration`: a part nobody can judge is never covered by one that is easy to change.
+         * @enum {string}
+         */
+        AgilityVerdict: "configuration" | "release" | "equipment" | "notKnown";
+        AgilityFact: {
+            verdict: components["schemas"]["AgilityVerdict"];
+            /** @enum {string} */
+            kind: "changePath" | "productLifecycle" | "signingTrust" | "server" | "codeReview";
+            text: string;
+            /** @description Null for a reading of versions or of code. */
+            evidenceState: components["schemas"]["EvidenceState"] | null;
+            reference: string | null;
+        };
+        ModuleValidation: {
+            /**
+             * Format: uuid
+             * @description The statement.
+             */
+            id: string;
+            product: string;
+            release: string | null;
+            certificate: string | null;
+            /** @description The certificate's page at NIST, where `certificate` is a certificate number. */
+            certificateUrl: string | null;
+            standard: string | null;
+            moduleName: string | null;
+            moduleVersion: string | null;
+            environment: string | null;
+            mode: string | null;
+            /** @description As the person wrote it. */
+            statusOnRecord: string | null;
+            /**
+             * @description By NIST's rules on the day of the request. A record about another release than the installed one is `notKnown`.
+             * @enum {string}
+             */
+            verdict: "active" | "historical" | "revoked" | "notKnown";
+            reason: string;
+            /** @description The post-quantum algorithms the certificate lists, by the record. Null when the record states no algorithms. */
+            postQuantum: ("ML-KEM" | "ML-DSA" | "SLH-DSA")[] | null;
+            /**
+             * Format: date
+             * @description The day somebody last looked the certificate up.
+             */
+            checkedOn: string | null;
+            reference: string | null;
+            evidenceState: components["schemas"]["EvidenceState"];
+            /** @description The releases that inventory lists on machines of the service. */
+            installed: string[];
         };
         TrackSummary: {
             track: components["schemas"]["PlanTrack"];
@@ -14035,6 +14111,41 @@ export interface operations {
             };
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getServiceAgility: {
+        parameters: {
+            query?: {
+                /** @description Inclusive UTC start of the observation window. */
+                from?: components["parameters"]["From"];
+                /** @description Exclusive UTC end of the observation window. */
+                to?: components["parameters"]["To"];
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAgility"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     setPriorityOverride: {

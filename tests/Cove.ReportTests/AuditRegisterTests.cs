@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using Cove.Connectors.Readiness;
 using Cove.Data.Planning;
 using Cove.Data.Queries;
 using Cove.Domain.Classification;
@@ -32,7 +33,22 @@ public sealed class AuditRegisterTests
             new(Payroll, "rsa_pss_rsae_sha256", CryptoFunction.HandshakeAuthentication, null, [EvidenceState.Observed, EvidenceState.Offered], TestData.From, TestData.To),
             new(Outside, "x25519", CryptoFunction.KeyEstablishment, 256, [EvidenceState.Observed], TestData.From, TestData.To),
         ],
-        [new(Portal, "0x9999", CryptoFunction.KeyEstablishment, "The registry does not know this number.", "portal.example.test:443")], new HashSet<Guid> { Payroll, Portal, Outside }));
+        [new(Portal, "0x9999", CryptoFunction.KeyEstablishment, "The registry does not know this number.", "portal.example.test:443")], new HashSet<Guid> { Payroll, Portal, Outside }),
+        [
+            Module(11, "Module A", ModuleVerdict.Active, ["ML-KEM", "ML-DSA"]), Module(12, "Module B", ModuleVerdict.Active, []), Module(13, "Module C", ModuleVerdict.Historical, null),
+            Module(14, "Module D", ModuleVerdict.Revoked, null), Module(15, "Module E", ModuleVerdict.NotKnown, null),
+        ],
+        // Payroll runs the exact release of A. The portal runs another release of B.
+        [new(Payroll, "release", [], [Module(11, "Module A", ModuleVerdict.Active, ["ML-KEM", "ML-DSA"], "1.0")]), new(Portal, "notKnown", [], [Module(12, "Module B", ModuleVerdict.NotKnown, [], "2.0")])]);
+
+    private static ModuleValidationDto Module(int id, string product, string verdict, IReadOnlyList<string>? postQuantum, params string[] installed) =>
+        new(TestData.Id(id), product, "1.0", "9999", null, "FIPS 140-3", null, null, null, null, "active", verdict, "Because.", postQuantum, null, null, EvidenceState.Declared, installed);
+
+    private static readonly ServiceAgilityDto[] Agile =
+    [
+        new(Payroll, AgilityVerdict.Release, [new(AgilityVerdict.Release, AgilityFactKind.ChangePath, "Client needs a release."), new(AgilityVerdict.Configuration, AgilityFactKind.Server, "Server needs a setting.")], []),
+        new(Portal, AgilityVerdict.NotKnown, [], []),
+    ];
 
     private static ProtocolRegisterData Protocols() => new(Systems, new(
         [
@@ -48,7 +64,7 @@ public sealed class AuditRegisterTests
             [new(Portal, "portal.example.test:8443", "web-1"), new(Payroll, "payroll.example.test:8443", "gw-1"), new(Outside, "mail.example.test:25", "mail")], false));
     }
 
-    private static FederalPlanData Plan() => new(MigrationPlanTests.Data(), Systems, Protocols().Register, TestData.Metadata(ReportKinds.FederalPlan, "json").Sources, [], [], []);
+    private static FederalPlanData Plan() => new(MigrationPlanTests.Data(), Systems, Protocols().Register, TestData.Metadata(ReportKinds.FederalPlan, "json").Sources, [], [], [], Agile);
 
     private static TableSection Table(IReadOnlyList<ReportSection> s, string key) => (TableSection)s.Single(x => x.Key == key);
     private static ReportMetric Metric(IReadOnlyList<ReportSection> s, string section, string key) => ((MetricSection)s.Single(x => x.Key == section)).Metrics.Single(m => m.Key == key);
@@ -102,6 +118,34 @@ public sealed class AuditRegisterTests
         Assert.All(sections.OfType<TableSection>().Where(t => t.Rows.SelectMany(r => r).Any(v => v is string s && Systems.Any(x => s.Contains(x.Name, StringComparison.Ordinal)))),
             t => Assert.Contains("Do not submit", t.Note, StringComparison.Ordinal));
         Assert.Contains("Do not submit", Table(sections, "notJudged").Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_federal_inventory_counts_modules_by_what_their_validation_is_worth()
+    {
+        var sections = AuditRegisters.FederalInventory(Inventory());
+        object? Count(string key) => Metric(sections, "moduleCounts", key).Value;
+        Assert.Equal((5, 2, 1, 1, 1, 1), (Count("modules"), Count("modulesActive"), Count("modulesPostQuantum"), Count("modulesHistorical"), Count("modulesRevoked"), Count("modulesNotKnown")));
+        // Of three systems of its own, only the archive has nothing on record.
+        Assert.Equal(1, Count("systemsWithoutModule"));
+        var modules = Table(sections, "modules");
+        var payroll = Cell(Table(sections, "systems"), 1, "systemRef");
+        // Another release of module B is no proof that the portal runs the validated one.
+        Assert.Equal([1, 0, 0, 0, 0], modules.Rows.Select((_, i) => ((IReadOnlyList<string>)Cell(modules, i, "systems")!).Count));
+        Assert.Equal("Payroll", Cell(Table(sections, "systems"), 1, "system"));
+        Assert.Equal(payroll, ((IReadOnlyList<string>)Cell(modules, 0, "systems")!)[0]);
+        Assert.Equal(["ML-KEM, ML-DSA", "None", "Not on record"], modules.Rows.Take(3).Select((_, i) => Cell(modules, i, "postQuantum")));
+        Assert.Contains("Do not submit", modules.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_federal_plan_says_what_each_system_needs_and_which_fact_says_so()
+    {
+        var sections = FederalPlanReport.Build(Plan());
+        var agility = Table(sections, "agility");
+        Assert.Equal([("HR Portal", "Not known"), ("Payroll", "Needs a release"), ("Records archive", "Not known")], agility.Rows.Select((_, i) => ((string?)Cell(agility, i, "system"), (string?)Cell(agility, i, "needs"))));
+        Assert.Equal(["Client needs a release."], (IReadOnlyList<string>)Cell(agility, 1, "because")!);
+        Assert.Contains("Partly: 1 of 3", Table(sections, "contents").Rows.Single(r => (string?)r[2] == "What each system needs to change its cryptography"));
     }
 
     [Fact]

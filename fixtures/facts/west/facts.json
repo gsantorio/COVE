@@ -432,7 +432,9 @@
         "mode": "approved",
         "status": "active",
         "assuranceReviewDate": "2026-09-15",
-        "assuranceReviewer": "demo:assurance.west"
+        "assuranceReviewer": "demo:assurance.west",
+        "sunsetDate": "2031-09-14",
+        "approvedAlgorithms": "AES-GCM, ML-KEM KeyGen, ML-KEM EncapDecap, ML-DSA SigGen, ML-DSA SigVer"
       }
     },
     {
