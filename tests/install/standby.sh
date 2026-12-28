@@ -332,6 +332,7 @@ faults() {
   healthy_pair() { cove "$A" db status </dev/null >/dev/null && cove "$B" db status </dev/null >/dev/null && echo yes || echo no; }
   in_db() { local m="$1"; shift; at "$m" sh -c "cd $DIR && docker compose exec -T $*" 2>&1 </dev/null; }
   port() { at "$B" iptables "$1" DOCKER-USER -s "$A" -p tcp -m conntrack --ctdir ORIGINAL --ctorigdstport 5432 -j DROP; }   # -I or -D, on B
+  cut() { at "$B" iptables "$1" DOCKER-USER -s "$A" -j DROP; at "$B" iptables "$1" DOCKER-USER -d "$A" -j DROP; }   # -I or -D: all between the two databases
   restart_db() { at "$1" sh -c "cd $DIR && docker compose restart db" >/dev/null 2>&1; }
   stop_db() { at "$1" sh -c "cd $DIR && docker compose stop db" >/dev/null 2>&1; }
   first_machine; start_machine "$B"
@@ -382,11 +383,11 @@ faults() {
   at "$A" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "both are good again" 90 yes healthy_pair
 
   echo "== A is cut off, B takes over, and someone takes A out"
-  docker network disconnect "$prefix" "$(name_of "$B")"
+  cut -I
   take_over "$B"
   does "node remove on B for A" "no longer accepts $A" "$B" node remove --address "$A"
   same "both accept changes for now" 2 "$(mains)"
-  docker network connect --ip "$B" "$prefix" "$(name_of "$B")"
+  cut -D
   becomes "once A sees that it was taken out, it closes" 90 closed closed_as_loser "$A"; same "one main database, on B" "1 main" "$(mains) $(role "$B")"
   refuses "db status on A says so, and what to do" "also took this machine out.*node invite --address $A --standby" "$A" db status
   restart_db "$A"; becomes "it stays closed after a restart" 30 "closed taken-over" role "$A"
@@ -402,13 +403,13 @@ faults() {
   at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep -q "a person opened this database for this start" && ok "the database's log says that a person did it" || bad "nothing in the log"
   restart_db "$A"; becomes "that too holds for one start" 30 "closed taken-over" role "$A"
   at "$B" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "B is main" 60 main role "$B"
-  refuses "db open is refused while B answers as the main one" "answers as the main database\|nothing was changed" "$A" db open
 
   echo "== A becomes the standby after all"
   same "B keeps nothing for A" 0 "$(sql_at "$B" 'SELECT count(*) FROM pg_replication_slots')"
   invite "$B" "$A" --standby
+  refuses "db open is refused while B answers as the main one" "answers as the main database" "$A" db open
   does "cove db rejoin on A" "now the standby of $B" "$A" db rejoin; becomes "both are good" 90 yes healthy_pair
-  restart_db "$A"; becomes "A remembers nothing of before" 60 standby role "$A"
+  same "A remembers nothing of before" machines "$(in_db "$A" db ls /var/lib/postgresql/cove | grep -v machines.old)"
 
   echo "== node remove ends half-way, and runs again"
   at "$B" sh -c "cd $DIR && sed -i 's/:compose.pair.yaml//; s/^COVE_DB_PEER=.*/COVE_DB_PEER=/; s/^COVE_DB_HOSTS=.*/COVE_DB_HOSTS=$B/' .env && docker compose up -d --remove-orphans" >/dev/null 2>&1
