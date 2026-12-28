@@ -361,7 +361,7 @@ export const APPLICATIONS: Application[] = [
   {
     id: 'openssh-log',
     name: 'OpenSSH server log',
-    brings: 'Which SSH clients log in without quantum-safe key exchange',
+    brings: 'Which SSH clients connect without quantum-safe key exchange',
     icon: 'KeyRound',
     group: 'network',
     ways: [

@@ -271,7 +271,7 @@ function clientsBehind(service: MockService, inWindow: MockFlow[], window: S['Wi
           const machines = by(group, (flow) => flow.client.name ?? '');
           return {
             program: details ? (group[0]?.client.process ?? null) : null,
-            release: group[0]?.client.release ?? null,
+            release: group[0]?.product ? releaseKey(group[0]) : null,
             notQuantumSafe: group.length,
             lastSeenAt: latest(group),
             keyExchanges: [...new Set(group.flatMap((flow) => flow.selectedGroup ?? []))],

@@ -45,9 +45,9 @@ describe('the clients that do not use what their server accepts', () => {
     expect(clients).toHaveTextContent('OpenJDK 17.0.9 in java.exe on 2 machines, 3 connections with X25519');
     expect(clients).toHaveTextContent('Next step: Upgrade to Java');
     expect(within(clients).getAllByText(/^batch-pay-0[12]$/i)).toHaveLength(2);
-    expect(within(clients).getByRole('link', { name: 'Show connections of OpenJDK 17.0.9' })).toHaveAttribute(
+    expect(within(clients).getByRole('link', { name: /^Show connections.*OpenJDK 17\.0\.9$/ })).toHaveAttribute(
       'href',
-      expect.stringMatching(/protection=notQuantumSafe.*clientRelease=OpenJDK.*#observations$/),
+      expect.stringMatching(/protection=notQuantumSafe.*clientRelease=OpenJDK%7C17\.0\.9#observations$/),
     );
   });
 
