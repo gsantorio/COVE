@@ -4644,6 +4644,40 @@ namespace Cove.Data.Migrations
                     b.ToTable("RoleBindings");
                 });
 
+            modelBuilder.Entity("Cove.Domain.Entities.RunningProcess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Machine")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .UseCollation("cove_ci");
+
+                    b.Property<DateTimeOffset>("SeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .UseCollation("cove_ci");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("RunningProcesses");
+                });
+
             modelBuilder.Entity("Cove.Domain.Entities.ScanResult", b =>
                 {
                     b.Property<Guid>("Id")

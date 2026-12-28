@@ -21,7 +21,7 @@ The chart needs Kubernetes 1.27 or later.
 ## Before installing
 
 ### Database
-Use a PostgreSQL 18 that you operate: a single server for one site, or a cluster with failover for high availability. Set `database.host` to one name that always reaches the server that accepts writes. COVE does not spread reads over replicas.
+Use a PostgreSQL 18 that you operate: a single server for one site, or a cluster with failover for high availability. Set `database.host` to one name that always reaches the server that accepts writes. The chart takes one name, not a list. COVE does not spread reads over replicas.
 
 Your database administrator prepares it once: the database `cove`, the group roles `cove_app` and `cove_reporting`, and two logins. `cove_migrator` owns the database and is used only by the migration job. `cove_service` runs COVE and belongs to `cove_app` and to nothing else. The exact SQL is in [The database](database.md). Neither login may be a superuser or have `BYPASSRLS`: row-level security would then not hold.
 
@@ -113,13 +113,15 @@ Load the image into the private registry and set `image.registry` and `image.dig
 
 | Pod | Ready when | Restarted when |
 |---|---|---|
-| API | Database reachable, no pending migration, evidence store available | `/health/live` fails for about a minute |
-| import, report pools | Database reachable, no pending migration, and the evidence store available where the pool uses it | `/health/live` on the monitoring port fails, or the process exits |
-| scheduler pool | Database reachable, no pending migration | The same |
+| API | Database reachable, its version fits, evidence store available | `/health/live` fails for about a minute |
+| import, report pools | Database reachable, its version fits, and the evidence store available where the pool uses it | `/health/live` on the monitoring port fails, or the process exits |
+| scheduler pool | Database reachable, its version fits | The same |
 
 Being ready does not prove that messages are processed: watch the age of the oldest queue item as well. The worker's checks use the monitoring port described at the end of this guide. What to watch, and how to send alerts: [Knowing when something is wrong](monitoring.md).
 
 API readiness depends on shared services. When the database or evidence store is down, every API replica becomes not ready and the console is unavailable. That is one shared failure, and more replicas do not help.
+
+The version fits when the database has exactly the migrations that the image knows. Otherwise `/health/ready` answers 503 with a `reason`, and a worker takes no job. What keeps several replicas right, with the test for each: [Several API and worker processes](several-processes.md).
 
 ### Failure domains
 
@@ -174,8 +176,10 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 
 1. Back up the database and evidence store at one cutoff.
 2. Read the release notes. If the release contains a contract step, confirm that no older image is still running and that you will not need to go back to one.
-3. Take the chart of the new release, change `image.tag` or `image.digest`, and run `helm upgrade ... --wait`. The job migrates first, while the old pods keep serving. If it fails, the old pods stay in place.
+3. Take the chart of the new release, change `image.tag` or `image.digest`, and run `helm upgrade ... --wait`. The job migrates first. If it fails, the old pods stay in place.
 4. New API pods become ready only when no migration is pending. Old pods are replaced one at a time.
+
+**Old pods and a newer database.** An image from this version on is not ready once the database is newer than itself, unless `Cove__Database__AcceptNewerSchema` is `true`. The chart has no value for this setting yet. So when a release brings a migration, the console is unavailable from the end of the job until the first new pod is ready. Plan the upgrade for a quiet time. Images from before this version keep serving.
 
 **From 0.2.0 to 0.3.0:** keep your values. The provider in `identity.*` goes on working, and nothing changes at the provider. Use the chart of 0.3.0 together with the image of 0.3.0: the image of 0.2.0 does not start without `identity.authority`. Afterwards an administrator can create the root administrator with a setup code. It was run on the test cluster with sample data, not with an identity provider.
 
@@ -183,7 +187,7 @@ Schema changes follow expand, backfill, contract, so the previous image keeps wo
 
 If an update of the database takes too long or your site wants to review it first, a database administrator can apply `migrations/cove-idempotent.sql` of the [offline package](offline-install.md) as `cove_migrator`. It skips what is already there. Then run `helm upgrade`: the job finds nothing left to do. This was not rehearsed.
 
-To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
+To go back to the previous image, run `helm rollback cove`. It does not run the migration job, and nothing removes the newer schema. If a migration ran in between and the previous image has the version check, its pods become ready only with `Cove__Database__AcceptNewerSchema=true` (`kubectl -n cove set env deployment -l app.kubernetes.io/instance=cove Cove__Database__AcceptNewerSchema=true`; not tested on a cluster). This is safe after an expand or backfill release. After a contract release, restore the database backup instead; that loses later data.
 
 Check settings as well as the image when rolling back: an older image may not know a newer one. In particular, an image from before the database key ring needs `identity.keyRing: path` in Production. Changing the key ring signs everyone out.
 

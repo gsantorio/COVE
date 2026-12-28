@@ -31,11 +31,14 @@ if (args.FirstOrDefault() == RunReportCommand.Name)
     // The worker roles are not registered: this process does one thing and takes no job from the queue.
     builder.Services.AddCoveReporting();
     using var once = builder.Build();
+    await once.Services.GetRequiredService<MainDatabase>().LookAsync(CancellationToken.None);
     return await RunReportCommand.RunAsync(once.Services, args, CancellationToken.None);
 }
 builder.Services.AddCoveWorker(options);
 builder.Services.AddCoveMonitoring(builder.Configuration); // G4 metrics and probes on their own port
-builder.Build().Run();
+var host = builder.Build();
+await host.Services.GetRequiredService<MainDatabase>().LookAsync(CancellationToken.None);
+host.Run();
 return 0;
 
 // The ASP.NET Core generator would otherwise make this class public and clash with the API's in the integration tests.

@@ -101,6 +101,18 @@ public sealed class RetentionTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task Workers_that_purge_at_the_same_time_delete_and_record_each_thing_once()
+    {
+        await PurgeAsync(new Register());
+        var before = DateTimeOffset.UtcNow;
+        var seeded = await SeedAsync("west-cmdb");
+        var deleted = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => PurgeAsync(new Register())));
+        Assert.Equal(3, deleted.Sum());
+        Assert.Equal((false, false, false, true, false), await LeftAsync(seeded));
+        Assert.Equal(3, await InWestAsync((_, db, _) => db.AuditEvents.CountAsync(e => e.Action == RetentionPurge.AuditAction && e.At >= before)));
+    }
+
+    [Fact]
     public async Task Rows_that_were_already_stored_go_with_the_rejected_ones_and_what_waits_for_review_stays()
     {
         var held = await SeedAsync("west-cmdb");

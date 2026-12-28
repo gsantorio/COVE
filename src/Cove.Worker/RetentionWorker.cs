@@ -16,7 +16,7 @@ public sealed class RetentionWorker(IServiceScopeFactory scopes, ILegalHoldRegis
         if (options.Retention.Any && !holds.Available) log.LogWarning("Retention is configured, but this release has no legal hold register. Nothing is deleted.");
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await TickAsync(stoppingToken); }
+            try { await scopes.DatabaseFitsAsync(stoppingToken); await TickAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { log.LogWarning("Retention pass failed: {Error}", ex.GetType().Name); }
             try { await Task.Delay(TimeSpan.FromHours(1), stoppingToken); } catch (OperationCanceledException) { }

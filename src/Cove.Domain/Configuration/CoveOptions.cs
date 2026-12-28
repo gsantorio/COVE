@@ -7,6 +7,8 @@ public sealed class CoveOptions
 
     /// <summary>Production, Pilot, Development or Demo. Demo features are only legal in Development and Demo.</summary>
     public string Environment { get; set; } = "Production";
+    /// <summary>The name or address of the machine this process runs on, for the list of running processes. Empty: the name the system gives, which in a container is the container's.</summary>
+    public string? Machine { get; set; }
     public DatabaseOptions Database { get; set; } = new();
     public EvidenceStoreOptions EvidenceStore { get; set; } = new();
     public IdentityOptions Identity { get; set; } = new();
@@ -40,6 +42,11 @@ public sealed class DatabaseOptions
     public string? MigratorPasswordFile { get; set; }
     /// <summary>Single-host demo only: the migration job creates the application login from <see cref="PasswordFile"/>.</summary>
     public bool ProvisionApplicationLogin { get; set; }
+    /// <summary>
+    /// Stay ready, and go on working, on a database that a newer version has already updated. Only while going back to an earlier version whose release notes
+    /// allow it, or while replicas are replaced one after the other.
+    /// </summary>
+    public bool AcceptNewerSchema { get; set; }
 }
 
 public sealed class EvidenceStoreOptions
