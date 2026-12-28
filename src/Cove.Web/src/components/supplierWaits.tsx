@@ -37,7 +37,7 @@ function Answer({ product, asOf }: { product: S['WaitedProduct']; asOf: string }
   );
 }
 
-/** One thing in the way, with what its supplier said where a supplier is what we wait for. */
+/** One thing in the way, with what its supplier said where it is a supplier. */
 type Row = Omit<S['Blocker'], 'kind'> & { kind: S['Blocker']['kind'] | 'notKnown'; wait?: Wait };
 
 const NOT_KNOWN = 'Not known';
@@ -142,7 +142,7 @@ const columnsOf = (asOf: string, clause: string): Column<Row>[] => [
     ),
   },
   {
-    header: 'What we wait for',
+    header: 'What it needs',
     kind: 'wrap',
     wide: true,
     cell: ({ kind, wait, steps }) => (
@@ -244,7 +244,13 @@ function FollowUp({ product, asOf }: { product: S['WaitedProduct']; asOf: string
 /** More names than this stay folded. */
 const SHOWN = 5;
 
-function Systems({ systems }: { systems: readonly { id: string; name: string; by?: string[] }[] }) {
+function Systems({
+  systems,
+  planned,
+}: {
+  systems: readonly { id: string; name: string; by?: string[] }[];
+  planned?: ReadonlySet<string>;
+}) {
   const scoped = useScopedLink();
   const list = (some: typeof systems) => (
     <ul>
@@ -253,6 +259,9 @@ function Systems({ systems }: { systems: readonly { id: string; name: string; by
           <Link className="link" to={scoped(`/services/${id}`)}>
             {name}
           </Link>
+          {planned?.has(id) && (
+            <span className="text-xs text-muted">, through a shared upgrade in the plan{by && by.length > 0 && ','}</span>
+          )}
           {by && by.length > 0 && <span className="text-xs text-muted"> also waits for {by.join('; ')}</span>}
         </li>
       ))}
@@ -270,7 +279,11 @@ function Systems({ systems }: { systems: readonly { id: string; name: string; by
   );
 }
 
-function Frees({ row: { kind, addresses, frees, alsoHeld } }: { row: Row }) {
+function Frees({ row: { kind, addresses, frees, alsoHeld, wait } }: { row: Row }) {
+  // A system that is tied to this supplier only by the plan is said to be: its own page goes by the software installed.
+  const ties = wait?.products.flatMap(({ services }) => services) ?? [];
+  const installed = new Set(ties.filter(({ linkedBy }) => linkedBy !== 'sharedUpgrade').map(({ id }) => id));
+  const planned = new Set(ties.map(({ id }) => id).filter((id) => !installed.has(id)));
   const servers = addresses > 0 && ` (${plural(addresses, 'server address', 'server addresses')})`;
   if (kind === 'notKnown')
     return (
@@ -286,12 +299,12 @@ function Frees({ row: { kind, addresses, frees, alsoHeld } }: { row: Row }) {
           <span className="font-medium">{plural(frees.length, 'system')}</span>
           {servers}
         </div>
-        <Systems systems={frees} />
+        <Systems systems={frees} planned={planned} />
       </div>
       {alsoHeld.length > 0 && (
         <div>
           <div className="text-xs text-muted">Not free yet</div>
-          <Systems systems={alsoHeld} />
+          <Systems systems={alsoHeld} planned={planned} />
         </div>
       )}
     </div>

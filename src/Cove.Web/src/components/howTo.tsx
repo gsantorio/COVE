@@ -79,7 +79,12 @@ function Downloads({ files }: { files: NonNullable<Guide['downloads']> }) {
 }
 
 /** How to connect, folded under the form: who does it, what to have ready, the steps in order, and what COVE reads. */
-export function HowTo({ title, guide }: { title: string; guide: Guide }) {
+export function HowTo({ title, guide, said }: {
+  title: string;
+  guide: Guide;
+  /** The panel says at its top how far this was tried. */
+  said: boolean;
+}) {
   return (
     <section aria-label="How to connect" className="panel space-y-3 p-4">
       <div>
@@ -109,12 +114,14 @@ export function HowTo({ title, guide }: { title: string; guide: Guide }) {
         <h4 className="text-sm font-semibold">What it reads</h4>
         <p className="text-muted">{guide.reads}</p>
       </div>
-      <p className="text-sm text-muted">
-        {guide.provenNote ??
-          (guide.proven === 'lab'
-            ? 'Tried against real systems in a lab.'
-            : 'Tested with sample files only, not against the real product yet.')}
-      </p>
+      {(!said || guide.provenNote) && (
+        <p className="text-sm text-muted">
+          {guide.provenNote ??
+            (guide.proven === 'lab'
+              ? 'Tried against real systems in a lab.'
+              : 'Tested with sample files only, not against the real product yet.')}
+        </p>
+      )}
       <CopyButton text={guideText(title, guide)}>Copy these steps</CopyButton>
     </section>
   );

@@ -167,7 +167,7 @@
       },
       {
         "key": "ssh-ciphers",
-        "title": "SSH servers offer only AES-256 in GCM mode (from version 08 of an individual Internet-Draft by NSA authors, read December 27, 2026; not an NSA publication or an RFC)",
+        "title": "SSH servers offer only AES-256 in GCM mode (from a draft)",
         "family": "cnsa-2.0",
         "purpose": "sshCiphers",
         "acceptedAlgorithms": [

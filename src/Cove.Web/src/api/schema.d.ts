@@ -6069,6 +6069,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * @description For a supplier's product: how the service is tied to it, as in ServiceConstraint. sharedUpgrade: only the plan says the service uses it. Null or missing elsewhere.
+             * @enum {string|null}
+             */
+            linkedBy?: "installed" | "sharedUpgrade" | null;
         };
         Blocker: {
             /** @enum {string} */
@@ -6174,11 +6179,7 @@ export interface components {
             noticeDays: number | null;
             reference: string | null;
             evidenceState: components["schemas"]["EvidenceState"];
-            services: {
-                /** Format: uuid */
-                id: string;
-                name: string;
-            }[];
+            services: components["schemas"]["WaitingService"][];
             /**
              * Format: uuid
              * @description The newest bill of materials of exactly this product and release that lists cryptography.

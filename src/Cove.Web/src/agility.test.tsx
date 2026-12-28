@@ -42,7 +42,7 @@ describe('how a system can change', () => {
     show({ verdict: 'notKnown', facts: [], modules: [module({}), module({ id: 'n', postQuantum: [] })] });
     const section = await panel();
     expect(within(section).getByText('Not known')).toBeVisible();
-    expect(section).toHaveTextContent('Nothing on record says how.');
+    expect(section).toHaveTextContent('Nothing on record about its installed software says how.');
     const [silent, none] = within(section).getAllByRole('listitem');
     expect(silent).toHaveTextContent('Module 1.0: Historical');
     expect(silent).toHaveTextContent('Its algorithms are not on record.');

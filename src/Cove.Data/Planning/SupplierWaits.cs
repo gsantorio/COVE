@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cove.Data.Planning;
 
-public sealed record WaitingServiceDto(Guid Id, string Name);
+/// <param name="LinkedBy">For a supplier's product: what ties the service to it, as in <see cref="ServiceConstraintDto"/>. Null elsewhere.</param>
+public sealed record WaitingServiceDto(Guid Id, string Name, string? LinkedBy = null);
 
 /// <param name="Id">The supplier's statement.</param>
 /// <param name="NoAnswerSince">For noResponse: when it was first on record, without another answer since.</param>
@@ -32,7 +33,7 @@ public sealed class SupplierWaits(CoveDbContext db, CbomQueries cboms, ScopeQuer
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var statements = await ServiceConstraints.StatementsAsync(db, today, ct);
         var constraints = await ServiceConstraints.LoadAsync(db, statements, ct);
-        var services = constraints.ToLookup(c => c.Id, c => new WaitingServiceDto(c.ServiceId, c.ServiceName));
+        var services = constraints.ToLookup(c => c.Id, c => new WaitingServiceDto(c.ServiceId, c.ServiceName, c.LinkedBy));
         var holding = statements.Where(s => s.Kind == FactKinds.SupplierResponse && s.HoldsUp).ToList();
         var waited = holding.Where(s => services.Contains(s.Id)).ToList();
         var since = await SaidSinceAsync(db, [.. waited.Where(s => s.Response == "noResponse").Select(s => s.Id)], ct);

@@ -64,7 +64,11 @@ describe('where the exposure is', () => {
     expect(heads.at(-1)).toBe('Impact not known');
     const { systems } = (await (await ask('viewer.west', '/coverage')).json()) as Schemas['Coverage'];
     const counts = grid.getAllByRole('cell').map((cell) => Number(cell.textContent));
-    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(systems.length);
+    // An excluded system is said apart, as in every other count.
+    const included = systems.filter(({ excluded }) => !excluded).length;
+    expect(included).toBeLessThan(systems.length);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(included);
+    expect(screen.getByText(new RegExp(`^${included} systems, and ${systems.length - included} more excluded from scope\\.`))).toBeVisible();
   });
 
   it('opens exactly the systems behind each count', async () => {

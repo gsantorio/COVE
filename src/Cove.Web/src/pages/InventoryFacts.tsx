@@ -12,7 +12,7 @@ import { FillInventory } from '../components/access';
 import { Concentration } from '../components/concentration';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
-import { StoredProtection } from '../components/storedProtection';
+import { StoredProtection, SubjectLink } from '../components/storedProtection';
 import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
 import { can } from '../lib/access';
@@ -315,7 +315,9 @@ const exposureColumns = (
     kind: 'wrap',
     cell: (row) => (
       <>
-        <div className="font-medium">{row.subjectName}</div>
+        <div className="font-medium">
+          <SubjectLink name={row.subjectName} systemId={row.systemId} serviceId={row.serviceId} />
+        </div>
         {detail && <div className="text-xs text-muted">{row.dataSet ?? 'Data set not stated'}</div>}
         {/* The other missing inputs stand in their own columns. */}
         {row.missingInputs
@@ -445,7 +447,8 @@ export function ExposureView() {
             <ThreatDatePanel exposures={exposures} />
             {exposures.items.length === 0 ? (
               <Notice title="No data lifetime is stated in this site">
-                Without it, how long data stays exposed is not known. Owners state it in a COVE template.
+                Without it, how long data stays exposed is not known. Owners state it in the owner template “How long data must
+                stay secret”.
               </Notice>
             ) : (
               <>
@@ -467,7 +470,7 @@ export function ExposureView() {
           </>
         )}
       </QueryView>
-      <StoredProtection />
+      <StoredProtection settled={!query.isPending && !capability.isPending} />
     </>
   );
 }

@@ -48,7 +48,7 @@ public static class ObligationLibrary
             $"{(o.When is null ? "" : o.When + ". ")}{o.Summary}",
             $"Applies to: {o.AppliesTo}.",
             $"Shown by: {string.Join("; ", o.Proof.Select(p => p.Text))}.",
-            FormattableString.Invariant($"Source, read {o.ReadOn:yyyy-MM-dd}: {string.Join(" ", o.Sources.Select(s => s.Url))}"),
+            FormattableString.Invariant($"Source, read {o.ReadOn:MMMM d, yyyy}: {string.Join(" ", o.Sources.Select(s => s.Url))}"),
         ]),
         o.Issuer, string.Join("; ", o.Sources.Select(s => s.Title)), o.Date, null, false);
 }

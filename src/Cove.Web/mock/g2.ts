@@ -198,7 +198,9 @@ function capability(state: State, window: S['Window'], seen: boolean, detail: bo
               ? { state: 'notQuantumSafe', signature: null, keyAlgorithm: null, keyBits: null }
               : hostname.startsWith('timekeeping')
                 ? { state: 'quantumSafe', signature: 'mldsa65', keyAlgorithm: 'ML-DSA-65', keyBits: null }
-                : { state: 'notQuantumSafe', signature: 'rsa_pss_rsae_sha256', keyAlgorithm: 'RSA', keyBits: 3072 },
+                : hostname.startsWith('intranet')
+                  ? { state: 'notQuantumSafe', signature: 'ecdsa_secp384r1_sha384', keyAlgorithm: 'ECDSA', keyBits: 384 }
+                  : { state: 'notQuantumSafe', signature: 'rsa_pss_rsae_sha256', keyAlgorithm: 'RSA', keyBits: 3072 },
         evidence:
           !detail || status === 'untested'
             ? []
@@ -2001,7 +2003,7 @@ export function createG2(more = false) {
               ...policyVersion(1, 'draft'),
               id: uuid(1800 + next()),
               rules: template.rules,
-              reasoning: `${template.notice} It is not advice, and meeting it is not a statement of compliance.`,
+              reasoning: `${template.notice} This starting point is not advice, and meeting it is not a statement of compliance.`,
               createdBy: user.subject,
               createdAt: now,
             },

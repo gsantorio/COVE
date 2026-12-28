@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { capabilityQuery, coverageQuery } from '../api/queries';
-import { impactKey, impactsOf, impactText, NO_IMPACT, quantumOf, systemsText } from '../lib/concentration';
-import { formatCount } from '../lib/format';
+import { impactKey, impactsOf, impactText, NO_IMPACT, quantumOf } from '../lib/concentration';
+import { formatCount, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import type { State } from '../lib/systems';
 import { QueryView } from './data';
@@ -25,10 +25,13 @@ export function Concentration() {
     <section aria-labelledby="concentration" className="mb-8 max-w-3xl space-y-2">
       <h2 id="concentration">Where the exposure is</h2>
       <QueryView query={coverage} subject="the systems">
-        {({ systems }) => (
+        {({ systems: every }) => (
           <QueryView query={capability} subject="the server tests">
             {({ endpoints }) => {
-              if (systems.length === 0) return <p className="text-muted">No systems yet.</p>;
+              if (every.length === 0) return <p className="text-muted">No systems yet.</p>;
+              // An excluded system is counted nowhere else, so it is named below and not counted here.
+              const systems = every.filter(({ excluded }) => !excluded);
+              const leftOut = every.length - systems.length;
               const quantum = quantumOf(endpoints);
               const impacts = impactsOf(systems);
               return (
@@ -83,7 +86,8 @@ export function Concentration() {
                     </table>
                   </TableRegion>
                   <p className="text-sm text-muted">
-                    {systemsText(systems)}.
+                    {plural(systems.length, 'system')}
+                    {leftOut > 0 && `, and ${formatCount(leftOut)} more excluded from scope`}.
                     {impacts.includes(NO_IMPACT) && ' Owners state the impact in the owner template “How important a system is”.'}
                   </p>
                 </>

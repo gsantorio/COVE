@@ -40,7 +40,21 @@ describe('stored data, signing and keys', () => {
     const section = (await screen.findByRole('region', COUNTS)).closest('section') ?? expect.fail('no section');
     expect(section).toHaveTextContent('3 keys not tied to a system.');
     expect(section).toHaveTextContent('5 systems without a statement about stored data: not known.');
-    expect(within(section).getByRole('link', { name: 'See them in Exposure' }).getAttribute('href')).toMatch(/^\/inventory\/exposure\?site=west/);
+    expect(within(section).getByRole('link', { name: 'See them in Exposure' }).getAttribute('href')).toMatch(/^\/inventory\/exposure\?site=west.*#stored$/);
+  });
+
+  it('lands on the section a link promises, once all of the page is there', async () => {
+    renderApp('/inventory/exposure?site=west#stored', { user: 'analyst.west' });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Stored data, signing and keys' })).toHaveFocus());
+  });
+
+  it('leads from a name to its system, and says how a key gets one', async () => {
+    renderApp('/inventory/exposure?site=west', { user: 'analyst.west' });
+    const table = await screen.findByRole('region', TABLE);
+    const links = await within(table).findAllByRole('link', { name: 'Payroll' });
+    expect(links[0]?.getAttribute('href')).toMatch(/^\/(services\/|systems\?)/);
+    expect(within(table).queryByRole('link', { name: 'Not placed' })).not.toBeInTheDocument();
+    expect(screen.getByText(/3 keys not tied to a system\. To tie one, name it as keyReference/)).toBeVisible();
   });
 
   it('shows on the page of a system only what belongs to it', async () => {

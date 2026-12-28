@@ -36,8 +36,8 @@ public sealed class PolicyTemplateTests
             Assert.All(t.Sources, s => Assert.Equal(s.Read, s.ReadOn is not null));
             // The console says it once above the list. A draft leaves that page, so it carries the sentence itself.
             Assert.DoesNotContain("not advice", t.Notice, StringComparison.Ordinal);
-            Assert.Contains("It is not advice, and meeting it is not a statement of compliance.", PolicyTemplates.Reasoning(t), StringComparison.Ordinal);
-            Assert.Contains(t.PreparedOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), t.Notice, StringComparison.Ordinal);
+            Assert.Contains("This starting point is not advice, and meeting it is not a statement of compliance.", PolicyTemplates.Reasoning(t), StringComparison.Ordinal);
+            Assert.Contains("Prepared " + t.PreparedOn.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture) + " from ", t.Notice, StringComparison.Ordinal);
             Assert.All(t.Sources.Where(s => s.Read), s => Assert.True(s.ReadOn <= t.PreparedOn));
             // These end up in the columns of the draft, which cut a longer text off.
             Assert.InRange((t.Notice + " " + t.Summary).Length, 1, 2000);
@@ -65,8 +65,10 @@ public sealed class PolicyTemplateTests
         var cnsa = PolicyTemplates.Find("cnsa-2.0")!;
         var title = cnsa.Rules.Rules.Single(r => r.Purpose == CryptoFunction.SshCiphers).Title;
         var before = Assert.Single(cnsa.NotCovered, t => t.Contains("draft-becker-cnsa2-ssh-profile", StringComparison.Ordinal));
-        // The title goes with every finding, the other sentence with the page and the draft.
-        foreach (var said in new[] { title, before, PolicyTemplates.Reasoning(cnsa) })
+        // The title goes with every finding and names the draft; what kind of draft goes with the page and the saved policy.
+        Assert.EndsWith("(from a draft)", title, StringComparison.Ordinal);
+        Assert.All(PolicyTemplates.All.SelectMany(t => t.Rules.Rules), r => Assert.InRange(r.Title.Length, 1, 100));
+        foreach (var said in new[] { before, PolicyTemplates.Reasoning(cnsa) })
             Assert.All(["individual Internet-Draft by NSA authors", "not an NSA publication or an RFC", "version 08", "read", "December 27, 2026"], part => Assert.Contains(part, said, StringComparison.Ordinal));
     }
 

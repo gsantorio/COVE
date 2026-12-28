@@ -7,6 +7,9 @@ import federal from '../../Cove.Data/Policy/Templates/us-federal-m-26-15.json' w
 
 type S = components['schemas'];
 
+export const longDate = (date: string) =>
+  new Date(date).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
+
 const view = (file: typeof cnsa | typeof nist | typeof ncsc | typeof federal): S['PolicyTemplate'] => ({
   key: file.key,
   version: file.version,
@@ -17,7 +20,7 @@ const view = (file: typeof cnsa | typeof nist | typeof ncsc | typeof federal): S
   statements: file.statements,
   notCovered: file.notCovered,
   rules: file.rules as S['PolicyRuleSet'],
-  notice: `A starting point prepared by COVE on ${file.preparedOn} from ${file.sources
+  notice: `Prepared ${longDate(file.preparedOn)} from ${file.sources
     .filter(({ read }) => read)
     .map(({ title }) => title)
     .join('; ')}.`,

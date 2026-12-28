@@ -162,6 +162,9 @@ public sealed class G3EvidenceTests(CoveFixture fx)
         Assert.Equal(("2027-03-31", "5.0.0", "2027-01-15", 120), (held[0].GetProperty("latestDate").GetString(), promised.GetProperty("targetRelease").GetString(), promised.GetProperty("followUpDate").GetString(), promised.GetProperty("noticeDays").GetInt32()));
         Assert.Contains(services["Payroll"], promised.GetProperty("services").EnumerateArray().Select(s => s.GetProperty("id").GetString()));
         var silent = Assert.Single(held[1].GetProperty("products").EnumerateArray());
+        // How each service is tied to the product: by what is installed, or only by the plan.
+        Assert.All(promised.GetProperty("services").EnumerateArray(), s => Assert.Equal("installed", s.GetProperty("linkedBy").GetString()));
+        Assert.All(silent.GetProperty("services").EnumerateArray(), s => Assert.Equal("sharedUpgrade", s.GetProperty("linkedBy").GetString()));
         Assert.Equal(("noResponse", "2026-12-01", JsonValueKind.Null), (silent.GetProperty("response").GetString(), silent.GetProperty("noAnswerSince").GetString(), silent.GetProperty("promisedDate").ValueKind));
         Assert.Equal(DateOnly.Parse(waiting.GetProperty("asOf").GetString()!, System.Globalization.CultureInfo.InvariantCulture).DayNumber - new DateOnly(2026, 12, 1).DayNumber, silent.GetProperty("noAnswerDays").GetInt32());
 

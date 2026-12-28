@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, useLocation } from 'react-router';
 import type { Schemas } from '../api/client';
-import { storedProtectionQuery } from '../api/queries';
+import { capabilityQuery, storedProtectionQuery } from '../api/queries';
 import { formatCount, formatDayOf, label, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
+import { listedAs } from '../lib/systems';
 import { DataTable, QueryView, type Column } from './data';
 import { Badge, Notice, type Tone } from './ui';
 
@@ -35,6 +37,8 @@ const PROVIDERS: Record<S['StoredKey']['provider'], string> = {
   google: 'Google Cloud KMS',
 };
 
+export const STORED_HASH = '#stored';
+
 type Row = { text: string; count: S['StoredCount'] };
 /** A result that nothing has says nothing, so it takes no column. */
 const countColumns = (rows: readonly Row[]): Column<Row>[] => [
@@ -62,15 +66,17 @@ function Counts({ summary }: { summary: S['StoredSummary'] }) {
   );
 }
 
+const TEMPLATE = 'the owner template “How stored data and backups are encrypted, and where the keys are”';
+
 /** What the numbers alone do not say. */
-function Notes({ summary }: { summary: S['StoredSummary'] }) {
+function Notes({ summary, advice = false }: { summary: S['StoredSummary']; advice?: boolean }) {
   const { secretAfterThreat, anchorsFixed, keysNotPlaced, systemsNotStated } = summary;
   const notes = [
     secretAfterThreat > 0 &&
       `${plural(secretAfterThreat, 'data set')} not quantum-safe must stay secret past the threat date.`,
     anchorsFixed > 0 &&
       `${plural(anchorsFixed, 'signer')} not quantum-safe ${anchorsFixed === 1 ? 'has' : 'have'} a trust anchor that cannot be updated.`,
-    keysNotPlaced > 0 && `${plural(keysNotPlaced, 'key')} not tied to a system.`,
+    keysNotPlaced > 0 && `${plural(keysNotPlaced, 'key')} not tied to a system.${advice ? ` To tie one, name it as keyReference in ${TEMPLATE}.` : ''}`,
     !!systemsNotStated && `${plural(systemsNotStated, 'system')} without a statement about stored data: not known.`,
   ].filter((note) => note !== false);
   return notes.length === 0 ? null : (
@@ -101,7 +107,7 @@ export function StoredFigures() {
             {asOf && <p className="text-muted">{TODAYS}</p>}
             {hasAny(summary) ? <Counts summary={summary} /> : <p className="text-muted">Not known: nobody stated it yet.</p>}
             <Notes summary={summary} />
-            <Link className="link" to={scoped('/inventory/exposure')}>
+            <Link className="link" to={scoped('/inventory/exposure') + STORED_HASH}>
               See them in Exposure
             </Link>
           </div>
@@ -174,11 +180,24 @@ function Change({ item }: { item: Item }) {
   );
 }
 
+/** The name of a system or service, with the way to its page. A system without a server address has none. */
+export function SubjectLink({ name, systemId, serviceId }: { name: string; systemId: string | null; serviceId: string | null }) {
+  const scope = useScope();
+  const scoped = useScopedLink();
+  const { data } = useQuery(capabilityQuery(scope));
+  const to = serviceId
+    ? scoped(`/services/${serviceId}`)
+    : systemId && data?.endpoints.some((endpoint) => listedAs(endpoint) === name)
+      ? scoped('/systems', { system: name })
+      : undefined;
+  return to ? <Link to={to}>{name}</Link> : name;
+}
+
 function Places({ item }: { item: Item }) {
   if (item.places.length === 0) return <Badge tone="unknown">Not placed</Badge>;
   return item.places.map(({ name, subjectType, systemId, serviceId, assetId }) => (
     <div key={`${subjectType} ${name}`}>
-      {name}
+      <SubjectLink name={name} systemId={systemId} serviceId={serviceId} />
       {!systemId && !serviceId && !assetId && subjectType !== 'product' && (
         <div className="text-xs text-warn">Not matched to the inventory</div>
       )}
@@ -222,12 +241,24 @@ export function StoredProtectionFold({ serviceId }: { serviceId: string }) {
 }
 
 /** Every statement and key of the site with its result. */
-export const StoredProtection = () => (
-  <section aria-labelledby="stored" className="section">
-    <h2 id="stored">Stored data, signing and keys</h2>
-    <StoredList />
-  </section>
-);
+export function StoredProtection({ settled }: {
+  /** What stands above has its height, so a link to this section stays on it. */
+  settled: boolean;
+}) {
+  const { hash, key } = useLocation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (settled && hash === STORED_HASH) heading.current?.focus();
+  }, [settled, hash, key]);
+  return (
+    <section aria-labelledby="stored" className="section">
+      <h2 ref={heading} id="stored" tabIndex={-1}>
+        Stored data, signing and keys
+      </h2>
+      <StoredList />
+    </section>
+  );
+}
 
 function StoredList({ serviceId }: { serviceId?: string }) {
   const { site, asOf } = useScope();
@@ -237,7 +268,7 @@ function StoredList({ serviceId }: { serviceId?: string }) {
       {({ items, summary, detailHidden, cut, total }) =>
         !hasAny(summary) ? (
           <Notice title="Not known">
-            Nobody stated how data is stored or what signs software. Owners state it in a COVE template.
+            Nobody stated how data is stored or what signs software. Owners state it in {TEMPLATE} and in “What signs sign-ins, software, firmware and updates”.
           </Notice>
         ) : (
           <div className="space-y-3">
@@ -245,7 +276,7 @@ function StoredList({ serviceId }: { serviceId?: string }) {
               Stated by owners or listed by key services, not seen in use.{asOf && ` ${TODAYS}`}
             </p>
             {!serviceId && <Counts summary={summary} />}
-            {!serviceId && <Notes summary={summary} />}
+            {!serviceId && <Notes summary={summary} advice={!detailHidden} />}
             {!detailHidden && (
               <DataTable
                 name="Stored data and signing table"

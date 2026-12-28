@@ -575,7 +575,7 @@ describe('home and systems', () => {
     });
     const card = (await screen.findByRole('heading', { name: title })).closest('section');
     expect(card).toHaveTextContent('1 certificate authority is still valid when the threat date (2035) comes');
-    expect(card).toHaveTextContent('Ends Jan 1, 2046');
+    expect(card).toHaveTextContent('Expires Jan 1, 2046');
     expect(card).toHaveTextContent('There is nothing to re-key today.');
     expect(screen.getAllByText(/^Still valid after the threat date/)).toHaveLength(1);
   });

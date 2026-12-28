@@ -37,6 +37,10 @@ public static partial class AlgorithmRegistry
     [GeneratedRegex(@"^(?:(?:ike|dh|diffie-?hellman)[ _-]?)?(?:group|grp)?[ _-]?(\d{1,2})$", RegexOptions.IgnoreCase)]
     private static partial Regex IkeNumber();
 
+    /// <summary>Where a reason of the registry points at the group it is about.</summary>
+    [GeneratedRegex("^This (?:Diffie-Hellman group|curve|key exchange)|this group")]
+    private static partial Regex ThisGroup();
+
     private static string IkeName(string name) => IkeNumber().Match(name.Trim()) is { Success: true } match ? "group" + int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : name.Trim();
 
     /// <summary>
@@ -51,7 +55,10 @@ public static partial class AlgorithmRegistry
         var more = additional.Where(a => !string.IsNullOrWhiteSpace(a) && !a.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)).ToList();
         var read = first.Select(g => (Name: g.Trim(), Class: ClassifyGroup(IkeName(g) + string.Concat(more.Select((a, i) => $"-ke{i + 1}_{IkeName(a)}"))))).ToList();
         var verdicts = read.Select(r => Verdict(r.Class.Classification, r.Class.Weakness is not null)).ToList();
-        string[] weak = [.. read.Select(r => r.Class.WeaknessReason).OfType<string>().Distinct()];
+        // One of several choices can be the weak one, so each is said with its name.
+        var alone = first.Concat(more).Select(n => (Name: n.Trim(), Reason: ClassifyGroup(IkeName(n)).WeaknessReason)).ToList();
+        string[] weak = [.. read.Select(r => r.Class.WeaknessReason).OfType<string>().Distinct().SelectMany(reason =>
+            alone.Where(a => a.Reason == reason).Select(a => ThisGroup().Replace(reason, a.Name, 1)).DefaultIfEmpty(reason)).Distinct()];
         if (verdicts.Contains(CryptoClass.Classical))
             return new(IkeState.NotQuantumSafe, verdicts.Exists(IsPqSelection) ? $"It can still use {read[verdicts.IndexOf(CryptoClass.Classical)].Name}, which is not quantum-safe." : null, weak);
         return verdicts.TrueForAll(IsPqSelection) ? new(IkeState.QuantumSafe, null, weak) : new(IkeState.Unknown, "The name of a key exchange is not known.", weak);

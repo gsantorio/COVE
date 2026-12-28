@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './api/client';
 import { ChainAnswer } from './components/chainDistrust';
@@ -75,6 +75,18 @@ describe('an authority with a P-256 key above a certificate', () => {
     expect(table.getByText('A browser may build another chain than the one on record.')).toBeVisible();
     // The scan gave a size and no curve.
     expect(table.queryByText(/key \(P-256\)/)).toBeNull();
+  });
+
+  it('opens what to renew on the row a link leads to, among others', async () => {
+    renderApp('/certificates?site=west');
+    const all = await screen.findByRole('region', { name: 'Certificates' });
+    expect(within(all).getAllByText('When you renew', { selector: 'summary' }).every((one) => !one.closest('details')?.open)).toBe(true);
+    const id = all.querySelector('tr[id^="certificate-"]')?.id ?? expect.fail('no row');
+    cleanup();
+    renderApp(`/certificates?site=west#${id}`);
+    await screen.findByRole('region', { name: 'Certificates' });
+    const row = document.getElementById(id) ?? expect.fail('no row');
+    expect(within(row).getByText('When you renew', { selector: 'summary' }).closest('details')).toHaveAttribute('open');
   });
 
   it('claims a chain without a P-256 key only where the keys were read', () => {

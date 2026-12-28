@@ -34,7 +34,7 @@ import { TakesFigure } from '../components/whatItTakes';
 import { PassOn } from '../components/access';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { useFirstView } from '../lib/arrival';
-import { addressesOf, certificateTally, cutText, distrustText, earlyText, firingOnce, inUse, nameOf, NEW_CHAIN, renewsItself, stopsEarly } from '../lib/certificates';
+import { addressesOf, certificateHash, certificateTally, cutText, distrustText, earlyText, firingOnce, inUse, nameOf, NEW_CHAIN, renewsItself, stopsEarly } from '../lib/certificates';
 import { formatAge, formatCount, formatDayOf, formatShare, formatShareInFull, formatMoment, plural } from '../lib/format';
 import { pressingText } from '../lib/goals';
 import { useScope, useScopedLink } from '../lib/scope';
@@ -65,7 +65,7 @@ const SCANS = 'An ' + eitherRole(rolesWith('connectors.write'));
 const STRIP_BLOCKS = 40;
 
 /** `to` and `action` are left out when the step is somebody else's to take: the text then says whose. */
-type Step = { title: ReactNode; text: string; to?: string; action?: string; filter?: Record<string, string> };
+type Step = { title: ReactNode; text: string; to?: string; action?: string; filter?: Record<string, string>; hash?: string };
 
 /** The first screen: one answer, one thing to do next, and what there is to fix. Every other figure has its own page. */
 export function Home() {
@@ -209,8 +209,8 @@ function Summary() {
     <div className="space-y-2 text-muted min-[711px]:col-span-2 min-[711px]:row-start-2">
       <p className="text-pretty">
         {counts.unsafe > 0
-          ? `Until ${open === 1 ? 'it is fixed, someone could record its' : 'they are fixed, someone could record their'} traffic today and read it once a strong quantum computer exists. `
-          : `Until ${open === 1 ? 'it is' : 'they are'} tested, it is not known whether a strong quantum computer could one day read traffic recorded today. `}
+          ? 'Until every server is quantum-safe, someone could record traffic today and read it once a strong quantum computer exists. '
+          : 'Until every server is tested, it is not known whether a strong quantum computer could one day read traffic recorded today. '}
         This is a risk for later, not a fault today.
       </p>
       {counts.stale > 0 && (
@@ -268,7 +268,7 @@ function Summary() {
       <p className="mt-1 text-xl font-semibold text-balance">{step.title}</p>
       <p className="mt-1 mb-3 text-muted">{step.text}</p>
       {step.to && (
-        <Link to={scoped(step.to, step.filter)} className="cue btn btn-primary no-underline max-[711px]:w-full">
+        <Link to={scoped(step.to, step.filter) + (step.hash ?? '')} className="cue btn btn-primary no-underline max-[711px]:w-full">
           {step.action}
         </Link>
       )}
@@ -502,7 +502,7 @@ function renewal(soon: Fix): Step {
               : 'Renew it before clients refuse the connection.'
     }`,
     // What the next one must look like stands with the certificate, not with the system.
-    ...{ to: '/certificates', filter: { contains: one ? (only ?? name) : '' } },
+    ...{ to: '/certificates', filter: { contains: one ? (only ?? name) : '' }, hash: soon.certificateId && certificateHash(soon.certificateId) },
     action: check ? 'See the certificate' : distrusted ? 'See what to replace' : 'See what to renew',
   };
 }
@@ -739,6 +739,8 @@ type Fix = {
   /** The next step for one server that is not quantum-safe, by the verdict Systems shows. */
   next?: { verb: string; how: string };
   days: number;
+  /** The first one, where the row is about certificates. */
+  certificateId?: string;
   addresses: string[];
   of: number;
   /** Where an overdue finding opens, and who has to act on it. */
@@ -783,7 +785,7 @@ const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: n
 });
 
 /** What is wrong with one address, in the words Home and the next step use. `scans`: the reader can start a scan. */
-function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'next' | 'days'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
+function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): (Pick<Fix, 'tone' | 'what' | 'why' | 'todo' | 'next' | 'days' | 'certificateId'> & { kind: Exclude<Fix['kind'], 'overdue'> })[] {
   const state = stateOf(endpoint);
   const again = scans ? 'Scan it again' : 'Have it scanned again';
   const keyExchange =
@@ -813,7 +815,7 @@ function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): 
         ]
       : []),
     ...(certificate && toRenew(certificate)
-      ? [{ ...certificateFix(certificate, certificate.daysToExpiry ?? 0), kind: 'expiring' as const }]
+      ? [{ ...certificateFix(certificate, certificate.daysToExpiry ?? 0), kind: 'expiring' as const, certificateId: certificate.id }]
       : []),
   ];
 }
@@ -891,8 +893,8 @@ function fixesOf(
     const places = systems.flatMap((system) =>
       system.endpoints.flatMap(({ address }) => (seenAt.has(address.toLowerCase()) ? [{ system, address }] : [])),
     );
-    for (const { system, address } of places) add(system.name, system, address, problem);
-    if (places.length === 0) add(name, undefined, undefined, problem);
+    for (const { system, address } of places) add(system.name, system, address, { ...problem, certificateId: id });
+    if (places.length === 0) add(name, undefined, undefined, { ...problem, certificateId: id });
   }
   for (const row of rows.values()) if (work && row.kind === 'unsafe') row.open = openFor(row.name, systems, work);
   return [...rows.values(), ...overdueOf(work?.findings ?? [])].sort((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.days - b.days);

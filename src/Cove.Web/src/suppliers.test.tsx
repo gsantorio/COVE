@@ -39,6 +39,9 @@ describe('what holds up work', () => {
     expect(within(silent).getAllByRole('link').map((link) => link.textContent)).toEqual(['Timekeeping', 'Payroll']);
     expect(silent).toHaveTextContent('1 system');
     expect(silent).toHaveTextContent('Payroll also waits for Example Payroll Software; Example Software Ltd (fictional)');
+    // Its own page knows no installed software that holds it: only the plan ties it to this supplier.
+    expect(silent).toHaveTextContent('Timekeeping, through a shared upgrade in the plan');
+    expect(dated).not.toHaveTextContent('shared upgrade');
     expect(await rowOf('Example Software Ltd (fictional)')).toHaveTextContent('Release 8.0.0, no date given');
   });
 

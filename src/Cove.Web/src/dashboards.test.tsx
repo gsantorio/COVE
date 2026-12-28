@@ -582,7 +582,7 @@ describe('the plan at a glance', () => {
     expect(await screen.findByText(/^Covers only what has a budget line\. 1 system to fix has none\.$/)).toBeVisible();
     const lines = within(await screen.findByRole('region', { name: 'Budget lines table' }));
     const row = (name: string) => lines.getByRole('row', { name: new RegExp(name) });
-    expect(row('Gateway release 12 license')).toHaveTextContent('Feb 2027Too early: the upgrade fits from Aug 29, 2027');
+    expect(row('New gateway appliances with release 12')).toHaveTextContent('Feb 2027Too early: the upgrade fits from Aug 29, 2027');
     expect(row('Client rollout work')).not.toHaveTextContent('Too early');
   });
 });

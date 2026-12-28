@@ -231,7 +231,7 @@ describe('goals in the plan', () => {
     const added = await row('Two systems');
     expect(added.getByText('0 of 2')).toBeVisible();
     await user.click(added.getAllByRole('link')[0] as HTMLElement);
-    expect(await screen.findByRole('heading', { name: 'All certificates · 1 of 8 certificates' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: '1 of 8 certificates' })).toBeVisible();
     expect(screen.getByText('No certificate known for HR Portal.')).toBeVisible();
     expect(screen.queryByText('Request failed')).not.toBeInTheDocument();
   });

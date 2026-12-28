@@ -4424,7 +4424,10 @@ components:
     WaitingService:
       type: object
       required: [id, name]
-      properties: { id: { type: string, format: uuid }, name: { type: string } }
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        linkedBy: { type: [string, 'null'], enum: [installed, sharedUpgrade, null], description: "For a supplier's product: how the service is tied to it, as in ServiceConstraint. sharedUpgrade: only the plan says the service uses it. Null or missing elsewhere." }
     Blocker:
       type: object
       required: [kind, name, addresses, steps, frees, alsoHeld]
@@ -4498,7 +4501,7 @@ components:
         evidenceState: { $ref: '#/components/schemas/EvidenceState' }
         services:
           type: array
-          items: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+          items: { $ref: '#/components/schemas/WaitingService' }
         bomId: { type: [string, 'null'], format: uuid, description: "The newest bill of materials of exactly this product and release that lists cryptography." }
         notQuantumSafe: { type: [array, 'null'], items: { type: string }, description: "The algorithms in that bill that are not quantum-safe. Null without such a bill, which means not known." }
     IdentityUse:
