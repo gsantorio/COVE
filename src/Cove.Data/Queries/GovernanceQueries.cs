@@ -22,7 +22,7 @@ public sealed class GovernanceQueries(CoveDbContext db, ISiteContext site)
     public static readonly IReadOnlyDictionary<string, string[]> Kinds = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["evidence"] = ["evidence."],
-        ["exports"] = ["report.", "bom.", "cbom.", "plan.", "traffic."],
+        ["exports"] = ["report.", "bom.", "cbom.", "plan.", "traffic.", "events."],
         ["sources"] = ["connector.", "diver.", "import.", "offline.", "assistant.", "codeScan.", "codeHost.", "codeUploadKey."],
         ["decisions"] = ["workItem.", "exception.", "scopeExclusion.", "policy.", "match.", "asset.", "snapshot."],
         ["planning"] = ["obligation.", "responsibility.", "priority.", "milestone.", "goal.", "upgrade.", "budget.", "notices.", "threatDate.", "supplier."],

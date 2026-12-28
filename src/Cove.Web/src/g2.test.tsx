@@ -435,6 +435,22 @@ describe('reports', () => {
     const sent = calls('/api/v1/reports').find(({ request }) => request.method === 'POST');
     expect(await sent?.request.json()).toMatchObject({ kind: 'executiveReadiness', format: 'json', from: '2026-12-01T00:00:00Z' });
   });
+
+  it('downloads findings and changes as JSON lines, every page of them, from the start of the window', async () => {
+    let file: Blob | undefined;
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (blob: Blob) => ((file = blob), 'blob:x'), revokeObjectURL: () => undefined }));
+    const { user, calls } = renderApp('/reports');
+    await user.click(await screen.findByRole('button', { name: 'Download JSON lines' }));
+    expect(await screen.findByText('Saved 2 lines as cove-events-west.jsonl.')).toBeVisible();
+    expect(calls('/api/v1/events').map(({ url }) => url.search)).toEqual(['?since=2026-12-01T00%3A00%3A00Z', '?after=page-2']);
+    expect(file?.size).toBeGreaterThan(100);
+  });
+
+  it('offers the JSON lines to nobody who would be refused', async () => {
+    renderApp('/reports', { user: 'reviewer.west' });
+    await screen.findByText(/Your account cannot request or download reports/);
+    expect(screen.queryByRole('button', { name: 'Download JSON lines' })).not.toBeInTheDocument();
+  });
 });
 
 describe('home and systems', () => {

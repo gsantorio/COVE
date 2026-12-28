@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Cove.Api.Auth;
 using Cove.Data;
 using Cove.Data.Pipeline;
+using Cove.Data.Policy;
 using Cove.Data.Queries;
 using Cove.Domain.Configuration;
 using Cove.Domain.Vocabulary;
@@ -136,6 +138,37 @@ public static class ReadEndpoints
             var access = http.Access();
             return Results.Ok(await q.ChangesAsync(from, end, w.Value.AsOf, access.Has(Permissions.ReadDetail), access.Has(Permissions.ReadConnectors), ct));
         }).Require(Permissions.ReadAggregates);
+
+        // For a SIEM or a data lake, which comes and asks. Nothing is sent anywhere.
+        api.MapGet("/events", async (HttpContext http, EventQueries q, Cursors cursors, CoveDbContext db, ISiteContext site, TimeProvider clock, CancellationToken ct) =>
+        {
+            var access = http.Access();
+            if (!access.Export) return Problems.Forbidden(http, "Reading events needs an account that may create and download reports.");
+            var query = http.Request.Query;
+            if (!Common.TryTime(query["since"], out var since)) return Problems.Invalid(http, "invalid_time", "since must be an ISO 8601 timestamp with an explicit offset or Z.");
+            if (since > clock.GetUtcNow()) return Problems.Invalid(http, "invalid_time", "since must not be in the future.");
+            var limit = EventQueries.Limit;
+            if (query.ContainsKey("limit") && (!int.TryParse(query["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > EventQueries.Limit))
+                return Problems.Invalid(http, "invalid_limit", $"limit must be a number from 1 to {EventQueries.Limit}.");
+            if (!cursors.TryUnprotect(access, "events", query["after"], out var raw)) return Problems.Invalid(http, "invalid_cursor", "The cursor does not belong to this site or list.");
+            if (raw is not null && since is not null) return Problems.Invalid(http, "invalid_filter", "Send since on the first call and after from then on, not both.");
+
+            EventPage page;
+            try { page = await q.ReadAsync(raw is null ? new EventPosition(since?.ToUniversalTime(), null, null) : EventPosition.Parse(raw), limit, access.ActiveSite.Code, ct); }
+            catch (WorkflowException ex) when (ex.Code == "import_running") { return Problems.Conflict(http, ex.Code, ex.Message); }
+            if (page.Lines.Count > 0)
+            {
+                db.AuditEvents.Add(Audit.Event(site, clock.GetUtcNow(), "events.exported", "events", access.ActiveSite.Code, http.TraceIdentifier, new { count = page.Lines.Count, format = "jsonl" }));
+                await db.SaveChangesAsync(ct);
+            }
+            var body = new StringBuilder();
+            foreach (var line in page.Lines) body.Append(JsonSerializer.Serialize(line, JsonSerializerOptions.Web)).Append('\n');
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers["X-Cove-Cursor"] = cursors.Protect(access, "events", page.Next.ToString());
+            http.Response.Headers["X-Cove-More"] = page.More ? "true" : "false";
+            return Results.File(Encoding.UTF8.GetBytes(body.ToString()), "application/x-ndjson", $"cove-events-{access.ActiveSite.Code}.jsonl");
+        }).Require(Permissions.ReadDetail).Require(Permissions.ReadFindings);
 
         api.MapGet("/traffic-groups", async (HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>
         {

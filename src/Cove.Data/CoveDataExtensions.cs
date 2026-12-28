@@ -51,6 +51,7 @@ public static class CoveDataExtensions
         services.AddScoped<ScopeQueries>().AddScoped<Queries.WhatItTakesQueries>();
         services.AddScoped<CapabilityHistory>();
         services.AddScoped<ChangeQueries>();
+        services.AddScoped<EventQueries>();
         services.AddScoped<WorkQueries>();
         services.AddScoped<GovernanceQueries>();
         services.AddScoped<CodeScanQueries>();

@@ -635,6 +635,19 @@ export function createMock(
           notShown: detail ? [] : ['outsideDestinations', 'programs', 'certificates'],
         } satisfies S['Changes']);
       }
+      case 'events': {
+        if (!can(user, 'detail.read') || !can(user, 'findings.read') || !user.export) return problem(403, 'forbidden', 'Forbidden');
+        // Two pages, so that a reader has to come back for the second.
+        const second = params.get('after') === 'page-2';
+        const line = { schema: 'cove.event/1', id: second ? 'finding:2' : 'finding:1', at: window.asOf, site: site.ref.code };
+        return new Response(`${JSON.stringify(line)}\n`, {
+          headers: {
+            'Content-Type': 'application/x-ndjson',
+            'X-Cove-Cursor': second ? 'done' : 'page-2',
+            'X-Cove-More': second ? 'false' : 'true',
+          },
+        });
+      }
       case 'observations': {
         if (id && id !== 'export') {
           const flow = known.find((candidate) => candidate.id === id);

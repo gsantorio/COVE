@@ -512,6 +512,26 @@ paths:
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Changes' } } } }
         '422': { $ref: '#/components/responses/Problem' }
+  /events:
+    get:
+      tags: [findings]
+      operationId: listEvents
+      description: "Requires `detail.read` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Also requires the export entitlement (403 `forbidden`). Findings and changes of the site as JSON lines, one `EventLine` in each line, in the order they were recorded, for a SIEM or a data lake that comes and asks; the server sends nothing. Keep `X-Cove-Cursor` and send it as `after` to go on, at once while `X-Cove-More` is `true`. Lines appear two minutes after they were recorded, so that none is missed. A machine account and a pipeline key cannot read this. Audited when it returns lines. 409 `import_running`; 422 `invalid_time`, `invalid_limit`, `invalid_cursor`, `invalid_filter`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { name: since, in: query, description: 'First call only: what was recorded after this time. Everything on record when absent.', schema: { type: string, format: date-time } }
+        - { name: after, in: query, description: 'The `X-Cove-Cursor` of the last answer.', schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 1000 } }
+      responses:
+        '200':
+          description: The lines. No line when nothing is new. The last answer of a pull adds the servers that got worse, beyond `limit`.
+          headers:
+            X-Cove-Cursor: { description: Where to go on., schema: { type: string } }
+            X-Cove-More: { description: '`true` when more lines are ready.', schema: { type: string, enum: ['true', 'false'] } }
+          content: { application/x-ndjson: { schema: { $ref: '#/components/schemas/EventLine' } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /traffic-groups:
     get:
       tags: [observations]
@@ -4086,6 +4106,31 @@ components:
         total: { type: integer }
         withoutService: { type: integer, description: "Statements that would hold work up, about products that no service on record uses. They are not in `items`." }
         purchaseClause: { type: string, description: "A starting point for a purchase clause, the same for every site. Not legal advice." }
+    EventLine:
+      type: object
+      description: "One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed."
+      required: [schema, id, at, site, type, event, recordId, name, detail, findingId, status, previousStatus, currentResult, purpose, policy, rule, service, pathStep, clientGroup, by]
+      properties:
+        schema: { type: string, enum: [cove.event/1] }
+        id: { type: string, description: "The same when a line is read twice." }
+        at: { type: string, format: date-time }
+        site: { type: string }
+        type: { type: string, enum: [finding, change] }
+        event: { type: string, description: "What the history of a finding calls it, such as `detected`, `statusChanged`, `verified` or `reopened`; for a change `systemFirstSeen`, `serverAddressFirstSeen`, `certificateFirstSeen` or `serverGotWorse`." }
+        recordId: { type: string, format: uuid }
+        name: { type: string }
+        detail: { type: [string, 'null'] }
+        findingId: { type: [string, 'null'] }
+        status: { type: [string, 'null'], description: "The status the event led to." }
+        previousStatus: { type: [string, 'null'] }
+        currentResult: { type: [string, 'null'], description: "The result of the finding when the line was read, not when the event happened." }
+        purpose: { type: [string, 'null'] }
+        policy: { type: [string, 'null'] }
+        rule: { type: [string, 'null'] }
+        service: { type: [string, 'null'] }
+        pathStep: { type: [string, 'null'] }
+        clientGroup: { type: [string, 'null'] }
+        by: { type: [string, 'null'], description: "The account or program that caused the event." }
     FollowUpChange:
       type: object
       required: [followUpDate, was]

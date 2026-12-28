@@ -149,7 +149,53 @@ function Everything() {
           }
         </QueryView>
       </section>
+      {me.entitlements.export && can(me, 'detail.read') && can(me, 'findings.read') && <Events />}
     </div>
+  );
+}
+
+/** As many answers as one file takes: 100,000 lines. */
+const PAGES = 100;
+
+/** The lines a SIEM or a data lake would fetch by itself, as one file. The server hands them out in pages. */
+function Events() {
+  const { site, from } = useScope();
+  const download = useSiteMutation(async (since: string, target) => {
+    const parts: string[] = [];
+    let after: string | undefined;
+    let more = true;
+    while (more && parts.length < PAGES) {
+      const answer = api.GET('/events', {
+        params: { header: siteHeader(target), query: after ? { after } : { since } },
+        parseAs: 'text',
+      });
+      parts.push((await unwrap(answer)) as unknown as string);
+      const { response } = await answer;
+      after = response.headers.get('X-Cove-Cursor') ?? undefined;
+      more = response.headers.get('X-Cove-More') === 'true' && after !== undefined;
+    }
+    const text = parts.join('');
+    if (text) save(new Blob([text], { type: 'application/x-ndjson' }), `cove-events-${target}.jsonl`);
+    return { lines: text.split('\n').length - 1, more };
+  });
+  const { data } = download;
+  return (
+    <section aria-labelledby="events" className="section">
+      <h2 id="events">Findings and changes for a SIEM or data lake</h2>
+      <p className="text-muted">One JSON object per line: what was recorded since {formatDay(from)}.</p>
+      <ActionButton className="btn" pending={download.isPending} doing="Preparing…" onClick={() => download.mutate(from)}>
+        Download JSON lines
+      </ActionButton>
+      <Refusal error={download.error} />
+      {data && (
+        <p role="status">
+          {data.lines === 0
+            ? 'Nothing was recorded in that time, so there is no file.'
+            : `Saved ${plural(data.lines, 'line')} as cove-events-${site}.jsonl.`}
+          {data.more && ' There are more. Choose a later start of the time window for the rest.'}
+        </p>
+      )}
+    </section>
   );
 }
 

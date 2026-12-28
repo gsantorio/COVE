@@ -908,6 +908,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` and `findings.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Also requires the export entitlement (403 `forbidden`). Findings and changes of the site as JSON lines, one `EventLine` in each line, in the order they were recorded, for a SIEM or a data lake that comes and asks; the server sends nothing. Keep `X-Cove-Cursor` and send it as `after` to go on, at once while `X-Cove-More` is `true`. Lines appear two minutes after they were recorded, so that none is missed. A machine account and a pipeline key cannot read this. Audited when it returns lines. 409 `import_running`; 422 `invalid_time`, `invalid_limit`, `invalid_cursor`, `invalid_filter`. */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/traffic-groups": {
         parameters: {
             query?: never;
@@ -5590,6 +5607,38 @@ export interface components {
             /** @description A starting point for a purchase clause, the same for every site. Not legal advice. */
             purchaseClause: string;
         };
+        /** @description One line of `/events`. Every field is in every line. Fields may be added under the same `schema`; none is renamed or removed. */
+        EventLine: {
+            /** @enum {string} */
+            schema: "cove.event/1";
+            /** @description The same when a line is read twice. */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            site: string;
+            /** @enum {string} */
+            type: "finding" | "change";
+            /** @description What the history of a finding calls it, such as `detected`, `statusChanged`, `verified` or `reopened`; for a change `systemFirstSeen`, `serverAddressFirstSeen`, `certificateFirstSeen` or `serverGotWorse`. */
+            event: string;
+            /** Format: uuid */
+            recordId: string;
+            name: string;
+            detail: string | null;
+            findingId: string | null;
+            /** @description The status the event led to. */
+            status: string | null;
+            previousStatus: string | null;
+            /** @description The result of the finding when the line was read, not when the event happened. */
+            currentResult: string | null;
+            purpose: string | null;
+            policy: string | null;
+            rule: string | null;
+            service: string | null;
+            pathStep: string | null;
+            clientGroup: string | null;
+            /** @description The account or program that caused the event. */
+            by: string | null;
+        };
         FollowUpChange: {
             /**
              * Format: date
@@ -9504,6 +9553,42 @@ export interface operations {
                     "application/json": components["schemas"]["Changes"];
                 };
             };
+            422: components["responses"]["Problem"];
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description First call only: what was recorded after this time. Everything on record when absent. */
+                since?: string;
+                /** @description The `X-Cove-Cursor` of the last answer. */
+                after?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines. No line when nothing is new. The last answer of a pull adds the servers that got worse, beyond `limit`. */
+            200: {
+                headers: {
+                    /** @description Where to go on. */
+                    "X-Cove-Cursor"?: string;
+                    /** @description `true` when more lines are ready. */
+                    "X-Cove-More"?: "true" | "false";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["EventLine"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };
