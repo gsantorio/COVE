@@ -584,10 +584,11 @@ case "${1:-}" in
     fi
     role=""; [ -z "$PEER" ] || role="$(db_settles 15)"
     if [ "$role" = standby ] || { [ -n "$role" ] && [ "$role" != main ] && [ "${2:-}" = --delete-data ]; }; then
-      # Nothing is here that the main database does not have, as long as there is one. Only a main database takes a machine out.
+      # Nothing is here that the main database does not have, as long as there is one. Only a main database
+      # takes a machine out, but one that waits here (closed unsure) can also be refused by a mere copy, after a change of address.
       for _ in 1 2 3; do other="$(in_db peer 2>/dev/null)" || other="$(beside_db peer)" || other=unknown; case "$other" in main*|shut-out) break ;; esac; sleep 3; done
-      case "$other" in
-        main*|shut-out) word=remove; echo "This removes COVE and its database from this machine. All records stay on $PEER." ;;
+      case "$role, $other" in
+        *", main"*|"standby, shut-out"|"closed taken-over, shut-out") word=remove; echo "This removes COVE and its database from this machine. All records stay on $PEER." ;;
         *) word="delete the copy"
           echo "$PEER does NOT answer as the main database ($other). This machine may hold the only copy of all records."
           echo "First take over here (./cove db promote) or bring $PEER back, and take a backup. Only if nobody needs the records, go on:"
