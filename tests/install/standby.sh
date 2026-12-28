@@ -34,7 +34,7 @@ source "$here/machines.sh"
 cove() { local to="$1"; shift; at "$to" $DIR/cove "$@" 2>&1; }   # address command... : answers on standard input
 role() { cove "$1" db role </dev/null; }
 closed_as_loser() { [[ "$(role "$1")" == "closed taken-over" ]] && echo closed || role "$1"; }
-follows() { cove "$1" db status </dev/null | grep -q 'follows' && echo yes || echo no; }
+follows() { cove "$1" db status </dev/null | grep 'follows' >/dev/null; [ "${PIPESTATUS[1]}" = 0 ] && echo yes || echo no; }
 does() { # what, words its output must hold, address, command... : succeeds and says that
   local what="$1" words="$2" out rc=0; shift 2; out="$(cove "$@" </dev/null)" || rc=$?
   if [ "$rc" = 0 ] && grep -q "$words" <<<"$out"; then ok "$what"; else bad "$what: exit $rc, $(tail -3 <<<"$out")"; fi
@@ -153,7 +153,7 @@ pair() {
   echo "== A comes back as it was"
   back "$A"
   becomes "A's database stays closed" 90 closed closed_as_loser "$A"
-  at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep -q "$B took over. This database stays closed" && ok "its log says why" || bad "the log does not say why"
+  at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep "$B took over. This database stays closed" >/dev/null && ok "its log says why" || bad "the log does not say why"
   does "cove start on A says so, and what to do" "db rejoin" "$A" start
   same "one main database" 1 "$(mains)"
   becomes "COVE on A answers, with B's database" 60 200 ready_at "$A"
@@ -351,7 +351,7 @@ faults() {
   same "A is ready" 200 "$(ready_at "$A")"
   # The lines of the guide, as cron runs them.
   where sh -c "sed -n 's/^\*\/5 \* \* \* \* root //p' /srv/cove/docs/operations/several-machines.md > /root/cron.sh"
-  same "the line for cron says nothing now" "" "$(where sh /root/cron.sh 2>/dev/null)"
+  same "the lines that the guide's command for cron says now" 0 "$(where sh /root/cron.sh 2>/dev/null | wc -l)"
 
   echo "== the watcher dies"
   watcher() { in_db "$A" db cat /var/run/postgresql/cove/guard.pid; }
@@ -400,7 +400,7 @@ faults() {
   out="$(echo open | cove "$A" db open)" && bad "db open went on with the ordinary word" || { grep -q "goes back to the records from before" <<<"$out" && ok "db open says what it means, and refuses the ordinary word" || bad "db open: $out"; }
   same "it is closed as before" "closed taken-over" "$(role "$A")"
   out="$(echo go back | cove "$A" db open)" && same "with its own words it opens" main "$(role "$A")" || bad "db open with its words: $(tail -3 <<<"$out")"
-  at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep -q "a person opened this database for this start" && ok "the database's log says that a person did it" || bad "nothing in the log"
+  at "$A" sh -c "cd $DIR && docker compose logs db 2>&1" | grep "a person opened this database for this start" >/dev/null && ok "the database's log says that a person did it" || bad "nothing in the log"
   restart_db "$A"; becomes "that too holds for one start" 30 "closed taken-over" role "$A"
   at "$B" $DIR/cove start >/dev/null 2>&1 </dev/null; becomes "B is main" 60 main role "$B"
 
