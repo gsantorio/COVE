@@ -275,10 +275,10 @@ public sealed class DiverTests(CoveFixture fx)
         Assert.Equal("tls-scan 5 (OpenSSL 3.5.0)", updated.GetProperty("reportedVersion").GetString());
 
         // Three scans of one host: it is named alpha, then beta, then alpha again, and its certificate is renewed on the way.
-        async Task ScanAsync(string hour, string name, char certificate)
+        async Task ScanAsync(string time, string name, char certificate)
         {
-            var doc = "{\"schema\":\"cove.tls-scan/1\",\"scanId\":\"t-" + hour + "\",\"scanner\":\"COVE TLS scan diver 1\",\"tls\":\"OpenSSL 3.5.0\",\"range\":\"192.168.50.0/24\",\"startedAt\":\"2026-12-01T" + hour + ":00:00Z\",\"hosts\":[" +
-                "{\"address\":\"192.168.50.10\",\"hostname\":\"" + name + "\",\"endpoints\":[{\"port\":443,\"observedAt\":\"2026-12-01T" + hour + ":00:05Z\",\"protocol\":\"TLSv1.3\",\"groupsAccepted\":[\"X25519\"],\"groupsRefused\":[\"X25519MLKEM768\"]," +
+            var doc = "{\"schema\":\"cove.tls-scan/1\",\"scanId\":\"t-" + time + "\",\"scanner\":\"COVE TLS scan diver 1\",\"tls\":\"OpenSSL 3.5.0\",\"range\":\"192.168.50.0/24\",\"startedAt\":\"2026-12-" + time + ":00:00Z\",\"hosts\":[" +
+                "{\"address\":\"192.168.50.10\",\"hostname\":\"" + name + "\",\"endpoints\":[{\"port\":443,\"observedAt\":\"2026-12-" + time + ":00:05Z\",\"protocol\":\"TLSv1.3\",\"groupsAccepted\":[\"X25519\"],\"groupsRefused\":[\"X25519MLKEM768\"]," +
                 "\"certificate\":{\"sha256\":\"" + new string(certificate, 64) + "\",\"subject\":\"renewed.example.test\",\"issuer\":\"Example Test CA\",\"notBefore\":\"2026-01-01T00:00:00Z\",\"notAfter\":\"2027-06-01T00:00:00Z\",\"serial\":\"0" + certificate + "\",\"keyAlgorithm\":\"rsaEncryption\",\"keyBits\":2048,\"signatureAlgorithm\":\"sha256WithRSAEncryption\",\"names\":[]}}]}]}";
             var sent = await host.SendAsync(AsDiver(HttpMethod.Post, "/divers/deliveries", key, new StringContent(doc, Encoding.UTF8, "application/json")));
             Assert.Equal("succeeded", await admin.WaitAsync("east", (await sent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("import").GetString()!));
@@ -332,9 +332,10 @@ public sealed class DiverTests(CoveFixture fx)
         Assert.Contains(why, n => n.Contains("speaks TLSv1.2 at most", StringComparison.Ordinal));
         Assert.Contains(why, n => n.StartsWith("key exchange:", StringComparison.Ordinal) && n.Contains("RSA key transport", StringComparison.Ordinal));
 
-        await ScanAsync("04", "alpha.example.test", 'a');
-        await ScanAsync("05", "beta.example.test", 'b');
-        await ScanAsync("06", "alpha.example.test", 'b');
+        await ScanAsync("01T04", "alpha.example.test", 'a');
+        await ScanAsync("01T05", "beta.example.test", 'b');
+        // Later than two certificates in turn at one address would explain.
+        await ScanAsync("12T06", "alpha.example.test", 'b');
         var reader = await fx.SignInAsync("demo:eli.east");
         // A name that comes back is the name again: the third scan is not mistaken for a copy of the first.
         var names = (await reader.GetAsync("east", "/api/v1/assets")).GetProperty("items").EnumerateArray().Select(a => a.GetProperty("name").GetString()).ToList();

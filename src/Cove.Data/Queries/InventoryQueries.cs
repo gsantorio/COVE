@@ -117,11 +117,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             services.GetValueOrDefault(s.Id), assets.GetValueOrDefault(s.Id), excluded.Contains(s.Id), s.RetiredAt) { SeenBy = SeenBy(sources, s.SourceInstanceId, holders[s.Id]) })];
     }
 
-    /// <summary>
-    /// A server sends its own certificate and the authorities above it in one answer, and a scan may ask the same place
-    /// twice in a row. Sightings this close together are one look at the place, so none of them replaces another.
-    /// shortcut: a scan that takes longer than this between two certificates of one place would call the first replaced.
-    /// </summary>
+    /// <summary>A scan and the connection it made are one look at a place. Traffic this close to a recorded use adds no use of its own.</summary>
     private static readonly TimeSpan SameScan = TimeSpan.FromMinutes(10);
 
     /// <param name="among">Only these certificates, applied before the list is cut.</param>
@@ -221,8 +217,8 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 var others = scannedAt[p.Key];
                 // A connection names the server's own certificate, so it says nothing of the authorities above it.
                 if (p.Any(u => u.Role == "serverLeaf")) others = others.Concat(trafficAt[p.Key]);
-                // Where only an export names it, it is gone once a source has seen another one there since.
-                return others.Max() - (seen.Count > 0 ? seen : [.. p]).Max(u => u.ObservedAt) > SameScan;
+                // Where only an export names it, it is gone once a source has seen another one there that much later.
+                return others.Max() - (seen.Count > 0 ? seen : [.. p]).Max(u => u.ObservedAt) > CertificateSightings.Alternation;
             });
         }
         var connections = await db.SourceInstances.AsNoTracking().Select(s => new { s.Id, s.Name, s.AdapterKind }).ToListAsync(ct);
@@ -236,7 +232,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
             var known = mine.Where(m => CertificateSightings.IsSeen(m.EvidenceState)).ToLookup(m => (m.Hostname?.ToLowerInvariant(), m.Port), m => m.ObservedAt);
             foreach (var f in flowUses[c.Sha256].Where(f => known[(f.Sni?.ToLowerInvariant(), f.DestinationPort)] is var at && (!at.Any() || f.ObservedAt - at.Max() > SameScan)))
                 mine.Add(new CertificateUseDto("serverLeaf", null, null, f.Sni, f.DestinationPort, EvidenceState.Observed, ObservationMethod.Packet, f.ObservedAt));
-            // Replaced: every place it was at has since been seen without it. One never seen at a place is not replaced.
+            // Replaced: every place it was at has since been seen without it for longer than two certificates in turn explain. One never seen at a place is not replaced.
             var replaced = Replaced(mine);
             var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
             var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);

@@ -664,7 +664,7 @@ export function Certificates() {
             <section aria-labelledby="replaced" className="section text-muted">
               <h2 id="replaced">Replaced · {formatCount(replaced.length)}</h2>
               <p className="text-sm">
-                Newer certificates were seen in their place, so the counts above leave these out.
+                Others were seen in their place more than eight days after these, so the counts above leave these out.
               </p>
               <ul className="text-sm">
                 {replaced.map((certificate) => (
