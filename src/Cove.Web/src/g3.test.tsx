@@ -45,7 +45,7 @@ describe('schedule', () => {
     // The gateway needs 270 days' notice, so not before 29 August. 7 days of lag and 30 days of work follow.
     expect(client).toHaveTextContent('Oct 5, 2027');
     expect(client).toHaveTextContent('188 days late');
-    expect(client).toHaveTextContent('gw-upgrade');
+    expect(client).toHaveTextContent('Waits for Gateway accepts hybrid groups, Aug 29, 2027 at the earliest.');
     expect(client.closest('details')).not.toHaveAttribute('open');
     expect(client).toHaveTextContent('Key exchange');
     const next = await row('Milestones table', 'Client updates signed with ML-DSA');
@@ -174,7 +174,7 @@ describe('shared upgrades and budget', () => {
     const gateway = await screen.findByRole('article', { name: 'Gateway appliance release 12' });
     expect(gateway).toHaveTextContent('Payroll and Timekeeping: The maintenance windows of these services do not overlap.');
     expect(gateway).toHaveTextContent('None, windows conflict');
-    expect(gateway).toHaveTextContent('Payroll: the window on 2027-02-06 is too early');
+    expect(gateway).toHaveTextContent('Payroll: the window on Feb 6, 2027 is too early');
     const library = screen.getByRole('article', { name: 'Shared TLS library 3.5' });
     expect(library).toHaveTextContent('Services without a maintenance window');
     expect(library).toHaveTextContent('Whether these conflict is not known');
@@ -302,6 +302,7 @@ describe('dependencies', () => {
     await user.selectOptions(await screen.findByLabelText('Service'), 'Timekeeping');
     expect(url().params.get('service')).toBe('00000000-0000-4000-8000-000000000102');
     expect(await row('Path steps table', /Clients → web/)).toHaveTextContent('Not assigned');
+    await user.click(screen.getByRole('heading', { name: 'Installed software' }));
     expect(await screen.findByText('No inventory statement covers the machines of this service.')).toBeVisible();
     expect(screen.queryByText('gw-payroll-01')).not.toBeInTheDocument();
   });
@@ -476,7 +477,7 @@ describe('gate G2 routes that had no screen', () => {
 
   it('offers no policy draft to an analyst', async () => {
     renderApp('/readiness');
-    expect(await screen.findByRole('article', { name: 'Version 2' })).toBeVisible();
+    expect(await screen.findByRole('article', { name: 'Version 1' })).toBeVisible();
     expect(screen.queryByText('Draft a policy version')).not.toBeInTheDocument();
   });
 

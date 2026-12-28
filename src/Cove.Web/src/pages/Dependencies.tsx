@@ -27,7 +27,7 @@ import { UrlFilters } from '../components/forms';
 import { SystemMap } from '../components/systemMap';
 import { GroupList, Legend } from '../components/traffic';
 import { Badge, Notice, PageTitle } from '../components/ui';
-import { formatWhen, label, whenHeading } from '../lib/format';
+import { formatCount, formatWhen, label, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List, Total } from './Inventory';
@@ -222,7 +222,7 @@ function Destinations({ service }: { service: S['ServiceDetail'] }) {
   const scoped = useScopedLink();
   const query = useQuery(trafficGroupsQuery(scope, service.id));
   return (
-    <Section id="destinations" title="What its machines connect to">
+    <Section id="destinations" title="What its machines connect to" fold={count(query.data?.destinations.filter(({ serviceId }) => serviceId !== service.id))}>
       <p className="text-muted">
         Connections that the machines on this path made in this time window. A machine that also serves another service
         made them for both.
@@ -255,7 +255,7 @@ function Constraints({ id }: { id: string }) {
   const { site } = useScope();
   const query = useQuery(constraintsQuery(site, id));
   return (
-    <Section id="constraints" title="Supplier promises and lead times">
+    <Section id="constraints" title="Supplier promises and lead times" fold={count(query.data?.items)}>
       <p className="text-muted">
         What may hold up a change to this service. A supplier’s promise is a claim, not a test.
       </p>
@@ -309,7 +309,7 @@ function Software({ id }: { id: string }) {
   const { site } = useScope();
   const query = useQuery(installedSoftwareQuery(site, id));
   return (
-    <Section id="installed" title="Installed software">
+    <Section id="installed" title="Installed software" fold={count(query.data?.items)}>
       <p className="text-muted">
         Software that inventory lists on the machines of this service. An inventory never shows what runs.
       </p>
@@ -326,13 +326,33 @@ function Software({ id }: { id: string }) {
   );
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+const count = (rows: readonly unknown[] | undefined) => (rows ? formatCount(rows.length) : '');
+
+/** With `fold`, the map above says the same in short: the table is closed until somebody opens it or follows a node. */
+function Section({ id, title, fold, children }: { id: string; title: string; fold?: string; children: ReactNode }) {
   const { hash, key } = useLocation();
   const heading = useRef<HTMLHeadingElement>(null);
+  const folded = useRef<HTMLDetailsElement>(null);
   // A node of the map links to its table on the same page: the focus goes there, and the page with it.
   useEffect(() => {
-    if (hash === `#${id}`) heading.current?.focus();
+    if (hash !== `#${id}`) return;
+    if (folded.current) folded.current.open = true;
+    heading.current?.focus();
   }, [hash, key, id]);
+  if (fold !== undefined)
+    return (
+      <section aria-labelledby={id}>
+        <details ref={folded}>
+          <summary>
+            <h2 ref={heading} id={id} tabIndex={-1} className="inline">
+              {title}
+            </h2>
+            {fold && <span className="font-normal text-muted"> · {fold}</span>}
+          </summary>
+          <div className="mt-3 space-y-3">{children}</div>
+        </details>
+      </section>
+    );
   return (
     <section aria-labelledby={id} className="section">
       <h2 ref={heading} id={id} tabIndex={-1}>
@@ -408,11 +428,11 @@ function AllStatements() {
       cell: (row) =>
         row.unresolvedReason ? (
           <>
-            <Badge tone="warn">Unresolved</Badge>
+            <Badge tone="warn">No match</Badge>
             <div className="mt-0.5 text-xs">{row.unresolvedReason}</div>
           </>
         ) : (row.systemId ?? row.serviceId ?? row.segmentId ?? row.assetId) ? (
-          <Badge tone="good">Resolved</Badge>
+          <Badge tone="good">Matched</Badge>
         ) : (
           'Not an inventory record'
         ),
@@ -461,7 +481,7 @@ function AllStatements() {
             any: 'Every kind',
             options: (kinds.data ?? []).map((row) => ({ value: row.kind, text: label(row.kind) })),
           },
-          { name: 'unresolved', text: 'Tied to inventory', options: [{ value: 'true', text: 'Unresolved only' }] },
+          { name: 'unresolved', text: 'Tied to inventory', options: [{ value: 'true', text: 'No match only' }] },
         ]}
       />
       {kind && NOTES[kind.kind] && <p className="mb-3 text-muted">{NOTES[kind.kind]}</p>}
