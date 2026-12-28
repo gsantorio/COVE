@@ -230,6 +230,15 @@ JOIN_CODE_FILE=$4"
   at "$B" $DIR/cove uninstall >/dev/null 2>&1 && ok "cove uninstall on B" || bad "cove uninstall on B"
   [ -z "$(at "$B" sh -c 'docker ps -aq; docker volume ls -q')" ] && ! at "$B" test -e $DIR && ok "nothing of COVE runs or is stored on B" || bad "something is left on B"
   ask "$A"; same "all records are still on A" 3 "$(imports_seen)"; same "and the report" "$digest" "$(report_digest "$report")"
+
+  echo "== the same as after a stolen standby: every password that it had, and the authority"
+  secrets() { where sh -c "cd $DIR && sha256sum secrets/cove_db_password secrets/cove_migrator_password secrets/cove_replica_password secrets/ca_key nodes/ca.crt nodes/database.crt | cut -d' ' -f1"; }
+  local before; before="$(secrets)"
+  where sh -c "cd $DIR/secrets && rm cove_db_password cove_migrator_password cove_replica_password ca_key"
+  RC=0; OUT="$(where /srv/cove/install.sh --skip-verify </dev/null 2>&1)" || RC=$?; same "A makes new ones" 0 "$RC"; [ "$RC" = 0 ] || shown
+  same "all six files are others" 0 "$(grep -cxF "$before" <<<"$(secrets)" || true)"
+  grep -q "The database has a new certificate authority" <<<"$OUT" && ok "it says that the other machines need a new join file" || bad "nothing about the new authority"
+  same "A is ready" 200 "$(ready_at "$A")"
   docker rm -fv "$(name_of "$A")" "$(name_of "$B")" >/dev/null
 }
 
