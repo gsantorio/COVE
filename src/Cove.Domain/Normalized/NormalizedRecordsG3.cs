@@ -36,7 +36,9 @@ public static class FactSubjects
     public const string Certificate = "certificate";
     public const string Person = "person";
     public const string Role = "role";
-    public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role];
+    /// <summary>A key in a key service that nothing ties to a system. Its subject key is the ID the service gives it.</summary>
+    public const string Key = "key";
+    public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role, Key];
 }
 
 /// <summary>Kinds of fact and the attributes each one may carry. An attribute that is not listed is refused, not stored.</summary>
@@ -73,6 +75,10 @@ public static class FactKinds
     /// <summary>FR-06. A person holding a role. Subject: person.</summary>
     public const string RoleAssignment = "roleAssignment";
 
+    /// <summary>A key as its key service lists it: what it is and never the key. Subject: key, or the system its tag names. No owner template has it.</summary>
+    public const string CryptographicKey = "cryptographicKey";
+
+    /// <summary>The kinds an owner template can state.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [Designation] = ["highValue", "mission", "environment", "impact", "sensitivityEndDate", "approvedBy",
@@ -93,6 +99,15 @@ public static class FactKinds
         [TrainingAttendance] = ["course", "completedOn", "provider"],
         [RoleAssignment] = ["role", "team"],
     };
+
+    /// <summary>The kinds that only an export of another product brings.</summary>
+    private static readonly Dictionary<string, IReadOnlyList<string>> Imported = new(StringComparer.Ordinal)
+    {
+        [CryptographicKey] = ["provider", "keyId", "keyName", "keySpec", "usage", "state", "createdAt", "rotation", "nextRotationAt", "protection", "inHsm"],
+    };
+
+    /// <summary>Every kind there can be, with its attributes.</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> All = Attributes.Concat(Imported).ToDictionary(StringComparer.Ordinal);
 
     public static bool IsKnown(string? kind) => kind is not null && Attributes.ContainsKey(kind);
 

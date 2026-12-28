@@ -2230,6 +2230,19 @@ paths:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Exposures' } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /stored-protection:
+    get:
+      tags: [facts]
+      operationId: getStoredProtection
+      description: "Requires `plan.read` (executiveViewer, analyst, serviceOwner, dataSteward, reviewer, auditor). What owners state about stored data and signers, and the keys that key services list, each judged by the algorithm registry. The cipher on the data is judged apart from what protects its key. Nobody saw any of it in use. Without `detail.read` only the numbers are given, `items` is empty and `detailHidden` is true. 404 `not_found` for a service the site does not have; 422 `invalid_id`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { name: serviceId, in: query, description: "Only what is tied to this service, its system, the devices on its path or a product installed there.", schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/StoredProtection' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /threat-date:
     get:
       tags: [plan]
@@ -3920,7 +3933,7 @@ components:
         link: { type: [string, 'null'], description: "https address of this line at GitHub or GitLab. Null without a repository there." }
         isNew: { type: boolean, description: "The review of the same project just before had no finding with this path, function and algorithm. Always false without one." }
     CbomKind: { type: string, enum: [supplier, code, system], description: "Where a cryptography list comes from: a supplier sent it, COVE made it from a code review, or COVE made it for a system from the evidence it holds." }
-    CbomOrigin: { type: string, enum: [observed, code, supplier], description: "Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, or declared in a supplier's bill." }
+    CbomOrigin: { type: string, enum: [observed, code, supplier, stated], description: "Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, declared in a supplier's bill, or stated by an owner or a key service's list." }
     Cbom:
       type: object
       required: [kind, id, name, version, supplierName, system, assets, notQuantumSafe, weak, keys, unknown, quantumSafe, asOf, complete, mayExport, origins]
@@ -5042,8 +5055,8 @@ components:
         sha256: { type: [string, 'null'] }
         rowCount: { type: [integer, 'null'] }
         failureCode: { type: [string, 'null'] }
-    FactKind: { type: string, enum: [designation, softwareInstall, buildDependency, storageProtection, signingTrust, dataLifetime, changePath, productLifecycle, supplierResponse, segmentResponsibility, moduleValidation, pilotResult, trainingRequirement, trainingAttendance, roleAssignment] }
-    FactSubjectType: { type: string, enum: [system, service, serviceSegment, asset, product, certificate, person, role] }
+    FactKind: { type: string, enum: [designation, softwareInstall, buildDependency, storageProtection, signingTrust, dataLifetime, changePath, productLifecycle, supplierResponse, segmentResponsibility, moduleValidation, pilotResult, trainingRequirement, trainingAttendance, roleAssignment, cryptographicKey] }
+    FactSubjectType: { type: string, enum: [system, service, serviceSegment, asset, product, certificate, person, role, key] }
     FactKindInfo:
       type: object
       required: [kind, attributes]
@@ -5168,6 +5181,91 @@ components:
         knownAt: { type: string, format: date-time }
         summary: { $ref: '#/components/schemas/ExposureSummary' }
         detailHidden: { type: boolean, description: "True when data sets, paths and some names were left out for the caller's role. Null then means hidden, not that nobody stated it." }
+    StoredResult: { type: string, enum: [notQuantumSafe, weakToday, notKnown, quantumSafe], description: "Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes count as `quantumSafe`." }
+    StoredPart:
+      type: object
+      required: [part, stated, algorithm, classification, result, reason]
+      properties:
+        part: { type: string, enum: [cipher, keyWrapping, signature, trustAnchor, key] }
+        stated: { type: [string, 'null'], description: "The words of the source. Null when nobody stated it." }
+        algorithm: { type: [string, 'null'], description: "The registry's name for it, or the words of the source. Null when none is named." }
+        classification: { $ref: '#/components/schemas/CryptoClass' }
+        result: { $ref: '#/components/schemas/StoredResult' }
+        reason: { type: string }
+    StoredPlace:
+      type: object
+      description: "What a statement or a key belongs to. Without an ID the name is in the source and not in the inventory, or needs no tie, like a product."
+      required: [subjectType, name, systemId, serviceId, assetId]
+      properties:
+        subjectType: { $ref: '#/components/schemas/FactSubjectType' }
+        name: { type: string }
+        systemId: { type: [string, 'null'], format: uuid }
+        serviceId: { type: [string, 'null'], format: uuid }
+        assetId: { type: [string, 'null'], format: uuid }
+    StoredKey:
+      type: object
+      description: "What a key service lists about a key, in the service's own words. Never the key."
+      required: [provider, keyId, keySpec, usage, state, createdAt, rotation, nextRotationAt, protection, inHsm]
+      properties:
+        provider: { type: string, enum: [aws, azure, google] }
+        keyId: { type: string }
+        keySpec: { type: [string, 'null'] }
+        usage: { type: [string, 'null'] }
+        state: { type: [string, 'null'] }
+        createdAt: { type: [string, 'null'] }
+        rotation: { type: [string, 'null'], description: "Days between two versions, `on` or `off`. Null when the list does not say." }
+        nextRotationAt: { type: [string, 'null'] }
+        protection: { type: [string, 'null'] }
+        inHsm: { type: [boolean, 'null'], description: "Null when the list does not say." }
+    StoredItem:
+      type: object
+      required: [id, kind, name, about, places, result, parts, protectUntil, secretAfterThreat, keyReference, anchorUpdatable, updatePath, key, evidenceState]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [storage, signing, key] }
+        name: { type: [string, 'null'], description: "The data set, the signer or the key." }
+        about: { type: [string, 'null'], description: "What the data is stored on, what the signer signs, or what the key may be used for." }
+        places: { type: array, description: "For a key: every system it is tied to by the list or by an owner. Empty: not placed.", items: { $ref: '#/components/schemas/StoredPlace' } }
+        result: { $ref: '#/components/schemas/StoredResult' }
+        parts: { type: array, items: { $ref: '#/components/schemas/StoredPart' } }
+        protectUntil: { type: [string, 'null'], format: date, description: "Storage only: the day the data stops being secret, from the stated data lifetimes." }
+        secretAfterThreat: { type: [boolean, 'null'], description: "Null when the threat date or the end of secrecy is not known." }
+        keyReference: { type: [string, 'null'] }
+        anchorUpdatable: { type: [boolean, 'null'], description: "Signing only. Null when nobody stated it." }
+        updatePath: { type: [string, 'null'] }
+        key: { oneOf: [{ $ref: '#/components/schemas/StoredKey' }, { type: 'null' }] }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+    StoredCount:
+      type: object
+      description: "Each item once, by its worst part."
+      required: [total, notQuantumSafe, weakToday, notKnown, quantumSafe]
+      properties:
+        total: { type: integer }
+        notQuantumSafe: { type: integer }
+        weakToday: { type: integer }
+        notKnown: { type: integer }
+        quantumSafe: { type: integer }
+    StoredSummary:
+      type: object
+      required: [storage, signing, keys, secretAfterThreat, anchorsFixed, keysNotPlaced, systemsNotStated]
+      properties:
+        storage: { $ref: '#/components/schemas/StoredCount' }
+        signing: { $ref: '#/components/schemas/StoredCount' }
+        keys: { $ref: '#/components/schemas/StoredCount' }
+        secretAfterThreat: { type: integer, description: "Data sets that are not quantum-safe and stay secret past the threat date." }
+        anchorsFixed: { type: integer, description: "Signers that are not quantum-safe and whose trust anchor cannot be updated." }
+        keysNotPlaced: { type: integer }
+        systemsNotStated: { type: [integer, 'null'], description: "Systems about whose stored data nobody stated anything. They are in no other count. Null with `serviceId`." }
+    StoredProtection:
+      type: object
+      required: [items, total, cut, threatDate, summary, detailHidden]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StoredItem' } }
+        total: { type: integer }
+        cut: { type: boolean }
+        threatDate: { oneOf: [{ $ref: '#/components/schemas/ThreatDate' }, { type: 'null' }] }
+        summary: { $ref: '#/components/schemas/StoredSummary' }
+        detailHidden: { type: boolean }
     ThreatDate:
       type: object
       required: [date, yearOnly, basis, setBy, setAt]

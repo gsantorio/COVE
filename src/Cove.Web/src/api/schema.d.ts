@@ -2893,6 +2893,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stored-protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `plan.read` (executiveViewer, analyst, serviceOwner, dataSteward, reviewer, auditor). What owners state about stored data and signers, and the keys that key services list, each judged by the algorithm registry. The cipher on the data is judged apart from what protects its key. Nobody saw any of it in use. Without `detail.read` only the numbers are given, `items` is empty and `detailHidden` is true. 404 `not_found` for a service the site does not have; 422 `invalid_id`. */
+        get: operations["getStoredProtection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threat-date": {
         parameters: {
             query?: never;
@@ -5349,10 +5366,10 @@ export interface components {
          */
         CbomKind: "supplier" | "code" | "system";
         /**
-         * @description Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, or declared in a supplier's bill.
+         * @description Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, declared in a supplier's bill, or stated by an owner or a key service's list.
          * @enum {string}
          */
-        CbomOrigin: "observed" | "code" | "supplier";
+        CbomOrigin: "observed" | "code" | "supplier" | "stated";
         Cbom: {
             kind: components["schemas"]["CbomKind"];
             /** Format: uuid */
@@ -6702,9 +6719,9 @@ export interface components {
             failureCode: string | null;
         };
         /** @enum {string} */
-        FactKind: "designation" | "softwareInstall" | "buildDependency" | "storageProtection" | "signingTrust" | "dataLifetime" | "changePath" | "productLifecycle" | "supplierResponse" | "segmentResponsibility" | "moduleValidation" | "pilotResult" | "trainingRequirement" | "trainingAttendance" | "roleAssignment";
+        FactKind: "designation" | "softwareInstall" | "buildDependency" | "storageProtection" | "signingTrust" | "dataLifetime" | "changePath" | "productLifecycle" | "supplierResponse" | "segmentResponsibility" | "moduleValidation" | "pilotResult" | "trainingRequirement" | "trainingAttendance" | "roleAssignment" | "cryptographicKey";
         /** @enum {string} */
-        FactSubjectType: "system" | "service" | "serviceSegment" | "asset" | "product" | "certificate" | "person" | "role";
+        FactSubjectType: "system" | "service" | "serviceSegment" | "asset" | "product" | "certificate" | "person" | "role" | "key";
         FactKindInfo: {
             kind: components["schemas"]["FactKind"];
             attributes: string[];
@@ -6846,6 +6863,104 @@ export interface components {
             summary: components["schemas"]["ExposureSummary"];
             /** @description True when data sets, paths and some names were left out for the caller's role. Null then means hidden, not that nobody stated it. */
             detailHidden?: boolean;
+        };
+        /**
+         * @description Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes count as `quantumSafe`.
+         * @enum {string}
+         */
+        StoredResult: "notQuantumSafe" | "weakToday" | "notKnown" | "quantumSafe";
+        StoredPart: {
+            /** @enum {string} */
+            part: "cipher" | "keyWrapping" | "signature" | "trustAnchor" | "key";
+            /** @description The words of the source. Null when nobody stated it. */
+            stated: string | null;
+            /** @description The registry's name for it, or the words of the source. Null when none is named. */
+            algorithm: string | null;
+            classification: components["schemas"]["CryptoClass"];
+            result: components["schemas"]["StoredResult"];
+            reason: string;
+        };
+        /** @description What a statement or a key belongs to. Without an ID the name is in the source and not in the inventory, or needs no tie, like a product. */
+        StoredPlace: {
+            subjectType: components["schemas"]["FactSubjectType"];
+            name: string;
+            /** Format: uuid */
+            systemId: string | null;
+            /** Format: uuid */
+            serviceId: string | null;
+            /** Format: uuid */
+            assetId: string | null;
+        };
+        /** @description What a key service lists about a key, in the service's own words. Never the key. */
+        StoredKey: {
+            /** @enum {string} */
+            provider: "aws" | "azure" | "google";
+            keyId: string;
+            keySpec: string | null;
+            usage: string | null;
+            state: string | null;
+            createdAt: string | null;
+            /** @description Days between two versions, `on` or `off`. Null when the list does not say. */
+            rotation: string | null;
+            nextRotationAt: string | null;
+            protection: string | null;
+            /** @description Null when the list does not say. */
+            inHsm: boolean | null;
+        };
+        StoredItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "storage" | "signing" | "key";
+            /** @description The data set, the signer or the key. */
+            name: string | null;
+            /** @description What the data is stored on, what the signer signs, or what the key may be used for. */
+            about: string | null;
+            /** @description For a key: every system it is tied to by the list or by an owner. Empty: not placed. */
+            places: components["schemas"]["StoredPlace"][];
+            result: components["schemas"]["StoredResult"];
+            parts: components["schemas"]["StoredPart"][];
+            /**
+             * Format: date
+             * @description Storage only: the day the data stops being secret, from the stated data lifetimes.
+             */
+            protectUntil: string | null;
+            /** @description Null when the threat date or the end of secrecy is not known. */
+            secretAfterThreat: boolean | null;
+            keyReference: string | null;
+            /** @description Signing only. Null when nobody stated it. */
+            anchorUpdatable: boolean | null;
+            updatePath: string | null;
+            key: components["schemas"]["StoredKey"] | null;
+            evidenceState: components["schemas"]["EvidenceState"];
+        };
+        /** @description Each item once, by its worst part. */
+        StoredCount: {
+            total: number;
+            notQuantumSafe: number;
+            weakToday: number;
+            notKnown: number;
+            quantumSafe: number;
+        };
+        StoredSummary: {
+            storage: components["schemas"]["StoredCount"];
+            signing: components["schemas"]["StoredCount"];
+            keys: components["schemas"]["StoredCount"];
+            /** @description Data sets that are not quantum-safe and stay secret past the threat date. */
+            secretAfterThreat: number;
+            /** @description Signers that are not quantum-safe and whose trust anchor cannot be updated. */
+            anchorsFixed: number;
+            keysNotPlaced: number;
+            /** @description Systems about whose stored data nobody stated anything. They are in no other count. Null with `serviceId`. */
+            systemsNotStated: number | null;
+        };
+        StoredProtection: {
+            items: components["schemas"]["StoredItem"][];
+            total: number;
+            cut: boolean;
+            threatDate: components["schemas"]["ThreatDate"] | null;
+            summary: components["schemas"]["StoredSummary"];
+            detailHidden: boolean;
         };
         ThreatDate: {
             /**
@@ -13598,6 +13713,35 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getStoredProtection: {
+        parameters: {
+            query?: {
+                /** @description Only what is tied to this service, its system, the devices on its path or a product installed there. */
+                serviceId?: string;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredProtection"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

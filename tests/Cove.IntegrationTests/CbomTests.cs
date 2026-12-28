@@ -141,7 +141,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
 
         var detail = await ana.GetAsync("west", $"{Route}/system/{payroll}?{CoveFixture.Window}");
         var (summary, assets) = (detail.GetProperty("summary"), Items(detail, "assets"));
-        Assert.Equal(["observed", "code", "supplier"], Words(summary, "origins"));
+        // Another test may have sent the owners' statements in before. StoredProtectionTests has the rows from those.
+        Assert.Equal(["observed", "code", "supplier"], Words(summary, "origins").Where(o => o != "stated"));
         Assert.Equal(("system", payroll.ToString(), "Payroll", true, true), (Text(summary, "kind"), Text(summary, "id"), Text(summary, "name"), IsNull(summary, "version"), summary.GetProperty("mayExport").GetBoolean()));
         Assert.Equal("Payroll", Text(summary.GetProperty("system"), "name"));
         Assert.Empty(Words(detail, "leftOut"));
@@ -186,7 +187,7 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
         // Other systems are used from the same workstations. That does not put Payroll's software on them.
         Assert.All(Items(await ana.GetAsync("west", $"{Route}?kind=system&{CoveFixture.Window}")).Where(r => Text(r, "id") != payroll.ToString()), r => Assert.DoesNotContain("supplier", Words(r, "origins")));
         // Outside the window nothing was seen; what the code and the supplier say stays.
-        Assert.Equal(["code", "supplier"], Words((await ana.GetAsync("west", $"{Route}/system/{payroll}?from=2020-01-01T00:00:00Z&to=2020-01-02T00:00:00Z")).GetProperty("summary"), "origins"));
+        Assert.Equal(["code", "supplier"], Words((await ana.GetAsync("west", $"{Route}/system/{payroll}?from=2020-01-01T00:00:00Z&to=2020-01-02T00:00:00Z")).GetProperty("summary"), "origins").Where(o => o != "stated"));
     }
 
     [Fact]
@@ -861,7 +862,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             Assert.Equal(few.Systems + 300, many.Systems);
             Assert.Equal(few.Commands, many.Commands);
             // One of them looks up the keys that certificates of bills name. It is one, however many bills there are.
-            Assert.True(many.Commands is > 5 and <= 18, $"{many.Commands} queries");
+            // Another one reads what owners state, with the names it needs.
+            Assert.True(many.Commands is > 5 and <= 19, $"{many.Commands} queries");
             Assert.True(many.Took < TimeSpan.FromSeconds(5), $"{many.Took}");
         }
         finally

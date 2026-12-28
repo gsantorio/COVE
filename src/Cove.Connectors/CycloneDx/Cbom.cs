@@ -22,6 +22,8 @@ public static class CbomOrigin
     public const string Observed = "observed";
     public const string Code = "code";
     public const string Supplier = "supplier";
+    /// <summary>An owner stated it, or a key service lists it. Nobody saw it in use.</summary>
+    public const string Stated = "stated";
 }
 
 /// <summary>What an asset is. <see cref="Key"/> is related-crypto-material in CycloneDX.</summary>

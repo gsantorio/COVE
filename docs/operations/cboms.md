@@ -15,8 +15,9 @@ COVE stores no list of its own. It puts each one together when you open it, so i
 - **Seen.** The algorithms and certificates of its connections, and what scans found on its servers, in the time window. With no window, all that COVE holds.
 - **From its code.** The newest review of each project tied to the system. A review is tied when someone picks the system at the upload, or by its pipeline key.
 - **From suppliers.** The bills whose product is installed on a server of the system. COVE knows this by the digest of the installed file, which the inventory has to report (`u_artifact_sha256`, see [the CMDB connector](../connectors/cmdb.md)). Without it a bill belongs to no system. Programs on the workstations that use a system are not part of its list.
+- **Stated.** The algorithms that owners name for stored data and signers ([how they are judged](../connectors/owner-templates.md)), and the types of keys that a [key list](../connectors/key-lists.md) ties to the system. What nobody stated is not a row. A signer of a product, and a key without a system, are in no list.
 
-The window counts for what was seen only. The knowledge date counts for all three: the list then shows what COVE knew on that day. A bill counts from the day COVE also knew that its product is installed on a server of the system. When that day is before the end of the window, the window ends on that day and keeps its length.
+The window counts for what was seen only. The knowledge date counts for all four: the list then shows what COVE knew on that day. A bill counts from the day COVE also knew that its product is installed on a server of the system. When that day is before the end of the window, the window ends on that day and keeps its length.
 
 A system without any evidence is not in the list. That does not mean it uses no cryptography.
 
@@ -29,7 +30,8 @@ Each row keeps how COVE knows it, and COVE never makes it stronger.
 | `observed` | Seen in a real connection |
 | `offered` | A server offered it in a scan. It does not show that anyone used it |
 | `tested` | A scan tested for it |
-| `declared` | A supplier, an inventory or the code says so. Nobody saw it in use |
+| `configured` | A key service lists a key of this type. Nobody saw it in use |
+| `declared` | A supplier, an owner, an inventory or the code says so. Nobody saw it in use |
 
 The same algorithm seen in traffic and named by a supplier is two rows. Everything from code is `declared`: code shows what a program names, not what it runs.
 
@@ -44,6 +46,7 @@ What one asset is:
 - **Seen:** one algorithm for one use and one state, however many servers have it. One certificate and one protocol version for one state. When a connection shows its cipher suite and not its key exchange, the list has a row "Key exchange not reported".
 - **Code:** one algorithm for one use and one key size, however many lines have it. Keys written in the code: one for each file. Uses without a name: one for each kind of use.
 - **Supplier:** each cryptographic part of the bill, as the supplier wrote it. The name also gives the curve, mode and padding when the bill has them. "Where" names the component of the bill that holds or provides it. A dash means that the bill names none.
+- **Stated:** one algorithm for one use and one state. "Where" names the first data set, signer or key that has it.
 
 A certificate is not quantum-safe when its key or its signature is not. A protocol version, such as TLS 1.3, is not known: the version does not say which algorithms are used. SSL 2.0 and 3.0 and TLS 1.0 and 1.1 are not quantum-safe: they are no longer allowed, and quantum-safe key exchange needs TLS 1.3.
 

@@ -5,6 +5,7 @@ import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' 
 import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { inDays, NOW, PAYROLL, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
+import { storedProtection } from './stored.ts';
 import { assetId, INSTALLED, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 
 type S = components['schemas'];
@@ -876,6 +877,7 @@ const READS: Record<string, Permission> = {
   training: 'detail.read',
   lifecycle: 'detail.read',
   exposure: 'plan.read',
+  'stored-protection': 'plan.read',
   'threat-date': 'plan.read',
   'installed-software': 'detail.read',
   'build-dependencies': 'detail.read',
@@ -982,6 +984,13 @@ export function createG3() {
               }))
             : all.items,
         } satisfies S['Exposures']);
+      }
+      case 'stored-protection': {
+        const [latest] = state.threatDates;
+        const threat = latest?.date ? latest : null;
+        const none = !state.west;
+        const answer = storedProtection({ service: PAYROLL.id, system: systemId('Payroll') }, threat, none ? 'none' : params.get('serviceId'), can(me, 'detail.read'));
+        return json(answer satisfies S['StoredProtection']);
       }
       case 'threat-date': {
         const [latest] = state.threatDates;

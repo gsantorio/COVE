@@ -25,6 +25,7 @@ export const ORIGINS: Record<S['CbomOrigin'], string> = {
   observed: 'Seen on its servers',
   code: 'Found in its code',
   supplier: 'Declared by a supplier',
+  stated: 'Stated by an owner or listed by a key service',
 };
 /** The same for one asset. An inventory can name a certificate on a server that nobody has seen in use. */
 export const originOf = ({ origin, evidenceState }: Asset) =>
@@ -35,6 +36,7 @@ export const LEFT_OUT: Record<S['CbomOrigin'], string> = {
   observed: 'What was seen on the servers is left out: your role does not include it.',
   code: 'Assets from code reviews are left out: your role does not include code reviews.',
   supplier: 'Assets that suppliers declared are left out: your role does not include suppliers.',
+  stated: 'What owners stated is left out: your role does not include it.',
 };
 
 const ASSET_TYPES: Record<Asset['assetType'], string> = {
@@ -64,9 +66,13 @@ export const nameOf = ({ name, version }: Pick<S['Cbom'], 'name' | 'version'>) =
 /** Under "Made from what was seen": what else is in the list, or that nothing was seen. */
 export function alsoFrom(origins: readonly S['CbomOrigin'][]): string | undefined {
   const [code, supplier] = [origins.includes('code'), origins.includes('supplier')];
-  if (!code && !supplier) return undefined;
-  const others = [code && 'its code', supplier && 'its suppliers'].filter(Boolean).join(' and ');
-  const what = `what ${others} ${supplier ? 'declare' : 'declares'}`;
+  const declared = [code && 'its code', supplier && 'its suppliers'].filter(Boolean).join(' and ');
+  const others = [
+    declared && `what ${declared} ${supplier ? 'declare' : 'declares'}`,
+    origins.includes('stated') && 'what its owners state',
+  ].filter(Boolean);
+  if (others.length === 0) return undefined;
+  const what = others.join(' and ');
   return origins.includes('observed') ? `And ${what}` : `Nothing seen in this time window, only ${what}`;
 }
 

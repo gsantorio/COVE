@@ -712,7 +712,7 @@ describe('applications', () => {
   it('says how to connect under the form, and keeps two applications with the same kind of file apart', async () => {
     const { user, calls } = renderApp('/integrations?site=west', { user: 'admin.both' });
     // Applications that are not connected are grouped by what they cover.
-    const certificates = await screen.findByRole('list', { name: 'Not connected: Certificates' });
+    const certificates = await screen.findByRole('list', { name: 'Not connected: Certificates and keys' });
     expect(within(certificates).getByText('Azure Key Vault')).toBeVisible();
     await user.click(within(certificates).getByRole('button', { name: 'Connect AWS Certificate Manager' }));
     const panel = await screen.findByRole('dialog', { name: 'Connect AWS Certificate Manager' });
@@ -734,7 +734,7 @@ describe('applications', () => {
     expect(await within(connected).findByRole('button', { name: 'AWS Certificate Manager' })).toBeVisible();
     // Azure hands in the same kind of file, and is still not connected.
     expect(within(connected).queryByText('Azure Key Vault')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Not connected: Certificates' })).getByText('Azure Key Vault')).toBeVisible();
+    expect(within(screen.getByRole('list', { name: 'Not connected: Certificates and keys' })).getByText('Azure Key Vault')).toBeVisible();
   });
 
   it('says which ways were tried against real systems', async () => {

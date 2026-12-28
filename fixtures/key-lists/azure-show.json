@@ -1,0 +1,79 @@
+{
+    "attributes": {
+        "created": "2024-06-01T08:00:00+00:00",
+        "enabled": true,
+        "expires": null,
+        "exportable": false,
+        "hsmPlatform": "2",
+        "keySize": null,
+        "notBefore": null,
+        "recoverableDays": 90,
+        "recoveryLevel": "Recoverable",
+        "updated": "2024-06-01T08:00:00+00:00"
+    },
+    "key": {
+        "crv": null,
+        "d": null,
+        "dp": null,
+        "dq": null,
+        "e": "AQAB",
+        "k": null,
+        "n": "wfR6KhFoFi96OX6YCb4ioRbldud9xghA6DinwkIBpQcpzEte0XzLvhevsBJLVpTLnNIUmTYajus7axBjiCS8nUTcLpEWda2ujtyDU_PqsDaSidFeUPw69yHHGelQuJ9bra9j_KBg6gPDnfF01rI1NoIoUvCiYGlKssayEIcktRBq8NlmutUzX8mulc6f5Le2Mr7njwqscBk2LNZqqfSJc3SJXRT8tUYtHZ7OjSJsQl-QiRpXCVHULpQkbVNY3i0Q3B9akWn_95ddoB9sQVayofFRC4SSEw-XfUTGcKFn6kOawLD41S0DNEI5K51enCdjL-fmNNdwvXvnj82dsqW4B4KNRaQyLdUsqgVZD9f1JZI6gB93CmQA_GB082_94UbSTMzpV-u9JEnXpAksVU9gPlYZ5sJY8E_5Rh9KrRhHpB531daQci2vKbcqGSbhMP0RtUev4qc9HfCrcFc1T04Qn6TIGHecZxrHnA74pXnhecZbpSlpaZ7ap4qd3hew3o4d",
+        "p": null,
+        "q": null,
+        "qi": null,
+        "t": null,
+        "x": null,
+        "y": null,
+        "kid": "https://example-west.vault.example.test/keys/payroll-backup/1b5bed7bda33acbe0ef179c41105e9da",
+        "kty": "RSA-HSM",
+        "keyOps": [
+            "wrapKey",
+            "unwrapKey"
+        ]
+    },
+    "managed": null,
+    "releasePolicy": null,
+    "tags": {
+        "cove-system": "Payroll",
+        "contact": "made up"
+    }
+}
+{
+    "attributes": {
+        "created": "2024-06-01T08:00:00+00:00",
+        "enabled": true,
+        "expires": null,
+        "exportable": false,
+        "hsmPlatform": "2",
+        "keySize": null,
+        "notBefore": null,
+        "recoverableDays": 90,
+        "recoveryLevel": "Recoverable",
+        "updated": "2024-06-01T08:00:00+00:00"
+    },
+    "key": {
+        "crv": "P-256",
+        "d": null,
+        "dp": null,
+        "dq": null,
+        "e": null,
+        "k": null,
+        "n": null,
+        "p": null,
+        "q": null,
+        "qi": null,
+        "t": null,
+        "x": "wTdDobluagkAvczvgsb8ukdeovgXht78b-iozy8-uLQ",
+        "y": "wcFnauH6iSObEHG4CfAWaWrU2nt3fY6mdoeHM7CyiAs",
+        "kid": "https://example-west.vault.example.test/keys/code-signing/262ccbefbe2c10927077f12c6682a7e3",
+        "kty": "EC",
+        "keyOps": [
+            "sign",
+            "verify"
+        ]
+    },
+    "managed": null,
+    "releasePolicy": null,
+    "tags": null
+}

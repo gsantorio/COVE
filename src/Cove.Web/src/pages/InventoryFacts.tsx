@@ -12,6 +12,7 @@ import { FillInventory } from '../components/access';
 import { Concentration } from '../components/concentration';
 import { DataTable, QueryView, type Column } from '../components/data';
 import { UrlFilters } from '../components/forms';
+import { StoredProtection } from '../components/storedProtection';
 import { ThreatDatePanel } from '../components/threatDate';
 import { Badge, Notice } from '../components/ui';
 import { can } from '../lib/access';
@@ -466,6 +467,7 @@ export function ExposureView() {
           </>
         )}
       </QueryView>
+      <StoredProtection />
     </>
   );
 }

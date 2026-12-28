@@ -267,15 +267,20 @@ public sealed class CbomQueries(CoveDbContext db)
             rights.Code ? await InCodeAsync([.. reviews.Concat(tied.SelectMany(r => r)).Select(r => r.Id).Distinct()], one, ct) : Array.Empty<CbomAsset>().ToLookup(_ => Guid.Empty));
         if (chosen.Count == 0) return (loaded, []);
         var observed = await ObservedAsync(map, chosen.Count == map.Services.Count ? null : [.. services], w, ct);
+        var stated = (await StoredProtectionQueries.ItemsAsync(db, w.AsOf, null, ct)).SelectMany(i => i.Places
+                .SelectMany(p => p.ServiceId is { } v ? [v] : p.SystemId is not null ? map.OfSystem(p.SystemId).Select(o => o.Id) : p.AssetId is { } a ? map.ByAsset[a].Where(o => o.KnownAt <= w.AsOf).Select(o => o.Service) : []).Distinct()
+                .SelectMany(v => StoredProtectionQueries.Assets(i).Select(a => (Service: v, Asset: a))))
+            .Where(x => services.Contains(x.Service)).GroupBy(x => (x.Service, x.Asset.Key, x.Asset.EvidenceState))
+            .Select(g => (g.Key.Service, Asset: g.First().Asset with { Places = g.Count() })).ToLookup(x => x.Service, x => x.Asset);
         var systems = chosen.Select(s =>
         {
             var seen = s.KnownAt <= w.AsOf ? observed[s.Id].ToList() : [];
             var code = s.SystemId is { } y ? tied[y].Select(r => (Review: r, Assets: loaded.Reviews[r.Id].Select(a => a with { Source = new(CbomKind.Code, r.Id, r.Name) }).ToList())).ToList() : [];
             var declared = billsOf[s.Id].Select(b => (Bill: b, Assets: loaded.Bills[b.Id].Where(p => p.Known).Select(p => p.Asset).ToList())).ToList();
-            List<CbomAsset> assets = [.. seen, .. code.SelectMany(c => c.Assets), .. declared.SelectMany(d => d.Assets)];
+            List<CbomAsset> assets = [.. seen, .. code.SelectMany(c => c.Assets), .. declared.SelectMany(d => d.Assets), .. s.KnownAt <= w.AsOf ? stated[s.Id] : []];
             // The newest evidence that is in the list. With none, all there is to say is when COVE looked.
             DateTimeOffset[] times = [.. seen.Select(a => a.LastSeen).OfType<DateTimeOffset>(), .. code.Where(c => c.Assets.Count > 0).Select(c => c.Review.At), .. declared.Where(d => d.Assets.Count > 0).Select(d => d.Bill.KnownAt)];
-            string[] origins = [.. new[] { CbomOrigin.Observed, CbomOrigin.Code, CbomOrigin.Supplier }.Where(o => assets.Exists(a => a.Origin == o))];
+            string[] origins = [.. new[] { CbomOrigin.Observed, CbomOrigin.Code, CbomOrigin.Supplier, CbomOrigin.Stated }.Where(o => assets.Exists(a => a.Origin == o))];
             var list = new CbomLoaded(Row(CbomKind.System, s.Id, s.Name, null, null, s, assets, times.Length > 0 ? times.Max() : w.AsOf, !rights.Code || code.All(c => c.Review.Complete), rights, origins), assets,
                 !rights.Code && code.Count > 0 ? [CbomOrigin.Code] : [])
             {
