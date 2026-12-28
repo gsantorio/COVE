@@ -329,7 +329,8 @@ db_open() {
   IFS= read -r reply || reply=""
   [ "$reply" = open ] || die "nothing was changed."
   in_db open
-  sleep 6; [ "$(db_settles 60)" = main ] || die "the database did not open. See ./cove db status"
+  for _ in $(seq 60); do [ "$(db_role)" != main ] || break; sleep 1; done
+  [ "$(db_role)" = main ] || die "the database did not open. See ./cove db status"
   echo "The database on this machine is open again. If $PEER is gone for good: ./cove node remove --address $PEER"
 }
 db_hosts() {
@@ -468,7 +469,7 @@ case "${1:-}" in
       echo "Take this machine out of your load balancer or DNS, and where the main database is, run: ./cove node remove --address $ADDRESS"
       exit 0
     fi
-    if [ -n "$PEER" ] && [ "$(db_role)" = standby ]; then
+    if [ -n "$PEER" ] && [ "$(db_role)" = standby ]; then   # nothing is here that the main database does not have
       printf 'This removes COVE and the standby database from this machine. All records stay on %s. Type remove to go on: ' "$PEER"
       IFS= read -r reply; [ "$reply" = remove ] || die "nothing was changed."
       docker compose down -v --remove-orphans

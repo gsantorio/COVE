@@ -178,6 +178,7 @@ pair() {
   source_made last-moment || bad "a record right before"
   cove "$B" stop >/dev/null </dev/null && ok "step 2: cove stop on B" || bad "cove stop on B"
   take_over "$A"
+  at "$B" tar -C / -cf - "${JAR#/}" | at "$A" tar -C / -xf -   # A's own /tmp was in memory
   where() { at "$A" "$@"; }; ask "$C"
   becomes "C is ready" 60 200 ready_at "$C"; same "nothing is lost: the last record is there" 1 "$(sources_at "$A" last-moment)"
   same "COVE does not start B's old database as the main one" "closed taken-over" "$(cove "$B" start >/dev/null </dev/null; cove "$B" db role 60 </dev/null)"
@@ -243,8 +244,8 @@ holder() {
   first_machine; start_machine "$B"
   invite "$A" "$B"; install_at "$B" --skip-verify --join /root/new.join <<<$'JOIN_CODE_FILE=/root/code\nTHIS_MACHINE=standby'
   [ "$RC" != 0 ] && grep -q -- "--standby" <<<"$OUT" && ok "an ordinary join file does not give a machine the database" || bad "standby with an ordinary file: $RC"
-  does "that invitation is taken back" "no longer accepts" "$A" node remove --address "$B"
-  invite "$A" "$B" --standby; join_now "$B" THIS_MACHINE=standby; shown; same "B joins" 0 "$RC"; [ "$RC" = 0 ] || return 0
+  join_now "$B"; same "B joins and runs COVE only" "0 api worker" "$RC $(at "$B" sh -c 'cd /opt/cove && docker compose ps -a --format "{{.Service}}"' | sort | paste -sd' ' -)"
+  invite "$A" "$B" --standby; join_now "$B" THIS_MACHINE=standby; shown; same "a machine that runs COVE can become the standby" 0 "$RC"; [ "$RC" = 0 ] || return 0
   same "it runs the database only" db "$(at "$B" sh -c 'cd /opt/cove && docker compose ps -a --format "{{.Service}}"' | sort | paste -sd' ' -)"
   becomes "it follows" 30 yes follows "$A"; does "cove status on B" "follows" "$B" status
   report="$(report_made)" || bad "no report"; digest="$(report_digest "$report")"; sleep 6

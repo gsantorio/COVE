@@ -543,6 +543,7 @@ if [ "$INTERACTIVE" = 0 ]; then
   if [ "$DATABASE" = external ]; then note "$MODE, your PostgreSQL at $DB_HOST:$DB_PORT, database $DB_NAME"
   elif [ "$NODE" = joined ]; then note "joins the COVE whose database is on ${DB_HOSTS//,/ or }"
   elif [ "$JOINING" = 1 ]; then note "holds the standby of the database on $DB_PEER$([ "$APPS" = 0 ] || echo ", and runs COVE")"
+  elif [ -n "$DB_PEER" ]; then note "$MODE, one of two machines with a database (the other one: $DB_PEER)"
   elif [ "$NODE" = first ]; then note "$MODE, the first of several, with a PostgreSQL that other machines use too ($NODE_ADDRESS:$DB_LISTEN_PORT)"
   else note "$MODE, with its own PostgreSQL"; fi
   case "$TLS:$SHARED_TLS" in none:*) note "$(url), this machine only" ;; site:*) note "$(url), your certificate" ;; *:1) note "$(url), the certificate made on the first machine" ;; *) note "$(url), a certificate made on this machine" ;; esac
@@ -634,34 +635,37 @@ if [ ${#CA_LIST[@]} -gt 0 ]; then
 fi
 
 ask_database() { # a machine without the main database: is the database there, does it let this machine in, and does it fit this package?
-  local ca password said status=0 seen have want
-  step "Asking the main database (${DB_HOSTS//,/ or })"
+  local ca password said status=0 seen have want hosts="${DB_PEER:-$DB_HOSTS}"   # with a database here, the main one is on the other machine
+  step "Asking the main database (${hosts//,/ or })"
   if [ -n "${IN[ADDRESS]:-}" ]; then ca="$(base64 -d <<< "${IN_FILES[nodes/ca.crt]:-}")"; password="$(base64 -d <<< "${IN_FILES[secrets/cove_db_password]:-}")"
   else ca="$(cat "$DIR/nodes/ca.crt")"; password="$(cat "$DIR/secrets/cove_db_password")"; fi
   # The password goes in through standard input, so it is in no command line and in nothing that 'docker inspect' shows.
   # shellcheck disable=SC2016 # expanded in the container
   said="$({ printf '%s\n%s\n' "$password" "$ca"; } | docker run --rm -i --read-only --tmpfs /tmp --user 999:999 --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/bash "$DB_IMAGE" -c '
     IFS= read -r PGPASSWORD; export PGPASSWORD; cat > /tmp/ca
-    psql -X -A -t -d "host=$1 port=$2 dbname=$3 user=$4 sslmode=verify-full sslrootcert=/tmp/ca connect_timeout=10 target_session_attrs=primary" \
-      -c "SELECT max(\"MigrationId\") FROM \"__EFMigrationsHistory\"" 2>&1' ask "$DB_HOSTS" "$DB_PORT" "$DB_NAME" "$DB_USER")" || status=$?
+    # One after the other. Given both, psql stops at one that refuses, and the standby learns of a new machine some seconds later.
+    for host in ${1//,/ }; do
+      psql -X -A -t -d "host=$host port=$2 dbname=$3 user=$4 sslmode=verify-full sslrootcert=/tmp/ca connect_timeout=10 target_session_attrs=primary" \
+        -c "SELECT max(\"MigrationId\") FROM \"__EFMigrationsHistory\"" 2>&1 && exit 0
+    done; exit 1' ask "$hosts" "$DB_PORT" "$DB_NAME" "$DB_USER")" || status=$?
   if [ "$status" != 0 ]; then
     case "$said" in
       *"no pg_hba.conf entry"*)
         seen="$(sed -n 's/.*no pg_hba.conf entry for host "\([^"]*\)".*/\1/p' <<< "$said" | head -1)"
-        die "the database at $DB_HOSTS does not accept this machine: ${seen:-$NODE_ADDRESS} was not invited, or was removed. Where the main database is, run: ./cove node invite --address ${seen:-$NODE_ADDRESS}. Then use the new join file here. Nothing was changed." ;;
+        die "the database at $hosts does not accept this machine: ${seen:-$NODE_ADDRESS} was not invited, or was removed. Where the main database is, run: ./cove node invite --address ${seen:-$NODE_ADDRESS}. Then use the new join file here. Nothing was changed." ;;
       *"certificate verify failed"*|*"does not match host name"*|*"server does not support SSL"*)
-        die "something answers at $DB_HOSTS:$DB_PORT, but not with the certificate of the installation this machine joins. Make a new join file if the address of the machine with the main database changed; otherwise find out what answers there. Nothing was changed." ;;
+        die "something answers at $hosts:$DB_PORT, but not with the certificate of the installation this machine joins. Make a new join file if the address of the machine with the main database changed; otherwise find out what answers there. Nothing was changed." ;;
       *"password authentication failed"*)
-        die "the database at $DB_HOSTS does not accept the password this machine has. Make a new join file where the main database is: ./cove node invite --address $NODE_ADDRESS. Nothing was changed." ;;
+        die "the database at $hosts does not accept the password this machine has. Make a new join file where the main database is: ./cove node invite --address $NODE_ADDRESS. Nothing was changed." ;;
       *"onnection refused"*|*"session is read-only"*|*"server is in hot standby mode"*|*"timeout expired"*|*"timed out"*|*"o route to host"*|*"unreachable"*)
-        die "no answer from the database at $DB_HOSTS, port $DB_PORT. Check that COVE runs there and that no firewall between the two blocks that port. Nothing was changed." ;;
-      *) die "the database at $DB_HOSTS, port $DB_PORT, cannot be used: $(tail -1 <<< "$said"). Nothing was changed." ;;
+        die "no answer from the database at $hosts, port $DB_PORT. Check that COVE runs there and that no firewall between the two blocks that port. Nothing was changed." ;;
+      *) die "the database at $hosts, port $DB_PORT, cannot be used: $(tail -1 <<< "$said"). Nothing was changed." ;;
     esac
   fi
-  have="$(grep -E '^[0-9]{14}_' <<< "$said" | tail -1)" || die "the database at $DB_HOSTS holds no COVE. Nothing was changed."
+  have="$(grep -E '^[0-9]{14}_' <<< "$said" | tail -1)" || die "the database at $hosts holds no COVE. Nothing was changed."
   want="$(grep -oE "'[0-9]{14}_[A-Za-z0-9_]+'" "$PKG/migrations/cove-idempotent.sql" | tr -d "'" | LC_ALL=C sort | tail -1)" || die "the package has no list of database versions. Copy the package again."
   if [[ "$have" > "$want" ]]; then die "the database is newer than this package. Install the package that the machine with the main database runs now. Nothing was changed."; fi
-  if [[ "$have" < "$want" ]]; then die "the database is older than this package. Update the machine with the main database ($([ -n "$DB_PEER" ] && echo "$DB_PEER" || echo "${DB_HOSTS//,/ or }")) to COVE $VERSION first, then this one. Nothing was changed."; fi
+  if [[ "$have" < "$want" ]]; then die "the database is older than this package. Update the machine with the main database (${hosts//,/ or }) to COVE $VERSION first, then this one. Nothing was changed."; fi
   note "it answers, lets this machine in, and fits this package"
 }
 
@@ -926,7 +930,7 @@ fi
 if [ "$JOINING" = 1 ]; then
   step "Copying the database from $DB_PEER (this takes as long as the network needs for all of it)"
   said="$(docker compose run --rm -T --no-deps --entrypoint /bin/bash db /run/cove/dbshare.sh copy </dev/null 2>> "$LOG")" \
-    || { tail -3 "$LOG" | sed 's/^/    /'; die "the database could not be copied (see above and $LOG). Nothing runs on this machine yet. Run the same command again when the reason is gone, or remove what is here: $DIR/cove uninstall"; }
+    || { tail -3 "$LOG" | sed 's/^/    /'; die "the database could not be copied (see above and $LOG). Nothing runs on this machine yet. Run the same command again when the reason is gone, or remove what is here: $DIR/cove uninstall --delete-data. The records on $DB_PEER are not touched by that."; }
   note "$(tail -1 <<< "$said")"
 elif [ -n "$DB_PEER" ] && [ "$MAIN" = 1 ]; then
   # With two databases, nothing updates one just because COVE starts.
