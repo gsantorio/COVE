@@ -28,7 +28,7 @@ describe('what a stricter server would do', () => {
     const own = await section();
     expect(own).toHaveTextContent('1 would lose the connection, 2 cannot be judged, 6 would keep it');
     expect(own).not.toHaveTextContent(/batch-pay|wks-pay|\.exe/i);
-    expect(own).toHaveTextContent('Program not shown to your role');
+    expect(own).toHaveTextContent('Program not known, or not shown to your role');
   });
 });
 

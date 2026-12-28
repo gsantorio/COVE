@@ -507,9 +507,12 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
         static string Files(List<string> files) => files[0] + (files.Count > 1 ? $" and {files.Count - 1} more" : "");
     }
 
-    /// <summary>One finding of a code review, by the name the code gives. <see cref="CodeScanQueries.FindingsAsync"/> filters by it too.</summary>
+    /// <summary>
+    /// One finding of a code review, by the name the code gives. <see cref="CodeScanQueries.FindingsAsync"/> filters by it too.
+    /// A setting that allows several protocol versions is one finding that names them all, as in "TLSv1.2, TLSv1.3".
+    /// </summary>
     internal static UseMatch OfCode(CryptoSubject subject, string algorithm, int? bits) =>
-        subject.Kind == CryptoSubject.Protocol ? subject.IsVersion(algorithm) ? UseMatch.Named : UseMatch.No : subject.Judge(AlgorithmRegistry.ClassifyDeclared(algorithm).Algorithm, bits);
+        subject.Kind == CryptoSubject.Protocol ? algorithm.Split(", ").Any(v => subject.IsVersion(v)) ? UseMatch.Named : UseMatch.No : subject.Judge(AlgorithmRegistry.ClassifyDeclared(algorithm).Algorithm, bits);
 
     // ---------- Products ----------
 

@@ -124,7 +124,7 @@ function Requirement({ what, of, hidden }: { what: string; of: Schemas['Requirem
 
 function Clients({ group, hidden }: { group: Schemas['RequirementClients']; hidden: boolean }) {
   const { program, release, clients, seen, reason } = group;
-  const name = release ? releaseLabel(release) : (program ?? (hidden ? 'Program not shown to your role' : 'Program not known'));
+  const name = release ? releaseLabel(release) : (program ?? (hidden ? 'Program not known, or not shown to your role' : 'Program not known'));
   return (
     <>
       {name}

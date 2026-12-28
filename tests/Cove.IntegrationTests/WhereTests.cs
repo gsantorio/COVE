@@ -361,6 +361,21 @@ public sealed class WhereTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task A_version_is_found_in_a_setting_that_names_two()
+    {
+        var site = await NewSiteAsync();
+        await InSiteAsync(site, async (_, db) =>
+        {
+            var review = new CodeScan { Name = "Portal", FileName = "c.zip", UploadedBy = "x", UploadedByName = "X", UploadedAt = Now.AddDays(-1), LanguagesJson = "[]", SkippedJson = "[]", RuleSetVersion = "1", RegistryVersion = "1" };
+            // As the scanner writes "ssl_protocols TLSv1.2 TLSv1.3;".
+            db.AddRange(review, new CodeScanFinding { CodeScanId = review.Id, Number = 1, Path = "nginx.conf", Line = 1, RuleId = "r", Function = "tlsSetting", Algorithm = "TLSv1.2, TLSv1.3" });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(1, Of(await AskAsync(site, "TLS 1.2"), WhereGroup.Code).Count);
+        Assert.Equal(1, Of(await AskAsync(site, "TLS 1.3"), WhereGroup.Code).Count);
+    }
+
+    [Fact]
     public async Task A_library_and_an_authority_are_found_by_name()
     {
         var site = await FilledSiteAsync();
