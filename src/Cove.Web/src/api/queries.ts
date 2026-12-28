@@ -375,6 +375,14 @@ export const cryptoUsesQuery = (scope: Scope, query: Pick<Query<'listCryptoUses'
       ),
   });
 
+/** What signs outside TLS, from uploaded sign-in and domain files: of one system, or of the site. */
+export const identityQuery = (site: string, serviceId?: string, asOf?: string) =>
+  queryOptions({
+    queryKey: ['site', site, 'identity-signatures', serviceId, asOf],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/identity-signatures', { params: { header: siteHeader(site), query: { serviceId, asOf } }, signal })),
+  });
+
 export const bomsQuery = (site: string) =>
   queryOptions({
     queryKey: ['site', site, 'boms'],

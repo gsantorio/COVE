@@ -833,17 +833,30 @@ paths:
     get:
       tags: [inventory]
       operationId: listCryptoUses
-      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Observed uses in the window and algorithms declared in bills of materials, as separate rows. With serviceId only observed uses are returned."
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Observed uses in the window and algorithms declared in bills of materials and in sign-in and domain files, as separate rows. With serviceId only observed uses are returned."
       parameters:
         - { $ref: '#/components/parameters/Site' }
         - { $ref: '#/components/parameters/From' }
         - { $ref: '#/components/parameters/To' }
         - { $ref: '#/components/parameters/AsOf' }
-        - { name: function, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, dataProtection, hash] } }
+        - { name: function, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, identitySignature, identityEncryption, dataProtection, hash] } }
         - { name: classification, in: query, schema: { $ref: '#/components/schemas/CryptoClass' } }
         - { name: serviceId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/CryptoUse' } }, total: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /identity-signatures:
+    get:
+      tags: [inventory]
+      operationId: listIdentitySignatures
+      description: "Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). What signs outside TLS: sign-in tokens, SAML messages and DNS zones, as the public files somebody uploaded state it. One entry for each provider, service or domain. Signatures and token encryption only: nothing here counts for the key exchange of a system. At most 500."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { $ref: '#/components/parameters/AsOf' }
+        - { name: serviceId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut, namesRead], properties: { items: { type: array, items: { $ref: '#/components/schemas/IdentitySource' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, namesRead: { type: string, format: date, description: "The day the names and numbers were read at IANA." } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
   /findings:
@@ -3973,7 +3986,7 @@ components:
         link: { type: [string, 'null'], description: "https address of this line at GitHub or GitLab. Null without a repository there." }
         isNew: { type: boolean, description: "The review of the same project just before had no finding with this path, function and algorithm. Always false without one." }
     CbomKind: { type: string, enum: [supplier, code, system], description: "Where a cryptography list comes from: a supplier sent it, COVE made it from a code review, or COVE made it for a system from the evidence it holds." }
-    CbomOrigin: { type: string, enum: [observed, code, supplier], description: "Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, or declared in a supplier's bill." }
+    CbomOrigin: { type: string, enum: [observed, code, supplier, identity], description: "Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, declared in a supplier's bill, or stated in a sign-in or domain file about it." }
     Cbom:
       type: object
       required: [kind, id, name, version, supplierName, system, assets, notQuantumSafe, weak, keys, unknown, quantumSafe, asOf, complete, mayExport, origins]
@@ -4154,6 +4167,37 @@ components:
           items: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
         bomId: { type: [string, 'null'], format: uuid, description: "The newest bill of materials of exactly this product and release that lists cryptography." }
         notQuantumSafe: { type: [array, 'null'], items: { type: string }, description: "The algorithms in that bill that are not quantum-safe. Null without such a bill, which means not known." }
+    IdentityUse:
+      type: object
+      required: [kind, use, for, name, classification, weakness, weaknessReason, unknownReason, note, basis, keyId, certificateSha256, certificateName, notAfter]
+      properties:
+        kind: { type: string, enum: [certificate, key, delegation, algorithm], description: "delegation is a DS record in the parent zone." }
+        use: { type: string, enum: [signing, encryption, signingAndEncryption, contentEncryption, digest], description: "signingAndEncryption: the file does not limit the key to one use." }
+        for: { type: [string, 'null'], description: "identityProvider or serviceProvider; idToken, userInfo, requestObject or clientSignIn; keySigningKey, zoneSigningKey, revokedKey or parentRecord. Null when the file does not say." }
+        name: { type: string, description: "The algorithm as the file names it, or the kind and size of the key." }
+        classification: { $ref: '#/components/schemas/CryptoClass' }
+        weakness: { $ref: '#/components/schemas/AlgorithmWeakness' }
+        weaknessReason: { type: [string, 'null'] }
+        unknownReason: { type: [string, 'null'] }
+        note: { type: [string, 'null'], description: "What the registry says beside the verdict, such as that a number comes from a draft." }
+        basis: { type: string, enum: [read, stated], description: "read: from the certificate, key or record in the file. stated: the file only names it." }
+        keyId: { type: [string, 'null'], description: "The key ID of a key set, the key name of SAML metadata or the key tag of DNSSEC." }
+        certificateSha256: { type: [string, 'null'] }
+        certificateName: { type: [string, 'null'] }
+        notAfter: { type: [string, 'null'], format: date-time }
+    IdentitySource:
+      type: object
+      required: [id, origin, name, system, unresolvedReason, evidenceState, savedAt, source, uses]
+      properties:
+        id: { type: string, format: uuid }
+        origin: { type: string, enum: [samlMetadata, openIdConfiguration, jsonWebKeySet, dnssec] }
+        name: { type: string, description: "The entityID, the issuer or the domain." }
+        system: { oneOf: [{ type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }, { type: 'null' }], description: "The system the sender said the file is about." }
+        unresolvedReason: { type: [string, 'null'], description: "Why the system the sender named could not be found." }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        savedAt: { type: [string, 'null'], format: date-time }
+        source: { type: string, description: "The connection." }
+        uses: { type: array, items: { $ref: '#/components/schemas/IdentityUse' } }
     CryptoUse:
       type: object
       required: [function, algorithm, rawId, classification, family, components, evidenceState, method, subjectKind, subject, serviceId, segmentId, provider, parameters, peer, count, firstSeen, lastSeen, unknownReason, registryVersion]
@@ -4166,7 +4210,7 @@ components:
         components: { type: array, items: { type: string } }
         evidenceState: { $ref: '#/components/schemas/EvidenceState' }
         method: { type: string }
-        subjectKind: { type: string, enum: [segment, observation, bom] }
+        subjectKind: { type: string, enum: [segment, observation, bom, identity] }
         subject: { type: string }
         serviceId: { type: [string, 'null'], format: uuid }
         segmentId: { type: [string, 'null'], format: uuid }

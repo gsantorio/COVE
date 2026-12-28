@@ -281,7 +281,7 @@ describe('evidence drawer', () => {
     expect(await screen.findByText('TLS_AES_256_GCM_SHA384')).toBeVisible();
     expect(calls(path)).toHaveLength(1);
     // The panel leads with the words the Traffic table uses, and gives the kind as the detail.
-    expect(screen.getAllByText('Not quantum-safe (classical)')[0]).toBeVisible();
+    expect(within(screen.getByRole('dialog')).getAllByText('Not quantum-safe (classical)')[0]).toBeVisible();
   });
 
   it('explains a missing evidence entitlement', async () => {

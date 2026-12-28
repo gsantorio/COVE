@@ -484,6 +484,55 @@ export const APPLICATIONS: Application[] = [
     ],
   },
   {
+    id: 'sign-in-files',
+    name: 'Sign-in and domain files',
+    brings: 'What signs sign-ins and domain names',
+    icon: 'KeyRound',
+    group: 'certificates',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'identity.public-files',
+        title: 'Send the public files',
+        text: 'Upload SAML metadata, an OpenID configuration, its key set, or the DNSSEC records of a domain.',
+        guide: {
+          who: 'Whoever runs your sign-in service or your DNS.',
+          needs: [
+            'SAML: the metadata address of the sign-in provider, or of a service.',
+            'OpenID Connect: the address of the provider (its issuer).',
+            'DNSSEC: the dig command, or a zone file from your DNS server.',
+          ],
+          steps: [
+            {
+              text: 'Save the SAML metadata.',
+              linux: 'curl -o metadata.xml "https://login.example.test/metadata"',
+              windows: 'curl.exe -o metadata.xml "https://login.example.test/metadata"',
+            },
+            {
+              text: 'Or save the OpenID configuration, then the file at the address it gives as jwks_uri.',
+              linux:
+                'curl -o openid.json "https://login.example.test/.well-known/openid-configuration"\ncurl -o keys.json "ADDRESS IN jwks_uri"',
+              windows:
+                'curl.exe -o openid.json "https://login.example.test/.well-known/openid-configuration"\ncurl.exe -o keys.json "ADDRESS IN jwks_uri"',
+            },
+            {
+              text: 'Or save the DNSSEC records of a domain.',
+              linux:
+                'dig +dnssec +noall +answer example.test DNSKEY > dnssec.txt\ndig +dnssec +noall +answer example.test DS >> dnssec.txt',
+            },
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            'Upload the files again when a key changes. The newer file replaces the older one.',
+          ],
+          reads:
+            'Public keys, certificates and the names of algorithms. A file that holds a private or shared key is refused whole. No address inside a file is opened.',
+          proven: 'samples',
+        },
+      },
+    ],
+  },
+  {
     id: 'aws-acm',
     name: 'AWS Certificate Manager',
     brings: 'The certificates on your AWS load balancers and services',
@@ -959,7 +1008,8 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
       },
       {
         name: 'DNSSEC',
-        gap: 'No connection checks how your domain names are signed.',
+        gap: 'Nothing looks up how your domain names are signed.',
+        today: 'Sign-in and domain files: upload the DNSKEY and DS records of each domain.',
       },
     ],
   },
@@ -974,8 +1024,9 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
       },
       {
         name: 'Kerberos and sign-in tokens',
-        gap: 'No connection shows which algorithms sign or encrypt tickets and tokens.',
-        today: 'Owner template signingTrust with the purpose identity.',
+        gap: 'No connection shows how Kerberos tickets are encrypted, or what signed a given token.',
+        today:
+          'Sign-in and domain files: upload what your sign-in service publishes. Owner template signingTrust with the purpose identity for the rest.',
       },
       {
         name: 'Code and firmware signing',

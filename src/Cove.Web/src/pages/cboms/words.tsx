@@ -25,6 +25,7 @@ export const ORIGINS: Record<S['CbomOrigin'], string> = {
   observed: 'Seen on its servers',
   code: 'Found in its code',
   supplier: 'Declared by a supplier',
+  identity: 'Stated in a sign-in or domain file',
 };
 /** The same for one asset. An inventory can name a certificate on a server that nobody has seen in use. */
 export const originOf = ({ origin, evidenceState }: Asset) =>
@@ -35,6 +36,7 @@ export const LEFT_OUT: Record<S['CbomOrigin'], string> = {
   observed: 'What was seen on the servers is left out: your role does not include it.',
   code: 'Assets from code reviews are left out: your role does not include code reviews.',
   supplier: 'Assets that suppliers declared are left out: your role does not include suppliers.',
+  identity: 'Sign-in and domain files are left out: your role does not include them.',
 };
 
 const ASSET_TYPES: Record<Asset['assetType'], string> = {
@@ -52,6 +54,8 @@ const USES: Record<string, string> = {
   handshakeAuthentication: FUNCTIONS.signature,
   issuerSignature: FUNCTIONS.signature,
   dataProtection: FUNCTIONS.encryption,
+  identitySignature: FUNCTIONS.signature,
+  identityEncryption: FUNCTIONS.encryption,
 };
 export const usedFor = ({ function: use }: Pick<Asset, 'function'>) => (use === null ? undefined : (USES[use] ?? label(use)));
 
@@ -63,10 +67,11 @@ export const nameOf = ({ name, version }: Pick<S['Cbom'], 'name' | 'version'>) =
 
 /** Under "Made from what was seen": what else is in the list, or that nothing was seen. */
 export function alsoFrom(origins: readonly S['CbomOrigin'][]): string | undefined {
-  const [code, supplier] = [origins.includes('code'), origins.includes('supplier')];
-  if (!code && !supplier) return undefined;
-  const others = [code && 'its code', supplier && 'its suppliers'].filter(Boolean).join(' and ');
-  const what = `what ${others} ${supplier ? 'declare' : 'declares'}`;
+  const [code, supplier, identity] = [origins.includes('code'), origins.includes('supplier'), origins.includes('identity')];
+  if (!code && !supplier && !identity) return undefined;
+  const all = [code && 'its code', supplier && 'its suppliers', identity && 'its sign-in and domain files'].filter(Boolean);
+  const others = all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and ');
+  const what = `what ${others} ${supplier || identity ? 'declare' : 'declares'}`;
   return origins.includes('observed') ? `And ${what}` : `Nothing seen in this time window, only ${what}`;
 }
 

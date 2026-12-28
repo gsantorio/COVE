@@ -1286,6 +1286,69 @@ const REPORT_KINDS: S['ReportKind'][] = [
   },
 ];
 
+const identityUse = (use: Partial<S['IdentityUse']> & Pick<S['IdentityUse'], 'name' | 'classification'>): S['IdentityUse'] => ({
+  kind: 'algorithm',
+  use: 'signing',
+  for: null,
+  weakness: null,
+  weaknessReason: null,
+  unknownReason: null,
+  note: null,
+  basis: 'stated',
+  keyId: null,
+  certificateSha256: null,
+  certificateName: null,
+  notAfter: null,
+  ...use,
+});
+
+/** What two uploaded files state: the sign-in provider of Payroll, and a domain that is about no system. */
+const IDENTITY: S['IdentitySource'][] = [
+  {
+    id: uuid(1381),
+    origin: 'dnssec',
+    name: 'example.test',
+    system: null,
+    unresolvedReason: null,
+    evidenceState: 'declared',
+    savedAt: '2026-11-30T09:00:00Z',
+    source: 'Sign-in and domain files',
+    uses: [
+      identityUse({ kind: 'key', for: 'keySigningKey', name: '13 (ECDSAP256SHA256)', classification: 'classical', basis: 'read', keyId: '20326' }),
+      identityUse({ kind: 'delegation', use: 'digest', for: 'parentRecord', name: '2 (SHA-256)', classification: 'hash', basis: 'read', keyId: '20326' }),
+    ],
+  },
+  {
+    id: uuid(1382),
+    origin: 'samlMetadata',
+    name: 'https://login.example.test/saml',
+    system: { id: uuid(101), name: 'Payroll' },
+    unresolvedReason: null,
+    evidenceState: 'declared',
+    savedAt: '2026-11-30T09:00:00Z',
+    source: 'Sign-in and domain files',
+    uses: [
+      identityUse({
+        kind: 'certificate',
+        for: 'identityProvider',
+        name: 'RSA 2048',
+        classification: 'classical',
+        basis: 'read',
+        certificateSha256: 'c3'.repeat(32),
+        certificateName: 'login.example.test',
+        notAfter: '2027-09-01T00:00:00Z',
+      }),
+      identityUse({
+        for: 'identityProvider',
+        name: 'rsa-sha1',
+        classification: 'classical',
+        weakness: 'disallowed',
+        weaknessReason: 'SHA-1 is not allowed in new signatures.',
+      }),
+    ],
+  },
+];
+
 function cryptoUses(flows: MockFlow[], west: boolean): S['CryptoUse'][] {
   const groups = Map.groupBy(
     flows.filter((flow) => flow.serviceId),
@@ -1363,6 +1426,7 @@ const READS: Record<string, Permission> = {
   'certificate-alerts': 'certificates.read',
   'asset-merges': 'detail.read',
   'crypto-uses': 'detail.read',
+  'identity-signatures': 'detail.read',
   boms: 'detail.read',
   matches: 'detail.read',
   findings: 'findings.read',
@@ -1642,6 +1706,11 @@ export function createG2(more = false) {
             (row) => is('function', row.function) && is('classification', row.classification),
           ),
         );
+      case 'identity-signatures': {
+        const about = params.get('serviceId');
+        const items = state.west ? IDENTITY.filter(({ system }) => !about || system?.id === about) : [];
+        return json({ items, total: items.length, cut: false, namesRead: '2026-12-27' });
+      }
       case 'boms': {
         if (!id) return list(state.west ? [BOM] : []);
         if (!state.west || id !== BOM.id) return missing();

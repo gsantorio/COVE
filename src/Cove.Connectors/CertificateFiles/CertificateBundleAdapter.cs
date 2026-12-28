@@ -45,7 +45,7 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
 
     /// <summary>Any armour line that names a private key or a PKCS#12 container, whatever the tool that wrote it.</summary>
     [GeneratedRegex(@"--\s?(BEGIN|END)[^\r\n]{0,64}?(PRIVATE KEY|PKCS ?#?12)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex KeyArmour();
+    internal static partial Regex KeyArmour();
 
     public AdapterDescriptor Describe() => Descriptor;
 
@@ -70,14 +70,14 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
     /// <summary>One block of the file: its bytes, or why it has none.</summary>
     private sealed record Item(string Locator, byte[]? Der, string? Code = null, string? Problem = null);
 
-    private static async Task<byte[]> LoadAsync(Stream content, FileManifest manifest, AdapterLimits limits, CancellationToken cancellationToken)
+    internal static async Task<byte[]> LoadAsync(Stream content, FileManifest manifest, AdapterLimits limits, CancellationToken cancellationToken)
     {
         var max = Math.Min(limits.MaxBytes, MaxFileBytes);
         using var file = new MemoryStream();
         var buffer = new byte[64 * 1024];
         while (await content.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) is > 0 and var read)
         {
-            if (file.Length + read > max) throw new AdapterDocumentException(ErrorCodes.LimitExceeded, "The file exceeds the maximum permitted size for certificates.");
+            if (file.Length + read > max) throw new AdapterDocumentException(ErrorCodes.LimitExceeded, "The file exceeds the maximum permitted size of 16 MiB for this kind of file.");
             file.Write(buffer, 0, read);
         }
         var bytes = file.ToArray();
@@ -132,7 +132,7 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
     /// Recognizes the outer shape of PKCS#8 (plain and encrypted), PKCS#1 and SEC 1 private keys and of PKCS#12, whatever
     /// the block around them is called. A certificate starts with a sequence that does not start with an identifier.
     /// </summary>
-    private static bool HoldsPrivateKey(ReadOnlyMemory<byte> der)
+    internal static bool HoldsPrivateKey(ReadOnlyMemory<byte> der)
     {
         try
         {
@@ -158,7 +158,7 @@ public sealed partial class CertificateBundleAdapter : IFileAdapter
     private static bool IsOneSequence(byte[] der) =>
         AsnDecoder.TryReadEncodedValue(der, AsnEncodingRules.DER, out var tag, out _, out _, out var consumed) && consumed == der.Length && tag.HasSameClassAndValue(Asn1Tag.Sequence);
 
-    private static CertificateRecord Certificate(byte[] der, string locator)
+    internal static CertificateRecord Certificate(byte[] der, string locator)
     {
         if (der.Length > MaxCertificateBytes) throw new RowRejectedException(ErrorCodes.LimitExceeded, "The certificate is larger than permitted.");
         if (!IsOneSequence(der)) throw Unreadable();

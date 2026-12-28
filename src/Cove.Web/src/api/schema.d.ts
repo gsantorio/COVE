@@ -1403,8 +1403,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Observed uses in the window and algorithms declared in bills of materials, as separate rows. With serviceId only observed uses are returned. */
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). Observed uses in the window and algorithms declared in bills of materials and in sign-in and domain files, as separate rows. With serviceId only observed uses are returned. */
         get: operations["listCryptoUses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). What signs outside TLS: sign-in tokens, SAML messages and DNS zones, as the public files somebody uploaded state it. One entry for each provider, service or domain. Signatures and token encryption only: nothing here counts for the key exchange of a system. At most 500. */
+        get: operations["listIdentitySignatures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5441,10 +5458,10 @@ export interface components {
          */
         CbomKind: "supplier" | "code" | "system";
         /**
-         * @description Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, or declared in a supplier's bill.
+         * @description Where one asset of a system's list comes from: seen on its servers or in its traffic, found in its code, declared in a supplier's bill, or stated in a sign-in or domain file about it.
          * @enum {string}
          */
-        CbomOrigin: "observed" | "code" | "supplier";
+        CbomOrigin: "observed" | "code" | "supplier" | "identity";
         Cbom: {
             kind: components["schemas"]["CbomKind"];
             /** Format: uuid */
@@ -5715,6 +5732,61 @@ export interface components {
             /** @description The algorithms in that bill that are not quantum-safe. Null without such a bill, which means not known. */
             notQuantumSafe: string[] | null;
         };
+        IdentityUse: {
+            /**
+             * @description delegation is a DS record in the parent zone.
+             * @enum {string}
+             */
+            kind: "certificate" | "key" | "delegation" | "algorithm";
+            /**
+             * @description signingAndEncryption: the file does not limit the key to one use.
+             * @enum {string}
+             */
+            use: "signing" | "encryption" | "signingAndEncryption" | "contentEncryption" | "digest";
+            /** @description identityProvider or serviceProvider; idToken, userInfo, requestObject or clientSignIn; keySigningKey, zoneSigningKey, revokedKey or parentRecord. Null when the file does not say. */
+            for: string | null;
+            /** @description The algorithm as the file names it, or the kind and size of the key. */
+            name: string;
+            classification: components["schemas"]["CryptoClass"];
+            weakness: components["schemas"]["AlgorithmWeakness"];
+            weaknessReason: string | null;
+            unknownReason: string | null;
+            /** @description What the registry says beside the verdict, such as that a number comes from a draft. */
+            note: string | null;
+            /**
+             * @description read: from the certificate, key or record in the file. stated: the file only names it.
+             * @enum {string}
+             */
+            basis: "read" | "stated";
+            /** @description The key ID of a key set, the key name of SAML metadata or the key tag of DNSSEC. */
+            keyId: string | null;
+            certificateSha256: string | null;
+            certificateName: string | null;
+            /** Format: date-time */
+            notAfter: string | null;
+        };
+        IdentitySource: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            origin: "samlMetadata" | "openIdConfiguration" | "jsonWebKeySet" | "dnssec";
+            /** @description The entityID, the issuer or the domain. */
+            name: string;
+            /** @description The system the sender said the file is about. */
+            system: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+            /** @description Why the system the sender named could not be found. */
+            unresolvedReason: string | null;
+            evidenceState: components["schemas"]["EvidenceState"];
+            /** Format: date-time */
+            savedAt: string | null;
+            /** @description The connection. */
+            source: string;
+            uses: components["schemas"]["IdentityUse"][];
+        };
         CryptoUse: {
             function: string;
             algorithm: string;
@@ -5725,7 +5797,7 @@ export interface components {
             evidenceState: components["schemas"]["EvidenceState"];
             method: string;
             /** @enum {string} */
-            subjectKind: "segment" | "observation" | "bom";
+            subjectKind: "segment" | "observation" | "bom" | "identity";
             subject: string;
             /** Format: uuid */
             serviceId: string | null;
@@ -10580,7 +10652,7 @@ export interface operations {
                 to?: components["parameters"]["To"];
                 /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
                 asOf?: components["parameters"]["AsOf"];
-                function?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "dataProtection" | "hash";
+                function?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "identitySignature" | "identityEncryption" | "dataProtection" | "hash";
                 classification?: components["schemas"]["CryptoClass"];
                 serviceId?: string;
             };
@@ -10602,6 +10674,44 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["CryptoUse"][];
                         total: number;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listIdentitySignatures: {
+        parameters: {
+            query?: {
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+                serviceId?: string;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["IdentitySource"][];
+                        total: number;
+                        cut: components["schemas"]["Cut"];
+                        /**
+                         * Format: date
+                         * @description The day the names and numbers were read at IANA.
+                         */
+                        namesRead: string;
                     };
                 };
             };

@@ -511,6 +511,8 @@ const FUNCTIONS = [
   'handshakeAuthentication',
   'certificateSubjectKey',
   'issuerSignature',
+  'identitySignature',
+  'identityEncryption',
   'dataProtection',
   'hash',
 ] as const;
@@ -592,7 +594,7 @@ function CryptoUses() {
               />
               <p className="mt-2 text-xs text-muted">
                 Observed uses cover {formatDay(scope.from)} to {formatDay(scope.to)} ({clockName()}, end excluded).
-                Algorithms declared in a bill of materials are separate rows and do not show use.
+                Algorithms declared in a bill of materials, or in a sign-in or domain file, are separate rows and do not show use.
               </p>
             </>
           )

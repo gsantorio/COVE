@@ -36,6 +36,8 @@ public static class FactSubjects
     public const string Certificate = "certificate";
     public const string Person = "person";
     public const string Role = "role";
+    /// <summary>A sign-in provider, a service or a domain as its own file names it. Never in an owner template, so not in <see cref="All"/>.</summary>
+    public const string Identity = "identity";
     public static readonly IReadOnlyList<string> All = [System, Service, ServiceSegment, Asset, Product, Certificate, Person, Role];
 }
 
@@ -75,6 +77,14 @@ public static class FactKinds
 
     /// <summary>A VPN tunnel and its IKE settings. Whether preshared keys are used, never a key. Subject: the gateway (asset), a system or a service.</summary>
     public const string VpnTunnel = "vpnTunnel";
+
+    /// <summary>What a sign-in or domain file states about its signatures, as read by its own connector. No owner template has it, so it is not in <see cref="Attributes"/>.</summary>
+    public const string IdentitySignatures = "identitySignatures";
+    /// <summary><c>items</c> is a JSON list of <see cref="IdentityItem"/>.</summary>
+    public static readonly IReadOnlyList<string> IdentityAttributes = ["origin", "name", "items"];
+
+    /// <summary>What a connector may state: the attributes of an owner template, or those of a sign-in file.</summary>
+    public static IReadOnlyList<string>? Permitted(string kind) => kind == IdentitySignatures ? IdentityAttributes : Attributes.GetValueOrDefault(kind);
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {

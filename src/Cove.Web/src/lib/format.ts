@@ -167,6 +167,8 @@ const LABELS: Record<string, string> = {
   handshakeAuthentication: 'Handshake authentication',
   certificateSubjectKey: 'Certificate subject key',
   issuerSignature: 'Issuer signature',
+  identitySignature: 'Sign-in or domain signature',
+  identityEncryption: 'Token encryption',
   dataProtection: 'Data protection',
   protocolVersion: 'TLS version',
   endpointReport: 'Reported by the computer or server',

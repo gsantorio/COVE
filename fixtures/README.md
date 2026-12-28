@@ -54,6 +54,10 @@ Invented output of strongSwan's `swanctl --list-sas` and `--list-conns`, in the 
 
 `zeek/real/ssl.tsv` and `zeek/real/x509.tsv` were written by a real sensor, Zeek 9.0.2 (the `zeek/zeek:lts` image), on 2026-12-24. It watched one private container network on which five test handshakes were made with OpenSSL 3.5 against a throwaway server: X25519MLKEM768, X25519 and secp256r1 under TLS 1.3, and an ECDHE and an RSA key transport handshake under TLS 1.2. The addresses are that container network's, the certificate is self-signed for `zeek-test.example`, and its key was deleted with the container. Nothing else was on that network.
 
+## `identity/`
+
+SAML metadata, an OpenID configuration, its key set and the DNSSEC records of `example.test`, all made up. They hold public halves only, and every key number is a hash of a label, so no private key exists for any of them. The certificate is the first one of `certificates/bundle.crt`. `python3 fixtures/identity/generate.py` writes them, and `check.sh` compares.
+
 ## `cmdb/`
 
 `table-api-export.json` is what `tools/export/cmdb-export.sh` wrote from an invented Table API answer. It shows the shape of the output, not a real instance.

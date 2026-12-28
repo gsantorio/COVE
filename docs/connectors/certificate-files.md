@@ -26,6 +26,10 @@ An elliptic-curve key is recorded as `ECDSA`, its use in certificates. ML-DSA an
 
 The revision is a digest of these fields, so the same certificate in a later file is a duplicate. Leaving a certificate out never deletes it.
 
+## E-mail certificates (S/MIME)
+
+An S/MIME certificate is an X.509 certificate, so this import takes it like any other. It shows by its common name, because mail addresses are not read. Export it without its key: a `.pfx` or `.p12` file is refused.
+
 ## Private keys
 
 Private keys are never accepted. The whole file is searched before any certificate in it is parsed. It is refused with `prohibited_content` when it holds:

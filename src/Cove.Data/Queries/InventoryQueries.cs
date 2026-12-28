@@ -403,6 +403,11 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 var fc = Declared(c.Name, c.Primitive, c.ParameterSetIdentifier);
                 uses.Add((fc.Function, fc.Algorithm, EvidenceState.Declared, ObservationMethod.Manifest, "bom", $"{c.RootName} {c.RootVersion}", null, null, c.SupplierName, null, 1, null, null));
             }
+        // Sign-in and domain files: what a public file states, with functions of its own, so none of it counts for a connection.
+        if (serviceId is null)
+            foreach (var source in await IdentityQueries.ReadAsync(db, w.AsOf, null, ct))
+                foreach (var use in source.Judged)
+                    uses.Add((use.Class.Function, use.Class.Algorithm with { RawName = use.Class.Name }, EvidenceState.Declared, ObservationMethod.Manifest, "identity", source.Name, null, null, null, null, 1, null, null));
         // Scanner cipher inventories: what an endpoint offered when it was tested. Offered is capability, never observed use.
         if (serviceId is null)
         {

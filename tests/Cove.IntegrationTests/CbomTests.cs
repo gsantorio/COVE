@@ -861,7 +861,8 @@ public sealed class CbomTests(CoveFixture fx, Xunit.Abstractions.ITestOutputHelp
             Assert.Equal(few.Systems + 300, many.Systems);
             Assert.Equal(few.Commands, many.Commands);
             // One of them looks up the keys that certificates of bills name. It is one, however many bills there are.
-            Assert.True(many.Commands is > 5 and <= 18, $"{many.Commands} queries");
+            // Another one reads the sign-in and domain files about systems, all at once.
+            Assert.True(many.Commands is > 5 and <= 19, $"{many.Commands} queries");
             Assert.True(many.Took < TimeSpan.FromSeconds(5), $"{many.Took}");
         }
         finally
