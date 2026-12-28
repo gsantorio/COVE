@@ -94,12 +94,10 @@ public static class RootCommands
         if (args.Length > 1) return Refuse("end-sessions", "This command takes no options.");
         await using var scope = services.CreateAsyncScope();
         var (db, context, now) = Open(scope, "command:end-sessions");
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // A stamp of its own for each account, made by the database.
         var ended = await db.Accounts.ExecuteUpdateAsync(s => s.SetProperty(a => a.SessionStamp, a => Guid.NewGuid()), ct);
         db.AuditEvents.Add(Audit.Event(context, now, "session.all_ended", "account", null, null, new { accounts = ended }));
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
         Console.Out.WriteLine($"end-sessions: every session is ended ({ended} account(s)). Everyone signs in again.");
         return 0;
     }
