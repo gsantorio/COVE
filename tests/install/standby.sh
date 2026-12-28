@@ -409,6 +409,8 @@ faults() {
   invite "$B" "$A" --standby
   refuses "db open is refused while B answers as the main one" "answers as the main database" "$A" db open
   does "cove db rejoin on A" "now the standby of $B" "$A" db rejoin; becomes "both are good" 90 yes healthy_pair
+  out="$(echo yes | cove "$A" db delete-old)" || true
+  same "db delete-old with another word deletes nothing" 1 "$(in_db "$A" db sh -c "'ls -d /var/lib/postgresql/18/docker.kept-*'" | grep -c kept)"
   same "A remembers nothing of before" machines "$(in_db "$A" db ls /var/lib/postgresql/cove | grep -v machines.old)"
 
   echo "== node remove ends half-way, and runs again"
