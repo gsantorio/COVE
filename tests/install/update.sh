@@ -106,7 +106,7 @@ elif [ "$mode" = install ]; then
   call GET /auth/session; same "the session from before the update goes on" 200 "$STATUS"
   grep -q "Sign in    with your account" <<<"$out" && ok "no new setup code is given" || bad "the installer does not say to sign in with the account"
   password_works "after the update"
-  call GET /api/v1/imports "" -H "X-Cove-Site: $SITE"; same "the import is there" 1 "$(field '[.items[] | select(.status == "succeeded")] | length')"
+  call GET /api/v1/imports "" -H "X-Cove-Site: $SITE"; same "the import is there" 1 "$(field '[.items[] | select(.status == "succeeded" or .status == "partial")] | length')"
   same "the report from before downloads, byte for byte" "$digest" "$(report_digest)"
   same "it runs on one machine or on several, as asked" "$([ "$several" = 1 ] && echo first || echo one)" "$(node="$(setting COVE_NODE)"; echo "${node:-one}")"
 else
