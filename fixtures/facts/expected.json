@@ -2,7 +2,7 @@
   "note": "Expected results for the owner templates. All data is synthetic. The CSV files repeat facts.json: both forms give the same keys and digests, so import either one.",
   "sourceId": "west-facts",
   "generatedAt": "2026-12-01T18:00:00Z",
-  "total": 38,
+  "total": 41,
   "byKind": {
     "buildDependency": 2,
     "changePath": 4,
@@ -18,7 +18,8 @@
     "storageProtection": 3,
     "supplierResponse": 2,
     "trainingAttendance": 2,
-    "trainingRequirement": 3
+    "trainingRequirement": 3,
+    "vpnTunnel": 3
   },
   "gaps": {
     "missingCourses": [
@@ -62,8 +63,8 @@
   },
   "files": {
     "west/facts.json": {
-      "rows": 38,
-      "accepted": 38,
+      "rows": 41,
+      "accepted": 41,
       "rejected": 0,
       "adapter": "cove.facts"
     },
@@ -208,6 +209,16 @@
       }
     },
     "west/csv/trainingRequirement.csv": {
+      "rows": 3,
+      "accepted": 3,
+      "rejected": 0,
+      "adapter": "cove.facts",
+      "format": "csv",
+      "options": {
+        "generatedAt": "2026-12-01T18:00:00Z"
+      }
+    },
+    "west/csv/vpnTunnel.csv": {
       "rows": 3,
       "accepted": 3,
       "rejected": 0,

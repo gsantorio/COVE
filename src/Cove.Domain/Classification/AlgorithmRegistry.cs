@@ -213,6 +213,9 @@ public static partial class AlgorithmRegistry
         ("ecp192", "secp192r1"), ("ecp224", "secp224r1"), ("ecp256", "secp256r1"), ("ecp384", "secp384r1"), ("ecp521", "secp521r1"),
         ("ecp224bp", "brainpoolP224r1"), ("ecp256bp", "brainpoolP256r1"), ("ecp384bp", "brainpoolP384r1"), ("ecp512bp", "brainpoolP512r1"),
         ("curve25519", "x25519"), ("curve448", "x448"),
+        // Read on 2026-12-27: the names swanctl prints and takes, https://github.com/strongswan/strongswan (src/libstrongswan/crypto/key_exchange.c).
+        ("modp1024160", "modp1024s160"), ("modp2048224", "modp2048s224"), ("modp2048256", "modp2048s256"),
+        ("gost3410256", "GOST3410_2012_256"), ("gost3410512", "GOST3410_2012_512"), ("gost256", "GOST3410_2012_256"), ("gost512", "GOST3410_2012_512"),
         ("x25519kyber768", "X25519Kyber768Draft00"),
     ];
 

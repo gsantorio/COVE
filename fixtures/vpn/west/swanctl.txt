@@ -1,0 +1,113 @@
+# cove.swanctl/1 gateway=gw-payroll-01 taken=2026-12-01T18:00:00Z
+branch-east: #2, ESTABLISHED, IKEv2, 1111111111111111_i* 2222222222222222_r
+  local  'gw-payroll-01.example.test' @ 192.0.2.10[4500]
+  remote 'east.example.test' @ 198.51.100.20[4500]
+  AES_GCM_16-256/PRF_HMAC_SHA2_384/CURVE_25519/KE1_ML_KEM_768
+  established 812s ago, rekeying in 12880s
+  net: #2, reqid 2, INSTALLED, TUNNEL, ESP:AES_GCM_16-256
+    installed 812s ago, rekeying in 2511s, expires in 3148s
+    in  c1111111,   8400 bytes,   100 packets,     2s ago
+    out c2222222,   8400 bytes,   100 packets,     2s ago
+    local  10.1.0.0/16
+    remote 10.2.0.0/16
+bank: #3, ESTABLISHED, IKEv2, 1111111111111111_i* 2222222222222222_r
+  local  'gw-payroll-01.example.test' @ 192.0.2.10[4500]
+  remote 'bank.example.test' @ 203.0.113.40[4500]
+  AES_GCM_16-256/PRF_HMAC_SHA2_384/ECP_384/PPK
+  established 812s ago, rekeying in 12880s
+  net: #3, reqid 3, INSTALLED, TUNNEL, ESP:AES_GCM_16-256
+    installed 812s ago, rekeying in 2511s, expires in 3148s
+    in  c1111111,   8400 bytes,   100 packets,     2s ago
+    out c2222222,   8400 bytes,   100 packets,     2s ago
+    local  10.1.0.0/16
+    remote 10.3.0.0/16
+old-site: #4, ESTABLISHED, IKEv1, 1111111111111111_i* 2222222222222222_r
+  local  'gw-payroll-01.example.test' @ 192.0.2.10[4500]
+  remote 'old.example.test' @ 203.0.113.50[4500]
+  3DES_CBC/HMAC_SHA1_96/PRF_HMAC_SHA1/MODP_1024
+  established 812s ago, rekeying in 12880s
+  net: #4, reqid 4, INSTALLED, TUNNEL, ESP:3DES_CBC/HMAC_SHA1_96
+    installed 812s ago, rekeying in 2511s, expires in 3148s
+    in  c1111111,   8400 bytes,   100 packets,     2s ago
+    out c2222222,   8400 bytes,   100 packets,     2s ago
+    local  10.1.0.0/16
+    remote 10.4.0.0/16
+staff: #5, ESTABLISHED, IKEv2, 1111111111111111_i* 2222222222222222_r
+  local  'gw-payroll-01.example.test' @ 192.0.2.10[4500]
+  remote 'PLANTED-laptop-1' @ 203.0.113.101[4500] EAP: 'PLANTED-person' [10.3.0.1]
+  AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
+  established 812s ago, rekeying in 12880s
+  net: #5, reqid 5, INSTALLED, TUNNEL, ESP:AES_GCM_16-256
+    installed 812s ago, rekeying in 2511s, expires in 3148s
+    in  c1111111,   8400 bytes,   100 packets,     2s ago
+    out c2222222,   8400 bytes,   100 packets,     2s ago
+    local  10.1.0.0/16
+    remote 10.5.0.0/16
+staff: #6, ESTABLISHED, IKEv2, 1111111111111111_i* 2222222222222222_r
+  local  'gw-payroll-01.example.test' @ 192.0.2.10[4500]
+  remote 'PLANTED-laptop-2' @ 203.0.113.102[4500] EAP: 'PLANTED-person' [10.3.0.2]
+  AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
+  established 812s ago, rekeying in 12880s
+  net: #6, reqid 6, INSTALLED, TUNNEL, ESP:AES_GCM_16-256
+    installed 812s ago, rekeying in 2511s, expires in 3148s
+    in  c1111111,   8400 bytes,   100 packets,     2s ago
+    out c2222222,   8400 bytes,   100 packets,     2s ago
+    local  10.1.0.0/16
+    remote 10.6.0.0/16
+branch-east: IKEv2, no reauthentication, rekeying every 14400s
+  local:  192.0.2.10[500]
+  remote: 198.51.100.20[500]
+  local public key authentication:
+    id: gw-payroll-01.example.test
+    certs: C=ZZ, O=Example, CN=gw-payroll-01.example.test
+  remote public key authentication:
+    id: PLANTED-peer-id
+  net: TUNNEL, rekeying every 3600s
+    local:  10.1.0.0/16
+    remote: 10.2.0.0/16
+bank: IKEv2, no reauthentication, rekeying every 14400s
+  ppk: PLANTED-ppk-id, required
+  local:  192.0.2.10[500]
+  remote: 203.0.113.40[500]
+  local public key authentication:
+    id: gw-payroll-01.example.test
+    certs: C=ZZ, O=Example, CN=gw-payroll-01.example.test
+  remote public key authentication:
+    id: PLANTED-peer-id
+  net: TUNNEL, rekeying every 3600s
+    local:  10.1.0.0/16
+    remote: 10.2.0.0/16
+partner: IKEv2, no reauthentication, rekeying every 14400s
+  ppk: PLANTED-ppk-id, not required
+  local:  192.0.2.10[500]
+  remote: %any[500]
+  local pre-shared key authentication:
+    id: gw-payroll-01.example.test
+    certs: C=ZZ, O=Example, CN=gw-payroll-01.example.test
+  remote pre-shared key authentication:
+    id: PLANTED-peer-id
+  net: TUNNEL, rekeying every 3600s
+    local:  10.1.0.0/16
+    remote: 10.2.0.0/16
+staff: IKEv2, no reauthentication, rekeying every 14400s, dpd delay 30s
+  local:  192.0.2.10[500]
+  remote: %any[500]
+  local public key authentication:
+    id: gw-payroll-01.example.test
+    certs: C=ZZ, O=Example, CN=gw-payroll-01.example.test
+  remote EAP_MSCHAPV2 authentication:
+    id: PLANTED-peer-id
+  net: TUNNEL, rekeying every 3600s
+    local:  10.1.0.0/16
+    remote: 10.2.0.0/16
+old-site: IKEv1, reauthentication every 10800s
+  local:  192.0.2.10[500]
+  remote: 203.0.113.50[500]
+  local pre-shared key authentication:
+    id: gw-payroll-01.example.test
+    certs: C=ZZ, O=Example, CN=gw-payroll-01.example.test
+  remote pre-shared key authentication:
+    id: PLANTED-peer-id
+  net: TUNNEL, rekeying every 3600s
+    local:  10.1.0.0/16
+    remote: 10.2.0.0/16

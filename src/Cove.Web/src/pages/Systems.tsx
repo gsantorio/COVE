@@ -10,6 +10,7 @@ import { UrlFilters } from '../components/forms';
 import { GoalLeft, NothingToOpen, useGoalLeft } from '../components/goalLeft';
 import { SystemWork, useOpenWork, WorkBadge } from '../components/openWork';
 import { OutsideServices } from '../components/traffic';
+import { TUNNELS_ID, Tunnels, tunnelsOf, useTunnels } from '../components/tunnels';
 import { Identity, showsIdentity } from '../components/identity';
 import { Badge, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { TakesBasisList, WhatItTakes } from '../components/whatItTakes';
@@ -173,6 +174,7 @@ function System({
   open,
   serviceId,
   work,
+  tunnels,
   ...context
 }: Context & {
   row: SystemRow;
@@ -180,6 +182,8 @@ function System({
   open: boolean;
   serviceId: string | undefined;
   work: ReturnType<typeof useOpenWork>;
+  /** How many VPN tunnels end here. */
+  tunnels: number;
 }) {
   const scoped = useScopedLink();
   const discovered = row.endpoints.every(({ endpoint }) => endpoint.discovered);
@@ -222,6 +226,12 @@ function System({
           >
             Service page<span className="sr-only"> of {row.name}</span>
           </Link>
+        )}
+        {tunnels > 0 && (
+          <a href={`#${TUNNELS_ID}`} className="link inline-flex min-h-[24px] items-center max-[711px]:min-h-11">
+            {plural(tunnels, 'VPN tunnel')}{' '}
+            <span className="sr-only">of {row.name}</span>
+          </a>
         )}
       </div>
     </>
@@ -352,6 +362,7 @@ export function Systems() {
   const coverage = useQuery({ ...coverageQuery(scope), enabled: aggregates });
   const traffic = useQuery({ ...trafficGroupsQuery(scope), enabled: aggregates });
   const { services } = useSubjects();
+  const tunnels = useTunnels();
   const goal = useGoalLeft('servers');
   const work = useOpenWork();
   const loading = capability.isPending || (seesCertificates && certificates.isPending) || goal.pending;
@@ -484,6 +495,7 @@ export function Systems() {
                     owner={owners.get(row.name)}
                     serviceId={serviceOf(row)}
                     work={work}
+                    tunnels={tunnelsOf(tunnels.data?.items, row.name)}
                     seesOwners={coverage.isSuccess}
                     seesCertificates={seesCertificates}
                   />
@@ -502,6 +514,11 @@ export function Systems() {
             )}
           </section>
           <OutsideServices />
+        </div>
+      )}
+      {!loading && (
+        <div className="mt-10 empty:hidden">
+          <Tunnels />
         </div>
       )}
     </>

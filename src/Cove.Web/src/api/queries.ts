@@ -565,6 +565,12 @@ export const installedSoftwareQuery = (site: string, serviceId: string) =>
       unwrap(api.GET('/installed-software', { params: { header: siteHeader(site), query: { serviceId } }, signal })),
   });
 
+export const tunnelsQuery = (site: string) =>
+  queryOptions({
+    queryKey: ['site', site, 'tunnels'],
+    queryFn: ({ signal }) => unwrap(api.GET('/tunnels', { params: { header: siteHeader(site) }, signal })),
+  });
+
 export const buildDependenciesQuery = (site: string) =>
   queryOptions({
     queryKey: ['site', site, 'build-dependencies'],

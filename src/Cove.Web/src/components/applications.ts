@@ -95,6 +95,7 @@ const certificateFiles = (id: string, who: string, where: Step[], needs: string[
 export const TEMPLATES: [kind: string, text: string][] = [
   ['designation', 'How important a system is'],
   ['dataLifetime', 'How long data must stay secret'],
+  ['vpnTunnel', 'VPN tunnels of any vendor, and how each agrees on its key'],
   ['storageProtection', 'How stored data and backups are encrypted, and where the keys are'],
   ['signingTrust', 'What signs sign-ins, software, firmware and updates'],
   ['supplierResponse', 'What a supplier answered'],
@@ -313,6 +314,43 @@ export const APPLICATIONS: Application[] = [
           proven: 'samples',
           provenNote:
             'Tried with the logs a real Zeek 9 sensor wrote of test connections. Not tried with logs of a production sensor, of Corelight or of Security Onion.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'strongswan',
+    name: 'strongSwan VPN gateway',
+    brings: 'The key exchange of every IPsec tunnel in use, and how each is configured',
+    icon: 'Network',
+    group: 'network',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'strongswan.swanctl',
+        title: 'Send its tunnel lists',
+        text: 'Run one command on the gateway and upload what it writes.',
+        guide: {
+          who: 'The person who runs the VPN gateway.',
+          needs: [
+            'A Linux gateway with strongSwan 5.7 or newer that is managed with swanctl.',
+            'The right to run swanctl there, usually through sudo.',
+            'The gateway in the inventory under its own host name. Without that, its tunnels are listed but tied to no system.',
+          ],
+          steps: [
+            {
+              text: 'On the gateway, write both lists into one file. The first line names the gateway and the time. Do not add --raw or --pretty.',
+              linux:
+                '{ echo "# cove.swanctl/1 gateway=$(hostname) taken=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; sudo swanctl --list-sas; sudo swanctl --list-conns; } > vpn.txt',
+            },
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            'Upload a new file at any time. The newest list of a gateway counts. A tunnel that is down when the list is made is not in it.',
+          ],
+          reads:
+            'Tunnel names, gateway addresses, IKE version, key exchange, cipher, and whether a preshared key or a post-quantum preshared key is used. No key, no certificate, no user name and no address of a person’s device. A file that holds a key or a secret is refused whole. The settings list does not name the key exchange, so it shows as not known there.',
+          proven: 'samples',
         },
       },
     ],
@@ -877,10 +915,10 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
     group: 'Links between places and people',
     items: [
       {
-        name: 'VPN and IPsec, SSL VPN and SD-WAN',
-        gap: 'No connection reads VPN settings or tests VPN gateways. Attackers can record VPN traffic today and open it later, so look at these first.',
+        name: 'VPN gateways other than strongSwan, SSL VPN and SD-WAN',
+        gap: 'Their own lists cannot be read, and no connection tests VPN gateways. Attackers can record VPN traffic today and open it later, so look at these first.',
         today:
-          'COVE templates, Connections from your own tool: one record for each tunnel, with the key exchange group it uses. An unrecognized group shows as unknown.',
+          'COVE templates, Owner template vpnTunnel: one row for each tunnel, with its key exchange. An unrecognized name shows as not known. Never send the output of a debug command: it can hold session keys.',
       },
       {
         name: 'WireGuard',

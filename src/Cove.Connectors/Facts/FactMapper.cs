@@ -1,15 +1,17 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Cove.Connectors.Abstractions;
 using Cove.Connectors.CycloneDx;
 using Cove.Connectors.Parsing;
+using Cove.Domain.Classification;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
 
 namespace Cove.Connectors.Facts;
 
 /// <summary>Validates one fact and maps it. JSON facts and CSV rows both arrive here as the same JSON object.</summary>
-internal sealed class FactMapper(string sourceId, DateTimeOffset generatedAt, AdapterLimits limits)
+internal sealed partial class FactMapper(string sourceId, DateTimeOffset generatedAt, AdapterLimits limits)
 {
     // The bounds of the EvidenceFacts columns, so that a value is refused here and never cut or failed on later.
     private const int MaxId = 128, MaxSubject = 300, MaxProduct = 200, MaxRelease = 100, MaxReference = 300, MaxAttribute = 2000;
@@ -19,8 +21,12 @@ internal sealed class FactMapper(string sourceId, DateTimeOffset generatedAt, Ad
 
     private readonly Dictionary<string, string> _seen = new(StringComparer.Ordinal);
 
+    /// <summary>The key of a tunnel under any of its usual names. The two columns that say whether one is used are in the contract.</summary>
+    [GeneratedRegex("psk|ppk|pre-?[ _]?shared|shared[ _-]?key|ike[ _-]?key", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TunnelKey();
+
     public static bool NamesSecret(string name) =>
-        FactKinds.LooksSecret(name) || FactKinds.LooksSecret(name.ToLowerInvariant()) || SensitiveText.NamesSecret(name);
+        !AnyAttribute.Contains(name) && TunnelKey().IsMatch(name) || FactKinds.LooksSecret(name) || FactKinds.LooksSecret(name.ToLowerInvariant()) || SensitiveText.NamesSecret(name);
 
     public static AdapterDocumentException SecretField(string where) =>
         new(ErrorCodes.ProhibitedContent, $"{where} has a field that is named like a secret. The whole file is refused. Remove the field and its values.");
@@ -40,6 +46,8 @@ internal sealed class FactMapper(string sourceId, DateTimeOffset generatedAt, Ad
                 throw RowRejectedException.Missing(PathOf(name));
         if (kind == FactKinds.Designation && attributes.Count == 0)
             throw new RowRejectedException(ErrorCodes.MissingField, "The designation states nothing. Fill in at least one attribute.", "attributes");
+        if (kind == FactKinds.VpnTunnel && attributes.GetValueOrDefault("authentication") == IkeAuthentication.PresharedKey && attributes.GetValueOrDefault("usesPresharedKey") == "no")
+            throw RowRejectedException.Invalid("attributes.usesPresharedKey", "contradicts the authentication, which is by preshared key");
 
         var subjectType = OneOf(Text(item, row, "subjectType", 20) ?? throw RowRejectedException.Missing("subjectType"), "subjectType", rule.Subjects);
         var subjectKey = Text(item, row, "subjectKey", MaxSubject) ?? throw RowRejectedException.Missing("subjectKey");
@@ -122,7 +130,7 @@ internal sealed class FactMapper(string sourceId, DateTimeOffset generatedAt, Ad
             if (Text(element, reader, name, MaxAttribute) is not { } text) continue;
             var path = PathOf(name);
             if (FactTemplates.KeyReferences.Contains(name) && FactTemplates.LooksLikeKeyMaterial(text))
-                throw new RowRejectedException(ErrorCodes.ProhibitedContent, $"Field '{path}' looks like key material. Give a label, slot or key ID, never the key.", path);
+                throw new RowRejectedException(ErrorCodes.ProhibitedContent, $"Field '{path}' looks like key material. Give a name, label, slot or key ID, never the key.", path);
             if (FactTemplates.Vocabularies.TryGetValue(name, out var words)) OneOf(text, path, words);
             else if (FactTemplates.Dates.Contains(name)) Date(text, path);
             else if (FactTemplates.Booleans.Contains(name) && text is not ("true" or "false")) throw RowRejectedException.Invalid(path, "is not true or false");

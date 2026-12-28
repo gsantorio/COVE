@@ -2928,6 +2928,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tunnels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `detail.read` (analyst, serviceOwner, dataSteward, reviewer, auditor). VPN tunnels with a verdict for each. What a gateway has in use, what it is configured for and what a person stated are separate items and are never merged. Tunnels are in no other count. */
+        get: operations["listTunnels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/build-dependencies": {
         parameters: {
             query?: never;
@@ -6702,7 +6719,7 @@ export interface components {
             failureCode: string | null;
         };
         /** @enum {string} */
-        FactKind: "designation" | "softwareInstall" | "buildDependency" | "storageProtection" | "signingTrust" | "dataLifetime" | "changePath" | "productLifecycle" | "supplierResponse" | "segmentResponsibility" | "moduleValidation" | "pilotResult" | "trainingRequirement" | "trainingAttendance" | "roleAssignment";
+        FactKind: "designation" | "softwareInstall" | "buildDependency" | "storageProtection" | "signingTrust" | "dataLifetime" | "changePath" | "productLifecycle" | "supplierResponse" | "segmentResponsibility" | "moduleValidation" | "pilotResult" | "trainingRequirement" | "trainingAttendance" | "roleAssignment" | "vpnTunnel";
         /** @enum {string} */
         FactSubjectType: "system" | "service" | "serviceSegment" | "asset" | "product" | "certificate" | "person" | "role";
         FactKindInfo: {
@@ -6889,6 +6906,58 @@ export interface components {
              * @enum {string}
              */
             runtimeUse: "notEstablished";
+        };
+        TunnelList: {
+            items: components["schemas"]["Tunnel"][];
+            total: number;
+            /** @description Tunnels that only an older list of the same gateway names. They are not in the items. */
+            earlier: number;
+            /** @description True when more tunnels are on record than were read, so the list and both numbers are incomplete. */
+            cut: boolean;
+        };
+        Tunnel: {
+            /** Format: uuid */
+            factId: string;
+            name: string;
+            subjectType: components["schemas"]["FactSubjectType"];
+            /** @description The gateway, system or service, as the source names it. */
+            subject: string;
+            /** Format: uuid */
+            systemId: string | null;
+            systemName: string | null;
+            localGateway: string | null;
+            remoteGateway: string | null;
+            ikeVersion: string | null;
+            /** @description The choices for the first key exchange. Any one of them may be used. */
+            keyExchange: string[];
+            /** @description Exchanges made on top (RFC 9370). All of them go into the key. */
+            additionalKeyExchanges: string[];
+            /**
+             * @description A post-quantum preshared key never changes this.
+             * @enum {string}
+             */
+            keyExchangeState: "quantumSafe" | "notQuantumSafe" | "unknown";
+            keyExchangeReason: string | null;
+            /**
+             * @description Whether a post-quantum preshared key is mixed in (RFC 8784). optional: the tunnel can come up without it. Never the key.
+             * @enum {string|null}
+             */
+            postQuantumPresharedKey: "yes" | "optional" | "no" | null;
+            usesPresharedKey: boolean | null;
+            authentication: string | null;
+            /** @enum {string} */
+            authenticationState: "quantumSafe" | "notQuantumSafe" | "sharedKey" | "unknown";
+            authenticationReason: string | null;
+            encryption: string | null;
+            integrity: string | null;
+            lifetimeSeconds: number | null;
+            /** @description What is a problem today, before any quantum computer. */
+            weak: string[];
+            evidenceState: components["schemas"]["EvidenceState"];
+            /** Format: date-time */
+            observedAt: string | null;
+            source: string;
+            unresolvedReason: string | null;
         };
         BuildDependency: {
             /** Format: uuid */
@@ -13681,6 +13750,30 @@ export interface operations {
                         /** @description True when more software is on record than was read, so the list and the total are incomplete. */
                         cut?: boolean;
                     };
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    listTunnels: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TunnelList"];
                 };
             };
             403: components["responses"]["Problem"];

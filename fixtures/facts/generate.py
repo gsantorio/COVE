@@ -137,6 +137,15 @@ def facts():
     yield fact("trainingRequirement", role("Service operator"), {"course": "PQ-101", "dueWithinDays": 90})
     yield fact("roleAssignment", person("owner.west"), {"role": "Cryptography owner", "team": "Payroll Platform"}, start="2026-01-01")
     yield fact("roleAssignment", person("operator.west"), {"role": "Service operator", "team": "Payroll Platform"}, start="2026-03-01")
+    # One tunnel with an additional post-quantum exchange, one with only a post-quantum preshared key, one with a choice of two classical groups.
+    yield fact("vpnTunnel", host("gw-payroll-01"), {"tunnelName": "Branch office east", "localGateway": "192.0.2.10", "remoteGateway": "198.51.100.20",
+               "ikeVersion": 2, "keyExchange": "group19", "additionalKeyExchanges": "ML-KEM-768", "authentication": "rsa", "encryption": "AES-256-GCM",
+               "integrity": "HMAC-SHA2-384", "usesPresharedKey": "no", "postQuantumPresharedKey": "no", "lifetimeSeconds": 14400}, reference="NET-EX-011")
+    yield fact("vpnTunnel", host("gw-payroll-01"), {"tunnelName": "Bank connection", "localGateway": "192.0.2.10", "remoteGateway": "203.0.113.40",
+               "ikeVersion": 2, "keyExchange": "group20", "authentication": "ecdsa", "encryption": "AES-256-GCM", "integrity": "HMAC-SHA2-384",
+               "usesPresharedKey": "no", "postQuantumPresharedKey": "yes", "lifetimeSeconds": 28800}, reference="NET-EX-012")
+    yield fact("vpnTunnel", system("Payroll"), {"tunnelName": "Backup site", "remoteGateway": "backup.example.test", "ikeVersion": 1,
+               "keyExchange": "group14; group5", "authentication": "presharedKey", "usesPresharedKey": "yes"})
     # demo:owner.west has not taken PQ-201, which the role requires.
     yield fact("trainingAttendance", person("owner.west"), {"course": "PQ-101", "completedOn": "2026-04-22", "provider": "Example Academy"})
     yield fact("trainingAttendance", person("operator.west"), {"course": "PQ-101", "completedOn": "2026-05-06", "provider": "Example Academy"})
@@ -225,6 +234,9 @@ def malformed():
     yield refused("unknown-column.csv", "malformed_document", as_csv([*header, "comment"], [attribute(good, comment=planted(7))]), schema=False)
     yield refused("missing-column.csv", "malformed_document", as_csv(header[:-1], [good]), schema=False)
     yield refused("secret-column.csv", "prohibited_content", as_csv([*storage_header, "unlockPassword"], [attribute(storage, unlockPassword=planted(8))]), schema=False)
+    tunnel = fact("vpnTunnel", host("gw-payroll-01"), {"tunnelName": "Backup site", "keyExchange": "group14"})
+    tunnel_header = (TEMPLATES / "vpnTunnel.csv").read_text(encoding="utf-8").strip().split(",")
+    yield refused("tunnel-key-column.csv", "prohibited_content", as_csv([*tunnel_header, "psk"], [attribute(tunnel, psk=planted(9))]), schema=False)
     yield ("wrong-kind.csv", as_csv(header, [good, change(good, kind="designation"), change(good, kind="")]),
            {"accepted": 1, "rejected": [{"code": "invalid_value", "field": "kind"}, {"code": "missing_field", "field": "kind"}]})
 

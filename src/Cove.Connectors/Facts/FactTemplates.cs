@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Cove.Domain.Classification;
 using Cove.Domain.Normalized;
 using Cove.Domain.Vocabulary;
 
@@ -52,6 +53,8 @@ public static class FactTemplates
         [FactKinds.TrainingRequirement] = new([FactSubjects.Role], ["course"], ["course"], ["dueWithinDays"]),
         [FactKinds.TrainingAttendance] = new([FactSubjects.Person], ["course"], ["course"], ["completedOn"]),
         [FactKinds.RoleAssignment] = new([FactSubjects.Person], ["role"], ["role"], []),
+        [FactKinds.VpnTunnel] = new([FactSubjects.Asset, FactSubjects.System, FactSubjects.Service], ["tunnelName"], ["tunnelName"],
+            ["remoteGateway", "ikeVersion", "keyExchange", "authentication", "encryption", "postQuantumPresharedKey"]),
     };
 
     /// <summary>Attributes with a closed vocabulary. Every other text attribute is free text.</summary>
@@ -66,6 +69,10 @@ public static class FactTemplates
         ["fips199"] = ["low", "moderate", "high"],
         ["softwareType"] = ["cots", "gots", "other"],
         ["hosting"] = ["agency", "commercialCloud", "governmentCloud", "hybrid"],
+        ["ikeVersion"] = ["1", "2"],
+        ["authentication"] = IkeAuthentication.All,
+        ["usesPresharedKey"] = ["yes", "no"],
+        ["postQuantumPresharedKey"] = ["yes", "optional", "no"],
     };
 
     public static readonly IReadOnlySet<string> Dates = new HashSet<string>(StringComparer.Ordinal)
@@ -82,13 +89,19 @@ public static class FactTemplates
     public static readonly IReadOnlySet<string> WholeNumbers = new HashSet<string>(StringComparer.Ordinal)
     {
         "keyRotationDays", "protectYears", "replacementLeadDays", "leadDays", "dueWithinDays",
-        "latencyMsP50", "latencyMsP95", "baselineLatencyMsP50", "clientHelloBytes", "serverFlightBytes",
+        "latencyMsP50", "latencyMsP95", "baselineLatencyMsP50", "clientHelloBytes", "serverFlightBytes", "lifetimeSeconds",
     };
 
     public static readonly IReadOnlySet<string> Digests = new HashSet<string>(StringComparer.Ordinal) { "artifactDigest", "dependencyDigest" };
 
-    /// <summary>Attributes that name a key or a key store. They hold a label, slot or key ID, never the key.</summary>
-    public static readonly IReadOnlySet<string> KeyReferences = new HashSet<string>(StringComparer.Ordinal) { "keyReference", "hsmReference" };
+    /// <summary>
+    /// Attributes that name a key, a key store or an algorithm, and beside which a key could be pasted. They hold a label, slot, key ID or name,
+    /// never the key.
+    /// </summary>
+    public static readonly IReadOnlySet<string> KeyReferences = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "keyReference", "hsmReference", "tunnelName", "keyExchange", "additionalKeyExchanges", "encryption", "integrity",
+    };
 
     /// <summary>
     /// The state of a fact that states none. A supplier's answer is a claim and an owner's statement is a declaration.

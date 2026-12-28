@@ -39,6 +39,7 @@ A CSV file does not name its source. The registered source it was submitted to i
 | `trainingRequirement` | role | `course` |
 | `trainingAttendance` | person | `course` |
 | `roleAssignment` | person | `role` |
+| `vpnTunnel` | asset, system, service | `tunnelName`. See [vpn.md](vpn.md) |
 
 The attributes of each kind are the template's columns after `evidenceState`. In JSON every attribute value is text, also numbers and booleans.
 
@@ -46,7 +47,7 @@ The attributes of each kind are the template's columns after `evidenceState`. In
 |---|---|
 | Date `yyyy-MM-dd` | every name ending in `Date`, and `protectUntil`, `lastInventoryAt`, `testedAt`, `completedOn` |
 | `true` or `false` | `highValue`, `criticalFunction`, `backupProtected`, `anchorUpdatable`, `needsOutage`, `needsSupplier`, `needsEquipment`, `fallbackObserved`, `rolledBack` |
-| Whole number, no sign or leading zero, at most 9 digits | names ending in `Days`, `Years` or `Bytes`, and the three latency values in milliseconds |
+| Whole number, no sign or leading zero, at most 9 digits | names ending in `Days`, `Years` or `Bytes`, `lifetimeSeconds`, and the three latency values in milliseconds |
 | `sha256:` and 64 lower-case hexadecimal digits | `artifactDigest`, `dependencyDigest` |
 | `category` | `operatingSystem`, `product`, `cryptographicProvider` |
 | `party` | `customer`, `provider`. For a shared duty, write one row for each |
@@ -57,6 +58,10 @@ The attributes of each kind are the template's columns after `evidenceState`. In
 | `fips199` | `low`, `moderate`, `high` |
 | `softwareType` | `cots`, `gots`, `other` |
 | `hosting` | `agency`, `commercialCloud`, `governmentCloud`, `hybrid` |
+| `ikeVersion` | `1`, `2` |
+| `authentication` | `presharedKey`, `rsa`, `ecdsa`, `eddsa`, `mlDsa`, `slhDsa`, `publicKey`, `eap`, `other` |
+| `usesPresharedKey` | `yes`, `no` |
+| `postQuantumPresharedKey` | `yes`, `optional`, `no` |
 
 Everything else is free text, up to 2000 characters.
 
@@ -92,6 +97,7 @@ The last nine columns of `designation`, from `criticalFunction` on, fill the rep
 | `pilotResult` | `clientBuild`, `serverBuild`, `algorithm`, `testedAt` |
 | `trainingRequirement`, `trainingAttendance` | `course` |
 | `roleAssignment` | `role` |
+| `vpnTunnel` | `tunnelName` |
 
 - `validFrom` and `validTo` are not part of the key. Successive periods, a repeated course or a second responsibility of the same party therefore need their own `id`.
 - Two rows of one file with the same key and different content: the first is accepted, the later one is rejected with `ambiguous_revision`.
@@ -105,9 +111,9 @@ Missing inputs that planning needs are listed in the record's `Uncertainty`, for
 | Content | Result |
 |---|---|
 | Any field, attribute or column outside the contract | File refused, `malformed_document` |
-| Any field, attribute or column named like a secret (`password`, `token`, `privateKey`, `pin`, ...), at any depth | File refused, `prohibited_content` |
+| Any field, attribute or column named like a secret (`password`, `token`, `privateKey`, `pin`, `psk`, ...), at any depth | File refused, `prohibited_content` |
 | A value that looks like PEM, a token, a password or an encoded key | Row rejected, `prohibited_content` |
-| `keyReference` or `hsmReference` that looks like a key: 32 or more hexadecimal digits, or long base64 | Row rejected, `prohibited_content` |
+| `keyReference`, `hsmReference`, or the name or an algorithm of a tunnel, that looks like a key: 32 or more hexadecimal digits, or long base64 | Row rejected, `prohibited_content` |
 | A value in the wrong format, or an unknown kind, subject type or word | Row rejected, `invalid_value` |
 | An evidence state the kind does not permit | Row rejected, `evidence_state_not_permitted` |
 
