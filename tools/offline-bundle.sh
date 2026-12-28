@@ -65,7 +65,7 @@ for f in postgresql-18 postgresql-client-18; do
 done
 
 echo "== installer, compose files, tools, sample data"
-cp deploy/package/{install.sh,cove,compose.yaml,compose.database.yaml,compose.external.yaml,compose.builtin.yaml,compose.local.yaml,compose.production.yaml,compose.several.yaml,compose.joined.yaml,dbsetup.sh,dbshare.sh,answers.example.env} "$stage/"
+cp deploy/package/{install.sh,cove,compose.yaml,compose.database.yaml,compose.external.yaml,compose.builtin.yaml,compose.local.yaml,compose.production.yaml,compose.several.yaml,compose.pair.yaml,compose.joined.yaml,dbsetup.sh,dbshare.sh,answers.example.env} "$stage/"
 cp deploy/package/tools/compose.sh tools/backup.sh tools/restore.sh tools/sample-data.sh "$stage/tools/"
 cp tools/lib/api.sh tools/lib/backup.sh tools/lib/backup-state.sql deploy/package/tools/lib/node.sh "$stage/tools/lib/"
 chmod 755 "$stage"/{install.sh,cove,dbsetup.sh,dbshare.sh} "$stage"/tools/*.sh

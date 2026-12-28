@@ -2,9 +2,9 @@
 # file, and names the files to combine in COMPOSE_FILE: this one, plus compose.database.yaml (the package's own
 # PostgreSQL) or compose.external.yaml (yours), plus one for the way in: compose.builtin.yaml (sample data),
 # compose.local.yaml (this machine only) or compose.production.yaml (HTTPS, for everyone else). On several machines the
-# first one adds compose.several.yaml, and the others use compose.joined.yaml for the database. Change settings with
-# './install.sh --reconfigure', not by hand, unless INSTALL.md says so. No image is ever pulled: every image comes
-# from the package.
+# first one adds compose.several.yaml, and the others use compose.joined.yaml for the database; two that each hold a
+# database add compose.pair.yaml. Change settings with './install.sh --reconfigure', not by hand, unless INSTALL.md says
+# so. No image is ever pulled: every image comes from the package.
 name: cove
 
 x-app-env: &app-env

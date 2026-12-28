@@ -9,12 +9,14 @@ PATH="$DIR/bin:$PATH"
 setting() { sed -n "s/^$1=//p" .env | head -1 | sed "s/^'\(.*\)'$/\1/"; }
 MODE="$(setting COVE_MODE)"
 ADDRESS="$(setting COVE_NODE_ADDRESS)"
-NODE="$(setting COVE_NODE)"   # first (of several machines), joined, or nothing for an installation of one machine
+NODE="$(setting COVE_NODE)"   # first: holds a database that several machines use. joined: holds none. Nothing: an installation of one machine
+PEER="$(setting COVE_DB_PEER)"   # the other machine with a database, when there are two
 # shellcheck disable=SC2034 # read by tools/lib/node.sh
 APP_IMAGE="$(setting COVE_APP_IMAGE)"
 die() { echo "cove: $*" >&2; exit 1; }
 health() { local port; port="$(setting COVE_HEALTH_PORT)"; printf '127.0.0.1:%s' "${port:-$(setting COVE_HTTP_PORT)}"; }
-app() { docker compose exec -T api dotnet /app/api/Cove.Api.dll "$@"; }
+runs_cove() { [ "$(setting COVE_APP_REPLICAS)" != 0 ]; }   # not on a machine that holds a standby database and nothing else
+app() { if runs_cove; then docker compose exec -T api dotnet /app/api/Cove.Api.dll "$@"; else docker compose run --rm -T --no-deps api "$@" </dev/null; fi; }
 ready() ( exec 3<>"/dev/tcp/${1%%:*}/${1##*:}" || exit 1; printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; IFS= read -r -t 5 line <&3 || exit 1; [[ "$line" == *" 200"* ]] )
 
 answer() ( # host:port of the health port, path -> the JSON that COVE answers there
@@ -43,30 +45,47 @@ provider_says() { # reason code -> what to do, in plain words
     *) echo "COVE could not check it. Look for 'Sign-in at' in: ./cove logs api" ;;
   esac
 }
-first_only() { # what : stops on a machine that joined
-  [ "$NODE" != joined ] || die "$1 belongs on the first machine, which holds the database ($(setting COVE_DB_HOSTS)). Run it there."
+main_here() { # what : stops where the main database is not
+  [ "$NODE" != joined ] || die "$1 belongs on the machine with the main database ($(setting COVE_DB_HOSTS | sed 's/,/ or /')). Run it there."
+  [ -n "$PEER" ] || return 0
+  case "$(db_role)" in
+    main) ;;
+    standby) die "$1 belongs on the machine with the main database, and this one holds the standby. Run it on $PEER." ;;
+    closed*) die "$1 belongs on the machine with the main database, and the one here is closed. See ./cove db status" ;;
+    *) die "the database does not run here. Start it first: ./cove start" ;;
+  esac
 }
 own_database() { # what : stops when the database is the site's own, or a tool is missing
   local t
-  first_only "$1"
+  main_here "$1"
   [ "$(setting COVE_DATABASE)" != external ] || die "COVE uses your own PostgreSQL here, so $1 is done with your own tools: docs/operations/backup-restore.md, 'With your own PostgreSQL'."
   for t in jq openssl tar sha256sum; do command -v "$t" >/dev/null || die "$t is needed for $1 and was not found."; done
 }
 
 # --- Several machines (docs/operations/several-machines.md). A node is a machine that runs COVE. ---
-access() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh access; }   # applies nodes/machines
-several_only() {
-  first_only "'cove node'"
-  [ "$NODE" = first ] || die "this is an installation of one machine. To let others join, run './install.sh --reconfigure' from the package and choose 'the first of several'."
-  # shellcheck source=deploy/package/tools/lib/node.sh
-  source tools/lib/node.sh
+# shellcheck source=deploy/package/tools/lib/node.sh
+source tools/lib/node.sh
+in_db() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh "$@" </dev/null; }
+beside_db() { docker compose run --rm -T --no-deps --entrypoint /bin/bash db /run/cove/dbshare.sh "$@" </dev/null; }   # while the database is stopped
+db_sql() { docker compose exec -T db psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d postgres -c "$1" </dev/null; }
+db_role() { # main, standby, closed WHY, starting or down
+  if [ -z "$(docker compose ps -q --status running db 2>/dev/null)" ]; then echo down; else in_db role 2>/dev/null || echo starting; fi
 }
-invited() { grep -qF "$1 " nodes/machines; }   # every line starts with an address; -F: its dots are dots
+db_settles() { # seconds -> the role, once the database has made up its mind
+  local role i
+  for ((i = 0; i < $1; i++)); do role="$(db_role)"; case "$role" in down|starting) sleep 1 ;; *) break ;; esac; done
+  echo "$role"
+}
+several_only() {
+  main_here "'cove node'"
+  [ "$NODE" = first ] || die "this is an installation of one machine. To let others join, run './install.sh --reconfigure' from the package and choose 'the first of several'."
+}
+invited() { [ "$(db_sql "SELECT count(*) FROM cove_machines WHERE address = '$1'")" = 1 ]; }
 carry() { # folder, name -> the file as one line of the join file
   local content; content="$(base64 -w0 "$1/$2")" && [ -n "$content" ] || { echo "cove: $DIR/$1/$2 cannot be read or is empty." >&2; return 1; }
   echo "FILE $1 $2 $content"
 }
-join_content() { # address -> what the machine there needs, and no more: never the administrator's or the migrator's password
+join_content() { # address, standby or nothing -> what the machine there needs, and no more
   local key f
   echo "VERSION=$(setting COVE_VERSION)"
   echo "ADDRESS=$1"
@@ -76,7 +95,13 @@ join_content() { # address -> what the machine there needs, and no more: never t
   echo "COVE_DB_NAME=cove"
   echo "COVE_DB_USER=cove_service"
   carry secrets cove_db_password && carry nodes ca.crt || return 1
-  if [ "$(setting COVE_TLS)" = site ]; then carry secrets tls_certificate && carry secrets tls_key || return 1; fi
+  if [ "$2" = standby ]; then
+    # It must be able to do everything this machine does, so it gets the administrator's passwords and the authority's key.
+    echo "MAIN=$ADDRESS"
+    for key in COVE_DB_MAX_CONNECTIONS COVE_DB_STANDBY_KEEP; do echo "$key=$(setting $key)"; done
+    for f in postgres_password cove_migrator_password cove_replica_password ca_key; do carry secrets $f || return 1; done
+  fi
+  if [ "$(setting COVE_TLS)" != none ]; then carry secrets tls_certificate && carry secrets tls_key || return 1; fi
   if [ -s secrets/oidc_client_secret ]; then carry secrets oidc_client_secret || return 1; fi
   for f in trusted-ca/* connection-keys/*; do
     [ -s "$f" ] || continue
@@ -84,27 +109,48 @@ join_content() { # address -> what the machine there needs, and no more: never t
     carry "${f%%/*}" "${f##*/}" || return 1
   done
 }
+pair_with() { # address of the other machine with a database, or nothing : restarts the database here with that
+  local files project; files="$(setting COMPOSE_FILE)"; project="$(setting COMPOSE_PROJECT_NAME)"
+  files="${files/:compose.pair.yaml/}"; [ -z "$1" ] || files="${files/compose.several.yaml/compose.several.yaml:compose.pair.yaml}"
+  cp -p .env .env.previous
+  env_set "COMPOSE_FILE=$files" "COVE_DB_PEER=$1" "COVE_DB_HOSTS=$ADDRESS${1:+,$1}"
+  if ! docker compose up -d --remove-orphans >/dev/null 2>&1 || [ "$(db_settles 60)" != main ]; then
+    cp -p .env.previous .env; docker compose up -d --remove-orphans >/dev/null 2>&1 || true; return 1
+  fi
+  docker network rm "${project}_$([ -n "$1" ] && echo machines || echo pair)" >/dev/null 2>&1 || true   # the one it used before
+  PEER="$1"
+}
 node_invite() {
-  local address="" out="" code
+  local address="" out="" code standby="" others
+  local how="usage: ./cove node invite --address ADDRESS [--standby] [--out FILE]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --address) address="${2:-}"; shift 2 || die "--address needs an address." ;;
       --out) out="${2:-}"; shift 2 || die "--out needs a file." ;;
-      *) die "usage: ./cove node invite --address ADDRESS [--out FILE]" ;;
+      --standby) standby=standby; shift ;;
+      *) die "$how" ;;
     esac
   done
-  [ -n "$address" ] || die "usage: ./cove node invite --address ADDRESS [--out FILE]. ADDRESS is the new machine's own, for example 192.0.2.12."
+  [ -n "$address" ] || die "$how. ADDRESS is the new machine's own, for example 192.0.2.12."
   is_ipv4 "$address" || die "$address is not an IPv4 address of a machine, for example 192.0.2.12."
-  [ "$address" != "$(setting COVE_NODE_ADDRESS)" ] || die "$address is this machine."
+  [ "$address" != "$ADDRESS" ] || die "$address is this machine."
   [ -n "$out" ] || out="cove-join-$address.join"
   case "$out" in /*) ;; *) out="$START/$out" ;; esac
   [ ! -e "$out" ] || die "$out exists already. Remove it, or name another file with --out."
   [ -n "$(docker compose ps -q --status running db)" ] || die "the database is not running. Start COVE first: ./cove start"
+  if [ -n "$standby" ]; then
+    [ -z "$PEER" ] || [ "$PEER" = "$address" ] || die "$PEER is the standby already, and there can be one. Take it out first: ./cove node remove --address $PEER"
+    pair_compose || die "a standby needs Docker Compose 2.24.4 or later, on both machines. Nothing was changed."
+    if [ -z "$PEER" ]; then
+      echo "Preparing the database for a standby. It restarts now, and COVE stops answering for some seconds on every machine."
+      pair_with "$address" || die "the database did not start with the new settings, so the old ones are back. See ./cove logs db"
+    fi
+  fi
   code="$(join_code)" || die "the system gave no random numbers."
-  ( umask 077; set -o noclobber; join_content "$address" | join_seal "$(join_code_clean "$code")" "$(setting COVE_VERSION)" > "$out" ) \
+  ( umask 077; set -o noclobber; join_content "$address" "$standby" | join_seal "$(join_code_clean "$code")" "$(setting COVE_VERSION)" > "$out" ) \
     || { rm -f "$out"; die "could not write $out."; }
-  if ! invited "$address"; then echo "$address $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> nodes/machines; fi
-  if ! access; then
+  # This machine is on the list too: when the other one takes over, this one connects to it like any machine.
+  if ! db_sql "INSERT INTO cove_machines (address) VALUES ('$ADDRESS'), ('$address') ON CONFLICT DO NOTHING" || ! in_db access; then
     rm -f "$out"; die "the database did not take the new address. Nothing was handed out. See './cove logs db', then try again."
   fi
   cat <<TEXT
@@ -119,35 +165,189 @@ On $address, in the unpacked package of COVE $(setting COVE_VERSION):
 The file can be used until $(date -u -d '+24 hours' '+%Y-%m-%d %H:%M' 2>/dev/null || echo 'this time tomorrow') UTC. From now on the database accepts connections from $address.
 If that machine will not join after all: ./cove node remove --address $address
 TEXT
+  [ -n "$standby" ] || return 0
+  echo
+  echo "This file holds every password of the database. With its code, it opens everything COVE keeps."
+  others="$(db_sql "SELECT host(address) FROM cove_machines WHERE address NOT IN ('$ADDRESS', '$address') ORDER BY address" | paste -sd' ' -)"
+  if [ -n "$others" ]; then
+    echo "These machines joined before and know only one database: $others"
+    echo "So that they find the standby after a take-over, run on each of them:"
+    echo
+    echo "  ./cove db hosts $(setting COVE_DB_HOSTS)"
+  fi
 }
 node_list() {
-  local address since connected count
-  if ! connected="$(docker compose exec -T db psql -X -q -A -t -U postgres -d postgres -c "SELECT host(client_addr) FROM pg_stat_activity WHERE usename = 'cove_service' AND client_addr IS NOT NULL" 2>/dev/null)"; then die "the database does not answer. See './cove status'."; fi
+  local address since connected count now rows
+  connected="$(db_sql "SELECT host(client_addr) FROM pg_stat_activity WHERE usename = 'cove_service' AND client_addr IS NOT NULL" 2>/dev/null)" \
+    && rows="$(db_sql "SELECT host(address) || ' ' || to_char(invited AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM cove_machines ORDER BY invited, address" 2>/dev/null)" \
+    || die "the database does not answer. See './cove status'."
   printf '%-16s  %-21s  %s\n' ADDRESS INVITED NOW
-  printf '%-16s  %-21s  %s\n' "$(setting COVE_NODE_ADDRESS)" "-" "this machine, with the database"
+  printf '%-16s  %-21s  %s\n' "$ADDRESS" "-" "this machine, with the $([ -z "$PEER" ] || echo "main ")database"
   while read -r address since; do
-    [ -n "$address" ] || continue
+    [ -n "$address" ] && [ "$address" != "$ADDRESS" ] || continue
     count="$(grep -cxF "$address" <<< "$connected" || true)"
-    printf '%-16s  %-21s  %s\n' "$address" "$since" "$([ "$count" -gt 0 ] && echo "connected ($count connections)" || echo "not connected")"
-  done < nodes/machines
+    now="$([ "$count" -gt 0 ] && echo "connected ($count connections)" || echo "not connected")"
+    if [ "$address" = "$PEER" ]; then now="$now, standby database: $(standby_says)"; fi
+    printf '%-16s  %-21s  %s\n' "$address" "$since" "$now"
+  done <<< "$rows"
 }
 node_remove() {
   local address="${2:-}"
   [ "${1:-}" = --address ] && [ -n "$address" ] || die "usage: ./cove node remove --address ADDRESS"
-  invited "$address" || die "$address is not an invited machine. './cove node list' shows them."
-  # Written in place: the database container has this folder, and the file keeps its mode.
-  awk -v a="$address" '$1 != a' nodes/machines > nodes/machines.new && mv nodes/machines.new nodes/machines
-  chmod 644 nodes/machines
-  access || die "$address is off the list, but the database did not take the change yet. Restart it now: ./cove compose restart db"
+  is_ipv4 "$address" && [ "$address" != "$ADDRESS" ] && invited "$address" || die "$address is not an invited machine. './cove node list' shows them."
+  if [ "$address" = "$PEER" ]; then
+    echo "$address holds the other database. The one here restarts now, and COVE stops answering for some seconds on every machine."
+    pair_with "" || die "the database did not start with the new settings, so the old ones are back. See ./cove logs db"
+    in_db forget || die "the database still keeps changes for $address. Try again: ./cove node remove --address $address"
+  fi
+  db_sql "DELETE FROM cove_machines WHERE address = '$address'" || die "the database did not take the change. See './cove logs db'."
+  in_db access || die "$address is off the list, but the database did not take the change yet. Restart it now: ./cove compose restart db"
   echo "The database no longer accepts $address, and its open connections are closed."
   echo "Take that machine out of your load balancer or DNS. Then remove COVE there: $DIR/cove uninstall"
+}
+
+# --- Two databases: the main one, and the standby that receives every change from it ---
+amount() { awk -v n="$1" 'BEGIN { if (n < 10240) printf "%d bytes", n; else if (n < 10485760) printf "%d KB", n / 1024; else if (n < 10737418240) printf "%d MB", n / 1048576; else printf "%d GB", n / 1073741824 }'; }
+span() { awk -v n="$1" 'BEGIN { if (n < 120) printf "%d seconds", n; else if (n < 7200) printf "%d minutes", n / 60; else printf "%d hours", n / 3600 }'; }
+standby_says() { # how the standby is, from either machine. Fails when it does not follow.
+  local connected bytes seconds last slot
+  IFS='|' read -r connected bytes seconds last slot <<< "$(in_db report 2>/dev/null)" || true
+  case "$connected:$slot" in
+    yes:*) echo "follows, $(amount "$bytes") behind ($(span "$seconds"))"; return 0 ;;
+    no:-) echo "NOT connected. The last change it has is from $last UTC" ;;
+    no:none) echo "has not joined yet" ;;
+    no:lost|no:unreserved) echo "NOT connected, and away for too long: it needs a new copy. On $PEER: ./cove db rejoin" ;;
+    no:*) echo "NOT connected for $(span "$seconds"). This machine keeps $(amount "$bytes") of changes for it" ;;
+    *) echo "unknown, because the database does not answer" ;;
+  esac
+  return 1
+}
+closed_says() { # why
+  case "$1" in
+    taken-over) echo "The database on this machine is closed: $PEER took over, and only one may accept changes."
+      echo "What people do now is on $PEER. To make this machine the standby: ./cove db rejoin" ;;
+    unsure) echo "The database on this machine is closed. $PEER held a copy and does not answer, so it may have taken over."
+      echo "It opens by itself when $PEER answers and did not take over."
+      echo "If you know that $PEER did not take over, for example because it is broken: ./cove db open" ;;
+    *) echo "This machine has no copy of the database yet. Make one: ./cove db rejoin" ;;
+  esac
+}
+pair_only() {
+  [ "$NODE" != joined ] || main_here "'cove db'"
+  [ -n "$PEER" ] || die "there is no standby database. To add one on another machine: ./cove node invite --address ITS-ADDRESS --standby"
+}
+db_status() { # exit 0 when one database accepts changes and the other one follows it
+  local role other says failed=0
+  if [ "$NODE" = first ] && [ -z "$PEER" ]; then echo "Main database     $ADDRESS, this machine. There is no standby."; return 0; fi
+  pair_only; role="$(db_role)"
+  case "$role" in
+    main)
+      echo "Main database     $ADDRESS, this machine. It accepts changes."
+      says="$(standby_says)" || failed=1
+      echo "Standby database  $PEER $says." ;;
+    standby)
+      other="$(in_db peer)"
+      case "$other" in
+        main*) echo "Main database     $PEER. It accepts changes." ;;
+        silent) echo "Main database     $PEER does NOT answer. If it is lost: ./cove db promote"; failed=1 ;;
+        *) echo "Main database     $PEER answers, but it is not ready as the main one ($other)."; failed=1 ;;
+      esac
+      says="$(standby_says)" || failed=1
+      echo "Standby database  $ADDRESS, this machine, $says." ;;
+    closed*) closed_says "${role#closed }"; failed=1 ;;
+    *) echo "The database does NOT run on this machine ($role). Start it: ./cove start"; failed=1 ;;
+  esac
+  return $failed
+}
+db_promote() {
+  local force=0 other reply last i
+  case "${1:-}" in "") ;; --force) force=1 ;; *) die "usage: ./cove db promote [--force]" ;; esac
+  pair_only
+  case "$(db_role)" in
+    main) echo "This machine holds the main database already."; return 0 ;;
+    standby) ;;
+    *) die "there is no standby database running here. See ./cove db status" ;;
+  esac
+  still_there() {
+    other="$(in_db peer)"
+    [ "$force" = 1 ] || [ "$other" = silent ] || die "the main database on $PEER still answers ($other). Nothing was changed.
+For a planned switch, stop COVE there first (./cove stop), then run this again. If you cannot reach that machine but it
+runs, --force takes over all the same. The other database then closes itself as soon as it sees this one."
+  }
+  still_there
+  IFS='|' read -r _ _ _ last _ <<< "$(in_db report)"
+  cat <<TEXT
+This makes the database on this machine ($ADDRESS) the main one, in place of $PEER.
+  - The last change it has is from $last UTC. Changes that $PEER made after that and had not sent are lost.
+  - Every machine that knows both databases goes on with this one by itself, usually within a minute.
+  - $PEER must not go on as the main one. If it is cut off from this machine but still runs, people and machines that
+    reach it write there, and that is lost. If you are not sure that it is off, turn it off now.
+TEXT
+  printf 'Type promote to go on: '
+  IFS= read -r reply || reply=""
+  [ "$reply" = promote ] || die "nothing was changed."
+  still_there
+  in_db promote || die "the take-over did not finish. See ./cove db status and ./cove logs db"
+  echo "This machine now holds the main database. There is no standby until you add one."
+  if runs_cove; then
+    for ((i = 0; i < 60; i++)); do if ready "$(health)" 2>/dev/null; then echo "COVE answers on this machine."; break; fi; sleep 1; done
+    [ "$i" -lt 60 ] || echo "COVE does NOT answer on this machine yet. See ./cove status"
+  fi
+  cat <<TEXT
+Next:
+  - When $PEER is back, make it the standby. On $PEER: ./cove db rejoin
+  - If it does not come back: ./cove node remove --address $PEER, then invite another machine with --standby.
+  - Backups are taken on this machine from now on.
+TEXT
+}
+db_rejoin() {
+  local other
+  pair_only
+  case "$(db_settles 15)" in
+    main) die "this machine holds the main database. Run this on the machine that is to follow it." ;;
+    standby) if standby_says >/dev/null; then echo "This machine follows $PEER already."; return 0; fi ;;
+  esac
+  other="$(beside_db peer)" || other="unknown"
+  [[ "$other" == main* ]] || die "$PEER does not answer as the main database ($other), so there is nothing to follow. Nothing was changed."
+  echo "Copying the database from $PEER. This takes as long as the network needs for all of it."
+  docker compose stop db >/dev/null 2>&1
+  if ! beside_db copy replace; then docker compose up -d >/dev/null 2>&1 || true; die "the copy did not work, and the database here is as it was. Is there enough room on the disk for a second one?"; fi
+  docker compose up -d --remove-orphans >/dev/null 2>&1 || die "the copy is complete, but the database did not start. See ./cove logs db"
+  [ "$(db_settles 60)" = standby ] || die "the copy is complete, but the database did not start as a standby. See ./cove logs db"
+  echo "This machine is now the standby of $PEER."
+  if [ -n "$(in_db kept)" ]; then
+    echo "The database that was here before is kept, with any change that $PEER never received. When nobody needs it: ./cove db delete-old"
+  fi
+}
+db_open() {
+  local reply
+  pair_only
+  [ "$(db_role)" = "closed unsure" ] || die "the database is not waiting for this. See ./cove db status"
+  closed_says unsure
+  echo "If $PEER did take over, opening this one makes two main databases, and what people do in one of them is lost."
+  printf 'Type open to go on: '
+  IFS= read -r reply || reply=""
+  [ "$reply" = open ] || die "nothing was changed."
+  in_db open
+  sleep 6; [ "$(db_settles 60)" = main ] || die "the database did not open. See ./cove db status"
+  echo "The database on this machine is open again. If $PEER is gone for good: ./cove node remove --address $PEER"
+}
+db_hosts() {
+  local one host list=()
+  [ "$NODE" = joined ] || die "this is for a machine without a database. This one has its own$([ -z "$PEER" ] || echo ", and knows the other one")."
+  one="usage: ./cove db hosts ADDRESS[,ADDRESS], as './cove node invite --standby' printed it"
+  [ -n "${1:-}" ] || die "$one"
+  IFS=, read -r -a list <<< "$1"; [ ${#list[@]} -le 2 ] || die "$one"
+  for host in "${list[@]}"; do is_ipv4 "$host" || die "$host is not an IPv4 address of a machine. $one"; done
+  env_set "COVE_DB_HOSTS=$1" "COVE_DB_PARAMETERS='$(db_parameters "$1")'"
+  docker compose up -d --remove-orphans
 }
 
 own_accounts() { [ "$MODE" != sample ] || die "this installation holds the sample data and uses its built-in accounts."; }
 
 usage() {
   cat <<USAGE
-COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) echo ", the first of several machines" ;; joined) echo ", joined: the database is on $(setting COVE_DB_HOSTS)" ;; esac))
+COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) [ -n "$PEER" ] && echo ", one of two machines with a database" || echo ", with the database of several machines" ;; joined) echo ", joined: the database is on $(setting COVE_DB_HOSTS | sed 's/,/ or /')" ;; esac))
 
   ./cove status              what is running, and whether COVE answers
   ./cove start | stop | restart
@@ -160,9 +360,13 @@ COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) echo ", t
   ./cove sample-data         load the made-up sample again (sample mode only)
   ./cove backup --out DIR --key KEY.pem    database and files with one cutoff (docs/operations/backup-restore.md)
   ./cove restore --in DIR --public-key KEY.pub    put a backup in place of what is here now
-  ./cove node invite --address A [--out FILE]   let another machine join: a join file and its code
+  ./cove node invite --address A [--standby] [--out FILE]   let another machine join, or hold the standby database too
   ./cove node list           the machines that may use this database, and which are connected now
   ./cove node remove --address A                take a machine out again
+  ./cove db status           which machine holds the main database, and how far the standby is behind
+  ./cove db promote [--force]   on the standby: make it the main database, when the other machine is lost
+  ./cove db rejoin           on the old main machine: make it the standby of the new one
+  ./cove db hosts A,B        on a machine without a database: where to look for it
   ./cove support             collect versions, states and recent logs into one file to send with a question
   ./cove uninstall [--delete-data]
   ./cove compose ...         any other docker compose command for this installation
@@ -170,7 +374,7 @@ COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) echo ", t
 To update COVE or change its settings, run install.sh from a package (add --reconfigure to change settings).
 USAGE
   [ "$NODE" != joined ] || echo "
-This machine joined. backup, restore, setup-code and node belong on the first machine."
+This machine joined. backup, restore, setup-code and node belong on the machine with the main database."
 }
 
 case "${1:-}" in
@@ -178,10 +382,14 @@ case "${1:-}" in
   status)
     docker compose ps -a
     echo
+    if [ -n "$PEER" ]; then
+      db=0; db_status || db=1; echo
+      runs_cove || exit "$db"
+    fi
     if ready "$(health)" 2>/dev/null; then echo "COVE answers (version $(setting COVE_VERSION))."; else echo "COVE does NOT answer on $(health). Try './cove logs api'."; exit 1; fi
     certificate "$(health)" 2>/dev/null || echo "Certificate: COVE did not say which one it uses."
     answers="$(sign_in "$(health)" 2>/dev/null)" || answers="-	unknown"
-    failed=0
+    failed="${db:-0}"
     while IFS=$'\t' read -r code answer; do
       [ -n "$code" ] || continue
       who="provider '$code'"; [ "$code" != settings ] || who="the provider from the settings file"
@@ -189,7 +397,9 @@ case "${1:-}" in
       else echo "Sign-in through $who does NOT work: $(provider_says "$answer")."; failed=1; fi
     done <<<"$answers"
     exit "$failed" ;;
-  start) docker compose up -d --remove-orphans ;;
+  start)
+    docker compose up -d --remove-orphans
+    if [ -n "$PEER" ]; then role="$(db_settles 30)"; case "$role" in closed*) echo; closed_says "${role#closed }"; esac; fi ;;
   stop) docker compose stop ;;
   restart) docker compose restart api worker ;;
   logs) shift; docker compose logs --tail 200 "$@" ;;
@@ -197,7 +407,7 @@ case "${1:-}" in
   grant)
     own_accounts; shift; app grant "$@" ;;
   setup-code | reset-root | tls-reset)
-    [ "$1" != setup-code ] || first_only "the setup code"
+    [ "$1" != setup-code ] || main_here "the setup code"
     own_accounts; app "$@" ;;
   requeue)
     shift; app requeue "$@" ;;
@@ -205,10 +415,16 @@ case "${1:-}" in
     [ "$MODE" = sample ] || die "sample data is loaded only into an installation made for it, never next to real records."
     COVE_URL="http://$(health)" tools/sample-data.sh ;;
   backup)
-    own_database "a backup"; shift; tools/backup.sh "$@" ;;
+    own_database "a backup"; shift
+    if runs_cove; then tools/backup.sh "$@"
+    else # it asks the API's container for the settings and the image, so there is one while it runs, never started
+      docker compose create --scale api=1 api >/dev/null 2>&1; done=0; tools/backup.sh "$@" || done=$?
+      docker compose rm -f api >/dev/null 2>&1 || true; exit "$done"
+    fi ;;
   restore)
     own_database "a restore"; shift
-    [ ! -s nodes/machines ] || echo "Stop COVE on the other machines first (./cove stop), and start it there when the restore is done (./cove start)."
+    runs_cove || die "this machine holds the database and does not run COVE, and a restore needs both. Run './install.sh --reconfigure' from the package with THIS_MACHINE=both in an answers file, then restore."
+    [ "$NODE" != first ] || [ "$(db_sql "SELECT count(*) FROM cove_machines" 2>/dev/null)" = 0 ] || echo "Stop COVE on the other machines first (./cove stop), and start it there when the restore is done (./cove start)."
     tools/restore.sh "$@" ;;
   node)
     several_only
@@ -217,6 +433,14 @@ case "${1:-}" in
       list) node_list ;;
       remove) shift 2; node_remove "$@" ;;
       *) die "usage: ./cove node invite --address A [--out FILE] | list | remove --address A" ;;
+    esac ;;
+  db)
+    case "${2:-}" in
+      status) db_status ;;
+      promote | rejoin | open | hosts) "db_$2" "${@:3}" ;;
+      delete-old) pair_only; in_db drop-kept; echo "The database that was kept aside is deleted." ;;
+      role) db_settles "${3:-1}" ;;   # for install.sh: one word
+      *) die "usage: ./cove db status | promote [--force] | rejoin | open | delete-old | hosts A,B" ;;
     esac ;;
   answers) ready "$(health)" 2>/dev/null ;;   # for scripts: exit 0 when COVE answers
   support)
@@ -240,11 +464,19 @@ case "${1:-}" in
       [ -z "${2:-}" ] || die "a machine that joined holds no records, so there is no data to delete here. './cove uninstall' removes this machine and nothing else."
       docker compose down -v --remove-orphans
       cd /; rm -rf "$DIR"
-      echo "COVE is gone from this machine, with its copy of the settings and passwords. All records are on the first machine, untouched."
-      echo "Take this machine out of your load balancer or DNS, and on the first machine run: ./cove node remove --address $ADDRESS"
+      echo "COVE is gone from this machine, with its copy of the settings and passwords. All records are where the database is, untouched."
+      echo "Take this machine out of your load balancer or DNS, and where the main database is, run: ./cove node remove --address $ADDRESS"
       exit 0
     fi
-    if [ "${2:-}" = --delete-data ] && [ -s nodes/machines ]; then echo "Other machines use this database. They stop working too: ./cove node list"; fi
+    if [ -n "$PEER" ] && [ "$(db_role)" = standby ]; then
+      printf 'This removes COVE and the standby database from this machine. All records stay on %s. Type remove to go on: ' "$PEER"
+      IFS= read -r reply; [ "$reply" = remove ] || die "nothing was changed."
+      docker compose down -v --remove-orphans
+      cd /; rm -rf "$DIR"
+      echo "COVE is gone from this machine. Take it out of your load balancer or DNS, and on $PEER run: ./cove node remove --address $ADDRESS"
+      exit 0
+    fi
+    if [ "${2:-}" = --delete-data ] && [ "$NODE" = first ]; then echo "Other machines use this database. They stop working too: ./cove node list"; fi
     if [ "${2:-}" = --delete-data ]; then
       printf 'This deletes every record, report and setting of this installation. Type delete to go on: '
       IFS= read -r reply; [ "$reply" = delete ] || die "nothing was changed."

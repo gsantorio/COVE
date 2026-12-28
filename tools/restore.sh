@@ -157,7 +157,8 @@ if [ "$MOVE" = 1 ]; then
     api files-to-database "${accept[@]}" || bk_die "the files could not be moved into the database."
 fi
 echo "== starting COVE"
-# The database update runs first, for a backup of an older version.
+# The database update runs first, for a backup of an older version. With a standby on another machine it does not start by itself.
+if [ -n "$(sed -n 's/^COVE_DB_PEER=//p' .env)" ]; then tools/compose.sh run --rm -T migrate >"$W/migrate.log" 2>&1 || { tail -5 "$W/migrate.log" >&2; bk_die "the database update failed."; }; fi
 if [ "$WORKER" = 1 ]; then tools/compose.sh up -d --remove-orphans >/dev/null 2>&1; else tools/compose.sh up -d api >/dev/null 2>&1; fi || bk_die "COVE did not start. See './cove status' and './cove logs migrate'."
 for i in $(seq 1 120); do
   ./cove answers && break
