@@ -157,32 +157,64 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
     public async Task<InstalledCertificatesDto> InstalledAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var facts = await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.InstalledCertificate)
-            .OrderBy(f => f.ObservedAt).ThenBy(f => f.Id).Select(f => new { f.SubjectKey, f.AttributesJson, f.SourceInstanceId }).ToListAsync(ct);
-        if (facts.Count == 0) return new(0, []);
-        // shortcut: every certificate with a serial number is read to find the few that are installed; a column for the SHA-1 fingerprint would replace this.
-        var listed = (await db.Certificates.AsNoTracking().Where(c => c.SerialNumber != null && c.NotAfter != null).Select(c => new { c.Id, c.SerialNumber, c.NotAfter, c.IssuerCommonName }).ToListAsync(ct))
+        // There is a fact for each certificate on each machine, so they are counted in the database. Every tool writes the end in UTC in one form, which sorts as text.
+        // shortcut: each view goes through all of these facts, about two seconds for 500,000; a table with one row per certificate would replace this.
+        var ending = await db.Database.SqlQuery<InstalledEnd>($"""
+            SELECT f."SubjectKey" AS "Sha1", count(*) OVER ()::int AS "Total"
+            FROM "EvidenceFacts" AS f
+            WHERE f."SiteId" = {db.CurrentSiteId} AND f."FactKind" = {FactKinds.InstalledCertificate} AND f."RetiredAt" IS NULL
+            GROUP BY f."SubjectKey"
+            ORDER BY max((f."AttributesJson"::json ->> 'notAfter') COLLATE "C") NULLS LAST, f."SubjectKey" LIMIT 500
+            """).ToListAsync(ct);
+        if (ending.Count == 0) return new(0, []);
+        var prints = ending.Select(e => e.Sha1).ToArray();
+        // Two tools can name one machine, each in its own letter case.
+        var on = (await db.Database.SqlQuery<InstalledOn>($"""
+            SELECT m."Sha1", count(*)::int AS "Machines", (array_agg(m."Name" ORDER BY m."Key"))[1:50] AS "Names"
+            FROM (SELECT f."Sha1", lower(f."Machine") AS "Key", min(f."Machine") AS "Name"
+                FROM (SELECT f."SubjectKey" COLLATE "C" AS "Sha1", (f."AttributesJson"::json ->> 'machine') COLLATE "C" AS "Machine"
+                    FROM "EvidenceFacts" AS f
+                    WHERE f."SiteId" = {db.CurrentSiteId} AND f."FactKind" = {FactKinds.InstalledCertificate} AND f."RetiredAt" IS NULL AND f."SubjectKey" = ANY ({prints}) OFFSET 0) AS f
+                GROUP BY 1, 2) AS m
+            GROUP BY m."Sha1"
+            """).ToListAsync(ct)).ToDictionary(o => o.Sha1, StringComparer.Ordinal);
+        // What each connection said last of each of them.
+        var facts = await db.Database.SqlQuery<InstalledStatement>($"""
+            SELECT f."SubjectKey", f."AttributesJson", f."SourceInstanceId"
+            FROM "EvidenceFacts" AS f
+            JOIN (SELECT DISTINCT ON (n."SubjectKey" COLLATE "C", n."SourceInstanceId") n."Id"
+                FROM "EvidenceFacts" AS n
+                WHERE n."SiteId" = {db.CurrentSiteId} AND n."FactKind" = {FactKinds.InstalledCertificate} AND n."RetiredAt" IS NULL AND n."SubjectKey" = ANY ({prints})
+                ORDER BY n."SubjectKey" COLLATE "C", n."SourceInstanceId", n."ObservedAt" DESC NULLS LAST, n."Id" DESC) AS n ON n."Id" = f."Id"
+            ORDER BY f."ObservedAt" NULLS FIRST, f."Id"
+            """).ToListAsync(ct);
+        var said = facts.Select(f => (f.SubjectKey, f.SourceInstanceId, Attributes: JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json)!)).ToList();
+        // A certificate ends at a whole second, so only those that end when one of these does are read.
+        var ends = said.Select(f => Time(f.Attributes.GetValueOrDefault("notAfter"))).OfType<DateTimeOffset>().Distinct().ToList();
+        var listed = (await db.Certificates.AsNoTracking().Where(c => c.SerialNumber != null && c.NotAfter != null && ends.Contains(c.NotAfter.Value)).Select(c => new { c.Id, c.SerialNumber, c.NotAfter, c.IssuerCommonName }).ToListAsync(ct))
             .ToLookup(c => (Serial(c.SerialNumber!), c.NotAfter!.Value.ToUnixTimeSeconds()));
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
-        var found = facts.GroupBy(f => f.SubjectKey, StringComparer.Ordinal).Select(g =>
+        return new(ending[0].Total, [.. said.GroupBy(f => f.SubjectKey, StringComparer.Ordinal).Select(g =>
         {
-            var rows = g.Select(f => JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json)!).ToList();
             // One tool may state what another leaves out. The newest statement counts.
-            string? Said(string name) => rows.Select(r => r.GetValueOrDefault(name)).LastOrDefault(v => v is not null);
-            DateTimeOffset? Day(string name) => DateTimeOffset.TryParse(Said(name), System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : null;
+            string? Said(string name) => g.Select(f => f.Attributes.GetValueOrDefault(name)).LastOrDefault(v => v is not null);
+            DateTimeOffset? Day(string name) => Time(Said(name));
             var (serial, issuer, notAfter) = (Said("serialNumber"), Said("issuerCommonName"), Day("notAfter"));
             var same = serial is null || notAfter is null ? [] : listed[(Serial(serial), notAfter.Value.ToUnixTimeSeconds())]
                 .Where(c => issuer is null || c.IssuerCommonName is null || string.Equals(issuer, c.IssuerCommonName, StringComparison.OrdinalIgnoreCase)).ToList();
             var (algorithm, size, signature) = (Said("keyAlgorithm"), Said("keySize"), Said("signatureAlgorithm"));
             var key = AlgorithmRegistry.ClassifySignature(algorithm, int.TryParse(size, out var bits) ? bits : null);
-            var machines = rows.Select(r => r["machine"]).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             return new InstalledCertificateDto(same.Count == 1 ? same[0].Id : null, g.Key, Said("subjectCommonName"), issuer, serial, Day("notBefore"), notAfter,
                 notAfter is { } end ? (int)Math.Floor((end - now).TotalDays) : null, algorithm is null ? null : key.Family ?? algorithm, size, key.Classification, signature,
-                AlgorithmRegistry.ClassifySignature(signature).Classification, EvidenceState.Installed, machines.Count, [.. machines.Take(50)],
+                AlgorithmRegistry.ClassifySignature(signature).Classification, EvidenceState.Installed, on[g.Key].Machines, on[g.Key].Names,
                 [.. g.Select(f => sources.GetValueOrDefault(f.SourceInstanceId)).OfType<string>().Distinct().Order(StringComparer.OrdinalIgnoreCase)]);
-        }).OrderBy(c => c.NotAfter == null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha1, StringComparer.Ordinal).ToList();
-        return new(found.Count, [.. found.Take(500)]);
+        }).OrderBy(c => c.NotAfter == null).ThenBy(c => c.NotAfter).ThenBy(c => c.Sha1, StringComparer.Ordinal)]);
+        static DateTimeOffset? Time(string? text) => DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var at) ? at.ToUniversalTime() : null;
     }
+
+    private sealed record InstalledEnd(string Sha1, int Total);
+    private sealed record InstalledOn(string Sha1, int Machines, string[] Names);
+    private sealed record InstalledStatement(string SubjectKey, string AttributesJson, Guid SourceInstanceId);
 
     /// <summary>A serial number as digits alone: sources differ in colons, letter case and zeros in front.</summary>
     private static string Serial(string text) => string.Concat(text.Where(char.IsAsciiHexDigit)).ToLowerInvariant().TrimStart('0');
