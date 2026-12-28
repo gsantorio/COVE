@@ -211,6 +211,7 @@ export function Applications() {
       {available.length > 0 && (
         <section aria-labelledby="not-connected" className="section">
           <h2 id="not-connected">{mayConnect ? 'Add a connection' : 'Not connected'}</h2>
+          {!mayConnect && <p className="mb-3 text-muted">A platform administrator adds connections.</p>}
           {(Object.keys(GROUPS) as Group[]).map((group) => {
             const items = available.filter((row) => row.app.group === group);
             return (
@@ -476,7 +477,7 @@ function Connect({ app }: { app: Application }) {
       <details>
         <summary>{chosen.guide.limits ?? 'How to connect, and what it reads'}</summary>
         <div className="mt-2">
-          <HowTo title={`${app.name}: ${chosen.title}`} guide={chosen.guide} />
+          <HowTo title={`${app.name}: ${chosen.title}`} guide={chosen.guide} said={new Set(ways.map(({ guide }) => guide.proven)).size === 1} />
         </div>
       </details>
     </div>

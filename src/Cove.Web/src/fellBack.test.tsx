@@ -54,6 +54,13 @@ describe('what fell back', () => {
     expect(section).not.toHaveTextContent(/batch-pay|java\.exe|hr-portal/);
   });
 
+  it('leads from a server to what its system needs, and says nothing where the system is not known', async () => {
+    withAnswer(`${PAYROLL_PATH}?${DAY}`, { servers: 2, serverList: [server(), server({ endpointId: 'e2', hostname: 'lost.example.test', systemName: null })] });
+    const section = await screen.findByRole('region', { name: TITLE });
+    const links = within(section).getAllByRole('link', { name: /^See what .* needs$/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([expect.stringMatching(/^\/systems\?.*system=Orders/)]);
+  });
+
   it('keeps a weaker method, a server without a usable test and mixed clients apart from classical', async () => {
     withAnswer(`${PAYROLL_PATH}?${DAY}`, {
       servers: 1,

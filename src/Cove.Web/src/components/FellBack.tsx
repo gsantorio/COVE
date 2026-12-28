@@ -132,7 +132,8 @@ function days(before: string, since: string): [string, string] {
 }
 
 function ServerItem({ server }: { server: Server }) {
-  const { hostname, port, now, lastQuantumSafeAt, since, offered, offers, lastTestedAt } = server;
+  const scoped = useScopedLink();
+  const { hostname, port, systemName, now, lastQuantumSafeAt, since, offered, offers, lastTestedAt } = server;
   const [before, after] = days(lastQuantumSafeAt, since ?? lastQuantumSafeAt);
   return (
     <li className="py-2">
@@ -149,6 +150,12 @@ function ServerItem({ server }: { server: Server }) {
           Offered {offered.join(', ')}
           {offers.length > 0 && `, now ${offers.join(', ')}`}. Last tested {formatDayOf(lastTestedAt)}.
         </p>
+      )}
+      {systemName && (
+        // The row of the system says what each address takes, or who can test it.
+        <Link className="link text-sm" to={scoped('/systems', { system: systemName })}>
+          See what {systemName} needs
+        </Link>
       )}
     </li>
   );

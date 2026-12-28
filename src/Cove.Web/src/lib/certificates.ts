@@ -33,6 +33,9 @@ export function renewsItself(certificate: Certificate | undefined): number | und
 export const inUse = (certificates: readonly Certificate[]) =>
   certificates.filter((certificate) => !certificate.replaced);
 
+/** Links to the row of one certificate, with what to renew there open. */
+export const certificateHash = (id: string) => `#certificate-${id}`;
+
 /**
  * Time left, in the order a person worries about it, then the ones nobody has to renew. Time that is fine is gray,
  * never teal: teal means quantum-safe, and a certificate with years left is usually not. The urgent stretch ends where

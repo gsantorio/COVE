@@ -3,9 +3,9 @@
 import library from '../../Cove.Data/Planning/obligation-library.json' with { type: 'json' };
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
+import { longDate } from './policy.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { inDays, NOW, PAYROLL, spoken, TIMEKEEPING, TODAY, uuid, type MockSite } from './data.ts';
-import { FINDINGS } from './code.ts';
 import { storedProtection } from './stored.ts';
 import { assetId, INSTALLED, openServers, SECRET_UNTIL, SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
 import { takesFor } from './takes.ts';
@@ -400,7 +400,6 @@ function agility(serviceId: string, west: boolean): S['ServiceAgility'] {
   const uses = (west && USES[serviceId]) || {};
   const installedAs = ({ product, release }: S['EvidenceFact']) => uses[`${product} ${release}`]?.linkedBy === 'installed';
   const stated = ({ evidenceState, reference }: S['EvidenceFact']) => ({ evidenceState, reference });
-  const inPrograms = FINDINGS.filter(({ classification, path }) => classification === 'classical' && !/(\.conf|_config)$/.test(path));
   const found: S['AgilityFact'][] = [
     ...ofKind('changePath').filter(installedAs).map((fact): S['AgilityFact'] => {
       const [verdict, how] = HOW[fact.attributes.pathKind ?? ''] ?? ['notKnown', 'has a change path nobody can read'];
@@ -412,7 +411,7 @@ function agility(serviceId: string, west: boolean): S['ServiceAgility'] {
       .map((fact): S['AgilityFact'] => {
         const { purpose } = fact.attributes;
         const firmware = purpose === 'firmware';
-        const text = `${fact.product} ${fact.release} trusts a ${purpose} signing key that cannot be updated${firmware ? '' : ' in place'}.`;
+        const text = `${fact.product} ${fact.release} trusts ${purpose === 'identity' || purpose === 'update' ? 'an' : 'a'} ${purpose} signing key that cannot be updated${firmware ? '' : ' in place'}.`;
         return { verdict: firmware ? 'equipment' : 'release', kind: 'signingTrust', text, ...stated(fact) };
       }),
     ...(west && serviceId === PAYROLL.id
@@ -420,7 +419,7 @@ function agility(serviceId: string, west: boolean): S['ServiceAgility'] {
           {
             verdict: 'release' as const,
             kind: 'codeReview' as const,
-            text: `Code review Payroll: the code itself names public-key algorithms that are not quantum-safe in ${inPrograms.length} places.`,
+            text: 'Code review Payroll: the code itself names public-key algorithms that are not quantum-safe.',
             ...{ evidenceState: null, reference: null },
           },
         ]
@@ -539,7 +538,7 @@ function waiting(west: boolean, more: boolean): S['SuppliersWaiting'] {
             noticeDays: notices.length > 0 ? Math.max(...notices) : null,
             reference: said.reference,
             evidenceState: said.evidenceState,
-            services: holds.map(({ serviceId, serviceName }) => ({ id: serviceId, name: serviceName })),
+            services: holds.map(({ serviceId, serviceName, linkedBy }) => ({ id: serviceId, name: serviceName, linkedBy })),
             bomId: algorithms && uuid(1301),
             notQuantumSafe: algorithms,
           },
@@ -793,7 +792,7 @@ function createState(site: MockSite) {
       {
         id: uuid(4101),
         key: 'gateway-12',
-        title: 'Gateway appliance release 12',
+        title: 'New gateway appliances, release 12',
         product: 'Example Gateway Appliance',
         targetRelease: '12.0',
         warnings: [
@@ -824,7 +823,7 @@ function createState(site: MockSite) {
     ]),
     lines: only([
       line(4201, 'client-work', { description: 'Client rollout work', hours: 120, rate: 85, amount: 10_200, serviceId: PAYROLL.id, serviceName: 'Payroll', milestoneKey: 'client-rollout', basis: 'Estimate of the platform team' }),
-      line(4202, 'gateway-license', { description: 'Gateway release 12 license', category: 'purchase', amount: 48_000, upgradeKey: 'gateway-12', basis: 'Fictional quote FQ-12' }),
+      line(4202, 'gateway-license', { description: 'New gateway appliances with release 12', category: 'purchase', amount: 48_000, upgradeKey: 'gateway-12', basis: 'Fictional quote FQ-12' }),
       line(4203, 'gateway-work', { description: 'Gateway installation', period: '2027-03', hours: 40, rate: 95, amount: 3800, upgradeKey: 'gateway-12' }),
       line(4204, 'old-estimate', { description: 'Superseded estimate', period: '2027-03', category: 'purchase', amount: 9000, serviceId: PAYROLL.id, serviceName: 'Payroll', withdrawn: true }),
     ]),
@@ -1000,7 +999,7 @@ const JUDGED: Record<string, Pick<S['Tunnel'], 'keyExchangeState' | 'authenticat
     keyExchangeState: 'notQuantumSafe',
     authenticationState: 'sharedKey',
     weak: [
-      'This Diffie-Hellman group is smaller than 2048 bits. NIST does not allow it (SP 800-131A).',
+      'group5 is smaller than 2048 bits. NIST does not allow it (SP 800-131A).',
       'IKE version 1 is out of date (RFC 9395).',
     ],
   },
@@ -1338,7 +1337,7 @@ export function createG3(more = false) {
             `${entry.when ? `${entry.when}. ` : ''}${entry.summary}`,
             `Applies to: ${entry.appliesTo}.`,
             `Shown by: ${entry.proof.map(({ text }) => text).join('; ')}.`,
-            `Source, read ${entry.readOn}: ${entry.sources.map(({ url }) => url).join(' ')}`,
+            `Source, read ${longDate(entry.readOn)}: ${entry.sources.map(({ url }) => url).join(' ')}`,
           ].join('\n'),
           status: 'draft',
           authority: entry.issuer,

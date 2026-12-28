@@ -28,6 +28,7 @@ import {
   adviceOn,
   BY_CHAIN,
   BY_ISSUER,
+  certificateHash,
   certificateTally,
   declaredOnly,
   distrustText,
@@ -213,7 +214,7 @@ function WhenTheyEnd({ certificates, cut }: { certificates: readonly Schemas['Ce
         <CertificateYears
           certificates={certificates}
           cut={cut}
-          to={({ id }) => scoped('/certificates') + rowHash(id)}
+          to={({ id }) => scoped('/certificates') + certificateHash(id)}
           threat={threat}
           note={
             <span className="text-muted">
@@ -260,7 +261,7 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
               <span className="min-w-0">
                 <span className="font-semibold">
                   {held.has(authority.id) ? (
-                    <Link to={scoped('/certificates') + rowHash(authority.id)}>
+                    <Link to={scoped('/certificates') + certificateHash(authority.id)}>
                       <Address text={name} />
                     </Link>
                   ) : (
@@ -275,7 +276,7 @@ function Outliving({ authorities, held }: { authorities: Schemas['OutlivingAutho
                   {authority.issuer?.kind === 'public' && ` · ${issuerText(authority)}`}
                 </span>
               </span>
-              <span>Ends {formatDayOf(authority.notAfter)}</span>
+              <span>Expires {formatDayOf(authority.notAfter)}</span>
             </li>
           );
         })}
@@ -320,7 +321,7 @@ function OnMachines({ certificates, total }: { certificates: readonly Schemas['I
                 {installedKey(certificate)}
               </span>
             </span>
-            <span>{certificate.notAfter ? `Ends ${formatDayOf(certificate.notAfter)}` : 'End not known'}</span>
+            <span>{certificate.notAfter ? `Expires ${formatDayOf(certificate.notAfter)}` : 'Expiry not known'}</span>
           </li>
         ))}
       </ul>
@@ -393,7 +394,7 @@ function NextStep({
 }: {
   certificate: Schemas['Certificate'];
   name: string;
-  /** It is the only one listed, as when Home leads to it. */
+  /** It is the only one listed, or the one a link leads to. */
   open: boolean;
   programs: Schemas['RootPrograms'] | undefined;
 }) {
@@ -424,9 +425,6 @@ function NextStep({
     </details>
   );
 }
-
-const rowId = (id: string) => `certificate-${id}`;
-const rowHash = (id: string) => `#${rowId(id)}`;
 
 const QUANTUM = {
   safe: 'Quantum-safe',
@@ -566,10 +564,12 @@ export function Certificates() {
           </Card>
           <section aria-labelledby="list" className="section">
             <h2 id="list">
-              {[left?.name, issued?.name, chained?.name].filter(Boolean).join(' · ') || 'All certificates'}
-              {(chosen ?? (search || limits)) &&
-                !ofGoal.isError &&
-                ` · ${formatCount(rows.length)} of ${plural(tally.total, 'certificate')}`}
+              {[
+                left?.name ?? issued?.name ?? chained?.name,
+                (chosen ?? (search || limits)) && !ofGoal.isError && `${formatCount(rows.length)} of ${plural(tally.total, 'certificate')}`,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'All certificates'}
               {chosen && (
                 <Link to={scoped('/certificates', { contains: search })} className="ml-3 text-sm font-normal">
                   Show all
@@ -630,10 +630,10 @@ export function Certificates() {
                       return (
                         <tr
                           key={certificate.id}
-                          id={rowId(certificate.id)}
+                          id={certificateHash(certificate.id).slice(1)}
                           tabIndex={-1}
                           {...ROLES.row}
-                          className={`scroll-my-24 -outline-offset-3 ${BLOCK.row} ${hash === rowHash(certificate.id) ? 'bg-selected @max-4xl:px-2' : ''}`}
+                          className={`scroll-my-24 -outline-offset-3 ${BLOCK.row} ${hash === certificateHash(certificate.id) ? 'bg-selected @max-4xl:px-2' : ''}`}
                         >
                           <td {...ROLES.cell} className={`font-semibold ${BLOCK.cell} @max-4xl:order-1`}>
                             <Address text={name} />
@@ -655,7 +655,7 @@ export function Certificates() {
                               certificate={certificate}
                               name={name}
                               programs={certificates.data.rootPrograms}
-                              open={rows.length === 1}
+                              open={rows.length === 1 || hash === certificateHash(certificate.id)}
                             />
                           </td>
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-3`}>

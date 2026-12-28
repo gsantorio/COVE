@@ -204,5 +204,7 @@ it('puts findings, work and the certificate at the top of a service', async () =
   expect(within(open).getByRole('link', { name: /^fnd-000001/ })).toBeVisible();
   expect(within(open).getByRole('link', { name: 'wk-000001' })).toBeVisible();
   expect(await within(open).findByRole('link', { name: 'payroll.example.test' })).toBeVisible();
+  // Its other certificate lasts more than a year: nothing to do yet.
+  expect(within(open).queryByRole('link', { name: 'future-payroll.example.test' })).not.toBeInTheDocument();
   expect(screen.getByText('Responsibility and its history').closest('details')).not.toHaveAttribute('open');
 });

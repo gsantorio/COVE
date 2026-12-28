@@ -59,7 +59,7 @@ public sealed record Agility(string Verdict, IReadOnlyList<AgilityFact> Facts)
     /// <summary>Null when the anchor can be updated or nobody said: neither shows how the rest changes.</summary>
     public static AgilityFact? FromTrust(string? purpose, string? anchorUpdatable, string name, string evidenceState, string? reference) => anchorUpdatable != "false" ? null
         : purpose == "firmware" ? new(AgilityVerdict.Equipment, AgilityFactKind.SigningTrust, $"{name} trusts a firmware signing key that cannot be updated.", evidenceState, reference)
-        : new(AgilityVerdict.Release, AgilityFactKind.SigningTrust, $"{name} trusts a {purpose} signing key that cannot be updated in place.", evidenceState, reference);
+        : new(AgilityVerdict.Release, AgilityFactKind.SigningTrust, $"{name} trusts {(purpose is "identity" or "update" ? "an" : "a")} {purpose} signing key that cannot be updated in place.", evidenceState, reference);
 
     /// <param name="appliance">Whether the product that decided is a device. The replacement of a program is a release, not equipment.</param>
     public static AgilityFact? FromServer(WhatItTakes? takes, bool appliance, string address)
@@ -75,6 +75,7 @@ public sealed record Agility(string Verdict, IReadOnlyList<AgilityFact> Facts)
         return new(verdict, AgilityFactKind.Server, $"{address}: {takes?.Step ?? "No current test, so what it takes is not known."}");
     }
 
+    /// <summary>Without its number: the review counts settings files and hashes too, and two numbers for one review read as a mistake.</summary>
     public static AgilityFact? FromCode(string review, int fixedInCode) => fixedInCode == 0 ? null
-        : new(AgilityVerdict.Release, AgilityFactKind.CodeReview, $"Code review {review}: the code itself names public-key algorithms that are not quantum-safe in {fixedInCode} {(fixedInCode == 1 ? "place" : "places")}.");
+        : new(AgilityVerdict.Release, AgilityFactKind.CodeReview, $"Code review {review}: the code itself names public-key algorithms that are not quantum-safe.");
 }

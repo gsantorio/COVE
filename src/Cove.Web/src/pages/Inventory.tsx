@@ -249,8 +249,8 @@ function Systems() {
             (row) =>
               (!wanted || (wanted === 'excluded' ? row.excluded : !row.excluded && row.status === wanted)) &&
               (!impact || impactKey(row) === impact) &&
-              // Until the tests are read, nothing is left out for them.
-              (!status || !capability.data || quantum(row) === status),
+              // Until the tests are read, nothing is left out for them. Exposure counts these and opens them here.
+              (!status || (!row.excluded && (!capability.data || quantum(row) === status))),
           );
           return data.systems.length === 0 ? (
             <Notice title="No systems yet">

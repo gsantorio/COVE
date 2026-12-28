@@ -171,7 +171,7 @@ describe('schedule', () => {
 describe('shared upgrades and budget', () => {
   it('shows conflicts and consumers without a window', async () => {
     renderApp('/plan/upgrades');
-    const gateway = await screen.findByRole('article', { name: 'Gateway appliance release 12' });
+    const gateway = await screen.findByRole('article', { name: 'New gateway appliances, release 12' });
     expect(gateway).toHaveTextContent('Payroll and Timekeeping: The maintenance windows of these services do not overlap.');
     expect(gateway).toHaveTextContent('None, windows conflict');
     expect(gateway).toHaveTextContent('Payroll: the window on Feb 6, 2027 is too early');
@@ -736,7 +736,8 @@ describe('applications', () => {
     const how = within(panel).getByRole('region', { name: 'How to connect' });
     expect(how).toHaveTextContent('--includes keyTypes=RSA_1024,RSA_2048,RSA_3072,RSA_4096,EC_prime256v1');
     expect(how).toHaveTextContent('A file that holds a private key is refused whole');
-    expect(how).toHaveTextContent('Tested with sample files only');
+    // Said at the top of the panel, and not again under the steps.
+    expect(within(panel).getAllByText(/sample files only/)).toHaveLength(1);
     const form = within(panel).getByRole('form', { name: 'Send its certificates' });
     await user.type(within(form).getByLabelText(/^Name for this connection/), 'Production account');
     await user.click(within(form).getByRole('button', { name: 'Connect' }));
@@ -759,7 +760,7 @@ describe('applications', () => {
     await user.click(await screen.findByRole('button', { name: 'Connect Network scan' }));
     const panel = await screen.findByRole('dialog', { name: 'Connect Network scan' });
     const how = within(panel).getByRole('region', { name: 'How to connect' });
-    expect(how).toHaveTextContent('Tried against real systems in a lab.');
+    expect(within(panel).getAllByText(/^Tried (in a lab|against real systems)/)).toHaveLength(1);
     expect(how).toHaveTextContent('The diver never logs in, tries a password or sends data.');
   });
 
@@ -790,6 +791,8 @@ describe('applications', () => {
     renderApp('/integrations?site=west', { user: 'operator.both' });
     expect(await screen.findByRole('list', { name: 'Connected applications' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /^(Connect|Add a connection to) / })).not.toBeInTheDocument();
+    expect(screen.getByText('A platform administrator adds connections.')).toBeVisible();
+    expect(screen.queryByText(/Connect one to review/)).not.toBeInTheDocument();
   });
 });
 
@@ -812,6 +815,26 @@ describe('the obligation library', () => {
     const added = headings.findIndex((text) => text?.includes('us-m-26-15-tls13: Support TLS 1.3 (Jan 2, 2030)'));
     expect(added).toBeGreaterThanOrEqual(0);
     expect(added).toBeLessThan(headings.findIndex((text) => text?.includes('fictional-kx')));
+  });
+
+  it('finds by authority, country or word, and keeps those without a day apart', async () => {
+    const { user } = renderApp('/plan/obligations', { user: 'steward.west' });
+    await open(user, 'Add from the library');
+    const panel = within(await screen.findByRole('dialog', { name: 'Add from the library' }));
+    const field = await panel.findByRole('searchbox', { name: 'Find a title, authority or country' });
+    const shown = () => panel.queryAllByRole('listitem').length;
+    const all = shown();
+    expect(panel.getByRole('heading', { name: 'The source names no day' })).toBeVisible();
+    for (const word of ['Germany', 'US', 'TLS 1.3']) {
+      await user.clear(field);
+      await user.type(field, word);
+      expect(shown()).toBeGreaterThan(0);
+      expect(shown()).toBeLessThan(all);
+    }
+    await user.clear(field);
+    await user.type(field, 'nothing like it');
+    expect(panel.getByText('No entry matches')).toBeVisible();
+    expect(panel.queryByRole('heading', { name: 'The source names no day' })).not.toBeInTheDocument();
   });
 
   it('is not offered to people who cannot write obligations', async () => {

@@ -20,7 +20,7 @@ public sealed record PolicyTemplate(string Schema, string Key, int Version, stri
 
     /// <summary>Where it comes from. The console says once, above the list, that no starting point is advice; a draft says it in its own reasoning.</summary>
     [JsonIgnore]
-    public string Notice => string.Create(CultureInfo.InvariantCulture, $"A starting point prepared by COVE on {PreparedOn:yyyy-MM-dd} from {string.Join("; ", Sources.Where(s => s.Read).Select(s => s.Title))}.");
+    public string Notice => string.Create(CultureInfo.InvariantCulture, $"Prepared {PreparedOn:MMMM d, yyyy} from {string.Join("; ", Sources.Where(s => s.Read).Select(s => s.Title))}.");
 }
 
 public static class PolicyTemplates
@@ -45,12 +45,12 @@ public static class PolicyTemplates
         return templates;
     }
 
-    private const string NotAdvice = "It is not advice, and meeting it is not a statement of compliance.";
+    private const string NotAdvice = "This starting point is not advice, and meeting it is not a statement of compliance.";
 
     /// <summary>The reasoning saved with a draft, which stays with the policy after it leaves this list: where it came from, what was not checked and what it leaves out.</summary>
     public static string Reasoning(PolicyTemplate t)
     {
-        var lines = new List<string> { $"{t.Notice} {NotAdvice}", "Sources: " + string.Join("; ", t.Sources.Select(s => $"{s.Title}, {s.Url} ({(s.Read ? $"read on {s.ReadOn:yyyy-MM-dd}" : "not read")})")) + "." };
+        var lines = new List<string> { $"{t.Notice} {NotAdvice}", "Sources: " + string.Join("; ", t.Sources.Select(s => $"{s.Title}, {s.Url} ({(s.Read ? string.Create(CultureInfo.InvariantCulture, $"read on {s.ReadOn:MMMM d, yyyy}") : "not read")})")) + "." };
         if (t.Statements.Where(s => !s.Verified).ToList() is { Count: > 0 } open) lines.Add("Not verified: " + string.Join(" ", open.Select(s => s.Text)));
         lines.Add("Before you activate: " + string.Join(" ", t.NotCovered));
         return string.Join("\n\n", lines);

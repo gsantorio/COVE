@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { identityQuery } from '../api/queries';
 import { can } from '../lib/access';
-import { formatCount, formatDay, formatDayOf, label, NONE, plural } from '../lib/format';
+import { formatCount, formatDayOf, label, NONE, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
 import { ClassBadge } from './crypto';
 import { DataTable, type Column } from './data';
@@ -119,7 +119,7 @@ export function IdentitySignatures({ systemId }: { systemId?: string }) {
   const { site, me, asOf } = useScope();
   const query = useQuery({ ...identityQuery(site, systemId, asOf), enabled: can(me, 'detail.read') });
   if (!query.data || query.data.items.length === 0) return null;
-  const { items, cut, namesRead } = query.data;
+  const { items, cut } = query.data;
   const all = items.flatMap(({ uses }) => uses);
   const open = all.filter(({ classification }) => classification === 'classical').length;
   const list = (
@@ -132,9 +132,7 @@ export function IdentitySignatures({ systemId }: { systemId?: string }) {
           <SourceEntry key={source.id} source={source} onSystem={systemId !== undefined} />
         ))}
       </ul>
-      <p className="text-xs text-muted">
-        {cut && `The first ${formatCount(items.length)} are listed. `}Names and numbers follow the IANA registries as of {formatDay(namesRead)}.
-      </p>
+      {cut && <p className="text-xs text-muted">The first {formatCount(items.length)} are listed.</p>}
     </>
   );
   // On the page of a system it is the reference at the foot.

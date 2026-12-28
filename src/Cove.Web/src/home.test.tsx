@@ -144,7 +144,7 @@ describe('the headline of Home', () => {
 
   it('explains the risk once, and only while something is open', async () => {
     home({ endpoints: [endpoint(1, refuses), endpoint(2, refuses)] });
-    expect(await screen.findByText(/^Until they are fixed, someone could record their traffic today/)).toBeVisible();
+    expect(await screen.findByText(/^Until every server is quantum-safe, someone could record traffic today/)).toBeVisible();
     await screen.findByRole('heading', { name: 'Biggest risk' });
     expect(screen.queryByText(/harvest now, decrypt later/)).not.toBeInTheDocument();
     cleanup();
@@ -153,17 +153,14 @@ describe('the headline of Home', () => {
     expect(screen.queryByText(/This is a risk for later/)).not.toBeInTheDocument();
   });
 
-  it('speaks of one address as one', async () => {
+  it('says what the risk is where servers refuse, and where they are only untested', async () => {
     home({ endpoints: [endpoint(1, refuses), endpoint(2)] });
     expect(
-      await screen.findByText(/^Until it is fixed, someone could record its traffic today and read it/),
+      await screen.findByText(/^Until every server is quantum-safe, someone could record traffic today and read it/),
     ).toBeVisible();
     cleanup();
     home({ endpoints: [endpoint(1, untested), endpoint(2)] });
-    expect(await screen.findByText(/^Until it is tested, it is not known whether/)).toBeVisible();
-    cleanup();
-    home({ endpoints: [endpoint(1, untested), endpoint(2, untested)] });
-    expect(await screen.findByText(/^Until they are tested, it is not known whether/)).toBeVisible();
+    expect(await screen.findByText(/^Until every server is tested, it is not known whether/)).toBeVisible();
   });
 });
 
@@ -598,6 +595,8 @@ describe('the next step for a certificate alert', () => {
     expect(
       target(within(await next()).getByRole('link', { name: 'See what to renew' })).searchParams.get('contains'),
     ).toBe('srv-1.example.test:443');
+    // The row itself, so that what to renew is open there, also when the search finds more.
+    expect(target(within(await next()).getByRole('link', { name: 'See what to renew' })).hash).toBe(`#certificate-${firing[0]?.certificateId}`);
     expect((await rows())[0]).toHaveTextContent('System 1Certificate expires in 45 days');
   });
 

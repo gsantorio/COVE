@@ -149,11 +149,13 @@ function detail(
           message: `No traffic seen on path step '${segment.name}' in this time window, so its encryption is not known.`,
           segmentId: segment.id,
         })),
-      ...segments.map((segment) => ({
-        code: 'authentication_unknown',
-        message: `Path step '${segment.name}': ${segment.authentication.reason}`,
-        segmentId: segment.id,
-      })),
+      ...segments
+        .filter((segment) => segment.status === 'observed')
+        .map((segment) => ({
+          code: 'authentication_unknown',
+          message: `Path step '${segment.name}': ${segment.authentication.reason}`,
+          segmentId: segment.id,
+        })),
       ...(service.owner
         ? []
         : [{ code: 'owner_missing', message: 'The CMDB snapshot lists no owner', segmentId: null }]),

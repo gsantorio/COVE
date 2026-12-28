@@ -1,52 +1,80 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { obligationLibraryQuery, siteHeader } from '../api/queries';
 import { formatDayOf, label } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
+import { contains } from '../lib/systems';
 import { QueryView } from './data';
 import { Refusal } from './forms';
-import { ActionButton } from './ui';
+import { ActionButton, Notice } from './ui';
 
 type Entry = Schemas['LibraryObligation'];
 
-/** Published obligations to copy into the site, by date. */
+/** The entries write "U.S." and "EU". People type more than that. */
+const SHORT: Record<string, string> = { us: 'u.s.', usa: 'u.s.', 'united states': 'u.s.', europe: 'eu' };
+
+/** Published obligations to copy into the site, by date. Those whose source names no day come last. */
 export function ObligationLibrary({ used }: { used: string[] }) {
   const { site } = useScope();
   const query = useQuery(obligationLibraryQuery(site));
   const adopt = useSiteMutation((key: string, target) =>
     unwrap(api.POST('/obligations/library/{key}/adopt', { params: { path: { key }, header: siteHeader(target) } })),
   );
+  const [typed, setTyped] = useState('');
+  const wanted = SHORT[typed.trim().toLowerCase()] ?? typed;
+  const list = (entries: readonly Entry[]) => (
+    <ul className="divide-y divide-line empty:hidden">
+      {entries.map((entry) => (
+        <li key={entry.key} className="flex items-start justify-between gap-4 py-3">
+          <Row entry={entry} />
+          {used.includes(entry.key) ? (
+            <span role="status" className="shrink-0 text-muted">
+              Added
+            </span>
+          ) : (
+            <ActionButton
+              aria-label={`Add ${entry.title}`}
+              pending={adopt.isPending && adopt.variables === entry.key}
+              doing="Adding…"
+              disabled={adopt.isPending}
+              onClick={() => adopt.mutate(entry.key)}
+            >
+              Add
+            </ActionButton>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
       <p className="text-muted">A starting point, not legal advice. Each one becomes a draft you can edit.</p>
       <Refusal error={adopt.error} />
       <QueryView query={query} subject="library">
-        {({ items }) => (
-          <ul className="divide-y divide-line">
-            {items.map((entry) => (
-              <li key={entry.key} className="flex items-start justify-between gap-4 py-3">
-                <Row entry={entry} />
-                {used.includes(entry.key) ? (
-                  <span role="status" className="shrink-0 text-muted">
-                    Added
-                  </span>
-                ) : (
-                  <ActionButton
-                    aria-label={`Add ${entry.title}`}
-                    pending={adopt.isPending && adopt.variables === entry.key}
-                    doing="Adding…"
-                    disabled={adopt.isPending}
-                    onClick={() => adopt.mutate(entry.key)}
-                  >
-                    Add
-                  </ActionButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        {({ items }) => {
+          const found = items.filter(({ title, issuer, appliesTo }) => contains(wanted, title, issuer, appliesTo));
+          const undated = found.filter(({ date }) => !date);
+          return (
+            <>
+              <label className="block max-w-sm">
+                <span className="field-label">Find a title, authority or country</span>
+                <input
+                  type="search"
+                  className="field w-full"
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </label>
+              {found.length === 0 && <Notice title="No entry matches">Change or clear the search.</Notice>}
+              {list(found.filter(({ date }) => date))}
+              {undated.length > 0 && <h3>The source names no day</h3>}
+              {list(undated)}
+            </>
+          );
+        }}
       </QueryView>
     </>
   );

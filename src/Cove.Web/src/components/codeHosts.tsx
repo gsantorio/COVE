@@ -71,7 +71,10 @@ export function CodeHosts() {
   return (
     <section aria-labelledby="code-hosts" className="section">
       <h2 id="code-hosts">GitHub and GitLab</h2>
-      <p className="mb-3 text-muted">Connect one to review a repository without a zip file. {KEPT}</p>
+      <p className="mb-3 text-muted">
+        {mayChange && 'Connect one to review a repository without a zip file. '}
+        {KEPT}
+      </p>
       <QueryView query={query} subject="GitHub and GitLab">
         {({ items }) =>
           items.length === 0 ? (

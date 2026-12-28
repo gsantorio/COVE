@@ -67,6 +67,10 @@ public class IkeTunnelTests
     {
         Assert.NotEmpty(AlgorithmRegistry.JudgeIkeKeyExchange(["MODP_1024"], []).Weak);
         Assert.Empty(AlgorithmRegistry.JudgeIkeKeyExchange(["ECP_384"], []).Weak);
+        // With a choice of groups the reader has to learn which one is weak.
+        Assert.Equal(["group5 is smaller than 2048 bits. NIST does not allow it (SP 800-131A)."], AlgorithmRegistry.JudgeIkeKeyExchange(["group14", "group5"], []).Weak);
+        Assert.Equal(["MODP_1024 is smaller than 2048 bits. NIST does not allow it (SP 800-131A).", "group5 is smaller than 2048 bits. NIST does not allow it (SP 800-131A).", "The IETF advises against group24 (RFC 8247)."],
+            AlgorithmRegistry.JudgeIkeKeyExchange(["MODP_1024", "group5", "group24"], []).Weak);
         Assert.Equal(3, AlgorithmRegistry.WeakInIke("1", ["3DES_CBC", "HMAC_MD5_96"]).Count);
         Assert.Empty(AlgorithmRegistry.WeakInIke("2", ["AES_GCM_16-256", "AES_CBC-256", "CHACHA20_POLY1305", "HMAC_SHA2_256_128", "AES-256-GCM"]));
     }

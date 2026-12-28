@@ -42,7 +42,7 @@ export function AgilityPanel({ serviceId }: { serviceId: string }) {
               <p className="font-semibold">{CHANGE[verdict]}</p>
               {facts.length === 0 ? (
                 <p className="text-muted">
-                  Nothing on record says how. Fill in the owner template “What it takes to change a product”.
+                  Nothing on record about its installed software says how. Fill in the owner template “What it takes to change a product”.
                 </p>
               ) : (
                 <Facts facts={deciding} />

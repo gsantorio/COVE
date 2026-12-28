@@ -84,7 +84,7 @@ public sealed class ObligationLibraryTests
             Assert.True(draft.Title.Length <= 200 && draft.Description!.Length <= 2000 && draft.Authority!.Length <= 400 && draft.ContractBasis!.Length <= 400, i.Key);
             Assert.Equal((i.Date, false), (draft.EffectiveFrom, draft.Fictional));
             Assert.Contains(i.Sources[0].Url, draft.Description, StringComparison.Ordinal);
-            Assert.Contains(i.ReadOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), draft.Description, StringComparison.Ordinal);
+            Assert.Contains(i.ReadOn.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture), draft.Description, StringComparison.Ordinal);
         }
     }
 }

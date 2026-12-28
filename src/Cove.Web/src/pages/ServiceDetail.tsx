@@ -19,6 +19,7 @@ import { RemoveDiscovered } from '../components/discovered';
 import { IdentitySignatures } from '../components/identitySignatures';
 import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
 import { can } from '../lib/access';
+import { certificateHash, stopsEarly } from '../lib/certificates';
 import { NONE, releaseLabel } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { addressOf, endText, exchangeText, expiring, expiryTone, isSsh, presentedAt, proofText, type SystemEndpoint } from '../lib/systems';
@@ -195,6 +196,9 @@ function useServers() {
   return { at, seesCertificates: seesCertificates && !certificates.isPending };
 }
 
+/** A certificate with more days than this left is no work yet. Certificates still lists it. */
+const SOON_DAYS = 90;
+
 /** What waits for someone here: findings, the work on them, and a certificate that ends soon. */
 function Open({ data }: { data: Schemas['ServiceDetail'] }) {
   const { site, me } = useScope();
@@ -214,7 +218,9 @@ function Open({ data }: { data: Schemas['ServiceDetail'] }) {
   const addresses = data.segments.flatMap(({ target }) =>
     target.hostname ? [`${target.hostname}:${target.port}`.toLowerCase()] : [],
   );
-  const held = [...new Map(addresses.flatMap((at) => presented.get(at) ?? []).map((one) => [one.id, one])).values()];
+  const held = [...new Map(addresses.flatMap((at) => presented.get(at) ?? []).map((one) => [one.id, one])).values()].filter(
+    (one) => one.daysToExpiry == null || one.daysToExpiry <= SOON_DAYS || stopsEarly(one),
+  );
   return (
     <section aria-labelledby="open" className="panel mb-4 space-y-2 px-4 py-3">
       <h2 id="open">Open work</h2>
@@ -233,7 +239,7 @@ function Open({ data }: { data: Schemas['ServiceDetail'] }) {
           Certificate{' '}
           <Link
             className="link"
-            to={scoped('/certificates', { contains: certificate.subjectCommonName ?? undefined })}
+            to={scoped('/certificates', { contains: certificate.subjectCommonName ?? undefined }) + certificateHash(certificate.id)}
           >
             {certificate.subjectCommonName ?? 'without a name'}
           </Link>

@@ -101,6 +101,10 @@ public sealed class AgilityTests
         Assert.Equal((null, null, AgilityVerdict.Release), (Ends(null), Ends(Today.AddDays(1)), Ends(Today)!.Verdict));
         string? Trust(string purpose, string? updatable) => Agility.FromTrust(purpose, updatable, "P 1", "declared", null)?.Verdict;
         Assert.Equal((null, null, AgilityVerdict.Equipment, AgilityVerdict.Release), (Trust("firmware", null), Trust("firmware", "true"), Trust("firmware", "false"), Trust("update", "false")));
+        Assert.Equal(["P 1 trusts an identity signing key that cannot be updated in place.", "P 1 trusts a document signing key that cannot be updated in place."],
+            new[] { "identity", "document" }.Select(purpose => Agility.FromTrust(purpose, "false", "P 1", "declared", null)!.Text));
+        // The review's own page counts more than the program: a second number here would read as a mistake.
+        Assert.Equal("Code review Payroll: the code itself names public-key algorithms that are not quantum-safe.", Agility.FromCode("Payroll", 5)!.Text);
     }
 
     [Fact]

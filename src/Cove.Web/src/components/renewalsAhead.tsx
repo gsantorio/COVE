@@ -9,11 +9,14 @@ export function RenewalsAhead({ lifetimes }: { lifetimes: Schemas['PublicLifetim
     ...(owners ?? []).map((owner) => ({ ...owner, name: owner.name ?? 'No owner on record' })),
     ...(owners?.length === 1 ? [] : [{ name: 'All', certificates, renewalsPerYear }]),
   ];
+  // The dates are those of the rules. The last one that has come is the limit of today.
+  const today = new Date().toISOString().slice(0, 10);
+  const current = steps.findLastIndex(({ from }) => from <= today);
   const columns: Column<(typeof rows)[number]>[] = [
     { header: owners ? 'Owner' : 'Owners', cell: ({ name }) => <span className="font-semibold">{name}</span> },
     { header: 'Certificates', cell: (row) => formatCount(row.certificates) },
     ...steps.map(({ from, days }, index) => ({
-      header: `At most ${plural(days, 'day')}, from ${formatDayOf(from)}`,
+      header: `At most ${plural(days, 'day')}, ${index === current ? 'now' : `from ${formatDayOf(from)}`}`,
       cell: (row: (typeof rows)[number]) => formatCount(row.renewalsPerYear[index] ?? 0),
     })),
   ];
