@@ -122,6 +122,15 @@ public sealed class CapabilityHistoryTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task Workers_that_record_at_the_same_time_leave_one_row_and_none_fails()
+    {
+        var site = await SiteIdAsync();
+        await SeedAsync(site);
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => InAsync(site, async (sp, _) => { await sp.GetRequiredService<CapabilityHistory>().RecordTodayAsync(default); return 0; })));
+        Assert.Equal(1, Assert.Single(await InAsync(site, (_, db) => db.CapabilityDays.AsNoTracking().ToListAsync())).TlsOffered);
+    }
+
+    [Fact]
     public async Task The_worker_records_every_site_and_a_site_sees_only_its_own()
     {
         var (mine, other) = (await SiteIdAsync(), await SiteIdAsync());

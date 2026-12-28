@@ -12,8 +12,8 @@ All of them use the same database, the same key ring (in the database) and the s
 | Starting scheduled imports | A source starts once for each due time | The start and the job are one transaction | `G2EvidenceTests.Two_workers_racing_for_a_due_source_start_one_run` |
 | Starting scheduled reports | As above | As above | `G3ReportTests.A_due_schedule_yields_exactly_one_job_when_workers_race` |
 | Alerts to the webhook | One worker at a time looks after a site. The next one sees what was sent | See [Alerts](#alerts) | `SeveralProcessesTests` |
-| Removing old data | One worker at a time | The next pass goes on | `RetentionTests` |
-| Daily figures | One row for each day | The next pass writes it | `CapabilityHistoryTests` |
+| Removing old data | One worker at a time, and each deletion checks again what is still there | The next pass goes on. At worst the file of an old upload stays behind | `RetentionTests.Workers_that_purge_at_the_same_time_delete_and_record_each_thing_once` |
+| Daily figures | One row for each day | The next pass writes it | `CapabilityHistoryTests.Workers_that_record_at_the_same_time_leave_one_row_and_none_fails` |
 | COVE's own certificate, trusted authorities | Every process reads them again every 3 seconds | Nothing is half-done: a change is one transaction | `ServerCertificateFaultTests` |
 
 ## What a process keeps in memory
