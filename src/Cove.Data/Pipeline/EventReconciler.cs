@@ -25,7 +25,7 @@ public sealed class EventReconciler(CoveDbContext db)
         public string? Name { get; } = Clean(Rev.Sni);
         public string Transport { get; } = Rev.Transport ?? "TCP";
         public string? Group { get; } = Rev.SelectedGroup is null && Rev.SelectedGroupId is null ? null : AlgorithmRegistry.ClassifyGroup(Rev.SelectedGroup, Rev.SelectedGroupId) is var g && g.NumericId is { } n ? n.ToString() : g.RawName.ToLowerInvariant();
-        public bool Sensor { get; } = Flow.Computer.StartsWith("zeek:", StringComparison.OrdinalIgnoreCase);
+        public bool Sensor { get; } = LoggedBy.NotTheClient(Flow.Computer);
         /// <summary>The computer that opened the connection knows most about it, then a sensor in between, then the far side.</summary>
         public int Rank => Rev.ObservedRole == ObservedRole.Server ? 2 : Sensor ? 1 : 0;
         private static string? Clean(string? s) => s?.Trim().TrimEnd('.').ToLowerInvariant() is { Length: > 0 } v ? v : null;

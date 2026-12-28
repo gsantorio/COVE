@@ -431,6 +431,13 @@ paths:
         - { $ref: '#/components/parameters/AsOf' }
         - { name: clientRelease, in: query, description: 'Filter flows to one client release, formatted "product|release".', schema: { type: string } }
       responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceDetail' } } } }, '404': { $ref: '#/components/responses/Problem' } }
+  /services/{id}/clients:
+    get:
+      tags: [services]
+      operationId: getServiceClients
+      description: "Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. Without `detail.read` the answer has counts, releases and steps only."
+      parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Site' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/AsOf' }]
+      responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceClients' } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
   /services/{id}/dependencies:
     get:
       tags: [services]
@@ -3233,6 +3240,51 @@ components:
         keySelection: { $ref: '#/components/schemas/KeySelectionCounts' }
         confirmed: { $ref: '#/components/schemas/ConfirmedCounts' }
         detailHidden: { type: boolean, description: "The caller has no `detail.read`, so names of machines are empty, and so is the address that a machine connects to. Empty then means hidden, not unknown." }
+    ServiceClients:
+      type: object
+      required: [window, servers, moreServers, detailHidden]
+      properties:
+        window: { $ref: '#/components/schemas/Window' }
+        servers: { type: array, items: { $ref: '#/components/schemas/ServerClients' } }
+        moreServers: { type: integer, description: Addresses left out of this answer. }
+        detailHidden: { type: boolean, description: "The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown." }
+    ServerClients:
+      type: object
+      required: [hostname, port, protocol, acceptedBy, acceptedAt, connections, notQuantumSafe, notRead, machines, programs, morePrograms]
+      properties:
+        hostname: { type: [string, 'null'] }
+        port: { type: [integer, 'null'] }
+        protocol: { type: [string, 'null'] }
+        acceptedBy: { type: string, enum: [test, traffic], description: "How it is known that the server accepts quantum-safe key exchange. test: a current scan found it on offer. traffic: a connection in the window used it." }
+        acceptedAt: { type: [string, 'null'], format: date-time }
+        connections: { type: [integer, 'null'], description: "Every encrypted connection whose handshake did not fail. Null when a log names only those that are not quantum-safe, because a share of them would be wrong." }
+        notQuantumSafe: { type: integer }
+        notRead: { type: integer, description: Connections whose key exchange is not known. }
+        machines: { type: integer, description: Different machines or addresses among those connections. }
+        programs: { type: array, items: { $ref: '#/components/schemas/ClientProgram' } }
+        morePrograms: { type: integer }
+    ClientProgram:
+      type: object
+      required: [program, release, notQuantumSafe, lastSeenAt, keyExchanges, step, machines, seen]
+      properties:
+        program: { type: [string, 'null'], description: Null when it is not known or not for this role. }
+        release: { type: [string, 'null'], description: '"product|release", the same key the clientRelease filter takes. Null when none is on record.' }
+        notQuantumSafe: { type: integer }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        keyExchanges: { type: array, items: { type: string } }
+        step: { type: string, description: What to do about these clients. }
+        machines: { type: integer }
+        seen: { type: array, description: At most 50 of them. Empty without `detail.read`., items: { $ref: '#/components/schemas/ClientMachine' } }
+    ClientMachine:
+      type: object
+      required: [assetId, name, address, notQuantumSafe, lastSeenAt, alsoQuantumSafe]
+      properties:
+        assetId: { type: [string, 'null'], format: uuid }
+        name: { type: [string, 'null'], description: Null when inventory does not hold the address for exactly one machine. }
+        address: { type: [string, 'null'] }
+        notQuantumSafe: { type: integer }
+        lastSeenAt: { type: [string, 'null'], format: date-time, description: Its newest connection that was not quantum-safe. }
+        alsoQuantumSafe: { type: boolean, description: Its newest connection was quantum-safe. }
     DependencyGraph:
       type: object
       required: [serviceId, nodes, edges]

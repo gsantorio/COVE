@@ -50,6 +50,10 @@ One directory per connector. `expected.json` lists the outcome of every file und
 
 `zeek/real/ssl.tsv` and `zeek/real/x509.tsv` were written by a real sensor, Zeek 9.0.2 (the `zeek/zeek:lts` image), on 2026-12-24. It watched one private container network on which five test handshakes were made with OpenSSL 3.5 against a throwaway server: X25519MLKEM768, X25519 and secp256r1 under TLS 1.3, and an ECDHE and an RSA key transport handshake under TLS 1.2. The addresses are that container network's, the certificate is self-signed for `zeek-test.example`, and its key was deleted with the container. Nothing else was on that network.
 
+## `cloudtrail/` and `sshd/`
+
+`cloudtrail/cloudtrail.json` holds eight invented calls in the layout of AWS's published examples, and `sshd/journal.jsonl` five invented journal lines around the warning in the source of OpenSSH 10.6. Values marked `PLANTED`, and the account number `111122223333` that AWS uses in its own examples, must never be stored. Each directory has a `generate.py`, and `check.sh` proves the file is what it writes.
+
 ## `cmdb/`
 
 `table-api-export.json` is what `tools/export/cmdb-export.sh` wrote from an invented Table API answer. It shows the shape of the output, not a real instance.

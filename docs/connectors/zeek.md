@@ -16,6 +16,10 @@ A passive sensor watches the network between two computers. From one handshake i
 - **The real server name, when the client hides it.** With Encrypted Client Hello the sensor sees only the public name of the provider in front of the server. COVE records that name as it was seen. The key-exchange group is still visible.
 - **Anything inside a tunnel.** Connections inside a VPN, or decrypted and re-encrypted by a proxy, are seen as the tunnel or the proxy, not as the two ends.
 
+A connection from a machine that is not on a path step still belongs to the service that owns the server address, when only one does.
+
+**Which clients are behind.** Where a server accepts quantum-safe key exchange, the service's page lists the clients that connected without it: by machine name where inventory holds the address for exactly one machine, otherwise by address. Zeek does not name the client's program, so the page says to find out which one it is.
+
 ## File
 
 The first line must be a `#` header line or a JSON object. In the tab-separated form, columns are found by the names in `#fields`, in any order. `#separator`, `#set_separator`, `#empty_field` and `#unset_field` are honored, and a joined file may repeat its header. `ssl.log` is recognized by `id.resp_h` with `established` or `resumed`, and `x509.log` by `certificate.serial`. A file may hold either, and JSON lines may mix them.

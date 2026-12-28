@@ -148,6 +148,19 @@ export const servicesQuery = (scope: Scope, filter: { search?: string; owner?: s
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
 
+/** The clients that connect without the quantum-safe key exchange their server accepts. */
+export const serviceClientsQuery = (scope: Scope, id: string) =>
+  queryOptions({
+    queryKey: ['site', scope.site, 'service-clients', id, windowQuery(scope)],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/services/{id}/clients', {
+          params: { path: { id }, header: siteHeader(scope.site), query: windowQuery(scope) },
+          signal,
+        }),
+      ),
+  });
+
 export const serviceQuery = (scope: Scope, id: string, clientRelease: string | undefined) =>
   queryOptions({
     queryKey: ['site', scope.site, 'service', id, windowQuery(scope), clientRelease],

@@ -74,6 +74,14 @@ public static class ReadEndpoints
             return dto is null ? Problems.NotFound(http) : Results.Ok(http.Access().Has(Permissions.ReadDetail) ? dto : dto.WithoutMachines());
         }).Require(Permissions.ReadAggregates);
 
+        api.MapGet("/services/{id:guid}/clients", async (Guid id, HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>
+        {
+            var w = Common.Window(http, clock);
+            if (w.Error is not null) return w.Error;
+            var dto = await q.ClientsAsync(id, w.Value!, http.Access().Has(Permissions.ReadDetail), ct);
+            return dto is null ? Problems.NotFound(http) : Results.Ok(dto);
+        }).Require(Permissions.ReadAggregates);
+
         api.MapGet("/services/{id:guid}/dependencies", async (Guid id, HttpContext http, ReadQueries q, TimeProvider clock, CancellationToken ct) =>
         {
             var w = Common.Window(http, clock);

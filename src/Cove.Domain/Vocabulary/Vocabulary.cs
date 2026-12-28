@@ -179,3 +179,18 @@ public static class ErrorCodes
     public const string AmbiguousRevision = "ambiguous_revision";
     public const string IdempotencyConflict = "idempotency_conflict";
 }
+
+/// <summary>
+/// Where a connection was logged by something that is not the client: a sensor on the network, or the server's side of it. The name of the
+/// reporting computer then starts with one of these, so that it never matches a computer in inventory, and the client is known by address only.
+/// </summary>
+public static class LoggedBy
+{
+    public const string Zeek = "zeek:";
+    public const string CloudTrail = "cloudtrail:";
+    /// <summary>OpenSSH logs only the clients that did not use a quantum-safe key exchange, so its entries are never part of a share.</summary>
+    public const string Sshd = "sshd:";
+
+    public static bool NotTheClient(string computer) =>
+        computer.StartsWith(Zeek, StringComparison.OrdinalIgnoreCase) || computer.StartsWith(CloudTrail, StringComparison.OrdinalIgnoreCase) || computer.StartsWith(Sshd, StringComparison.OrdinalIgnoreCase);
+}

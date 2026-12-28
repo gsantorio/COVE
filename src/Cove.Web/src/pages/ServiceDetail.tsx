@@ -4,6 +4,7 @@ import type { Schemas } from '../api/client';
 import { capabilityQuery, certificatesQuery, serviceQuery } from '../api/queries';
 import { Address } from '../components/address';
 import { ConfirmedFigure, KeySelectionFigure, type RowFilter } from '../components/Adoption';
+import { ClientsBehind } from '../components/ClientsBehind';
 import { countSummary } from '../components/crypto';
 import { FreshnessBanner } from '../components/freshness';
 import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplorer';
@@ -122,6 +123,8 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         {data.system && can(me, 'code.read') && <CodeOfSystem systemId={data.system.id} />}
         <FreshnessBanner freshness={data.freshness} asOf={data.window.asOf} />
       </div>
+
+      <ClientsBehind serviceId={data.id} />
 
       <ReleaseFilter releases={data.clientReleases} selected={release} />
 

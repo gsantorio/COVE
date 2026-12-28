@@ -318,6 +318,83 @@ export const APPLICATIONS: Application[] = [
     ],
   },
   {
+    id: 'aws-cloudtrail',
+    name: 'AWS CloudTrail',
+    brings: 'Which of your programs call AWS without quantum-safe key exchange',
+    icon: 'Cloud',
+    group: 'network',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'aws.cloudtrail',
+        title: 'Send its log files',
+        text: 'Export the logs of your trail and upload them. AWS writes there how each call to it agreed its key.',
+        guide: {
+          who: 'The person who runs your AWS accounts.',
+          needs: [
+            'A trail that delivers log files to an S3 bucket, and read access to that bucket.',
+            'The AWS command line and jq.',
+            'AWS names the key exchange for some of its services only: AWS KMS, Amazon S3 and AWS Payment Cryptography, as of December 2026. For the others the result is unknown, unless the connection was too old to be quantum-safe.',
+          ],
+          steps: [
+            {
+              text: 'Copy the log files of one day. Use your own bucket, account number and region.',
+              linux: 'aws s3 cp --recursive s3://BUCKET/AWSLogs/ACCOUNT/CloudTrail/REGION/2026/12/01/ ./cloudtrail/',
+            },
+            {
+              text: 'Join them into one file, with only the fields that are read. Who made each call stays with you.',
+              linux:
+                "zcat cloudtrail/*.json.gz | jq -c '.Records[] | select(.tlsDetails) | {eventTime, eventSource, sourceIPAddress, userAgent, tlsDetails}' | jq -cs '{Records: .}' > cloudtrail.json",
+            },
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            'A file holds up to 100,000 calls; split a bigger one by time. Upload again for newer data. Calls already sent are skipped.',
+          ],
+          reads:
+            'Time, AWS service, client address, the first program and version the client names, TLS version, cipher and key exchange. Access keys, users, roles, account numbers, requests and answers are not read, even when the file holds them.',
+          proven: 'samples',
+        },
+      },
+    ],
+  },
+  {
+    id: 'openssh-log',
+    name: 'OpenSSH server log',
+    brings: 'Which SSH clients log in without quantum-safe key exchange',
+    icon: 'KeyRound',
+    group: 'network',
+    ways: [
+      {
+        id: 'files',
+        type: 'files',
+        adapterKind: 'openssh.sshd-journal',
+        title: 'Send its warnings',
+        text: 'OpenSSH 10.6 and later logs each client that does not use quantum-safe key exchange. Upload those lines.',
+        guide: {
+          who: 'The person who runs the SSH server.',
+          needs: [
+            'An SSH server with OpenSSH 10.6 or later, on a system that keeps its log in the systemd journal.',
+            'WarnWeakCrypto left on, as it is by default.',
+          ],
+          steps: [
+            {
+              text: 'On the server, write the warnings of a period to a file.',
+              linux:
+                "sudo journalctl -t sshd -t sshd-session -t sshd-auth -g 'not using a post-quantum' --since 2026-12-01 --until 2026-12-08 -o json --output-fields=MESSAGE,_HOSTNAME,SYSLOG_IDENTIFIER > sshd.jsonl",
+            },
+            'Connect here and give the connection a name.',
+            UPLOAD,
+            'Upload again for newer data. Lines already sent are skipped.',
+          ],
+          reads:
+            'Time, server name, client address and port, and the key exchange. User names in the lines are not read. The log names no client that did use quantum-safe key exchange, so these lines count toward no share.',
+          proven: 'samples',
+        },
+      },
+    ],
+  },
+  {
     id: 'tenable',
     name: 'Tenable',
     brings: 'Quantum-safe results from the vulnerability scans you already run',

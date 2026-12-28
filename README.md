@@ -82,7 +82,7 @@ COVE reads what you connect to it and nothing else. Every figure on a page can b
 
 | Where it comes from | What COVE reads |
 |---|---|
-| **Connections** to systems you already run, through their exports or a scheduled pull: an inventory (CMDB, Configuration Manager), scanner exports (Nessus, Tenable), observed TLS handshakes (Cipherazzi, Zeek), a certificate authority (AD CS, AWS Certificate Manager), bills of materials (CycloneDX), supplier statements | Which systems exist, which algorithms their servers offer, which key exchange was really used, which certificates were issued, what the software declares, what a supplier promises |
+| **Connections** to systems you already run, through their exports or a scheduled pull: an inventory (CMDB, Configuration Manager), scanner exports (Nessus, Tenable), observed connections (Cipherazzi, Zeek, AWS CloudTrail, the OpenSSH server log), a certificate authority (AD CS, AWS Certificate Manager), bills of materials (CycloneDX), supplier statements | Which systems exist, which algorithms their servers offer, which key exchange was really used, which certificates were issued, what the software declares, what a supplier promises |
 | **Scan divers**: a script that a platform administrator starts on a host of their choice, for one private range named when the diver was made | TLS handshakes, public certificate details, and on port 22 what an SSH server says before login. It never logs in |
 | **Source code** uploaded as a zip | Where the code uses cryptography. The zip is read in memory and never stored; COVE keeps the file path, the line number and one line with its quoted text removed |
 | **People**: owners, approvals, plans, goals | Who is responsible, what was decided, and by when |

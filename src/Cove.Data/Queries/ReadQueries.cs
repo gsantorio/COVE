@@ -43,6 +43,8 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         var q = FlowsAsOf(w).Where(x => x.Flow.ServiceId != null && (x.Rev.Protocol == null || !plain.Contains(x.Rev.Protocol)
             || x.Rev.Classification == CryptoClass.Hybrid || x.Rev.Classification == CryptoClass.PostQuantum || x.Rev.Classification == CryptoClass.Classical));
         if (serviceId is { } id) q = q.Where(x => x.Flow.ServiceId == id);
+        // OpenSSH's log holds only the clients that are not quantum-safe, so a share that counted it would be wrong.
+        q = q.Where(x => !x.Flow.Computer.StartsWith(LoggedBy.Sshd));
         q = ApplyRelease(q, clientRelease);
         var rows = await q.GroupBy(x => new { x.Flow.ServiceId, x.Flow.SegmentId, x.Rev.Classification, x.Rev.HandshakeCompletion, x.Flow.ClientRelease, HasSig = x.Rev.HandshakeSignature != null, Inbound = x.Rev.ObservedRole == ObservedRole.Server })
             .Select(g => new { g.Key.ServiceId, g.Key.SegmentId, g.Key.Classification, g.Key.HandshakeCompletion, g.Key.ClientRelease, g.Key.HasSig, g.Key.Inbound, Count = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt) })
