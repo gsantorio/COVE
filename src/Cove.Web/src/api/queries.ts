@@ -353,7 +353,7 @@ export const codeScanQuery = (site: string, id: string) =>
 export const codeFindingsQuery = (
   site: string,
   id: string,
-  filter: Pick<Query<'listCodeFindings'>, 'group' | 'classification' | 'function' | 'path'>,
+  filter: Pick<Query<'listCodeFindings'>, 'group' | 'classification' | 'function' | 'path' | 'algorithm'>,
 ) =>
   infiniteQueryOptions({
     queryKey: ['site', site, 'code-findings', id, filter],
@@ -376,13 +376,26 @@ export const codeGoneQuery = (site: string, id: string) =>
       unwrap(api.GET('/code-scans/{id}/gone', { params: { path: { id }, header: siteHeader(site) }, signal })),
   });
 
-export const cryptoUsesQuery = (scope: Scope, query: Pick<Query<'listCryptoUses'>, 'function' | 'classification'>) =>
+export const cryptoUsesQuery = (scope: Scope, query: Pick<Query<'listCryptoUses'>, 'function' | 'classification' | 'algorithm' | 'seenIn'>) =>
   queryOptions({
     queryKey: ['site', scope.site, 'crypto-uses', windowQuery(scope), query],
     queryFn: ({ signal }) =>
       unwrap(
         api.GET('/crypto-uses', {
           params: { header: siteHeader(scope.site), query: { ...windowQuery(scope), ...query } },
+          signal,
+        }),
+      ),
+  });
+
+/** Where an algorithm, a protocol version, a library or an authority is used. With a group: all that one group holds. */
+export const whereQuery = (scope: Scope, algorithm: string, group?: Query<'whereUsed'>['group']) =>
+  queryOptions({
+    queryKey: ['site', scope.site, 'where', windowQuery(scope), algorithm, group],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/where', {
+          params: { header: siteHeader(scope.site), query: { ...windowQuery(scope), algorithm, group } },
           signal,
         }),
       ),

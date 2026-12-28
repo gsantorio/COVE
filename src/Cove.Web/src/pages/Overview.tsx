@@ -11,6 +11,7 @@ import { FindingsTable } from '../components/FindingsTable';
 import { FreshnessBanner, SourceLines } from '../components/freshness';
 import { StoredFigures } from '../components/storedProtection';
 import { ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
+import { WhereField } from '../components/whereField';
 import { can } from '../lib/access';
 import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
@@ -33,6 +34,11 @@ function Figures() {
   return (
     <>
       <PageTitle title="All figures" />
+      {(can(scope.me, 'detail.read') || can(scope.me, 'code.read')) && (
+        <div className="mb-8">
+          <WhereField />
+        </div>
+      )}
       {query.isPending ? (
         <Skeleton label="figures" rows={8} showOrbit />
       ) : query.isError ? (

@@ -282,6 +282,7 @@ CodeHostEndpoints.Map(api);
 CodeUploadKeyEndpoints.Map(api);
 CbomEndpoints.Map(api);
 WorkEndpoints.Map(api);
+WhereEndpoints.Map(api);
 ReportEndpoints.Map(api);
 PlanEndpoints.Map(api);
 DiverEndpoints.Map(api);

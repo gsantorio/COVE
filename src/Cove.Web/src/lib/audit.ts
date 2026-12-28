@@ -95,6 +95,7 @@ const SENTENCES: Record<string, string> = {
   'policy.retireRequested': 'Asked to retire the active policy version',
   'policy.kept': 'Kept the active policy version',
   'traffic.exported': 'Downloaded a list of connections',
+  'where.exported': 'Downloaded where an algorithm, a library or an authority is used',
   'events.exported': 'Read findings and changes as JSON lines',
   'offline.accepted': 'Accepted an offline package',
   'offline.refused': 'Refused an offline package',

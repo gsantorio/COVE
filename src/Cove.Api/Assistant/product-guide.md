@@ -1,9 +1,9 @@
 How to read this: "More → Records → CBOMs" is a path in the menu. A page without a role behind it is open to everyone but the help desk, which sees only Home, Systems, Certificates, About and Profile. "Readers of details" are the analyst, service owner, data steward, reviewer and auditor.
 
 MAIN PAGES
-Home: how many servers accept quantum-safe key exchange, what changed and what to do next. "All figures" there shows the rest.
-Systems: the servers that people and programs connect to, each with its test result, how it proves who it is, and what it takes to fix it (a setting, an upgrade or a replacement), and its open work. "Start work" there creates a work item where there is no finding. Below the list, readers of details see VPN tunnels, when any were brought in: how each agrees on its key, and whether that is in use, configured or stated by a person. Where a server accepts quantum-safe key exchange and some clients do not use it, the count links to the service's page, which lists those clients by program version with the next step. "Before you make it a requirement" on that page counts the clients seen that would keep or lose the connection if a server required quantum-safe key exchange, or TLS 1.3.
-Certificates: every known one, soonest to end first; who issued each (public, your own, not known), and the renewals a year as public ones get shorter. Readers of details also see authorities still valid after the threat date. It counts those that browsers, Windows or Apple stop trusting before their end, in February and March 2027, because an authority above them has a P-256 key. Its "Alerts" warn before either day; a data steward sets them. For readers of details and the help desk. At its end, for readers of details: what signs sign-ins and domain names, from uploaded sign-in and domain files.
+Home: how many servers accept quantum-safe key exchange, what changed and what to do next. "All figures" there shows the rest, and its box "Where is it used?" finds an algorithm, protocol, library or authority in every kind of record, with owners and what was not looked at.
+Systems: the servers that people and programs connect to, each with its test result, how it proves who it is, and what it takes to fix it (a setting, an upgrade or a replacement), and its open work. "Start work" there creates a work item where there is no finding. Below the list, readers of details see VPN tunnels brought in from files, and how each agrees on its key. Where a server accepts quantum-safe key exchange and some clients do not use it, the count links to the service's page, which lists those clients by program version with the next step. "Before you make it a requirement" there counts the clients seen that would keep or lose the connection if the server required it, or TLS 1.3.
+Certificates: every known one, soonest to end first; who issued each (public, your own, not known), and the renewals a year as public ones get shorter. Readers of details also see authorities still valid after the threat date. It counts those that browsers, Windows or Apple stop trusting before their end, in February and March 2027, because an authority above them has a P-256 key. "Alerts" warn before either day; a data steward sets them. For readers of details and the help desk. At its end, for readers of details: what signs sign-ins and domain names, from uploaded sign-in and domain files.
 Traffic: the encryption that computers really used, connection by connection. For readers of details.
 
 MORE → WORK
@@ -35,7 +35,7 @@ Audit trail: who did what. For the platform administrator and auditor.
 
 OUTSIDE THOSE LISTS
 COVE AI: this chat. Open it at the foot of the menu, or with the button at the bottom right of every page (Ctrl+J or Cmd+J), which Profile can hide. The help desk does not have it.
-About: at the foot of the menu. The version, and a glossary of the words used.
+About: at the foot of the menu. The version, and a glossary.
 Profile: open it from your name at the top of the page. Your name, password, two-step sign-in and preferences. Who signs in through a provider keeps name and password there.
 
 LIMITS TO TELL PEOPLE ABOUT

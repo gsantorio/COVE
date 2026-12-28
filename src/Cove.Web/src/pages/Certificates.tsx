@@ -465,8 +465,10 @@ export function Certificates() {
   const certificates = useQuery(certificatesQuery(site, {}));
   const goal = useGoalLeft('certificates');
   // The charts above are of every certificate. The list asks for its own, because the long one is cut.
-  const ofGoal = useQuery({ ...certificatesQuery(site, goal.query ?? {}), enabled: goal.limits });
-  const listed = goal.limits ? (ofGoal.data?.items ?? []) : inUse(certificates.data?.items ?? []);
+  const uses = params.get('uses') ?? undefined;
+  const limits = goal.limits || uses !== undefined;
+  const ofGoal = useQuery({ ...certificatesQuery(site, { ...goal.query, uses }), enabled: limits && !goal.pending });
+  const listed = limits ? (ofGoal.data?.items ?? []) : inUse(certificates.data?.items ?? []);
   const alerts = useQuery(certificateAlertsQuery(site));
   const capability = useQuery(capabilityQuery(scope));
   const coverage = useQuery({ ...coverageQuery(scope), enabled: seesOwners });
@@ -524,7 +526,7 @@ export function Certificates() {
           ? `The ${formatCount(certificates.data?.items.length ?? 0)} certificates closest to their end date. More certificates are on record.`
           : 'Every known certificate, soonest to end first.'}
       </PageTitle>
-      {certificates.isPending || goal.pending || (goal.limits && ofGoal.isPending) ? (
+      {certificates.isPending || goal.pending || (limits && ofGoal.isPending) ? (
         <Skeleton label="certificates" rows={6} showOrbit />
       ) : certificates.isError ? (
         <ErrorNotice
@@ -569,7 +571,7 @@ export function Certificates() {
           <section aria-labelledby="list" className="section">
             <h2 id="list">
               {[left?.name, issued?.name, chained?.name].filter(Boolean).join(' · ') || 'All certificates'}
-              {(chosen ?? (search || goal.limits)) &&
+              {(chosen ?? (search || limits)) &&
                 !ofGoal.isError &&
                 ` · ${formatCount(rows.length)} of ${plural(tally.total, 'certificate')}`}
               {chosen && (
@@ -585,15 +587,21 @@ export function Certificates() {
                 hint: 'payroll',
               }}
             />
+            {uses && (
+              <p className="mb-3">
+                Only certificates for <strong>{uses}</strong>, and those that do not say which one they use.{' '}
+                <Link to={scoped('/certificates')}>Show every certificate</Link>
+              </p>
+            )}
             <GoalLeft
               goal={goal}
               everything="Show every certificate"
-              shown={chosen || search || ofGoal.isError ? undefined : rows.length}
+              shown={chosen || search || uses || ofGoal.isError ? undefined : rows.length}
             />
             {ofGoal.isError ? (
               <ErrorNotice
                 error={ofGoal.error}
-                subject="the certificates of the goal"
+                subject={uses ? 'these certificates' : 'the certificates of the goal'}
                 onRetry={() => void ofGoal.refetch()}
               />
             ) : rows.length === 0 && goal.left && ((!chosen && !search) || goal.left.items.length === 0) ? (

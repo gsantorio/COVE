@@ -4,6 +4,7 @@ import type { components } from '../src/api/schema.d.ts';
 import { can, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { uuid } from './data.ts';
 import { SYSTEM_NAMES, systemId, type G2Context } from './g2.ts';
+import { matchOf } from './match.ts';
 
 type S = components['schemas'];
 type Finding = S['CodeFinding'];
@@ -974,13 +975,15 @@ export function createCode() {
     if (child === 'findings') {
       const classes = params.getAll('classification');
       const group = params.get('group') as S['CodeGroup'] | null;
+      const algorithm = params.get('algorithm');
       const [fn, path] = [params.get('function'), params.get('path')?.toLowerCase()];
       const found = row.findings.filter(
         (finding) =>
           (!group || GROUPS[group](finding)) &&
           (classes.length === 0 || classes.includes(finding.classification ?? '')) &&
           (!fn || finding.function === fn) &&
-          (!path || finding.path.toLowerCase().includes(path)),
+          (!path || finding.path.toLowerCase().includes(path)) &&
+          (!algorithm || matchOf(algorithm, finding.algorithm, finding.keyBits) !== 'no'),
       );
       const added = previous ? onlyIn(row, previous) : [];
       const items = found.map((finding) => ({

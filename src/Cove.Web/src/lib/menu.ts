@@ -24,7 +24,7 @@ export function menuFor(me: Schemas['Me']): { main: Area[]; more: Group[] } {
   const findings = can(me, 'findings.read');
   const figures = can(me, 'aggregates.read');
   const main: Area[] = [
-    { path: '/', name: 'Home', icon: 'House', also: ['/figures'] },
+    { path: '/', name: 'Home', icon: 'House', also: ['/figures', '/where'] },
     { path: '/systems', name: 'Systems', icon: 'Server' },
     ...(can(me, 'certificates.read') ? [{ path: '/certificates', name: 'Certificates', icon: 'Award' } as const] : []),
     ...(detail ? [{ path: '/observations', name: 'Traffic', icon: 'ArrowLeftRight' } as const] : []),

@@ -302,6 +302,8 @@ function NotAtRisk({
 }
 
 const SEARCH = { name: 'path', text: 'File or folder' };
+/** Set by a link from "Where it is used". The box of the filters is for the path. */
+const ALGORITHM = 'algorithm';
 const SELECTS = [
   {
     name: 'verdict',
@@ -314,7 +316,9 @@ const SELECTS = [
     options: Object.entries(FUNCTIONS).map(([value, text]) => ({ value, text })),
   },
 ];
-export const NO_FILTERS = Object.fromEntries([SEARCH, ...SELECTS].map(({ name }) => [name, undefined]));
+export const NO_FILTERS = Object.fromEntries(
+  [ALGORITHM, SEARCH.name, ...SELECTS.map(({ name }) => name)].map((name) => [name, undefined]),
+);
 
 /** What needs work first, then what is quantum-safe, then one line for the rest. */
 export function Findings({
@@ -327,19 +331,20 @@ export function Findings({
   onKeys: () => void;
 }) {
   const { id, counts } = summary;
-  const [params] = useUrlState();
+  const [params, patch] = useUrlState();
   const verdict = VERDICTS[params.get('verdict') ?? ''];
   const filter: Filter = {
     classification: verdict?.classes,
     function: (params.get('function') as S['CodeFunction'] | null) ?? undefined,
     path: params.get('path') ?? undefined,
+    algorithm: params.get(ALGORITHM) ?? undefined,
   };
-  const filtered = !!(filter.classification ?? filter.function ?? filter.path);
+  const filtered = !!(filter.classification ?? filter.function ?? filter.path ?? filter.algorithm);
   /** Whether a group can have rows: it has some, and no filter asks for another verdict. */
   const has = (group: Group) => groups[group] > 0 && (!verdict || verdict.group === group);
   /** A key has no verdict, so a filter for one leaves the keys out. */
   const hasKeys =
-    counts.keys > 0 && has('attention') && !verdict && (filter.function ?? 'hardCodedKey') === 'hardCodedKey';
+    counts.keys > 0 && has('attention') && !verdict && !filter.algorithm && (filter.function ?? 'hardCodedKey') === 'hardCodedKey';
 
   const attention = useGroup(id, 'attention', filter, has('attention'));
   const keys = useGroup(id, 'attention', { ...filter, function: 'hardCodedKey' }, hasKeys);
@@ -355,7 +360,19 @@ export function Findings({
     filtered && (!has('attention') || (attention.isSuccess && totalOf(attention) === 0)) ? (
       <p className="text-muted">Nothing to fix with these filters.</p>
     ) : undefined;
-  const filters = (findingsKept > MANY || filtered) && <UrlFilters search={SEARCH} selects={SELECTS} />;
+  const filters = (findingsKept > MANY || filtered) && (
+    <>
+      <UrlFilters search={SEARCH} selects={SELECTS} />
+      {filter.algorithm && (
+        <p className="mb-3">
+          Only uses of <strong>{filter.algorithm}</strong>, and those that do not say which one.{' '}
+          <button type="button" className="link" onClick={() => patch({ [ALGORITHM]: undefined })}>
+            Show all
+          </button>
+        </p>
+      )}
+    </>
+  );
 
   return (
     <div className="space-y-6">
