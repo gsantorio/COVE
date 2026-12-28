@@ -198,7 +198,7 @@ describe('the three counts of Home', () => {
     });
     await title();
     expect(strip()).toBe(7);
-    expect(screen.getByText('1 of 8', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText('1 of 7', { selector: 'strong' })).toBeVisible();
     cleanup();
     home({ endpoints: [endpoint(1)], certificates: [...some(40), certificate('good', safe)] });
     await title();

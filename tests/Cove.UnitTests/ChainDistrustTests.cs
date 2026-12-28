@@ -71,6 +71,8 @@ public sealed class ChainDistrustTests
         Assert.Equal("unknown", Judge(Leaf("Issuing CA"), [Authority('2', "Issuing CA", "Unseen Root", 256)])!.Answer);
         Assert.Equal("unknown", Judge(Leaf("E9"), [Authority('2', "E9", "ISRG Root X2", 384) with { Key = new("id-ecPublicKey", null) }])!.Answer);
         Assert.Equal("unknown", Judge(Leaf("E9"), [Authority('2', "E9", "ISRG Root X2", 384) with { Key = null }])!.Answer);
+        // It names a public root on a curve, and an RSA key signed it: that root did not, and who did is not known.
+        Assert.Equal("unknown", Judge(Leaf("Middle"), [Authority('2', "Middle", Curve384.Name, 384, signed: "sha256WithRSAEncryption")])!.Answer);
         // Two authorities have the name, with different keys.
         Assert.Equal("unknown", Judge(Leaf("WE1"), [Authority('2', "WE1", Curve384.Name, 256), Authority('3', "WE1", Curve384.Name, 384)])!.Answer);
         // Over before the first date: nothing to look up.
@@ -149,6 +151,12 @@ public sealed class ChainDistrustTests
         Assert.Null(Next("2027-02-09"));
         Assert.Equal(64, Next("2027-02-10"));
         Assert.Equal(45, Next("2028-02-16"));
+        // The renewals a year count it: 64 days where the rules allow 100, and 45 where they allow 47.
+        var held = new CertificateDto(Guid.NewGuid(), Print('a'), "x.example.test", [], null, null, On("2026-12-01"), On("2027-03-01"), 1, null, null, "classical", null, "classical", "observed", "observed", 1, "", [], null, "scan")
+        { Issuer = new(CertificateIssuerDto.Public, true, "", false) { Organization = "Internet Security Research Group" } };
+        var counted = LifetimeQueries.Count([held], null);
+        Assert.Equal([5, 6, 9], counted.RenewalsPerYear);
+        Assert.Equal("Let’s Encrypt", Assert.Single(counted.IssuerLimits).Issuer);
         // The rules stay the limit where they ask for less.
         Assert.Equal(200, CertificateLifetimes.LongestOn(On("2027-02-09"), own));
         Assert.Equal(200, CertificateLifetimes.LongestOn(On("2027-02-10"), null));

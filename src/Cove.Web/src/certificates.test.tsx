@@ -66,7 +66,7 @@ describe('an authority with a P-256 key above a certificate', () => {
     expect(await screen.findByRole('heading', { name: /^Stop being trusted before they end · 1 of 8 certificates/ })).toBeVisible();
     const table = within(screen.getByRole('region', { name: 'Certificates' }));
     expect(table.getByText('Stops being trusted Mar 15, 2027')).toBeVisible();
-    expect(table.getByText('Dana Whitfield')).toBeVisible();
+    expect(table.getByText('Expires in 181 days')).toBeVisible();
     await user.click(table.getByText('Replace it early', { ignore: 'span' }));
     expect(table.getByText(/No longer trusted by Chrome, Edge, Firefox, and Apple from Mar 15, 2027\.$/)).toBeVisible();
     expect(table.getByText(/Renewing from the same authority does not help\.$/)).toBeVisible();
@@ -101,7 +101,7 @@ describe('an authority with a P-256 key above a certificate', () => {
 
   it('says nothing on Home without any', async () => {
     renderApp('/?site=east', { user: 'analyst.both' });
-    await screen.findByRole('heading', { level: 1, name: /\?|\./ });
+    expect(await screen.findByText('Ask a platform administrator to start the scan.')).toBeVisible();
     expect(screen.queryByText(/being trusted before/)).toBeNull();
   });
 
@@ -112,7 +112,7 @@ describe('an authority with a P-256 key above a certificate', () => {
     await user.type(screen.getByLabelText(/^Days before expiry/), '110');
     await user.click(screen.getByRole('button', { name: 'Add alert' }));
     const due = (await screen.findByRole('heading', { name: 'Due now, each certificate once' })).parentElement as HTMLElement;
-    expect(await within(due).findByText(/hr-portal/)).toBeVisible();
+    expect(await within(due).findByText('intranet.example.test')).toBeVisible();
     expect(due).toHaveTextContent(/stops being trusted Mar 15, 2027/);
   });
 });
@@ -142,7 +142,7 @@ describe('the Certificates page', () => {
         .getAllByRole('cell')
         .slice(1)
         .map((cell) => cell.textContent);
-    expect(cells('Dana Whitfield')).toEqual(['2', '4', '8', '16']);
+    expect(cells('Dana Whitfield')).toEqual(['1', '2', '4', '8']);
     expect(cells('No owner on record')).toEqual(['1', '5', '5', '8']);
     expect(cells('All')).toEqual(['3', '9', '13', '24']);
     // Each number is named in words where the rows are stacked, on a phone.

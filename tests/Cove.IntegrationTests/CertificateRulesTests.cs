@@ -55,7 +55,7 @@ public sealed class CertificateRulesTests(CoveFixture fx)
             CertificateUse U(char id, string role, string host) => new() { Sha256 = new string(id, 64), Role = role, Hostname = host, Port = 443, EvidenceState = "observed", Method = "scanner", ObservedAt = Now, SourceInstanceId = scan.Id, SourceRevisionId = Guid.NewGuid() };
             db.AddRange(scan, service, system, orders, server, address, step,
                 new OwnerAssignment { SubjectKind = "system", SubjectId = system.Id, Responsibility = "service", OwnerName = "Dana Whitfield", EffectiveFrom = Now.AddDays(-9), KnownAt = Now.AddDays(-9) },
-                C('1', "owned.example.test", "Public Issuing CA"), C('2', "Public Issuing CA", "ISRG Root X1", days: 2000), C('3', "nobody.example.test", "Public Issuing CA", days: 90),
+                C('1', "owned.example.test", "Public Issuing CA"), C('2', "Public Issuing CA", "GTS Root R1", days: 2000), C('3', "nobody.example.test", "Public Issuing CA", days: 90),
                 C('4', "inside.example.test", "Corp Issuing CA"), C('5', "Corp Issuing CA", "Corp Root", days: 2000), C('6', "alone.example.test", "Unseen CA"),
                 C('7', "listed.example.test", "Unseen CA 2", service), C('8', "marked.example.test", "Marked Test Root"),
                 U('1', "serverLeaf", "owned.example.test"), U('2', "intermediate", "owned.example.test"), U('3', "serverLeaf", "nobody.example.test"));
@@ -77,7 +77,7 @@ public sealed class CertificateRulesTests(CoveFixture fx)
         // The authority and the private certificate last as long, and no limit on public certificates is theirs.
         Assert.Equal(["owned.example.test"], rows.Values.Where(c => c.RenewalLimitDays is not null).Select(c => c.SubjectCommonName));
         Assert.Equal((2, 1), (ahead.Certificates, ahead.Longer));
-        Assert.Equal([("Dana Whitfield", "2 6 9"), (null, "5 6 9")], ahead.Owners!.Select(o => (o.Name, string.Join(' ', o.RenewalsPerYear))));
+        Assert.Equal([("Dana Whitfield", "2 4 8"), (null, "5 5 8")], ahead.Owners!.Select(o => (o.Name, string.Join(' ', o.RenewalsPerYear))));
 
         // A person's mark: an authority added on the page Server certificate. Its table is closed to a site, so only the answer comes through.
         async Task MarkAsync(Action<CoveDbContext> change)

@@ -226,13 +226,13 @@ describe('goals in the plan', () => {
     await user.click(panel.getByRole('radio', { name: 'Every certificate in use is quantum-safe' }));
     await user.click(panel.getByRole('radio', { name: 'Systems I choose' }));
     await user.click(await panel.findByRole('checkbox', { name: 'Payroll' }));
-    await user.click(panel.getByRole('checkbox', { name: 'Benefits West' }));
+    await user.click(panel.getByRole('checkbox', { name: 'HR Portal' }));
     await user.click(panel.getByRole('button', { name: 'Add the goal' }));
     const added = await row('Two systems');
     expect(added.getByText('0 of 2')).toBeVisible();
     await user.click(added.getAllByRole('link')[0] as HTMLElement);
     expect(await screen.findByRole('heading', { name: 'All certificates · 1 of 8 certificates' })).toBeVisible();
-    expect(screen.getByText('No certificate known for Benefits West.')).toBeVisible();
+    expect(screen.getByText('No certificate known for HR Portal.')).toBeVisible();
     expect(screen.queryByText('Request failed')).not.toBeInTheDocument();
   });
 

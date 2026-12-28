@@ -1061,8 +1061,8 @@ const CERTIFICATES: S['Certificate'][] = [
     notAfter: '2027-07-02T00:00:00Z',
   }),
   // Its public authority has a P-256 key, so it stops being trusted before it ends.
-  certificate(1208, 'hr-portal.example.test', {
-    ...presented('serverLeaf', 0, 'hr-portal.example.test'),
+  certificate(1208, 'intranet.example.test', {
+    ...presented('serverLeaf', 0, 'intranet.example.test'),
     issuerCommonName: 'Example Public ECC CA 2',
     issuer: PUBLIC,
     renewalLimitDays: 100,
@@ -1153,7 +1153,8 @@ const publicLifetimes = (owners: boolean): S['PublicLifetimes'] => ({
   ...{ certificates: 3, longer: 2, renewalsPerYear: [9, 13, 24], issuerLimits: [] },
   owners: owners
     ? [
-        { name: 'Dana Whitfield', certificates: 2, renewalsPerYear: [4, 8, 16] },
+        { name: 'Ines Marchetti', certificates: 1, renewalsPerYear: [2, 4, 8] },
+        { name: 'Dana Whitfield', certificates: 1, renewalsPerYear: [2, 4, 8] },
         { name: null, certificates: 1, renewalsPerYear: [5, 5, 8] },
       ]
     : null,
