@@ -29,3 +29,4 @@ public sealed class Later : Migration
 CS
 git add -A; git -c user.name=test -c user.email=test@example.test commit -qm "Made-up later version, for a test"
 tools/offline-bundle.sh build "$out"
+docker rmi cove/app:0.9.99 >/dev/null   # the package holds it
