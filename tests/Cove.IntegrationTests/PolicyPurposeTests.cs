@@ -116,6 +116,40 @@ public sealed class PolicyPurposeTests(CoveFixture fx)
         return await sp.GetRequiredService<WorkQueries>().AssessmentsAsync(db.Assessments.AsNoTracking().Where(a => ids.Contains(a.Id)), default);
     });
 
+    /// <summary>Says this time the first time it is asked, and the true time from then on.</summary>
+    private sealed class SlowStart(DateTimeOffset first) : TimeProvider
+    {
+        private int _asked;
+        public override DateTimeOffset GetUtcNow() => Interlocked.Increment(ref _asked) == 1 ? first : System.GetUtcNow();
+    }
+
+    [Fact]
+    public async Task A_reader_of_events_gets_the_lines_of_a_policy_run_that_ended_after_the_reader_had_passed_its_start()
+    {
+        await SetUpAsync();
+        await RunAsync(async (_, db) => { Connection(db, Ago(1), "1.2", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", null); return await db.SaveChangesAsync(); });
+        var place = (await RunAsync((sp, _) => sp.GetRequiredService<EventQueries>().ReadAsync(new(null, null, null), EventQueries.Limit, "lab", default))).Next;
+
+        // The run began five minutes ago, and ends now.
+        await RunAsync((sp, db) => new PolicyEvaluator(db, sp.GetRequiredService<ISiteContext>(), new SlowStart(DateTimeOffset.UtcNow.AddMinutes(-5))).EvaluateAsync(new EvaluationRequest(_version, Ago(2), Now), default));
+
+        // Three minutes later the same reader comes back.
+        Task<EventPage> LaterAsync() => RunAsync((sp, db) => new EventQueries(db, sp.GetRequiredService<ISiteContext>(), sp.GetRequiredService<ChangeQueries>(), new Installation.Clock { Ahead = TimeSpan.FromMinutes(3) }).ReadAsync(place, EventQueries.Limit, "lab", default));
+        Assert.Equal(["cipher", "tls"], (await LaterAsync()).Lines.Where(l => l.Event == "detected").Select(l => l.Rule!).Order());
+
+        // While a run writes its lines, a reader waits for them: their time is set and nobody can see them yet.
+        await RunAsync(async (_, db) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.LockFindingsAsync(_site, TimeSpan.FromSeconds(5), "busy", default);
+            var reading = LaterAsync();
+            Assert.NotSame(reading, await Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(1))));
+            await tx.CommitAsync();
+            Assert.Equal(2, (await reading).Lines.Count(l => l.Event == "detected"));
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task Certificates_versions_and_ciphers_go_from_stored_evidence_to_findings()
     {

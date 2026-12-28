@@ -214,9 +214,11 @@ public sealed class WorkflowService(CoveDbContext db, ISiteContext site, TimePro
         item.Status = request.To;
         item.UpdatedAt = now;
         db.WorkItemEvents.Add(new WorkItemEvent { WorkItemId = item.Id, At = now, Actor = site.Actor, Action = "transition", FromStatus = from, ToStatus = request.To, Note = Trim(request.Note, 2000) });
+        // A check of the evidence may have run meanwhile and written lines of its own. This one comes after them.
+        var recorded = clock.GetUtcNow();
         foreach (var f in findings.Where(f => f.Status != request.To))
         {
-            db.FindingEvents.Add(new FindingEvent { FindingId = f.Id, At = now, Actor = site.Actor, Kind = request.To == FindingStatus.VerifiedClosed ? "verified" : "statusChanged", FromStatus = f.Status, ToStatus = request.To, Note = Trim(request.Note, 2000), KnownAsOf = now });
+            db.FindingEvents.Add(new FindingEvent { FindingId = f.Id, At = recorded, Actor = site.Actor, Kind = request.To == FindingStatus.VerifiedClosed ? "verified" : "statusChanged", FromStatus = f.Status, ToStatus = request.To, Note = Trim(request.Note, 2000), KnownAsOf = now });
             f.Status = request.To;
             if (request.To == FindingStatus.VerifiedClosed) f.ClosedAt = now;
         }
