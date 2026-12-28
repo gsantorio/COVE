@@ -16,7 +16,7 @@ describe('audit trail', () => {
     const table = await screen.findByRole('region', { name: 'Audit trail table' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(6);
-    expect(rows[0]).toHaveTextContent('2026-12-02 10:00:00 UTC');
+    expect(rows[0]).toHaveTextContent('Dec 2 10:00:00');
     expect(rows[0]).toHaveTextContent('Pat Lindqvist');
     expect(rows[0]).toHaveTextContent('Created a connection');
     expect(rows[0]).toHaveTextContent('Connection Weekly TLS scan');
@@ -82,10 +82,11 @@ describe('people and roles', () => {
     expect(within(rules).getAllByText('Yes').length).toBeGreaterThan(0);
   });
 
-  it('gives a role without the list the rules and the reason', async () => {
-    const { calls } = renderApp('/people', { user: 'viewer.west' });
-    expect(await screen.findByText('Not included in your role')).toBeVisible();
+  it('gives a role without the list the rules, folded, and does not ask for the list', async () => {
+    const { user, calls } = renderApp('/people', { user: 'viewer.west' });
+    await user.click(await screen.findByText('What each role can do'));
     expect(await screen.findByText(/With several roles, you can do what any one of them allows/)).toBeVisible();
+    expect(screen.queryByText('Not included in your role')).not.toBeInTheDocument();
     expect(calls('/api/v1/access/people')).toHaveLength(0);
   });
 
