@@ -53,7 +53,7 @@ export function Integrations() {
       {importId && (
         <SidePanel
           key={importId}
-          title={`Row diagnostics for ${importId}`}
+          title={`Rows left out of ${importId}`}
           returnFocusSelector={`[data-import-id="${CSS.escape(importId)}"]`}
           onClose={() => patch({ import: undefined })}
         >
@@ -92,23 +92,23 @@ function Imports() {
     { header: 'Accepted', kind: 'number', cell: (run) => run.counts.accepted },
     { header: 'Rejected', kind: 'number', cell: (run) => run.counts.rejected },
     { header: 'Duplicate', kind: 'number', cell: (run) => run.counts.duplicate },
-    { header: 'Unresolved', kind: 'number', cell: (run) => run.counts.unresolved },
+    { header: 'No match', kind: 'number', cell: (run) => run.counts.unresolved },
     { header: whenHeading('Created'), cell: (run) => formatWhen(run.createdAt) },
     {
       header: whenHeading('Finished'),
       cell: (run) => (run.finishedAt ? formatWhen(run.finishedAt) : 'Not finished'),
     },
     {
-      header: 'Rows',
+      header: 'Left out',
       cell: (run) => (
         <button
           type="button"
           className="link"
           data-import-id={run.id}
-          aria-label={`Row diagnostics for ${run.id}`}
+          aria-label={`See the rows left out of ${run.id}`}
           onClick={() => patch({ import: run.id })}
         >
-          Row diagnostics
+          See the rows left out
         </button>
       ),
     },

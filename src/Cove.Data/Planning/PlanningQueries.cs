@@ -64,7 +64,8 @@ public sealed record MilestoneDto(Guid Id, string Key, string Title, string Trac
 /// <param name="Gaps">What is not shown, segment by segment.</param>
 public sealed record MilestoneCompletionDto(string? MarkedBy, DateTimeOffset? MarkedAt, string Evidence, string Statement, IReadOnlyList<string> Gaps);
 public sealed record TrackDto(string Track, int Milestones, int Late, DateOnly? LastTargetDate, DateOnly? LastEarliestDate);
-public sealed record ScheduleDto(IReadOnlyList<MilestoneDto> Milestones, IReadOnlyList<TrackDto> Tracks);
+/// <param name="AsOf">The day "late" is counted from.</param>
+public sealed record ScheduleDto(IReadOnlyList<MilestoneDto> Milestones, IReadOnlyList<TrackDto> Tracks, DateOnly? AsOf = null);
 public sealed record SlipEffectDto(string Key, string Title, string? OwnerName, DateOnly TargetDate, DateOnly EarliestBefore, DateOnly EarliestAfter, int MovedDays, bool LateAfter);
 
 public sealed record UpgradeConsumerDto(Guid ServiceId, string ServiceName, DateTimeOffset? WindowStart, DateTimeOffset? WindowEnd, string? OwnerName, string? Note);
@@ -380,7 +381,7 @@ public sealed class PlanningQueries(CoveDbContext db, TimeProvider clock, WorkQu
         {
             var live = rows.Where(r => r.Track == t && r.Status != "cancelled").ToList();
             return new TrackDto(t, live.Count, live.Count(r => r.Late), live.Count == 0 ? null : live.Max(r => r.TargetDate), live.Count == 0 ? null : live.Max(r => r.EarliestDate));
-        })]);
+        })], today);
     }
 
     private static bool Open(MilestoneDto m) => m.Status is "planned" or "inProgress";

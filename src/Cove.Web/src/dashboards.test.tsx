@@ -527,7 +527,7 @@ describe('traffic', () => {
     expect(filters).toEqual([
       ['1,008 Quantum-safe', 'quantumSafe', 'matched', 'outbound'],
       ['1,004 Not quantum-safe', 'notQuantumSafe', 'matched', 'outbound'],
-      ['140 Not encrypted (plain HTTP)', 'notEncrypted', null, 'outbound'],
+      ['140 Not encrypted', 'notEncrypted', null, 'outbound'],
     ]);
     const list = screen.getByRole('list', { name: 'Connections by destination' });
     const rows = within(list).getAllByRole('listitem');

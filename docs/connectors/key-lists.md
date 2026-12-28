@@ -71,7 +71,8 @@ Only a type that is on the vendor's own page gets a verdict. Any other name is "
 | Verdict | AWS | Azure | Google |
 |---|---|---|---|
 | Not quantum-safe | `RSA_*`, `ECC_*`, `SM2` | `RSA`, `EC` | `RSA_*`, `EC_SIGN_*`, `KEM_ECDH_*` |
-| Quantum-safe | `SYMMETRIC_DEFAULT`, `HMAC_*`, `ML_DSA_44`, `_65`, `_87`, `ML_KEM_512`, `_768`, `_1024` | `oct` | `GOOGLE_SYMMETRIC_ENCRYPTION`, `AES_*`, `HMAC_*`, `ML_KEM_768`, `ML_KEM_1024`, `KEM_XWING`, `PQ_SIGN_ML_DSA_*`, `PQ_SIGN_SLH_DSA_SHA2_128S`, `PQ_SIGN_HASH_SLH_DSA_SHA2_128S_SHA256` |
+| Quantum-safe | `ML_DSA_44`, `_65`, `_87`, `ML_KEM_512`, `_768`, `_1024` | none | `ML_KEM_768`, `ML_KEM_1024`, `KEM_XWING`, `PQ_SIGN_ML_DSA_*`, `PQ_SIGN_SLH_DSA_SHA2_128S`, `PQ_SIGN_HASH_SLH_DSA_SHA2_128S_SHA256` |
+| Not at risk (symmetric) | `SYMMETRIC_DEFAULT`, `HMAC_*` | `oct` | `GOOGLE_SYMMETRIC_ENCRYPTION`, `AES_*`, `HMAC_*` |
 | Not known | any other | no type in the list, or any other | `EXTERNAL_SYMMETRIC_ENCRYPTION`, any other |
 
 Azure documents no post-quantum key type. In the China Regions of AWS, `SYMMETRIC_DEFAULT` is SM4 and is judged as that.

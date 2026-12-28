@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Cove.Api.Auth;
 using Cove.Connectors.Readiness;
 using Cove.Data.Policy;
@@ -83,6 +84,20 @@ public sealed partial class TicketDrafts
         _ => "Not known",
     };
 
+    [GeneratedRegex(@"^weak: (?:the server still offers (?<key>.+?), which rest on SHA-1|(?<kind>host key method|cipher|MAC) (?<list>.+)$)", RegexOptions.CultureInvariant)]
+    private static partial Regex WeakNote();
+
+    /// <summary>The old methods an SSH server still offers, as Systems says them. Null when its newest test names none. A scan writes "cipher a, b. Why. Also c. Why."</summary>
+    private static string? WeakToday(EndpointCapabilityDto e)
+    {
+        var lists = (e.Evidence.Count > 0 ? e.Evidence[0].Notes : []).Select(n => WeakNote().Match(n)).Where(m => m.Success)
+            .Select(m => m.Groups["key"].Success ? (Kind: "key exchange method", Names: m.Groups["key"].Value.Split(", "))
+                : (Kind: m.Groups["kind"].Value, Names: [.. m.Groups["list"].Value.Split(". Also ").SelectMany(part => part.Split(". ")[0].Split(", "))])).ToList();
+        if (lists.Count == 0) return null;
+        var one = lists.Sum(l => l.Names.Length) == 1;
+        return $"{string.Join("; ", lists.Select(l => $"{l.Kind}{(l.Names.Length == 1 ? "" : "s")} {string.Join(", ", Few(l.Names))}"))}. Switch {(one ? "it" : "them")} off.";
+    }
+
     private static string Written(SystemTicketSubject subject, StandIns words)
     {
         // Every name first, so that the advice can be cleared of all of them.
@@ -99,6 +114,7 @@ public sealed partial class TicketDrafts
         // One answer for all of them is said once.
         var todo = advice.Count == 1 ? [advice[0].Key] : advice.Take(MaxNamed).Select(g => $"- {string.Join(", ", Few([.. g.Select(e => At(e, words))]))}. {g.Key}").ToArray();
         var (disagree, without) = (open.Count(e => e.Status == "conflicting"), open.Count(e => e.Status == "negative"));
+        var weak = subject.Servers.Select(e => (At: e, Weak: WeakToday(e))).Where(w => w.Weak is not null).ToList();
         string List(IEnumerable<EndpointCapabilityDto> of) => string.Join(", ", Few([.. of.Select(e => At(e, words))]));
 
         string[] lines =
@@ -122,6 +138,7 @@ public sealed partial class TicketDrafts
             "",
             "What to do",
             .. todo,
+            .. Few([.. weak.Select(w => $"Weak today on {At(w.At, words)}: {words.In(w.Weak)}")]),
             subject.Due is { } due ? $"Finish by {Day(due)}.{(subject.Overdue ? " That date has passed." : "")}" : "No due date is set.",
             "If it goes wrong: put back the version and the settings from before the change.",
             "",

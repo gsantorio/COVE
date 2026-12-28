@@ -2,7 +2,7 @@
 import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' };
 import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
-import { CRITICAL, NOW, PAYROLL, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
+import { CRITICAL, NOW, PAYROLL, RELAY, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
 import { certificateMatch, matchOf } from './match.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
 import { OPERATING_SYSTEMS, TAKES_READ_ON, takesFor } from './takes.ts';
@@ -71,6 +71,8 @@ function systems(state: State, seen: boolean): S['SystemCoverage'][] {
     const approved = state.exclusions.find((item) => item.systemName === name && item.status === 'approved');
     const gaps = seen ? (GAPS[name] ?? []) : (GAPS['Benefits West'] ?? []);
     const scanned = status !== 'unseen';
+    // Payroll's own machine connects to it, which is not the path step its rule is about.
+    const onlyOffPath = state.full && scanned && name === 'Timekeeping';
     return {
       id: systemId(name),
       name,
@@ -91,8 +93,8 @@ function systems(state: State, seen: boolean): S['SystemCoverage'][] {
         },
         {
           area: 'observation',
-          status: status === 'full' ? 'current' : name === 'Payroll' && scanned ? 'currentWithGap' : 'none',
-          latestEvidenceAt: status === 'full' || (name === 'Payroll' && scanned) ? '2026-12-01T16:22:36Z' : null,
+          status: status === 'full' ? 'current' : name === 'Payroll' && scanned ? 'currentWithGap' : onlyOffPath ? 'currentWithGap' : 'none',
+          latestEvidenceAt: status === 'full' || (name === 'Payroll' && scanned) ? '2026-12-01T16:22:36Z' : onlyOffPath ? '2026-12-01T09:10:00Z' : null,
           freshnessHours: 48,
           gaps: gaps.filter((gap) => gap.includes('path step')),
         },
@@ -382,6 +384,15 @@ const ticketDay = (value: string | null | undefined) =>
 
 const NEEDS = { settingOnly: 'only a setting', upgrade: 'an upgrade', replace: 'a replacement' } as Record<string, string>;
 
+/** As the server writes the old methods an SSH address still offers, also where its key exchange is fine. */
+const weakLines = (servers: S['EndpointCapability'][], system: string) =>
+  servers
+    .filter(({ systemName }) => systemName === system)
+    .flatMap(({ hostname, port, evidence }) => {
+      const weak = (evidence[0]?.notes ?? []).flatMap((note) => /^weak: ((?:cipher|MAC) [^.]+)\./.exec(note)?.[1] ?? []);
+      return weak.length > 0 ? [`Weak today on ${hostname}:${port}: ${weak.join('; ')}. Switch ${weak.length === 1 ? 'it' : 'them'} off.`] : [];
+    });
+
 /** The ticket for work that started from a system. None once nothing of it is left to fix. */
 function systemTicketOf(item: S['WorkItem'], servers: S['EndpointCapability'][], owner: string | undefined): S['FindingTicket'] | null {
   const open = servers.filter(({ systemName, status }) => systemName === item.systemName && status === 'negative');
@@ -406,6 +417,7 @@ function systemTicketOf(item: S['WorkItem'], servers: S['EndpointCapability'][],
       '',
       'What to do',
       ...open.map(({ takes }) => `What it takes: ${NEEDS[takes?.verdict ?? ''] ?? 'not known'}. ${takes?.step ?? 'Find out what it runs.'}`),
+      ...weakLines(servers, item.systemName),
       item.dueDate ? `Finish by ${ticketDay(item.dueDate)}.${item.overdue ? ' That date has passed.' : ''}` : 'No due date is set.',
       'If it goes wrong: put back the version and the settings from before the change.',
       '',
@@ -629,11 +641,50 @@ const extraSource = (code: string, name: string, adapterKind: string): S['Source
 
 type State = ReturnType<typeof createState>;
 
+const AUTHENTICATION = { purpose: 'handshakeAuthentication', ruleKey: 'auth-server', policyFamily: 'pq-authentication', deadline: '2028-12-31', policyDeadline: '2028-12-31', supportingCount: 1, lastFailureObservedAt: SCANNED } satisfies Partial<S['FindingSummary']>;
+/** What a finding about the server itself holds: a scan showed it, so no client machine is named. */
+const byScan = (name: string): Partial<Finding> => ({
+  nextAction: {
+    action: `Renew the certificate of ${name} with an ML-DSA key.`,
+    rationale: `The newest scan read an RSA key on ${name}, which this rule does not accept.`,
+    impactedVersions: [],
+    knownGoodVersions: [],
+    changeOwner: 'Owner of the server.',
+    validation: 'A scan after the change has to find a quantum-safe signature on every address.',
+    rollback: 'Put back the certificate from before the change.',
+  },
+  machines: [],
+  machineCount: 0,
+  assessments: [],
+  history: [],
+});
+
+/** The two that the audit trail names: one still in force on a finding that still fails, one that ran out. */
+const EXCEPTIONS: S['Exception'][] = [
+  { n: 1, finding: 3, status: 'approved' as const, requestedAt: '2026-11-30T09:00:00Z', decidedAt: '2026-12-01T08:00:00Z', expiresAt: '2027-02-28T00:00:00Z', expiredAt: null, underlyingResult: 'fail' as const },
+  { n: 2, finding: 4, status: 'expired' as const, requestedAt: '2026-10-30T09:00:00Z', decidedAt: '2026-11-01T08:00:00Z', expiresAt: '2026-12-01T07:30:00Z', expiredAt: '2026-12-01T07:30:00Z', underlyingResult: 'pass' as const },
+].map(({ n, finding: about, ...own }) => ({
+  id: uuid(1480 + n),
+  publicId: `exc-00000${n}`,
+  findingId: uuid(800 + about),
+  findingPublicId: `fnd-00000${about}`,
+  requestedBy: ANALYST,
+  justification: 'The change needs a maintenance window.',
+  compensatingMeasures: 'The server is reachable from the office network only.',
+  residualExposure: 'Traffic recorded until the change could be read later.',
+  approvalReference: `CHG-EX-00${n}`,
+  decisionMaker: REVIEWER,
+  reviewDate: own.expiresAt.slice(0, 10),
+  version: String(1480 + n),
+  ...own,
+}));
+
 function createState(site: MockSite) {
   const west = site.ref.code === 'west';
   const only = <T>(items: T[]): T[] => (west ? items : []);
   return {
     west,
+    full: site.full ?? false,
     counter: 100,
     exclusions: only<S['Exclusion']>([
       {
@@ -727,6 +778,23 @@ function createState(site: MockSite) {
           ],
         },
       ),
+      // Those the exceptions are about.
+      ...(site.full
+        ? [
+            finding(3, {
+              ...AUTHENTICATION,
+              title: 'Payroll server must prove who it is with a quantum-safe signature',
+              ...{ priority: priority(3, 'Payroll', '760 days'), exceptionStatus: 'approved' },
+            }, byScan('Payroll')),
+            finding(4, {
+              ...AUTHENTICATION,
+              title: 'Timekeeping server must prove who it is with a quantum-safe signature',
+              ...{ serviceId: uuid(102), serviceName: 'Timekeeping', systemName: 'Timekeeping', owner: null },
+              ...{ segmentId: uuid(203), segmentName: 'Clients → web', clientGroup: 'office-workstations' },
+              ...{ priority: priority(4, 'Timekeeping', '760 days'), status: 'verifiedClosed', currentResult: 'pass' },
+            }, byScan('Timekeeping')),
+          ]
+        : []),
     ]),
     work: only([
       workItem(1, {
@@ -762,7 +830,7 @@ function createState(site: MockSite) {
         ],
       }),
     ]),
-    exceptions: [] as S['Exception'][],
+    exceptions: site.full ? EXCEPTIONS : [],
     merges: [] as S['AssetMerge'][],
     snapshots: only([snapshot(1, 'Baseline before the change', FROM, TO, site.flows)]),
     matches: only<S['MatchCandidate']>([
@@ -816,7 +884,7 @@ function createState(site: MockSite) {
     diverNames: {} as Record<string, S['DiverPublicName'][]>,
     certificateAlerts: [] as S['CertificateAlert'][],
     connectors: [
-      ...site.sources.map((source, index) => connector(1100 + index, source)),
+      ...site.sources.filter(({ code }) => code !== RELAY.code).map((source, index) => connector(1100 + index, source)),
       ...only([
         connector(1110, extraSource('cbom', 'CycloneDX files', 'cyclonedx.json'), {
           permittedEvidenceStates: ['declared'],
@@ -830,12 +898,7 @@ function createState(site: MockSite) {
         connector(1116, extraSource('west-defender', 'Defender export', 'defender.vulnerability-export')),
         connector(
           1112,
-          {
-            ...extraSource('relay', 'Cipherazzi relay', 'cipherazzi.relay-sqlserver'),
-            status: 'stale',
-            verification: 'unverified',
-            lastFailure: 'invalid_checkpoint',
-          },
+          RELAY,
           {
             pull: true,
             scheduleMinutes: 15,
@@ -1794,7 +1857,7 @@ export function createG2(more = false) {
         if (!write) {
           return json({
             ...found,
-            ticket: ticketOf(found, found.summary.systemName === 'Payroll' ? 'payroll.example.test:443' : 'timekeeping.example.test:443'),
+            ticket: ticketOf(found, `${(found.summary.systemName ?? '').toLowerCase().replace(' ', '-')}.example.test:443`),
             summary: viewSummary(found),
             exceptions: state.exceptions.filter((exception) => exception.findingId === found.summary.id),
             evidenceFloor: state.work.find((item) => item.findingId === found.summary.id)?.changeRecordedAt ?? null,

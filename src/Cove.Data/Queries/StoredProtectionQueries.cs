@@ -21,7 +21,7 @@ public sealed record StoredKeyDto(string Provider, string KeyId, string? KeySpec
 /// <param name="AnchorUpdatable">Signing only. Null: nobody stated it.</param>
 public sealed record StoredItemDto(Guid Id, string Kind, string? Name, string? About, IReadOnlyList<StoredPlaceDto> Places, string Result, IReadOnlyList<StoredPartDto> Parts, DateOnly? ProtectUntil, bool? SecretAfterThreat,
     string? KeyReference, bool? AnchorUpdatable, string? UpdatePath, StoredKeyDto? Key, string EvidenceState);
-public sealed record StoredCountDto(int Total, int NotQuantumSafe, int WeakToday, int NotKnown, int QuantumSafe);
+public sealed record StoredCountDto(int Total, int NotQuantumSafe, int WeakToday, int NotKnown, int QuantumSafe, int NotAtRisk);
 /// <param name="SecretAfterThreat">Data sets that are not quantum-safe and stay secret past the threat date.</param>
 /// <param name="AnchorsFixed">Signers that are not quantum-safe and whose trust anchor cannot be updated.</param>
 /// <param name="SystemsNotStated">Systems about whose stored data nobody stated anything. Null for the answer about one system.</param>
@@ -69,7 +69,7 @@ public sealed class StoredProtectionQueries(CoveDbContext db, TimeProvider clock
         {
             var results = items.Where(i => i.Kind == kind).Select(i => i.Result).ToList();
             int Of(string result) => results.Count(r => r == result);
-            return new(results.Count, Of(StoredResult.NotQuantumSafe), Of(StoredResult.WeakToday), Of(StoredResult.NotKnown), Of(StoredResult.QuantumSafe));
+            return new(results.Count, Of(StoredResult.NotQuantumSafe), Of(StoredResult.WeakToday), Of(StoredResult.NotKnown), Of(StoredResult.QuantumSafe), Of(StoredResult.NotAtRisk));
         }
         var summary = new StoredSummaryDto(Count(Storage), Count(Signing), Count(Key),
             items.Count(i => i.Kind == Storage && i.Result == StoredResult.NotQuantumSafe && i.SecretAfterThreat == true),

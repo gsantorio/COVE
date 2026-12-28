@@ -15,10 +15,10 @@ const REASONS = {
   key: ['A quantum computer breaks this key.', 'A quantum computer does not break this key.', 'The list does not say what type of key this is.'],
 } as const;
 const part = (name: Part['part'], stated: string | null, classification: Part['classification']): Part => {
-  const result = stated === null || classification === 'unknown' ? 'notKnown' : classification === 'classical' ? 'notQuantumSafe' : 'quantumSafe';
-  return { part: name, stated, algorithm: stated, classification, result, reason: REASONS[name][result === 'notQuantumSafe' ? 0 : result === 'quantumSafe' ? 1 : 2] };
+  const result = stated === null || classification === 'unknown' ? 'notKnown' : classification === 'classical' ? 'notQuantumSafe' : classification === 'symmetric' || classification === 'hash' ? 'notAtRisk' : 'quantumSafe';
+  return { part: name, stated, algorithm: stated, classification, result, reason: REASONS[name][result === 'notQuantumSafe' ? 0 : result === 'quantumSafe' || result === 'notAtRisk' ? 1 : 2] };
 };
-const RANK: S['StoredResult'][] = ['notQuantumSafe', 'weakToday', 'notKnown', 'quantumSafe'];
+const RANK: S['StoredResult'][] = ['notQuantumSafe', 'weakToday', 'notKnown', 'quantumSafe', 'notAtRisk'];
 const item = (n: number, kind: Item['kind'], name: string | null, about: string | null, places: Item['places'], parts: Part[], more: Partial<Item> = {}): Item => ({
   id: id(n),
   kind,
@@ -59,7 +59,7 @@ export function storedProtection(payroll: { service: string; system: string }, t
   const count = (kind: Item['kind']): S['StoredCount'] => {
     const of = items.filter((one) => one.kind === kind);
     const has = (result: S['StoredResult']) => of.filter((one) => one.result === result).length;
-    return { total: of.length, notQuantumSafe: has('notQuantumSafe'), weakToday: has('weakToday'), notKnown: has('notKnown'), quantumSafe: has('quantumSafe') };
+    return { total: of.length, notQuantumSafe: has('notQuantumSafe'), weakToday: has('weakToday'), notKnown: has('notKnown'), quantumSafe: has('quantumSafe'), notAtRisk: has('notAtRisk') };
   };
   return {
     items: detail ? items : [],

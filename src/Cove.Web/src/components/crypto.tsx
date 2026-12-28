@@ -15,9 +15,15 @@ const CLASS_TONE: Record<CryptoClass, Tone> = {
   unknown: 'unknown',
 };
 
+/** The word of the cryptography lists for what a quantum computer does not break, with what it is. */
+const NOT_AT_RISK: Partial<Record<CryptoClass, string>> = {
+  symmetric: 'Not at risk (symmetric)',
+  hash: 'Not at risk (hash)',
+};
+
 /** A draft that a standard replaced, or a scheme that was broken, is post-quantum by design and no longer something to rely on. */
 export const classText = (value: CryptoClass, weakness?: string | null) =>
-  verdictOf(value, weakness) === value ? label(value) : 'Not quantum-safe';
+  verdictOf(value, weakness) === value ? (NOT_AT_RISK[value] ?? label(value)) : 'Not quantum-safe';
 
 export const ClassBadge = ({ value, weakness }: { value: CryptoClass; weakness?: string | null }) => (
   <Badge tone={CLASS_TONE[verdictOf(value, weakness)]}>{classText(value, weakness)}</Badge>

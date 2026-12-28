@@ -6,7 +6,7 @@ import { endSession } from '../api/queries';
 import { can } from '../lib/access';
 import { initials } from '../lib/initials';
 import { label } from '../lib/format';
-import { DEMO_WINDOW, useScope, useScopedLink, useUrlState, windowFromUrl } from '../lib/scope';
+import { DEMO_WINDOW, useScope, useScopedLink, windowFromUrl } from '../lib/scope';
 import { menuFor, type Area } from '../lib/menu';
 import { useWideScreen } from '../lib/screen';
 import { CoveLogo, OrbitIcon } from './Brand';
@@ -34,7 +34,8 @@ export function DemoBanner() {
 function useCanonicalScope(enabled: boolean) {
   const { site, me } = useScope();
   const [params] = useSearchParams();
-  const [, patch] = useUrlState();
+  const navigate = useNavigate();
+  const { hash, state } = useLocation() as { hash: string; state: unknown };
   const hasSite = params.has('site');
   const hasWindow = windowFromUrl(params) !== undefined;
   useEffect(() => {
@@ -42,8 +43,14 @@ function useCanonicalScope(enabled: boolean) {
     const fallback = me.demo
       ? { window: undefined, ...DEMO_WINDOW }
       : { window: 'last24h', from: undefined, to: undefined };
-    patch({ site, ...(!hasWindow && fallback) }, { replace: true });
-  }, [enabled, hasSite, hasWindow, site, me.demo, patch]);
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries({ site, ...(!hasWindow && fallback) })) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    // `setSearchParams` drops the `#part` a shared link points at, so the address is written whole.
+    void navigate({ search: next.toString(), hash }, { replace: true, preventScrollReset: true, state });
+  }, [enabled, hasSite, hasWindow, site, me.demo, params, hash, state, navigate]);
 }
 
 export function Shell({ session, children }: { session: Schemas['Me']; children: ReactNode }) {

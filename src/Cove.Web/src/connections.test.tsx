@@ -342,7 +342,7 @@ describe('the state of a connection', () => {
     expect(within(panel).getByText('The last delivery was refused: 9 of 9 rows')).toBeVisible();
     expect(await within(panel).findByText(REASON)).toBeVisible();
     await user.click(within(panel).getByRole('button', { name: 'See the refused rows' }));
-    expect(await screen.findByRole('dialog', { name: 'Row diagnostics for imp-000777' })).toBeVisible();
+    expect(await screen.findByRole('dialog', { name: 'Rows left out of imp-000777' })).toBeVisible();
   });
 
   it('says Paused on the row when the connection of a diver is paused', async () => {
@@ -481,9 +481,9 @@ describe('the rest of the page', () => {
     await user.click(door);
     expect(screen.getByText('VPN gateways other than strongSwan, SSL VPN and SD-WAN')).toBeVisible();
     const today = NOT_COVERED.flatMap(({ items }) => items.flatMap((item) => item.today ?? []));
-    const named = today.flatMap((text) => [...text.matchAll(/Owner template (\w+)/g)].map(([, kind]) => kind));
+    const named = today.flatMap((text) => [...text.matchAll(/[Oo]wner templates? “([^”]+)”/g)].map(([, title]) => title));
     expect(named.length).toBeGreaterThan(0);
-    for (const kind of named) expect(TEMPLATES.map(([known]) => known)).toContain(kind);
+    for (const title of named) expect(TEMPLATES.map(([, text]) => text)).toContain(title);
   });
 
   it('leaves checks that were not saved out of the deliveries, until asked', async () => {

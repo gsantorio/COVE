@@ -19,6 +19,7 @@ import { can } from '../lib/access';
 import { formatCount, formatWhen, plural, whenHeading } from '../lib/format';
 import { useSubjects } from '../lib/names';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
+import { usePhone } from '../lib/screen';
 import {
   classicalSummary,
   classicalText,
@@ -355,6 +356,11 @@ const STATES: { value: State; text: string }[] = [
   { value: 'safe', text: 'Quantum-safe' },
 ];
 
+const FILTERS = [
+  { name: 'state', text: 'Key exchange', options: STATES },
+  { name: 'takes', text: 'What it takes', options: TAKES },
+];
+
 /** The estate by what each machine runs, because that is how it gets upgraded. */
 function byOperatingSystem(rows: readonly SystemRow[]) {
   const groups = Map.groupBy(rows, (row) => row.operatingSystem ?? '');
@@ -380,6 +386,7 @@ export function Systems() {
   const scoped = useScopedLink();
   const [params, patch] = useUrlState();
   const [limit, setLimit] = useState(STEP);
+  const phone = usePhone();
   // Without details the answer holds the totals of the site's own systems, which is all the list shows.
   const aggregates = can(scope.me, 'aggregates.read');
   const capability = useQuery(capabilityQuery(scope));
@@ -470,24 +477,34 @@ export function Systems() {
             <div>
               <UrlFilters
                 search={{ name: 'contains', text: aggregates ? 'Find a name, address or owner' : 'Find a name or address', hint: 'payroll' }}
-                selects={[
-                  { name: 'state', text: 'Key exchange', options: STATES },
-                  { name: 'takes', text: 'What it takes', options: TAKES },
-                ]}
+                selects={phone ? [] : FILTERS}
               />
+              {phone && (
+                <details open={state !== undefined || takes !== undefined}>
+                  <summary className="w-fit">Filters</summary>
+                  <div className="pt-2">
+                    <UrlFilters selects={FILTERS} />
+                  </div>
+                </details>
+              )}
             </div>
-            <div className="flex flex-wrap gap-x-12 gap-y-5">
-              {groups.map(([name, own]) => (
-                <div key={name} className="space-y-1.5">
-                  <h2 className="text-sm font-normal text-muted">
-                    {name || 'Operating system not known'} · {formatCount(own.length)}
-                  </h2>
-                  <SystemCells label={name || 'Operating system not known'} rows={own} of={rows.length} />
+            {/* On a phone the list itself is the glance: the squares would push it off the first screen. */}
+            {!phone && (
+              <>
+                <div className="flex flex-wrap gap-x-12 gap-y-5">
+                  {groups.map(([name, own]) => (
+                    <div key={name} className="space-y-1.5">
+                      <h2 className="text-sm font-normal text-muted">
+                        {name || 'Operating system not known'} · {formatCount(own.length)}
+                      </h2>
+                      <SystemCells label={name || 'Operating system not known'} rows={own} of={rows.length} />
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            {rows.length > 0 && <CellLegend rows={rows} />}
-            {proof && (
+                {rows.length > 0 && <CellLegend rows={rows} />}
+              </>
+            )}
+            {proof && !phone && (
               <details>
                 <summary className="w-fit font-normal">
                   {proof} <span className="text-muted">Why key exchange comes first</span>

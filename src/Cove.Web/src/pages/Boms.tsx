@@ -10,7 +10,7 @@ import { SupplierWaits } from '../components/supplierWaits';
 import { UploadFile } from '../components/upload';
 import { Badge, Definition, Notice, PageTitle } from '../components/ui';
 import { can } from '../lib/access';
-import { formatDayOf, formatMoment, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
+import { formatCount, formatDayOf, formatMoment, formatWhen, label, NONE, plural, whenHeading } from '../lib/format';
 import { useScope, useScopedLink, useUrlState } from '../lib/scope';
 import { List, Total } from './Inventory';
 
@@ -82,7 +82,7 @@ function BomList() {
           0
         ),
     },
-    { header: 'Unresolved references', kind: 'number', cell: (row) => row.unresolvedReferences.length },
+    { header: 'References not found', kind: 'number', cell: (row) => row.unresolvedReferences.length },
     { header: 'Signature', cell: (row) => (row.hadSignature ? 'Present, not checked' : 'None') },
     { header: whenHeading('Known since'), kind: 'tight', cell: (row) => formatWhen(row.knownAt) },
   ];
@@ -173,7 +173,7 @@ export function BomDetail() {
                 <Definition term="Connection">{summary.source}</Definition>
                 <Definition term="Signature">{summary.hadSignature ? 'Present, not checked' : 'None'}</Definition>
                 <Definition term="Serial number">{summary.serialNumber ?? 'Not stated'}</Definition>
-                <Definition term="Unresolved references">
+                <Definition term="References not found">
                   <List items={summary.unresolvedReferences} empty="None" />
                 </Definition>
               </dl>
@@ -280,13 +280,18 @@ function StatementList() {
             )
           ) : (
             <>
-              <Total count={items.length} one="statement" />
-              <DataTable name="Supplier statements table" columns={SUPPLIERS} rows={items} rowKey={(row) => row.id} />
-              {[...new Set(items.map(({ note }) => note))].map((note) => (
-                <p key={note} className="mt-2 text-xs text-muted">
-                  {note}
-                </p>
-              ))}
+              {/* The table above says the same in short, so this is the reference. A search opens it. */}
+              <details open={search !== undefined}>
+                <summary>
+                  All statements <span className="font-normal text-muted">· {formatCount(items.length)}</span>
+                </summary>
+                <DataTable name="Supplier statements table" columns={SUPPLIERS} rows={items} rowKey={(row) => row.id} />
+                {[...new Set(items.map(({ note }) => note))].map((note) => (
+                  <p key={note} className="mt-2 text-xs text-muted">
+                    {note}
+                  </p>
+                ))}
+              </details>
             </>
           )
         }

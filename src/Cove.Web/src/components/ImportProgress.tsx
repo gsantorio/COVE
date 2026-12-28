@@ -125,21 +125,21 @@ export function WhyRefused({ health }: { health: Schemas['ConnectorHealth'] }) {
 export function Diagnostics({ id }: { id: string }) {
   const { site } = useScope();
   const query = useInfiniteQuery(importErrorsQuery(site, id));
-  if (query.isPending) return <Skeleton label="row diagnostics" />;
+  if (query.isPending) return <Skeleton label="the rows left out" />;
   if (query.isError && !query.isFetchNextPageError) {
     return <ErrorNotice error={query.error} subject="this delivery" onRetry={() => void query.refetch()} />;
   }
   const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
   if (rows.length === 0)
-    return <Notice title="No row diagnostics">This delivery reported no rejected or duplicate rows.</Notice>;
+    return <Notice title="No row was left out">Every row of this delivery was kept.</Notice>;
   return (
     <>
       <p className="text-muted">
-        {plural(rows.length, 'reported row')}
+        {plural(rows.length, 'row')}
         {query.hasNextPage && ' so far'}
       </p>
       <DataTable
-        name="Row diagnostics table"
+        name="Rows left out table"
         rows={rows}
         rowKey={(_, index) => String(index)}
         columns={[

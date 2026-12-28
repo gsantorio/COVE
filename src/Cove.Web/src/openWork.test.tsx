@@ -83,6 +83,10 @@ describe('a system that is not quantum-safe and has no finding', () => {
     const text = panel.getByRole<HTMLTextAreaElement>('textbox', { name: 'Ticket' }).value;
     expect(text).toContain(`What it takes: only a setting. ${advice}`);
     expect(text).toContain('Machine: web-hr-01');
+    // The old methods on its SSH address go along, although the key exchange there is quantum-safe.
+    expect(within(about).getByText(/^Weak today:/)).toHaveTextContent('Cipher aes128-cbc; MAC hmac-md5. Switch them off.');
+    expect(text).toContain('Weak today on hr-portal.example.test:22: cipher aes128-cbc; MAC hmac-md5. Switch them off.');
+    expect(about).toHaveTextContent('Scans run on their schedule. For one sooner, ask an');
     await user.keyboard('{Escape}');
     const sent = calls('/api/v1/work-items').find(({ request }) => request.method === 'POST');
     expect(await sent?.request.json()).toMatchObject({ type: 'configurationChange' });

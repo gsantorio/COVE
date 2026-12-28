@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './api/client';
 import { neededBy, takesOf } from './lib/takes';
@@ -43,6 +43,23 @@ describe('Systems', () => {
     expect(await system('Service Desk')).toHaveTextContent('What it takes: Not knownNo software on record');
     expect(await system('Payroll')).not.toHaveTextContent('What it takes');
     expect(await system('Benefits West')).not.toHaveTextContent('What it takes');
+  });
+
+  it('says how a server proves itself also where its certificate is on no list', async () => {
+    const own = endpoint({
+      ...{ endpointId: 'e1', hostname: 'a.example.test', port: 443, protocol: 'TLS', assetName: 'a', systemName: 'Box' },
+      authentication: { state: 'notQuantumSafe', signature: 'rsa_pss_rsae_sha256', keyAlgorithm: 'RSA', keyBits: 3072 },
+    });
+    renderApp('/systems', {
+      override: (_, { pathname }) =>
+        pathname.endsWith('/capability')
+          ? Response.json({ endpoints: [own], total: 1, negative: 1 })
+          : undefined,
+    });
+    const box = await system('Box');
+    await waitFor(() => expect(box).toHaveTextContent('RSA, 3072-bit, signs with rsa_pss_rsae_sha256'));
+    expect(box).toHaveTextContent('Not quantum-safe yet');
+    expect(box).toHaveTextContent('No certificate on record.');
   });
 
   it('does not repeat the advice of the scan beside it', async () => {

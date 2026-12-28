@@ -14,7 +14,7 @@ import {
 import { Address, Addresses } from '../components/address';
 import { CertificateTimeline } from '../components/certificateTimeline';
 import { CertificateYears } from '../components/certificateYears';
-import { ChainAnswer, ChainDistrust } from '../components/chainDistrust';
+import { ChainAnswer, ChainDistrust, RootPrograms } from '../components/chainDistrust';
 import { Card } from '../components/charts';
 import { ROLES } from '../components/data';
 import { ConfirmButton, Form, Refusal, TextField, UrlFilters } from '../components/forms';
@@ -376,7 +376,7 @@ function Issuers({ certificates, selected }: { certificates: readonly Schemas['C
   // An authority's own certificate is not one of these, so it is counted beside them: together they are the whole list.
   const authorities = inUse(certificates).filter(isIssuing).length;
   return (
-    <p>
+    <p className="max-w-none">
       Issued by: {shared} · {own} · {unknown}
       {authorities > 0 && ` · ${authorities === 1 ? '1 is an authority' : `${formatCount(authorities)} are authorities`}`}.{' '}
       {certificates.some(({ renewalLimitDays, replaced }) => renewalLimitDays != null && !replaced) && <>{shorter}.</>}
@@ -389,9 +389,12 @@ function NextStep({
   certificate,
   name,
   programs,
+  open,
 }: {
   certificate: Schemas['Certificate'];
   name: string;
+  /** It is the only one listed, as when Home leads to it. */
+  open: boolean;
   programs: Schemas['RootPrograms'] | undefined;
 }) {
   const advice = adviceOn(certificate);
@@ -399,7 +402,7 @@ function NextStep({
   const chain = certificate.chainDistrust;
   if (!advice && limit == null && !chain) return null;
   return (
-    <details className="pt-1 text-sm font-normal">
+    <details className="pt-1 text-sm font-normal" open={open}>
       <summary>
         {stopsEarly(certificate) ? 'Replace it early' : 'When you renew'}
         <span className="sr-only"> for {name}</span>
@@ -545,29 +548,22 @@ export function Certificates() {
         <div className="space-y-10">
           <Card title="Time left" aside={left ? undefined : 'Select a stretch of time to filter the list'}>
             <CertificateTimeline certificates={certificates.data.items} selected={left?.id} />
-            <p>
-              Quantum-safe certificates:{' '}
-              <strong>
-                {formatCount(tally.safe)} of {formatCount(tally.total)}
-              </strong>
-              {tally.unknown > 0 && `, ${formatCount(tally.unknown)} with a method that is not known`}.{' '}
-              <span className="text-muted">Time left says when to renew, not whether it is quantum-safe.</span>
-            </p>
-            <Issuers certificates={certificates.data.items} selected={issued?.id} />
-            <ChainDistrust
-              certificates={certificates.data.items}
-              programs={certificates.data.rootPrograms}
-              selected={chained?.id}
-              search={search}
-            />
-            {certificates.data.publicLifetimes && certificates.data.publicLifetimes.certificates > 0 && (
-              <RenewalsAhead lifetimes={certificates.data.publicLifetimes} />
-            )}
+            <div className="space-y-1">
+              <p className="max-w-none">
+                Quantum-safe certificates:{' '}
+                <strong>
+                  {formatCount(tally.safe)} of {formatCount(tally.total)}
+                </strong>
+                {tally.unknown > 0 && `, ${formatCount(tally.unknown)} with a method that is not known`}.
+              </p>
+              <Issuers certificates={certificates.data.items} selected={issued?.id} />
+              <ChainDistrust
+                certificates={certificates.data.items}
+                selected={chained?.id}
+                search={search}
+              />
+            </div>
           </Card>
-          <WhenTheyEnd certificates={certificates.data.items} cut={cut} />
-          {outliving && outliving.total > 0 && (
-            <Outliving authorities={outliving} held={new Set(listed.map(({ id }) => id))} />
-          )}
           <section aria-labelledby="list" className="section">
             <h2 id="list">
               {[left?.name, issued?.name, chained?.name].filter(Boolean).join(' · ') || 'All certificates'}
@@ -655,7 +651,12 @@ export function Certificates() {
                                   : 'Plan a quantum-safe successor.'}
                               </span>
                             )}
-                            <NextStep certificate={certificate} name={name} programs={certificates.data.rootPrograms} />
+                            <NextStep
+                              certificate={certificate}
+                              name={name}
+                              programs={certificates.data.rootPrograms}
+                              open={rows.length === 1}
+                            />
                           </td>
                           <td {...ROLES.cell} className={`${BLOCK.cell} @max-4xl:order-3`}>
                             {seen.length > 0 && (
@@ -767,6 +768,18 @@ export function Certificates() {
               </ul>
             </section>
           )}
+          <WhenTheyEnd certificates={certificates.data.items} cut={cut} />
+          {outliving && outliving.total > 0 && (
+            <Outliving authorities={outliving} held={new Set(listed.map(({ id }) => id))} />
+          )}
+          <div className="folds empty:hidden">
+            {certificates.data.publicLifetimes && certificates.data.publicLifetimes.certificates > 0 && (
+              <RenewalsAhead lifetimes={certificates.data.publicLifetimes} />
+            )}
+            {certificates.data.rootPrograms && inUse(certificates.data.items).some(({ chainDistrust }) => chainDistrust) && (
+              <RootPrograms programs={certificates.data.rootPrograms} />
+            )}
+          </div>
           {alerts.data && <Alerts alerts={alerts.data.items} sentOut={alerts.data.sentOut} />}
         </div>
       )}

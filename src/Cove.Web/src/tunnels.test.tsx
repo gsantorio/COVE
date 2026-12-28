@@ -70,9 +70,9 @@ describe('VPN tunnels on the systems page', () => {
     });
     const required = await rowOf('required');
     expect(within(required).getByText('Not quantum-safe')).toBeVisible();
-    expect(required).toHaveTextContent('It protects recorded traffic if the key is long, random and secret.');
-    expect(required).toHaveTextContent('The key exchange itself does not become quantum-safe.');
-    expect(await rowOf('optional')).toHaveTextContent('The tunnel can come up without it.');
+    expect(required).toHaveTextContent('protects recorded traffic if it is long, random and secret.');
+    expect(required).toHaveTextContent('The key exchange stays as it is.');
+    expect(await rowOf('optional')).toHaveTextContent('the tunnel can come up without it.');
     expect(await rowOf('plain')).not.toHaveTextContent('preshared');
   });
 

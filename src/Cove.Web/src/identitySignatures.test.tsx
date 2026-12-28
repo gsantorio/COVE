@@ -6,7 +6,7 @@ import { alsoFrom } from './pages/cboms/words';
 import { PAYROLL_PATH, renderApp } from './test/render';
 
 const HEADING = 'Sign-in and domain signatures';
-const section = async () => (await screen.findByRole('heading', { name: HEADING })).closest('section') as HTMLElement;
+const section = async () => (await screen.findByRole('heading', { name: HEADING })).closest('section, details') as HTMLElement;
 
 describe('what signs outside TLS', () => {
   it('is a short folded list at the end of Certificates, apart from the key exchange', async () => {

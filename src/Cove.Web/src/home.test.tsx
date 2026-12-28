@@ -205,9 +205,10 @@ describe('the three counts of Home', () => {
     expect(strip()).toBe(2);
   });
 
-  it('counts every judged connection, with those that had no encryption', async () => {
+  it.each(['analyst.west', 'viewer.west'])('counts for %s every judged connection, with those that had no encryption', async (user) => {
     const none = { quantumSafe: 0, notQuantumSafe: 0, unreadable: 0, notEncrypted: 0, none: 0 };
     home({
+      user,
       others: {
         'traffic-groups': {
           own: { ...none, quantumSafe: 789, notQuantumSafe: 840, unreadable: 4 },
@@ -229,9 +230,8 @@ describe('the three counts of Home', () => {
     const { requests } = home({ user });
     expect(await title()).toHaveTextContent('Not yet. 2 of 5 server addresses still need work.');
     const traffic = screen.getByRole('heading', { name: 'Traffic' }).closest('section') as HTMLElement;
-    expect(traffic).toHaveTextContent(
-      '6 of 10 encrypted connections were quantum-safe. The method of 1 was not read. It counts in the total, not as quantum-safe.',
-    );
+    await waitFor(() => expect(traffic).toHaveTextContent(/6 of 10 connections were quantum-safe\./));
+    expect(traffic).toHaveTextContent(/The method of 1 was not read.* It counts in the total, not as quantum-safe\./);
     expect(within(traffic).queryByRole('link')).not.toBeInTheDocument();
     const counts = screen.getByRole('list', { name: 'Counts' });
     expect(counts).toHaveTextContent('Traffic6 of 10');
@@ -240,7 +240,7 @@ describe('the three counts of Home', () => {
     expect(screen.getByRole('main')).not.toHaveTextContent(/hidden for your role|not (included )?in your role/i);
     expect(await rows()).toHaveLength(2);
     const asked = requests.map((request) => new URL(request.url).pathname);
-    expect(asked.filter((path) => /certificates|traffic-groups|matches/.test(path))).toEqual([]);
+    expect(asked.filter((path) => /certificates|matches/.test(path))).toEqual([]);
     // Only a reader of the plan sees the biggest risk.
     expect(asked.includes('/api/v1/exposure')).toBe(user === 'viewer.west');
   });
@@ -462,7 +462,7 @@ describe('the order of Home', () => {
     wide(390);
     home({ user: 'viewer.west' });
     await title();
-    expect(screen.getByRole('list', { name: 'Counts' })).toHaveTextContent(/^Servers3 of 5Traffic6 of 10$/);
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Counts' })).toHaveTextContent(/^Servers3 of 5Traffic6 of 10$/));
     expect(screen.getByRole('heading', { name: 'Traffic' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Certificates' })).not.toBeInTheDocument();
   });
@@ -496,7 +496,7 @@ describe('the next step', () => {
     expect(unseen.words).not.toContain('stopped delivering');
     const renew = await step({ endpoints: all, certificates: [due] });
     expect(renew.words).toContain('Renew the certificate on srv-3.example.test:443');
-    expect([renew.path, renew.find.get('system')]).toEqual(['/systems', 'System 3']);
+    expect([renew.path, renew.find.get('contains')]).toEqual(['/certificates', 'srv-3.example.test:443']);
     const one = await step({ endpoints: all, certificates: [] });
     // No answer on what it takes is "not known" on Systems, and here.
     expect(one.words).toContain('Find out what runs srv-1.example.test:443');
@@ -596,8 +596,8 @@ describe('the next step for a certificate alert', () => {
     );
     expect(await next()).not.toHaveTextContent('Nothing needs doing');
     expect(
-      target(within(await next()).getByRole('link', { name: 'See it in Systems' })).searchParams.get('system'),
-    ).toBe('System 1');
+      target(within(await next()).getByRole('link', { name: 'See what to renew' })).searchParams.get('contains'),
+    ).toBe('srv-1.example.test:443');
     expect((await rows())[0]).toHaveTextContent('System 1Certificate expires in 45 days');
   });
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { trafficGroupsQuery } from '../api/queries';
@@ -33,7 +33,7 @@ const NO_COUNTS: Counts = { quantumSafe: 0, notQuantumSafe: 0, unreadable: 0, no
  */
 export function useTraffic() {
   const scope = useScope();
-  const query = useQuery({ ...trafficGroupsQuery(scope), enabled: can(scope.me, 'detail.read') });
+  const query = useQuery({ ...trafficGroupsQuery(scope), enabled: can(scope.me, 'aggregates.read') });
   const { own = NO_COUNTS, outside = NO_COUNTS, unmatched = NO_COUNTS, inbound = 0, byDay = [] } = query.data ?? {};
   const all = [own, outside, unmatched];
   const sum = (key: keyof Counts) => all.reduce((total, counts) => total + counts[key], 0);
@@ -71,6 +71,7 @@ const ROOM = 0.16;
 export function TrafficFigures({ traffic, id, compact }: { traffic: Traffic; id?: string; compact?: boolean }) {
   const { safe, judged, unreadable, notEncrypted, unmatched, unmatchedUnsafe } = traffic;
   const scoped = useScopedLink();
+  const detail = can(useScope().me, 'detail.read');
   const total = judged + notEncrypted;
   const count = total === 0 ? 'None' : `${formatCount(safe)} of ${formatCount(total)}`;
   const words =
@@ -98,7 +99,7 @@ export function TrafficFigures({ traffic, id, compact }: { traffic: Traffic; id?
             <>
               {formatCount(unmatched)} more {unmatched === 1 ? 'is' : 'are'} not in the bar, because{' '}
               {unmatched === 1 ? 'its' : 'their'} system is not known.{' '}
-              <Link to={scoped('/matching')}>Open Unplaced traffic</Link>
+              {detail && <Link to={scoped('/matching')}>Open Unplaced traffic</Link>}
             </>
           )}
           {unmatched > 0 && !compact && (
@@ -128,6 +129,7 @@ export function TrafficFigures({ traffic, id, compact }: { traffic: Traffic; id?
  */
 function TrafficSplit({ traffic }: { traffic: Traffic }) {
   const scoped = useScopedLink();
+  const detail = can(useScope().me, 'detail.read');
   const { safe, unsafe, unreadable, notEncrypted } = traffic;
   const total = safe + unsafe + unreadable + notEncrypted;
   // Judged connections are the matched ones. One without encryption counts whether it was matched or not.
@@ -141,7 +143,7 @@ function TrafficSplit({ traffic }: { traffic: Traffic }) {
       filter: { protection: 'notQuantumSafe', ...matched },
     },
     {
-      text: 'Not encrypted (plain HTTP)',
+      text: 'Not encrypted',
       count: notEncrypted,
       fill: 'bg-bad',
       filter: { protection: 'notEncrypted' },
@@ -170,13 +172,11 @@ function TrafficSplit({ traffic }: { traffic: Traffic }) {
               <span className={under ? '@2xl:hidden' : 'contents'}>
                 <Mark fill={fill} />
               </span>
-              <Link
-                to={rowsLink(scoped, filter)}
-                className={`group inline-flex min-h-[24px] flex-wrap content-center items-baseline gap-1.5 ${under ? '@2xl:block' : ''}`}
-              >
+              {/* A role that sees totals only gets the count, and no way to rows it may not open. */}
+              <PartLink to={detail ? rowsLink(scoped, filter) : undefined} under={under}>
                 <strong className={under ? '@2xl:text-xl @2xl:leading-tight' : ''}>{formatCount(count)}</strong>{' '}
-                <span className={`link text-sm ${under ? '@2xl:block @2xl:w-fit' : ''}`}>{text}</span>
-              </Link>
+                <span className={`${detail ? 'link' : ''} text-sm ${under ? '@2xl:block @2xl:w-fit' : ''}`}>{text}</span>
+              </PartLink>
             </li>
           ))}
           {under && unreadable > 0 && (
@@ -189,6 +189,17 @@ function TrafficSplit({ traffic }: { traffic: Traffic }) {
         </ul>
       )}
     </div>
+  );
+}
+
+function PartLink({ to, under, children }: { to: string | undefined; under: boolean; children: ReactNode }) {
+  const look = `group inline-flex min-h-[24px] flex-wrap content-center items-baseline gap-1.5 ${under ? '@2xl:block' : ''}`;
+  return to ? (
+    <Link to={to} className={look}>
+      {children}
+    </Link>
+  ) : (
+    <span className={look}>{children}</span>
   );
 }
 

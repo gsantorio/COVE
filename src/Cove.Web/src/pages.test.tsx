@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { formatMonth, formatPeriod } from './lib/format';
 import { PAYROLL_PATH, renderApp } from './test/render';
@@ -232,6 +232,14 @@ describe('Dependencies', () => {
     const box = async (name: string) => (await screen.findByRole('heading', { name, hidden: true })).closest('details');
     expect(await box('What its machines connect to')).toHaveAttribute('open');
     expect(await box('Installed software')).not.toHaveAttribute('open');
+  });
+
+  // The site is written into an address without one, and the part of the page asked for stays in it.
+  it.each(['/systems#vpn-tunnels', '/dependencies?site=west#destinations', '/services#x'])('keeps the part of the page that %s names', async (path) => {
+    const { url } = renderApp(path);
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(url().params.get('site')).toBe('west'));
+    expect(url().hash).toBe(path.slice(path.indexOf('#')));
   });
 });
 

@@ -67,7 +67,8 @@ describe('an authority with a P-256 key above a certificate', () => {
     const table = within(screen.getByRole('region', { name: 'Certificates' }));
     expect(table.getByText('Stops being trusted Mar 15, 2027')).toBeVisible();
     expect(table.getByText('Expires in 181 days')).toBeVisible();
-    await user.click(table.getByText('Replace it early', { ignore: 'span' }));
+    // The only row says at once what to do.
+    expect(table.getByText('Replace it early', { ignore: 'span' })).toBeVisible();
     expect(table.getByText(/No longer trusted by Chrome, Edge, Firefox, and Apple from Mar 15, 2027\.$/)).toBeVisible();
     expect(table.getByText(/Renewing from the same authority does not help\.$/)).toBeVisible();
     expect(table.getByText('A browser may build another chain than the one on record.')).toBeVisible();

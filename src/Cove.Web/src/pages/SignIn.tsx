@@ -352,7 +352,7 @@ function DemoUsers({ users, synthetic }: { users: Schemas['DemoUser'][]; synthet
     onSuccess: (me) => client.setQueryData(SESSION_KEY, me),
   });
   const [params] = useSearchParams();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
   const full = users.find((user) => user.user === FULL_ACCESS);
   /**
@@ -364,7 +364,7 @@ function DemoUsers({ users, synthetic }: { users: Schemas['DemoUser'][]; synthet
     if (!params.has('site') && !startSite && user.sites.includes(DEMO_START_SITE)) {
       const next = new URLSearchParams({ ...Object.fromEntries(params), site: DEMO_START_SITE });
       void navigate(
-        { pathname: pathname === '/' ? (startPage ?? '/') : pathname, search: next.toString() },
+        { pathname: pathname === '/' ? (startPage ?? '/') : pathname, search: next.toString(), hash },
         { replace: true },
       );
     }

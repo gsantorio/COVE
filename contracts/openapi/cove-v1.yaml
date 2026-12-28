@@ -5549,7 +5549,7 @@ components:
         knownAt: { type: string, format: date-time }
         summary: { $ref: '#/components/schemas/ExposureSummary' }
         detailHidden: { type: boolean, description: "True when data sets, paths and some names were left out for the caller's role. Null then means hidden, not that nobody stated it." }
-    StoredResult: { type: string, enum: [notQuantumSafe, weakToday, notKnown, quantumSafe], description: "Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes count as `quantumSafe`." }
+    StoredResult: { type: string, enum: [notQuantumSafe, weakToday, notKnown, quantumSafe, notAtRisk], description: "Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes are `notAtRisk`, as in the cryptography lists." }
     StoredPart:
       type: object
       required: [part, stated, algorithm, classification, result, reason]
@@ -5606,13 +5606,14 @@ components:
     StoredCount:
       type: object
       description: "Each item once, by its worst part."
-      required: [total, notQuantumSafe, weakToday, notKnown, quantumSafe]
+      required: [total, notQuantumSafe, weakToday, notKnown, quantumSafe, notAtRisk]
       properties:
         total: { type: integer }
         notQuantumSafe: { type: integer }
         weakToday: { type: integer }
         notKnown: { type: integer }
         quantumSafe: { type: integer }
+        notAtRisk: { type: integer }
     StoredSummary:
       type: object
       required: [storage, signing, keys, secretAfterThreat, anchorsFixed, keysNotPlaced, systemsNotStated]
@@ -6110,6 +6111,7 @@ components:
       properties:
         milestones: { type: array, items: { $ref: '#/components/schemas/Milestone' } }
         tracks: { type: array, items: { $ref: '#/components/schemas/TrackSummary' } }
+        asOf: { type: [string, 'null'], format: date, description: "The day the plan is counted from: today, as the server has it." }
     MilestoneCreate:
       type: object
       required: [key, title, track, targetDate]

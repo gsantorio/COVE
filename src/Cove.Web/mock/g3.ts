@@ -832,6 +832,7 @@ function compute(milestones: StoredMilestone[], links: PlanLink[]): S['Milestone
 function schedule(state: State): S['Schedule'] {
   const milestones = compute(state.milestones, state.links);
   return {
+    asOf: TODAY,
     milestones,
     tracks: TRACKS.map((track) => {
       const live = milestones.filter((row) => row.track === track && row.status !== 'cancelled');
