@@ -214,6 +214,31 @@ public sealed class AccountTests(CoveFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_server_ends_every_session_of_every_account_and_people_sign_in_again()
+    {
+        var root = await _cove.SetUpAsync();
+        await _cove.AddPersonAsync(root, "pat", roles: Cove.Domain.Vocabulary.Roles.Analyst);
+        var pat = await _cove.SignInAsync("pat");
+        await pat.GetAsync("/auth/session");
+        var before = await _cove.InSiteAsync(null, db => db.Accounts.AsNoTracking().OrderBy(a => a.Id).Select(a => a.SessionStamp).ToListAsync());
+
+        var (exit, output, _) = await Installation.CommandAsync(() => RootCommands.EndSessionsAsync(_cove.Factory.Services, ["end-sessions"], default));
+        Assert.Equal(0, exit);
+        Assert.Contains("2 account(s)", output, StringComparison.Ordinal);
+        // The sessions of before open nothing any more, whoever holds them.
+        await root.GetAsync("/auth/session", 401);
+        await pat.GetAsync("/auth/session", 401);
+        var after = await _cove.InSiteAsync(null, db => db.Accounts.AsNoTracking().OrderBy(a => a.Id).Select(a => a.SessionStamp).ToListAsync());
+        Assert.Equal(2, after.Distinct().Count());
+        Assert.Empty(after.Intersect(before));
+        // Nothing else changed: the same passwords let people in again.
+        await (await _cove.SignInAsync("pat")).GetAsync("/auth/session");
+        await (await _cove.SignInAsync(Installation.RootName)).GetAsync("/auth/session");
+        Assert.Contains("\"Action\":\"session.all_ended\"", await _cove.AuditTextAsync(), StringComparison.Ordinal);
+        Assert.Equal(64, (await Installation.CommandAsync(() => RootCommands.EndSessionsAsync(_cove.Factory.Services, ["end-sessions", "--all"], default))).Exit);
+    }
+
+    [Fact]
     public async Task A_temporary_password_has_to_be_replaced_and_opens_nothing_by_itself()
     {
         var root = await _cove.SetUpAsync();

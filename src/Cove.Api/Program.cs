@@ -186,6 +186,7 @@ if (command == "seed-demo") return await Commands.SeedDemoAsync(app.Services, op
 if (command == "grant") return await GrantCommand.RunAsync(app.Services, args, CancellationToken.None);
 if (command == "setup-code") return await RootCommands.SetupCodeAsync(app.Services, args, CancellationToken.None);
 if (command == "reset-root") return await RootCommands.ResetRootAsync(app.Services, args, CancellationToken.None);
+if (command == "end-sessions") return await RootCommands.EndSessionsAsync(app.Services, args, CancellationToken.None);
 if (command == "tls-reset") return await TlsResetCommand.RunAsync(app.Services, args, CancellationToken.None);
 if (command == "files-to-database") return await FilesToDatabaseCommand.RunAsync(app.Services, options, args, CancellationToken.None);
 if (command == "requeue") return await RequeueCommand.RunAsync(app.Services, args, CancellationToken.None);
@@ -268,14 +269,25 @@ app.MapGet("/health/sign-in", async (HttpContext http, Providers providers, Canc
 // The certificate COVE answers with: days left for `cove status`. Everything in it can be seen by whoever connects.
 app.MapGet("/health/certificate", (ServerTls tls) => Results.Ok(tls.Health()));
 // Not ready also while this version and the database do not fit together, so that a balancer sends nobody here.
-app.MapGet("/health/ready", async (CoveDbContext db, IEvidenceStore store, DatabaseVersion version, CancellationToken ct) =>
+app.MapGet("/health/ready", async (CoveDbContext db, IEvidenceStore store, DatabaseVersion version, CancellationToken aborted) =>
 {
-    var fit = await version.CurrentAsync(ct);
-    var database = fit != DatabaseFit.Unknown && await db.Database.CanConnectAsync(ct);
-    var evidence = await store.IsAvailableAsync(ct);
+    // One time limit for the whole answer: a balancer that waits a few seconds must hear "not ready" and not silence, also when the database is gone.
+    using var limit = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+    limit.CancelAfter(TimeSpan.FromSeconds(5));
+    var ct = limit.Token;
+    var fit = DatabaseFit.Unknown;
+    var database = await Try(async () => (fit = await version.CurrentAsync(ct)) != DatabaseFit.Unknown) && await Try(() => db.Database.CanConnectAsync(ct));
+    // A store that is the database is not asked when the database does not answer: the answer is known, and asking waits again.
+    var evidence = (database || options.EvidenceStore.Kind != "Database") && await Try(() => store.IsAvailableAsync(ct));
     var ready = database && evidence && version.Usable(fit);
     var reason = !database ? version.Reason(DatabaseFit.Unknown) : version.Reason(fit) ?? (evidence ? null : "The evidence store does not answer.");
     return Results.Json(new { status = ready ? "ready" : "not_ready", reason, database, evidenceStore = evidence, migrationsPending = fit == DatabaseFit.DatabaseOlder }, statusCode: ready ? 200 : 503);
+
+    static async Task<bool> Try(Func<Task<bool>> check)
+    {
+        try { return await check(); }
+        catch (Exception) { return false; }
+    }
 });
 
 AuthEndpoints.Map(app);
