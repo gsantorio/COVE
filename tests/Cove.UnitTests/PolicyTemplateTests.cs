@@ -59,6 +59,17 @@ public sealed class PolicyTemplateTests
         Assert.All(PolicyTemplates.All.Where(t => t.Key != "cnsa-2.0"), t => Assert.DoesNotContain(t.Statements, s => !s.Verified));
     }
 
+    [Fact]
+    public void The_ssh_rule_of_cnsa_says_that_it_rests_on_a_draft()
+    {
+        var cnsa = PolicyTemplates.Find("cnsa-2.0")!;
+        var title = cnsa.Rules.Rules.Single(r => r.Purpose == CryptoFunction.SshCiphers).Title;
+        var before = Assert.Single(cnsa.NotCovered, t => t.Contains("draft-becker-cnsa2-ssh-profile", StringComparison.Ordinal));
+        // The title goes with every finding, the other sentence with the page and the draft.
+        foreach (var said in new[] { title, before, PolicyTemplates.Reasoning(cnsa) })
+            Assert.All(["individual Internet-Draft by NSA authors", "not an NSA publication or an RFC", "version 08", "read", "December 27, 2026"], part => Assert.Contains(part, said, StringComparison.Ordinal));
+    }
+
     [Theory]
     // A connection of today: hybrid key exchange, RSA identity, AES-128.
     [InlineData("nist-ir-8547", "key-exchange", "X25519MLKEM768", AssessmentResult.Pass)]
