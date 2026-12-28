@@ -5,10 +5,10 @@
 #
 # Without --mode: 'empty' from 0.2.0, 'install' from any later version, which has no built-in account any more.
 # --several (with 'install') makes the installation the first of several machines in the same run as the update.
-# From 0.2.0, it installs the released package, puts data in through its API, takes a backup with it, runs the new package's
+# It installs the old package, puts data in through its API, takes a backup with it, runs the new package's
 # install.sh, and compares: every table's rows, passwords, settings, uploaded files. An 'empty' installation then has to
 # offer the first launch, with its site and records kept, and has to go on taking deliveries from a diver that was
-# enrolled in 0.2.0 before anyone has set it up. At the end the backup of 0.2.0 is restored into the new one.
+# enrolled in 0.2.0 before anyone has set it up. At the end the backup of the old version is restored into the new one.
 # 'empty' answers other computers in 0.2.0 (http), so the update has to move it to HTTPS; --local tests one that does not.
 # An installation of 0.2.0 with an identity provider: tests/install/production.sh --update-from.
 set -euo pipefail
