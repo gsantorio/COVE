@@ -39,8 +39,8 @@ You need nothing about sign-in now. The first administrator is made in the brows
 
 1. Copy the package to the machine and unpack it:
    ```bash
-   tar -xf cove-0.8.0-offline.tar
-   cd cove-0.8.0
+   tar -xf cove-0.9.0-offline.tar
+   cd cove-0.9.0
    ```
 2. Start the installer and answer its questions:
    ```bash
@@ -64,7 +64,7 @@ The installer checks the package's files and the machine, loads the images, crea
 
 Each run of `./cove setup-code` prints a new code, and only the newest one works, once. It is in no file and no log. If you lost it before you used it, `/opt/cove/cove setup-code` gives another. Keep the root administrator's password safe; if it is lost, `/opt/cove/cove reset-root` on this machine gives a new temporary one. Use that command too if someone who knows the username keeps guessing: then a sign-in from a new browser can be held up, but the temporary password still works.
 
-To check a signed package against the release's public key first, carry the key by another route than the package and run `./install.sh verify --public-key cove-0.8.0-release-public-key.pem`. It must print `signature: ok` and `checksums: ok`. `./install.sh check` checks the machine and the package and changes nothing.
+To check a signed package against the release's public key first, carry the key by another route than the package and run `./install.sh verify --public-key cove-0.9.0-release-public-key.pem`. It must print `signature: ok` and `checksums: ok`. `./install.sh check` checks the machine and the package and changes nothing.
 
 ## The two ways to run
 
