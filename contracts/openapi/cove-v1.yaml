@@ -795,6 +795,7 @@ paths:
         - { name: search, in: query, schema: { type: string, maxLength: 200 } }
         - { name: expiringWithinDays, in: query, schema: { type: integer, minimum: 0, maximum: 36500 } }
         - { name: goal, in: query, schema: { type: string, format: uuid }, description: "Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else." }
+        - { name: uses, in: query, schema: { type: string, maxLength: 100 }, description: "Only certificates that use this algorithm, curve or key size, or do not say which one they use, or that this authority issued: the same as in `/where`." }
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total, cut], properties: { items: { type: array, items: { $ref: '#/components/schemas/Certificate' } }, total: { type: integer }, cut: { $ref: '#/components/schemas/Cut' }, outlivingAuthorities: { oneOf: [{ $ref: '#/components/schemas/OutlivingAuthorities' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal) and with `detail.read`. Null when the site has set no threat date." }, publicLifetimes: { oneOf: [{ $ref: '#/components/schemas/PublicLifetimes' }, { type: 'null' }], description: "Only with the whole list (no search, expiry filter or goal). Counts the certificates in items." }, rootPrograms: { $ref: '#/components/schemas/RootPrograms' } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
@@ -884,8 +885,41 @@ paths:
         - { name: function, in: query, schema: { type: string, enum: [keyEstablishment, handshakeAuthentication, certificateSubjectKey, issuerSignature, identitySignature, identityEncryption, dataProtection, hash] } }
         - { name: classification, in: query, schema: { $ref: '#/components/schemas/CryptoClass' } }
         - { name: serviceId, in: query, schema: { type: string, format: uuid } }
+        - { name: algorithm, in: query, schema: { type: string, maxLength: 100 }, description: "Only uses of this algorithm, curve or key size in any spelling, and uses of the same kind that do not say which one. With it, what network scans found on offer is listed too." }
+        - { name: seenIn, in: query, schema: { type: string, enum: [servers, traffic, products, identity] }, description: "Only uses read from this kind of record. 422 `invalid_filter`." }
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/CryptoUse' } }, total: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /where:
+    get:
+      tags: [inventory]
+      operationId: whereUsed
+      description: "Requires `aggregates.read`. Where an algorithm, a curve, a key size, a protocol version, a library or a certificate authority is used, by kind of record. Each group is answered only with the permission its own page needs: `certificates.read` for certificates, `code.read` for code, `plan.read` for keys (names only with `detail.read` too), `detail.read` for the others. A group that was not looked at has a status and a reason, and never counts as zero. 422 `invalid_question`, `invalid_group`, `invalid_time`, `invalid_window`."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { $ref: '#/components/parameters/AsOf' }
+        - { name: algorithm, in: query, required: true, description: "What to look for, in any spelling. A text that is no algorithm or protocol version is the name of a library or an authority.", schema: { type: string, minLength: 2, maxLength: 100 } }
+        - { name: group, in: query, description: "Only this group, with up to 500 items. Without it each group has up to 5.", schema: { $ref: '#/components/schemas/WhereGroupKey' } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WhereUsed' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /where/export:
+    get:
+      tags: [inventory]
+      operationId: exportWhereUsed
+      description: "Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited."
+      parameters:
+        - { $ref: '#/components/parameters/Site' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { $ref: '#/components/parameters/AsOf' }
+        - { name: algorithm, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+      responses:
+        '200': { description: The list., headers: { Content-Disposition: { description: attachment with the file name., schema: { type: string } } }, content: { text/csv: { schema: { type: string } } } }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
   /identity-signatures:
@@ -1589,6 +1623,7 @@ paths:
         - { name: classification, in: query, description: "Any of these.", schema: { type: array, items: { $ref: '#/components/schemas/CryptoClass' } } }
         - { name: function, in: query, schema: { $ref: '#/components/schemas/CodeFunction' } }
         - { name: path, in: query, description: "Text in the path.", schema: { type: string, maxLength: 200 } }
+        - { name: algorithm, in: query, description: "Only this algorithm, curve, key size or protocol version in any spelling, and findings of the same kind that do not say which one.", schema: { type: string, maxLength: 100 } }
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
@@ -4329,6 +4364,50 @@ components:
         savedAt: { type: [string, 'null'], format: date-time }
         source: { type: string, description: "The connection." }
         uses: { type: array, items: { $ref: '#/components/schemas/IdentityUse' } }
+    WhereGroupKey: { type: string, enum: [servers, traffic, certificates, code, products, keys, tunnels, identity, software] }
+    WhereSystem:
+      type: object
+      required: [name, owner]
+      properties: { name: { type: string }, owner: { type: [string, 'null'] } }
+    WhereItem:
+      type: object
+      description: "One place for one evidence state. The same place known in two ways is two items."
+      required: [id, name, detail, uses, stated, count, evidenceState, lastSeen, systems]
+      properties:
+        id: { type: [string, 'null'], format: uuid, description: "The certificate, the code review or the bill of materials. Null where the place has no page of its own." }
+        name: { type: string }
+        detail: { type: [string, 'null'] }
+        uses: { type: array, items: { type: string }, description: "How it is used, by the names the source gave. At most 5." }
+        stated: { type: boolean, description: "False: it is of the same kind, and the source does not say which one, such as an elliptic-curve key without the name of its curve." }
+        count: { type: integer, description: "How many connections, findings, components or machines this item stands for. 1 for a server, a certificate, a key, a tunnel or a statement." }
+        evidenceState: { $ref: '#/components/schemas/EvidenceState' }
+        lastSeen: { type: [string, 'null'], format: date-time }
+        systems: { type: array, items: { $ref: '#/components/schemas/WhereSystem' } }
+    WhereGroup:
+      type: object
+      required: [key, status, reason, count, notStated, states, places, systems, owners, notPlaced, items, cut, namesHidden]
+      properties:
+        key: { $ref: '#/components/schemas/WhereGroupKey' }
+        status: { type: string, enum: [looked, noPermission, noSource, cannotTell], description: "Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it." }
+        reason: { type: [string, 'null'], description: Null when it was looked at. }
+        count: { type: integer }
+        notStated: { type: integer, description: "What may be it and does not say so. Never part of count." }
+        states: { type: array, items: { type: object, required: [evidenceState, count, notStated], properties: { evidenceState: { $ref: '#/components/schemas/EvidenceState' }, count: { type: integer }, notStated: { type: integer } } } }
+        places: { type: integer, description: All items. The list can be shorter. }
+        systems: { type: integer }
+        owners: { type: array, items: { type: string }, description: The owners of all systems behind this group. }
+        notPlaced: { type: integer, description: Places that no system of the inventory is known for. }
+        items: { type: array, items: { $ref: '#/components/schemas/WhereItem' } }
+        cut: { type: boolean, description: "More is on record than was read, so the numbers are too low." }
+        namesHidden: { type: boolean, description: The role sees the numbers and no single record. }
+    WhereUsed:
+      type: object
+      required: [asked, subject, window, groups]
+      properties:
+        asked: { type: string }
+        subject: { type: object, required: [kind, name, aliases], properties: { kind: { type: string, enum: [algorithm, protocol, name] }, name: { type: string }, aliases: { type: array, items: { type: string } } } }
+        window: { $ref: '#/components/schemas/Window' }
+        groups: { type: array, items: { $ref: '#/components/schemas/WhereGroup' } }
     CryptoUse:
       type: object
       required: [function, algorithm, rawId, classification, family, components, evidenceState, method, subjectKind, subject, serviceId, segmentId, provider, parameters, peer, count, firstSeen, lastSeen, unknownReason, registryVersion]

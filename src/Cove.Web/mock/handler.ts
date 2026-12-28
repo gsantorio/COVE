@@ -11,6 +11,7 @@ import { createG3 } from './g3.ts';
 import { createGoals } from './goals.ts';
 import { governance } from './governance.ts';
 import type { OwnCertificate } from './serverCertificate.ts';
+import { createWhere } from './where.ts';
 
 type S = components['schemas'];
 
@@ -409,6 +410,7 @@ export function createMock(
   const code = createCode();
   const cboms = createCboms();
   const goals = createGoals(g2.handle, g3);
+  const where = createWhere(async (context) => (await code(context, page)) ?? (await g3(context)) ?? (await g2.handle(context)));
 
   const accounts = createAccounts(
     options.setup ?? 'done',
@@ -516,6 +518,7 @@ export function createMock(
       (await code(context, page)) ??
       cboms(context) ??
       (await goals(context)) ??
+      (await where(context)) ??
       (await assistant(context)) ??
       (await g3(context)) ??
       (await g2.handle({

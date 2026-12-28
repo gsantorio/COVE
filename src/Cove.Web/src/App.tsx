@@ -64,6 +64,7 @@ const Schedule = lazy(() => import('./pages/Schedule').then((page) => ({ default
 const ServiceDetail = lazy(() => import('./pages/ServiceDetail').then((page) => ({ default: page.ServiceDetail })));
 const Services = lazy(() => import('./pages/Services').then((page) => ({ default: page.Services })));
 const Upgrades = lazy(() => import('./pages/Upgrades').then((page) => ({ default: page.Upgrades })));
+const Where = lazy(() => import('./pages/Where').then((page) => ({ default: page.Where })));
 const WorkItem = lazy(() => import('./pages/WorkItem').then((page) => ({ default: page.WorkItem })));
 
 /** Any 401 ends the session in the console. The address is kept, so signing in resumes the same view. */
@@ -263,6 +264,7 @@ function Pages() {
       <Routes>
         <Route index element={<Home />} />
         <Route path="figures" element={<Overview />} />
+        <Route path="where" element={<Where />} />
         <Route path="systems" element={<Systems />} />
         <Route path="certificates" element={<Certificates />} />
         <Route path="services" element={<Services />} />

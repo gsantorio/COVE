@@ -35,6 +35,7 @@ export const GATED_PAGES: readonly { name: string; anyOf: readonly [Permission, 
 /** What a page is called inside a sentence, and the permission that opens it. */
 const ADDRESSES: readonly { path: string; what: string; needs: Permission }[] = [
   { path: '/figures', what: 'All figures', needs: 'aggregates.read' },
+  { path: '/where', what: 'where an algorithm is used', needs: 'aggregates.read' },
   { path: '/certificates', what: 'the certificates', needs: 'certificates.read' },
   { path: '/observations', what: 'the traffic', needs: 'detail.read' },
   { path: '/integrations', what: 'the connections', needs: 'connectors.read' },

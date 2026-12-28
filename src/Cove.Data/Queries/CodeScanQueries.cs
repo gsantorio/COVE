@@ -213,7 +213,7 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
     }
 
     /// <summary>Null when the site has no such review. <paramref name="after"/> is the number of the last finding already shown.</summary>
-    public async Task<CodeFindingPage?> FindingsAsync(Guid id, string? group, IReadOnlyList<string> classifications, string? function, string? path, int after, int limit, CancellationToken ct)
+    public async Task<CodeFindingPage?> FindingsAsync(Guid id, string? group, IReadOnlyList<string> classifications, string? function, string? path, int after, int limit, CancellationToken ct, CryptoSubject? subject = null)
     {
         if (await db.CodeScans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is not { } scan) return null;
         var q = db.CodeScanFindings.AsNoTracking().Where(f => f.CodeScanId == id);
@@ -221,6 +221,12 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
         if (classifications.Count > 0) q = q.Where(f => classifications.Contains(f.Classification!));
         if (function is not null) q = q.Where(f => f.Function == function);
         if (path is not null) q = q.Where(f => Search.Has(f.Path, path));
+        if (subject is not null)
+        {
+            var names = await db.CodeScanFindings.AsNoTracking().Where(f => f.CodeScanId == id && f.Algorithm != null).Select(f => new { Algorithm = f.Algorithm!, f.KeyBits }).Distinct().ToListAsync(ct);
+            var wanted = names.Where(n => WhereQueries.OfCode(subject, n.Algorithm, n.KeyBits) != UseMatch.No).Select(n => n.Algorithm + "\n" + n.KeyBits?.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            q = q.Where(f => f.Algorithm != null && wanted.Contains(f.Algorithm + "\n" + (f.KeyBits == null ? "" : f.KeyBits.ToString())));
+        }
         var total = await q.CountAsync(ct);
         var known = await PreviousAsync(scan, ct) is { } previous ? KeysOf(await ShortAsync(previous.Id, ct)) : null;
         var rows = await q.Where(f => f.Number > after).OrderBy(f => f.Number).Take(limit + 1).ToListAsync(ct);

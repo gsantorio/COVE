@@ -557,26 +557,37 @@ const CRYPTO_COLUMNS: Column<S['CryptoUse']>[] = [
   },
 ];
 
+const SEEN_IN = [
+  { value: 'servers', text: 'Server tests' },
+  { value: 'traffic', text: 'Traffic' },
+  { value: 'products', text: 'Bills of materials' },
+  { value: 'identity', text: 'Sign-in and domain files' },
+] as const;
+
 function CryptoUses() {
   const scope = useScope();
   const [params] = useUrlState();
   const filter = {
     function: FUNCTIONS.find((value) => value === params.get('function')),
     classification: CLASSES.find((value) => value === params.get('classification')),
+    algorithm: params.get('algorithm') ?? undefined,
+    seenIn: SEEN_IN.find(({ value }) => value === params.get('seenIn'))?.value,
   };
   const query = useQuery(cryptoUsesQuery(scope, filter));
   return (
     <>
       <UrlFilters
+        search={{ name: 'algorithm', text: 'Algorithm, curve or key size', hint: 'P-256' }}
         selects={[
           { name: 'function', text: 'Function', options: codes(FUNCTIONS) },
           { name: 'classification', text: 'Classification', options: codes(CLASSES) },
+          { name: 'seenIn', text: 'Seen in', options: SEEN_IN },
         ]}
       />
       <QueryView query={query} subject="cryptographic uses" showOrbit>
         {({ items }) =>
           items.length === 0 ? (
-            filter.function || filter.classification ? (
+            Object.values(filter).some(Boolean) ? (
               <NoMatch what="cryptographic uses" />
             ) : (
               <Notice title="No data in this window">

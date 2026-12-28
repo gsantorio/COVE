@@ -1464,6 +1464,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/where": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `aggregates.read`. Where an algorithm, a curve, a key size, a protocol version, a library or a certificate authority is used, by kind of record. Each group is answered only with the permission its own page needs: `certificates.read` for certificates, `code.read` for code, `plan.read` for keys (names only with `detail.read` too), `detail.read` for the others. A group that was not looked at has a status and a reason, and never counts as zero. 422 `invalid_question`, `invalid_group`, `invalid_time`, `invalid_window`. */
+        get: operations["whereUsed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/where/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited. */
+        get: operations["exportWhereUsed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity-signatures": {
         parameters: {
             query?: never;
@@ -5957,6 +5991,73 @@ export interface components {
             /** @description The connection. */
             source: string;
             uses: components["schemas"]["IdentityUse"][];
+        };
+        /** @enum {string} */
+        WhereGroupKey: "servers" | "traffic" | "certificates" | "code" | "products" | "keys" | "tunnels" | "identity" | "software";
+        WhereSystem: {
+            name: string;
+            owner: string | null;
+        };
+        /** @description One place for one evidence state. The same place known in two ways is two items. */
+        WhereItem: {
+            /**
+             * Format: uuid
+             * @description The certificate, the code review or the bill of materials. Null where the place has no page of its own.
+             */
+            id: string | null;
+            name: string;
+            detail: string | null;
+            /** @description How it is used, by the names the source gave. At most 5. */
+            uses: string[];
+            /** @description False: it is of the same kind, and the source does not say which one, such as an elliptic-curve key without the name of its curve. */
+            stated: boolean;
+            /** @description How many connections, findings, components or machines this item stands for. 1 for a server, a certificate, a key, a tunnel or a statement. */
+            count: number;
+            evidenceState: components["schemas"]["EvidenceState"];
+            /** Format: date-time */
+            lastSeen: string | null;
+            systems: components["schemas"]["WhereSystem"][];
+        };
+        WhereGroup: {
+            key: components["schemas"]["WhereGroupKey"];
+            /**
+             * @description Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it.
+             * @enum {string}
+             */
+            status: "looked" | "noPermission" | "noSource" | "cannotTell";
+            /** @description Null when it was looked at. */
+            reason: string | null;
+            count: number;
+            /** @description What may be it and does not say so. Never part of count. */
+            notStated: number;
+            states: {
+                evidenceState: components["schemas"]["EvidenceState"];
+                count: number;
+                notStated: number;
+            }[];
+            /** @description All items. The list can be shorter. */
+            places: number;
+            systems: number;
+            /** @description The owners of all systems behind this group. */
+            owners: string[];
+            /** @description Places that no system of the inventory is known for. */
+            notPlaced: number;
+            items: components["schemas"]["WhereItem"][];
+            /** @description More is on record than was read, so the numbers are too low. */
+            cut: boolean;
+            /** @description The role sees the numbers and no single record. */
+            namesHidden: boolean;
+        };
+        WhereUsed: {
+            asked: string;
+            subject: {
+                /** @enum {string} */
+                kind: "algorithm" | "protocol" | "name";
+                name: string;
+                aliases: string[];
+            };
+            window: components["schemas"]["Window"];
+            groups: components["schemas"]["WhereGroup"][];
         };
         CryptoUse: {
             function: string;
@@ -10807,6 +10908,8 @@ export interface operations {
                 expiringWithinDays?: number;
                 /** @description Only what is left of this goal, chosen before the list is cut. Needs `detail.read`; 404 when there is no such goal or it counts something else. */
                 goal?: string;
+                /** @description Only certificates that use this algorithm, curve or key size, or do not say which one they use, or that this authority issued: the same as in `/where`. */
+                uses?: string;
             };
             header?: {
                 /** @description Selects one of the caller's site memberships. Defaults to the first. */
@@ -11027,6 +11130,10 @@ export interface operations {
                 function?: "keyEstablishment" | "handshakeAuthentication" | "certificateSubjectKey" | "issuerSignature" | "identitySignature" | "identityEncryption" | "dataProtection" | "hash";
                 classification?: components["schemas"]["CryptoClass"];
                 serviceId?: string;
+                /** @description Only uses of this algorithm, curve or key size in any spelling, and uses of the same kind that do not say which one. With it, what network scans found on offer is listed too. */
+                algorithm?: string;
+                /** @description Only uses read from this kind of record. 422 `invalid_filter`. */
+                seenIn?: "servers" | "traffic" | "products" | "identity";
             };
             header?: {
                 /** @description Selects one of the caller's site memberships. Defaults to the first. */
@@ -11047,6 +11154,77 @@ export interface operations {
                         items: components["schemas"]["CryptoUse"][];
                         total: number;
                     };
+                };
+            };
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    whereUsed: {
+        parameters: {
+            query: {
+                /** @description Inclusive UTC start of the observation window. */
+                from?: components["parameters"]["From"];
+                /** @description Exclusive UTC end of the observation window. */
+                to?: components["parameters"]["To"];
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+                /** @description What to look for, in any spelling. A text that is no algorithm or protocol version is the name of a library or an authority. */
+                algorithm: string;
+                /** @description Only this group, with up to 500 items. Without it each group has up to 5. */
+                group?: components["schemas"]["WhereGroupKey"];
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhereUsed"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    exportWhereUsed: {
+        parameters: {
+            query: {
+                /** @description Inclusive UTC start of the observation window. */
+                from?: components["parameters"]["From"];
+                /** @description Exclusive UTC end of the observation window. */
+                to?: components["parameters"]["To"];
+                /** @description Knowledge cutoff: only data ingested at or before this instant is used. */
+                asOf?: components["parameters"]["AsOf"];
+                algorithm: string;
+            };
+            header?: {
+                /** @description Selects one of the caller's site memberships. Defaults to the first. */
+                "X-Cove-Site"?: components["parameters"]["Site"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    /** @description attachment with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             403: components["responses"]["Problem"];
@@ -12671,6 +12849,8 @@ export interface operations {
                 function?: components["schemas"]["CodeFunction"];
                 /** @description Text in the path. */
                 path?: string;
+                /** @description Only this algorithm, curve, key size or protocol version in any spelling, and findings of the same kind that do not say which one. */
+                algorithm?: string;
                 /** @description Opaque cursor bound to the caller's scope and query. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];

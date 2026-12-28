@@ -59,6 +59,17 @@ public sealed record ScannedServerDto(string? Address, string? Hostname, IReadOn
 /// <param name="Total">All such servers. At most 200 are listed.</param>
 public sealed record ScannedOutsideDto(int Total, IReadOnlyList<ScannedServerDto> Items);
 
+/// <summary>Where a cryptographic use was read, for the filter of the list.</summary>
+public static class CryptoUseSource
+{
+    public const string Servers = "servers";
+    public const string Traffic = "traffic";
+    public const string Products = "products";
+    public const string Identity = "identity";
+    public static readonly IReadOnlyList<string> All = [Servers, Traffic, Products, Identity];
+    internal static string Of(string subjectKind) => subjectKind switch { "endpoint" => Servers, "bom" => Products, "identity" => Identity, _ => Traffic };
+}
+
 /// <summary>Inventory and source-fact lists. Each fact keeps its own evidence state; nothing here promotes one into another.</summary>
 public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.OutgoingTrust trust)
 {
@@ -186,6 +197,16 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var issuers = await IssuersAsync(held.Count, ct);
         var ids = held.Where(c => issuers.Of(c.Link, ownServices.Contains(c.SourceInstanceId)).Issuer is { Kind: CertificateIssuerDto.Public, IsAuthority: false }).Select(c => c.Id).ToList();
         return [.. (await DescribedAsync(await db.Certificates.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct), clock.GetUtcNow(), ct)).Where(c => c.Issuer is { Renewed: true })];
+    }
+
+    /// <summary>The certificates that name this authority as their issuer, are its own, or lead to a public root of this organization. Not every certificate of an authority has its name.</summary>
+    internal async Task<List<Guid>> IssuedByAsync(string authority, CancellationToken ct)
+    {
+        var held = await db.Certificates.AsNoTracking().Select(c => new { c.Id, c.SourceInstanceId, Link = new ChainLink(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256) }).ToListAsync(ct);
+        var ownServices = await db.SourceInstances.AsNoTracking().Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToListAsync(ct);
+        var issuers = await IssuersAsync(held.Count, ct);
+        bool Named(string? text) => text?.Contains(authority, StringComparison.OrdinalIgnoreCase) == true;
+        return [.. held.Where(c => Named(c.Link.Issuer) || (issuers.Of(c.Link, ownServices.Contains(c.SourceInstanceId)).Issuer is var issuer && (Named(issuer.Organization) || (issuer.IsAuthority && Named(c.Link.Subject))))).Select(c => c.Id)];
     }
 
     private async Task<List<CertificateDto>> DescribedAsync(List<Certificate> certificates, DateTimeOffset now, CancellationToken ct)
@@ -394,7 +415,10 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
     /// Distinct cryptographic uses by function. Key establishment, authentication, data protection and hashing are separate
     /// rows; a hybrid group is one use with both components. Unknown identifiers are listed with the reason (review queue).
     /// </summary>
-    public async Task<List<CryptoUseDto>> CryptoUsesAsync(QueryWindow w, string? function, string? classification, Guid? serviceId, CancellationToken ct)
+    /// <param name="asked">Only uses of this algorithm, curve or size, and those that do not say which one they are. What a network scan found on
+    /// offer is listed only then: every group of every server would bury the rest.</param>
+    /// <param name="seenIn">One of <see cref="CryptoUseSource"/>.</param>
+    public async Task<List<CryptoUseDto>> CryptoUsesAsync(QueryWindow w, string? function, string? classification, Guid? serviceId, CancellationToken ct, CryptoSubject? asked = null, string? seenIn = null)
     {
         var q = from f in db.Flows.AsNoTracking()
                 where f.FirstIngestedAt <= w.AsOf && (serviceId == null || f.ServiceId == serviceId)
@@ -446,7 +470,18 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 Offered(JsonSerializer.Deserialize<List<InventoryItem>>(s.ItemsJson!, Canonical.Json) ?? [], s.Host, s.Port, s.EvidenceState, s.PluginId, s.ObservedAt);
             foreach (var extract in await earlier.Select(e => e.Revision.ExtractJson).ToListAsync(ct))
                 if (Canonical.Deserialize(extract) is CipherInventoryRecord r) Offered(r.Items, r.TargetHostname ?? r.TargetAddress, r.Port, r.EvidenceState, r.PluginId, r.ObservedAt);
+            if (asked is not null)
+            {
+                static List<InventoryItem> Tested(IReadOnlyList<InventoryItem> items, IEnumerable<string> groups) => [.. items.Concat(groups.Select(g => new InventoryItem(CryptoFunction.KeyEstablishment, g, null, null)))];
+                (fits, earlier) = ScopeQueries.ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.RecordKind == RecordKinds.ScanResult && s.RetiredAt == null && s.FirstKnownAt <= w.AsOf), end, w.AsOf);
+                foreach (var s in await fits.Where(s => (s.State == null || s.State != "mitigated") && (s.ItemsJson != null || s.OfferedGroupsJson != null)).Select(s => new { s.ItemsJson, s.OfferedGroupsJson, Host = s.TargetHostname ?? s.TargetAddress, s.Port, s.EvidenceState, s.ObservedAt, s.PluginId }).ToListAsync(ct))
+                    Offered(Tested(s.ItemsJson is null ? [] : JsonSerializer.Deserialize<List<InventoryItem>>(s.ItemsJson, Canonical.Json) ?? [], List(s.OfferedGroupsJson)), s.Host, s.Port, s.EvidenceState, s.PluginId, s.ObservedAt);
+                foreach (var extract in await earlier.Select(e => e.Revision.ExtractJson).ToListAsync(ct))
+                    if (Canonical.Deserialize(extract) is ScanResultRecord { State: not "mitigated" } r) Offered(Tested(r.Items, r.OfferedGroups), r.TargetHostname ?? r.TargetAddress, r.Port, r.EvidenceState, r.PluginId, r.ObservedAt);
+            }
         }
+        if (asked is not null) uses.RemoveAll(u => asked.Judge(u.Alg) == UseMatch.No);
+        if (seenIn is not null) uses.RemoveAll(u => CryptoUseSource.Of(u.SubjectKind) != seenIn);
         var rows = uses.GroupBy(u => (u.Function, Name: u.Alg.RawName, u.Alg.NumericId, u.State, u.Method, u.SubjectKind, u.Subject, u.ServiceId, u.SegmentId, u.Provider, u.Peer)).Select(g =>
         {
             var alg = g.First().Alg;

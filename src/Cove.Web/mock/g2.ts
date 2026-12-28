@@ -3,6 +3,7 @@ import facts from '../../../fixtures/facts/west/facts.json' with { type: 'json' 
 import type { components } from '../src/api/schema.d.ts';
 import { can, canVerify, eitherRole, rolesWith, type Permission } from '../src/lib/access.ts';
 import { CRITICAL, NOW, PAYROLL, USERS, uuid, type MockFlow, type MockSite, type MockUser } from './data.ts';
+import { certificateMatch, matchOf } from './match.ts';
 import { POLICY_TEMPLATES } from './policy.ts';
 import { OPERATING_SYSTEMS, TAKES_READ_ON, takesFor } from './takes.ts';
 
@@ -1677,6 +1678,7 @@ export function createG2(more = false) {
         const items = (state.west ? CERTIFICATES : []).filter(
           (row) =>
             (contains(row.subjectCommonName) || contains(row.issuerCommonName) || contains(row.sha256)) &&
+            (!params.get('uses') || certificateMatch(params.get('uses') ?? '', row) !== 'no') &&
             (within === null || (row.daysToExpiry !== null && row.daysToExpiry <= Number(within))),
         );
         const threat = params.has('search') || within !== null || params.has('goal') ? null : await context.threat?.();
@@ -1703,7 +1705,11 @@ export function createG2(more = false) {
       case 'crypto-uses':
         return list(
           cryptoUses(context.flows, state.west).filter(
-            (row) => is('function', row.function) && is('classification', row.classification),
+            (row) =>
+              is('function', row.function) &&
+              is('classification', row.classification) &&
+              (!params.has('seenIn') || params.get('seenIn') === (row.subjectKind === 'bom' ? 'products' : 'traffic')) &&
+              (!params.get('algorithm') || matchOf(params.get('algorithm') ?? '', row.algorithm) !== 'no'),
           ),
         );
       case 'identity-signatures': {

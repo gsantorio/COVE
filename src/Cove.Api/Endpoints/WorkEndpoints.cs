@@ -7,6 +7,7 @@ using Cove.Data.Pipeline;
 using Cove.Data.Planning;
 using Cove.Data.Policy;
 using Cove.Data.Queries;
+using Cove.Domain.Classification;
 using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
@@ -100,10 +101,15 @@ public static class WorkEndpoints
         // Scanned servers that match nothing in inventory. Without this they would only be a number on one import.
         api.MapGet("/scan-results/not-in-inventory", async (HttpContext http, InventoryQueries q, CancellationToken ct) =>
             !Common.TryId(http, "connectorId", out var s, out var refused) ? refused! : Results.Ok(await q.ScannedOutsideInventoryAsync(s, null, ct))).Require(Permissions.ReadDetail);
-        api.MapGet("/certificates", async (HttpContext http, InventoryQueries q, AuthorityQueries authorities, LifetimeQueries lifetimes, GoalQueries goals, CancellationToken ct) =>
+        api.MapGet("/certificates", async (HttpContext http, InventoryQueries q, AuthorityQueries authorities, LifetimeQueries lifetimes, GoalQueries goals, WhereQueries where, CancellationToken ct) =>
         {
             var (among, refused) = await LeftOfGoalAsync(http, goals, GoalMeasure.Certificates, ct);
             if (refused is not null) return refused;
+            if (Common.Bounded(http.Request.Query["uses"], 100) is { } asked)
+            {
+                var chosen = (await where.CertificatesOfAsync(CryptoSubject.Read(asked), ct)).Matches.Keys;
+                among = among is null ? chosen : [.. among.Intersect(chosen)];
+            }
             var search = Common.Bounded(http.Request.Query["search"], 200);
             int? within = int.TryParse(http.Request.Query["expiringWithinDays"], out var d) ? Math.Clamp(d, 0, 36500) : null;
             var list = List(await q.CertificatesAsync(search, within, null, ct, among), InventoryQueries.MaxRows);
@@ -144,8 +150,10 @@ public static class WorkEndpoints
             var w = Common.Window(http, clock);
             if (w.Error is not null) return w.Error;
             if (!Common.TryId(http, "serviceId", out var s, out var refused)) return refused!;
+            var seenIn = Common.Bounded(http.Request.Query["seenIn"], 40);
+            if (seenIn is not null && !CryptoUseSource.All.Contains(seenIn)) return Problems.Invalid(http, "invalid_filter", "seenIn is not a known value.");
             return Results.Ok(List(await q.CryptoUsesAsync(w.Value!, Common.Bounded(http.Request.Query["function"], 40), Common.Bounded(http.Request.Query["classification"], 40),
-                s, ct)));
+                s, ct, Common.Bounded(http.Request.Query["algorithm"], 100) is { } asked ? CryptoSubject.Read(asked) : null, seenIn)));
         }).Require(Permissions.ReadDetail);
 
         api.MapGet("/identity-signatures", async (HttpContext http, IdentityQueries q, TimeProvider clock, CancellationToken ct) =>

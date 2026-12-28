@@ -7,6 +7,7 @@ using Cove.Connectors.CycloneDx;
 using Cove.Data;
 using Cove.Data.Pipeline;
 using Cove.Data.Queries;
+using Cove.Domain.Classification;
 using Cove.Domain.Configuration;
 using Cove.Domain.Entities;
 using Cove.Domain.Vocabulary;
@@ -48,7 +49,8 @@ public static class CodeScanEndpoints
             var key = Common.QueryKey(http, "code-findings:" + id);
             var access = http.Access();
             if (!cursors.TryUnprotect(access, key, query["cursor"], out var raw)) return Problems.Invalid(http, "invalid_cursor", "The cursor does not belong to this query or scope.");
-            var page = await q.FindingsAsync(id, group, classes, function, Common.Bounded(query["path"], 200), raw is null ? 0 : int.Parse(raw, CultureInfo.InvariantCulture), Common.Limit(http), ct);
+            var page = await q.FindingsAsync(id, group, classes, function, Common.Bounded(query["path"], 200), raw is null ? 0 : int.Parse(raw, CultureInfo.InvariantCulture), Common.Limit(http), ct,
+                Common.Bounded(query["algorithm"], 100) is { } asked ? CryptoSubject.Read(asked) : null);
             return page is null ? Problems.NotFound(http) : Results.Ok(page with { NextCursor = page.NextCursor is null ? null : cursors.Protect(access, key, page.NextCursor) });
         }).Require(Permissions.ReadCode);
 
