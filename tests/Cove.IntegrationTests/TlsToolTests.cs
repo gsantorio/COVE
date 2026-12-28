@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Cove.Connectors.TlsTools;
@@ -62,6 +64,25 @@ public sealed class TlsToolTests(CoveFixture fx) : IAsyncLifetime
         Assert.Equal((3, "offered"), (servers.Count, Text(servers["intranet.tools.example.test:443"], "status")));
 
         Assert.Empty(await ServersAsync(await fx.SignInAsync("demo:ana.west"), "west"));
+    }
+
+    [Fact]
+    public async Task Two_certificates_of_one_server_are_both_in_use_after_a_later_upload()
+    {
+        static string Pem(string name)
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var made = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-60), DateTimeOffset.UtcNow.AddDays(90));
+            return made.ExportCertificatePem();
+        }
+        var (rsa, ecdsa) = (Pem("rsa.pair.tools.example.test"), Pem("ecdsa.pair.tools.example.test"));
+        string File(string at, params (string Id, string Pem)[] certificates) => JsonSerializer.Serialize(new { version = "3.2.5", Invocation = "testssl.sh", startTime = at, scanResult = new[] { new { targetHost = "pair.tools.example.test", ip = "10.77.9.60", port = "443", serverDefaults = certificates.Select(c => new { id = c.Id, severity = "INFO", finding = c.Pem }) } } });
+        await ConnectAsync("tools-pair", TlsToolAdapter.Kind);
+        // The first test met the one with the RSA key only. Four weeks later the tool finds both.
+        await SendAsync("tools-pair", File("1794823200", ("cert", rsa)));
+        await SendAsync("tools-pair", File(At, ("cert <hostCert#1>", ecdsa), ("cert <hostCert#2>", rsa)));
+        var rows = (await _all.GetAsync(Site, "/api/v1/certificates?contains=pair.tools.example.test")).GetProperty("items").EnumerateArray().ToDictionary(c => Text(c, "subjectCommonName")!, c => c.GetProperty("replaced").GetBoolean());
+        Assert.Equal(new() { ["rsa.pair.tools.example.test"] = false, ["ecdsa.pair.tools.example.test"] = false }, rows);
     }
 
     [Fact]

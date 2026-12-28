@@ -146,7 +146,7 @@ public sealed class AssistantContext(ReadQueries read, ScopeQueries scope, Inven
                 renewThemselves = Left(CertificateTimeLeft.Renews),
                 noEndDate = Left(null),
                 stopBeingTrustedBeforeTheyEndForAP256Authority = certificates.Count(c => c.ChainDistrust is { StopsEarly: true }),
-                thatIsNotKnownBecauseTheChainIsNot = certificates.Count(c => c.ChainDistrust is { Answer: ChainDistrustDto.Unknown, BeforeEnd: true }),
+                thatCouldNotBeJudgedFromTheChainOnRecord = certificates.Count(c => c.ChainDistrust is { Answer: ChainDistrustDto.Unknown, BeforeEnd: true }),
                 replacedByANewerOneAndNotCounted = every.Count - certificates.Count,
                 onlyThoseClosestToTheirEndDateAreCounted = every.Count >= InventoryQueries.MaxRows,
             };

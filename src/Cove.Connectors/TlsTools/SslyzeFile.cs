@@ -72,15 +72,18 @@ internal static partial class SslyzeFile
         }
         if (unknown > 0) notes.Add(string.Create(CultureInfo.InvariantCulture, $"not understood: {unknown} {(unknown == 1 ? "name" : "names")} of a group that is not known here"));
 
-        List<byte[]> certificates = [];
-        if (Result(checks, "certificate_info") is { } info && info.TryGetProperty("certificate_deployments", out var deployments) && deployments.ValueKind == JsonValueKind.Array && deployments.GetArrayLength() > 0)
-        {
-            if (deployments[0].TryGetProperty("received_certificate_chain", out var chain) && chain.ValueKind == JsonValueKind.Array)
-                foreach (var link in chain.EnumerateArray())
-                    if (Text(link, "as_pem") is { } pem && TlsToolAdapter.Pem(pem) is [var der, ..]) certificates.Add(der);
-                    else break;
-            if (deployments.GetArrayLength() > 1) notes.Add("certificate: the server has more than one certificate and picks one for each client. Only the first in the file is kept");
-        }
+        // One for each certificate the server has, such as RSA beside ECDSA.
+        List<IReadOnlyList<byte[]>> certificates = [];
+        if (Result(checks, "certificate_info") is { } info && info.TryGetProperty("certificate_deployments", out var deployments) && deployments.ValueKind == JsonValueKind.Array)
+            foreach (var deployment in deployments.EnumerateArray())
+                if (deployment.ValueKind == JsonValueKind.Object && deployment.TryGetProperty("received_certificate_chain", out var received) && received.ValueKind == JsonValueKind.Array)
+                {
+                    List<byte[]> chain = [];
+                    foreach (var link in received.EnumerateArray())
+                        if (Text(link, "as_pem") is { } pem && TlsToolAdapter.Pem(pem) is [var der, ..]) chain.Add(der);
+                        else break;
+                    if (chain.Count > 0) certificates.Add(chain);
+                }
 
         var failed = checks.EnumerateObject().Where(c => Known.Contains(c.Name) && c.Value.ValueKind == JsonValueKind.Object && Text(c.Value, "status") == "ERROR").Select(c => c.Name).ToList();
         if (failed.Count > 0) notes.Add($"incomplete: the tool reports an error in {string.Join(", ", failed)}, so these have no result");

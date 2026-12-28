@@ -5398,7 +5398,7 @@ export interface components {
         /** @description Whether programs such as browsers stop trusting the certificate, because an authority above it has an ECDSA P-256 key. Null for an authority itself. */
         ChainDistrust: {
             /**
-             * @description affected: a public chain with such an authority. unknown: the chain on record does not say. A private authority is notAffected once its root is on record or marked as your own.
+             * @description affected: a public chain with such an authority. unknown: the chain on record does not say, or it has such an authority under a root that is only missing from the shipped list of public roots, so another program may still trust it. An authority marked as your own is notAffected.
              * @enum {string}
              */
             answer: "affected" | "notAffected" | "unknown";
@@ -5415,6 +5415,8 @@ export interface components {
             programs: ("windows" | "chrome" | "edge" | "firefox" | "apple")[];
             /** @description What the answer rests on. */
             basis: string;
+            /** @description The keys of the authorities above it were read. False with notAffected: the authority is your own, and its keys were not looked at. */
+            chainRead?: boolean;
         };
         /** @description What each root program announced about authorities with an ECDSA P-256 key, and where that was read. */
         RootPrograms: {

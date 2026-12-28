@@ -1,6 +1,6 @@
 # Certificates that stop being trusted before they end
 
-In December 2026 the programs that decide which certificate authorities browsers and systems trust announced dates for authorities with an ECDSA P-256 key. A certificate below such an authority fails on that day, whatever its own end date says. **Certificates** counts them and says for each: affected, not affected, or chain not known.
+In December 2026 the programs that decide which certificate authorities browsers and systems trust announced dates for authorities with an ECDSA P-256 key. A certificate below such an authority fails on that day, whatever its own end date says. **Certificates** counts them and says for each: affected, not affected, or not known.
 
 ## What each program says
 
@@ -19,9 +19,10 @@ A P-256 key in the server's own certificate is not what these dates are about. C
 ## How a certificate is judged
 
 - **Affected:** the chain on record leads to a public root, and an authority in it has an elliptic-curve key of 256 bits. A scan records the size and not the curve, so the page says "256-bit elliptic curve key", and "(P-256)" only where a certificate file or the list of public roots names the curve. The rules for public TLS certificates allow no other curve of that size (Baseline Requirements 2.3.2, section 6.1.5). A curve that a source names as another one does not count.
-- **Not affected:** no such key in a chain that is complete, or the authority is not public: its root is on record and on no public list, or it is marked as your own.
+- **Not affected:** no such key in a chain that is complete, or an authority of your own: an administrator added it, or it is your certificate service. Chrome, Firefox, Apple and Windows named public authorities only. Edge did not say whether private ones are included.
 - **Chain not known:** the server sent no chain, a key in it is not on record, the last authority is neither on record nor on the list, or two certificates with different keys fit one name.
-- Servers often do not send the root. Its key then comes from the list of public roots that ships with each release ([dependencies](../dependencies.md)). The list is Mozilla's, so a root that only Microsoft or Apple trusts reads as not public.
+- **Could not judge:** the chain has such a key, and its root is on record but not on the list of public roots. Microsoft or Apple may still trust that root, and then their dates apply. The count under this name also holds the certificates whose chain is not known.
+- Servers often do not send the root. Its key then comes from the list of public roots that ships with each release ([dependencies](../dependencies.md)). The list is Mozilla's, so a root that only Microsoft or Apple trusts is not on it.
 - The Windows date applies only where the root itself has such a key. Chrome, Edge and Firefox speak of TLS server certificates, so a certificate that was never seen on a server and has no root trusted for servers has the Apple date only.
 - A browser may build another chain than the one the server sent.
 

@@ -39,7 +39,7 @@ export function ChainDistrust({
         'No certificate is known to stop being trusted before it ends.'
       )}
       {unknown && unknown.found.length > 0 && (
-        <> {open(unknown.id, `Chain not known: ${formatCount(unknown.found.length)}`)}.</>
+        <> {open(unknown.id, `Could not judge: ${formatCount(unknown.found.length)}`)}.</>
       )}
     </p>
   );
@@ -105,10 +105,10 @@ export function ChainAnswer({
   return (
     <>
       <p>
-        <span className="font-semibold">{chain.answer === 'unknown' ? 'Chain not known.' : 'No P-256 authority above it.'}</span>{' '}
+        <span className="font-semibold">{HEADS[`${chain.answer}${chain.chainRead ? 'Read' : ''}`]}</span>{' '}
         {chain.basis}
       </p>
-      {chain.answer === 'unknown' && (
+      {chain.answer === 'unknown' && !chain.chainRead && (
         <p>Look at the chain the server sends, up to the root, for an authority with a P-256 key.</p>
       )}
       <p className="text-muted">{OTHER_CHAIN}</p>
@@ -116,5 +116,12 @@ export function ChainAnswer({
   );
 }
 
+/** "Read" when the server read the keys above it. Without that, nothing is said of them. */
+const HEADS = {
+  unknown: 'Chain not known.',
+  unknownRead: 'Could not judge.',
+  notAffected: 'Not a public authority.',
+  notAffectedRead: 'No P-256 authority above it.',
+};
 const AND = new Intl.ListFormat('en-US');
 const OTHER_CHAIN = 'A browser may build another chain than the one on record.';

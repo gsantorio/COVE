@@ -168,7 +168,7 @@
         }
       ],
       "readOn": "2026-12-27",
-      "notice": "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026."
+      "notice": "NIST announced on December 3, 2026 that it will soon release a revised deprecation timeline; not yet published as of December 27, 2026."
     },
     {
       "key": "nist-ir-8547-2035",
@@ -200,7 +200,7 @@
         }
       ],
       "readOn": "2026-12-27",
-      "notice": "NIST announced on December 3, 2026 that it will revise this timeline; not yet published as of December 27, 2026."
+      "notice": "NIST announced on December 3, 2026 that it will soon release a revised deprecation timeline; not yet published as of December 27, 2026."
     },
     {
       "key": "uk-ncsc-2028",
@@ -924,13 +924,13 @@
     },
     {
       "key": "g7-ceg-2035",
-      "title": "Finish the move of the financial sector",
+      "title": "Plan the whole move with 2035 in view, the date other guidance often names",
       "issuer": "G7 Cyber Expert Group",
       "force": "recommendation",
       "appliesTo": "The financial sector in G7 countries",
       "date": null,
-      "when": "By 2035",
-      "summary": "The roadmap says it sets no guidance and no regulatory expectation. It calls 2035 an overall target that can change with the risk.",
+      "when": "2035, as others state it",
+      "summary": "The roadmap says it sets no guidance and no regulatory expectation. It says guidance in several jurisdictions often points to 2035, and that target dates can change with the risk.",
       "proof": [
         {
           "text": "Plan: milestones",

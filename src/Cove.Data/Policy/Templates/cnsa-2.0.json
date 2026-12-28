@@ -100,7 +100,7 @@
     }
   ],
   "notCovered": [
-    "The rule for SSH ciphers comes from one document only: version 08 of draft-becker-cnsa2-ssh-profile, December 3, 2026, read on December 27, 2026. It is an individual Internet-Draft by NSA authors, not an NSA publication or an RFC, and it can change. Its section 5.4 names one cipher as the whole list. Its section 5.2 lets a server have others, as long as no connection uses them. The rule follows section 5.4.",
+    "The rule for SSH ciphers comes from one document only: version 08 of draft-becker-cnsa2-ssh-profile, December 3, 2026, read on December 27, 2026. It is an individual Internet-Draft by NSA authors, not an NSA publication or an RFC, and it can change. Its section 5.4 gives two lists to choose from, each with one entry: AEAD_AES_256_GCM or aes256-gcm@openssh.com, two names of one cipher. Its section 5.2 lets a server have others, as long as no connection uses them. The rule follows section 5.4.",
     "No rule has a deadline, because the NSA’s dates were not checked in an NSA document. Read the NSA’s FAQ and enter the dates that apply to you before you activate.",
     "An NSA advisory of December 2026 on moving to post-quantum cryptography is not reflected here.",
     "SHA-384, and LMS and XMSS for firmware and software signing, are part of the suite. No rule checks them.",

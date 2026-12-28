@@ -17,10 +17,10 @@ namespace Cove.Connectors.TlsTools;
 
 /// <summary>What one tool found at one address and port.</summary>
 /// <param name="Protocol">The newest version the server speaks, as a scan writes it. Null when the file does not settle it.</param>
-/// <param name="Certificates">The server's own certificate, then the authorities it sent.</param>
+/// <param name="Certificates">Each certificate the server has, followed by the authorities it sent with it. A server can have several and picks one for each client.</param>
 /// <param name="Notes">What the file does not settle and what of it was not read.</param>
 internal sealed record ToolServer(string Locator, string? Host, string? Address, int Port, string? Protocol, IReadOnlyList<string> Accepted, IReadOnlyList<string> Refused,
-    IReadOnlyList<byte[]> Certificates, string? StartTls, string? Sni, IReadOnlyList<string> Notes)
+    IReadOnlyList<IReadOnlyList<byte[]>> Certificates, string? StartTls, string? Sni, IReadOnlyList<string> Notes)
 {
     /// <summary>The answer that counts when one name was tested at several addresses: the least good one.</summary>
     public int Order => Accepted.Any(TlsScanAdapter.IsPostQuantum) ? 2 : Refused.Any(TlsScanAdapter.IsPostQuantum) || Protocol is not null and not "TLSv1.3" ? 0 : 1;
@@ -38,7 +38,7 @@ public sealed partial class TlsToolAdapter : IFileAdapter
 {
     public const string Kind = "tls.test-tools";
     public const string PasswordMessage = "This file contains a password that was given to the test tool. Run the tool without it, or remove it from the file, and change a password that was sent by mistake.";
-    private const int MaxChain = 4;
+    private const int MaxChain = 4, MaxCertificates = 8;
 
     private static readonly AdapterDescriptor Descriptor = new()
     {
@@ -112,7 +112,8 @@ public sealed partial class TlsToolAdapter : IFileAdapter
     {
         var least = tested.MinBy(s => s.Order)!;
         var addresses = tested.Select(s => s.Address).Distinct().Count();
-        return addresses < 2 ? least : least with { Notes = [string.Create(CultureInfo.InvariantCulture, $"addresses: this name was tested at {addresses} addresses. This is the least good of the results"), .. least.Notes] };
+        // The certificates of all of them are in use at this name. One that is left out would count as replaced.
+        return addresses < 2 ? least : least with { Certificates = [.. least.Certificates, .. tested.Where(s => s != least).SelectMany(s => s.Certificates)], Notes = [string.Create(CultureInfo.InvariantCulture, $"addresses: this name was tested at {addresses} addresses. This is the least good of the results"), .. least.Notes] };
     }
 
     private static bool ByName(ToolServer s) => s.Host is not null && (s.Address is null || !Private(IPAddress.Parse(s.Address)));
@@ -136,20 +137,27 @@ public sealed partial class TlsToolAdapter : IFileAdapter
             ["public"] = ByName(first),
             ["endpoints"] = new JsonArray([.. ports.Select(s =>
             {
-                var chain = new JsonArray();
                 var notes = new List<string>(s.Notes);
-                foreach (var der in s.Certificates.Take(MaxChain + 1))
+                var held = new JsonArray();
+                foreach (var ders in s.Certificates.DistinctBy(c => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(c[0]))).Take(MaxCertificates))
                 {
-                    try { chain.Add(Certificate(CertificateBundleAdapter.Certificate(der, ""))); }
-                    // A chain with a gap would name the wrong authority, so it ends here.
-                    catch (RowRejectedException) { notes.Add("certificate: a certificate in the file could not be read. What follows it was left out"); break; }
+                    var chain = new JsonArray();
+                    foreach (var der in ders.Take(MaxChain + 1))
+                    {
+                        try { chain.Add(Certificate(CertificateBundleAdapter.Certificate(der, ""))); }
+                        // A chain with a gap would name the wrong authority, so it ends here.
+                        catch (RowRejectedException) { notes.Add("certificate: a certificate in the file could not be read. What follows it was left out"); break; }
+                    }
+                    if (chain.Count == 0) continue;
+                    var own = chain[0];
+                    chain.RemoveAt(0);
+                    held.Add(new JsonObject { ["certificate"] = own, ["chain"] = chain });
                 }
-                var own = chain.Count > 0 ? chain[0] : null;
-                if (own is not null) chain.RemoveAt(0);
+                if (held.Count > 1) notes.Add(string.Create(CultureInfo.InvariantCulture, $"certificate: the server has {held.Count} certificates and picks one for each client"));
                 return (JsonNode)new JsonObject
                 {
                     ["port"] = s.Port, ["observedAt"] = testedAt.ToString("O", CultureInfo.InvariantCulture), ["protocol"] = s.Protocol, ["starttls"] = s.StartTls, ["sni"] = s.Sni,
-                    ["groupsAccepted"] = Texts(s.Accepted), ["groupsRefused"] = Texts(s.Refused), ["notes"] = Texts(notes), ["certificate"] = own, ["chain"] = chain,
+                    ["groupsAccepted"] = Texts(s.Accepted), ["groupsRefused"] = Texts(s.Refused), ["notes"] = Texts(notes), ["certificates"] = held,
                 };
             })]),
         };

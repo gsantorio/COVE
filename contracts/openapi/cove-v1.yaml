@@ -3979,12 +3979,13 @@ components:
       description: "Whether programs such as browsers stop trusting the certificate, because an authority above it has an ECDSA P-256 key. Null for an authority itself."
       required: [answer, date, days, beforeEnd, programs, basis]
       properties:
-        answer: { type: string, enum: [affected, notAffected, unknown], description: "affected: a public chain with such an authority. unknown: the chain on record does not say. A private authority is notAffected once its root is on record or marked as your own." }
+        answer: { type: string, enum: [affected, notAffected, unknown], description: "affected: a public chain with such an authority. unknown: the chain on record does not say, or it has such an authority under a root that is only missing from the shipped list of public roots, so another program may still trust it. An authority marked as your own is notAffected." }
         date: { type: [string, 'null'], format: date, description: "The first day a program stops trusting it. Only when affected." }
         days: { type: [integer, 'null'], description: "Whole days until then; negative once it has passed." }
         beforeEnd: { type: boolean, description: "With affected: the certificate would last past that day. With unknown: it lasts past the first of the announced days." }
         programs: { type: array, items: { type: string, enum: [windows, chrome, edge, firefox, apple] }, description: "The programs that act on this certificate." }
         basis: { type: string, description: "What the answer rests on." }
+        chainRead: { type: boolean, description: "The keys of the authorities above it were read. False with notAffected: the authority is your own, and its keys were not looked at." }
     RootPrograms:
       type: object
       description: "What each root program announced about authorities with an ECDSA P-256 key, and where that was read."

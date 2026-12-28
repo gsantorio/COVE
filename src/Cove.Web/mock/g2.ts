@@ -1026,17 +1026,21 @@ const NO_CHAIN: S['CertificateIssuer'] = {
   basis: 'Only the name of its issuer is on record, not the chain above it.',
 };
 
-/** As the server says it: the sample's own authorities are on record with their root, the public ones are judged by their chain. */
+/** As the server says it: the keys above are on record, of the sample's own authorities and of the public ones. */
 const CLEAR: S['ChainDistrust'] = {
   ...{ answer: 'notAffected', date: null, days: null, beforeEnd: false, programs: [] },
-  basis: `${OWN.basis} The announced dates are about public authorities.`,
+  chainRead: true,
+  basis: `${OWN.basis} No authority in the chain on record has a 256-bit elliptic curve key.`,
 };
 const CLEAR_PUBLIC: S['ChainDistrust'] = {
   ...CLEAR,
   basis:
     'No authority in the chain on record has a 256-bit elliptic curve key, and Example Public Root is a public root without one.',
 };
-const CHAIN_UNKNOWN: S['ChainDistrust'] = { ...CLEAR, answer: 'unknown', beforeEnd: true, basis: NO_CHAIN.basis };
+const CHAIN_UNKNOWN: S['ChainDistrust'] = {
+  ...{ ...CLEAR, answer: 'unknown', beforeEnd: true, chainRead: false },
+  basis: NO_CHAIN.basis,
+};
 
 const certificate = (id: number, name: string, changes: Partial<S['Certificate']>): S['Certificate'] => ({
   id: uuid(id),
@@ -1162,7 +1166,7 @@ const CERTIFICATES: S['Certificate'][] = [
     subjectKeyBits: 384,
     signatureAlgorithm: 'ecdsa-with-SHA256',
     chainDistrust: {
-      ...{ answer: 'affected', date: '2027-03-15', days: 102, beforeEnd: true },
+      ...{ answer: 'affected', date: '2027-03-15', days: 102, beforeEnd: true, chainRead: true },
       programs: ['chrome', 'edge', 'firefox', 'apple'],
       basis: 'Example Public ECC CA 2, an authority in its chain, has a 256-bit elliptic curve key.',
     },

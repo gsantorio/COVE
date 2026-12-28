@@ -59,7 +59,7 @@ A key is `configured` evidence. A list shows that the key exists and what it is,
 
 A key belongs to a system only where somebody says so:
 
-- Azure tag or Google label `cove-system` with the name of the system as the inventory has it. Upper and lower case do not matter. Google allows only lowercase letters, digits, dashes and underscores.
+- Azure tag or Google label `cove-system` with the name of the system as the inventory has it. Upper and lower case do not matter. Google allows only lowercase letters, digits, dashes, underscores and international characters.
 - `keyReference` in the owner template [storageProtection](owner-templates.md), with exactly the ID of the key, or its name when only one key has that name.
 
 Any other key is listed for the site as "Not placed".

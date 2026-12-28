@@ -82,7 +82,7 @@ export const BY_CHAIN = [
   { id: 'affected', name: 'Stop being trusted before they end', has: stopsEarly },
   {
     id: 'unknown',
-    name: 'Chain not known',
+    name: 'Could not judge',
     has: ({ chainDistrust: chain }: Certificate) => chain?.answer === 'unknown' && chain.beforeEnd,
   },
 ] as const;

@@ -41,7 +41,8 @@ public sealed class ChainDistrustTests
     [Fact]
     public void A_public_chain_without_such_an_authority_is_not_affected()
     {
-        Assert.Equal("notAffected", Judge(Leaf("E9"), [Authority('2', "E9", "ISRG Root X2", 384)])!.Answer);
+        var clear = Judge(Leaf("E9"), [Authority('2', "E9", "ISRG Root X2", 384)])!;
+        Assert.Equal(("notAffected", true), (clear.Answer, clear.ChainRead));
         Assert.Equal("notAffected", Judge(Leaf("R11", "sha256WithRSAEncryption"), [new(Print('2'), "R11", "ISRG Root X1", null) { Key = new("rsaEncryption", 2048), SignatureAlgorithm = "sha256WithRSAEncryption" }])!.Answer);
         // Its own key does not count.
         Assert.Equal("notAffected", Judge(Leaf("E9") with { Key = new("id-ecPublicKey", 256) }, [Authority('2', "E9", "ISRG Root X2", 384)])!.Answer);
@@ -80,13 +81,41 @@ public sealed class ChainDistrustTests
     }
 
     [Fact]
-    public void A_private_authority_raises_no_alarm()
+    public void An_authority_marked_as_the_organizations_own_raises_no_alarm_and_nothing_is_said_of_its_keys()
     {
         ChainLink issuing = Authority('2', "Issuing CA", "Corp Root", 256), root = Authority('3', "Corp Root", "Corp Root", 256);
-        Assert.Equal("notAffected", Judge(Leaf("Issuing CA"), [issuing, root])!.Answer);
-        Assert.Equal("notAffected", Judge(Leaf("Issuing CA"), [issuing], [new(Print('9'), "Corp Root")])!.Answer);
-        Assert.Equal("notAffected", Judge(Leaf("Issuing CA"), [issuing], ownService: true)!.Answer);
+        ChainDistrustDto[] all = [Judge(Leaf("Issuing CA"), [issuing, root], [new(root.Sha256, "Corp Root")])!, Judge(Leaf("Issuing CA"), [issuing], [new(Print('9'), "Corp Root")])!, Judge(Leaf("Issuing CA"), [issuing], ownService: true)!];
+        Assert.All(all, said =>
+        {
+            Assert.Equal(("notAffected", false, false), (said.Answer, said.BeforeEnd, said.ChainRead));
+            Assert.EndsWith("Chrome, Firefox, Apple and Windows named public authorities only. Edge did not say whether private ones are included.", said.Basis, StringComparison.Ordinal);
+        });
         Assert.Null(Judge(issuing, [issuing, root]));
+    }
+
+    [Fact]
+    public void A_root_that_is_only_missing_from_the_shipped_list_is_judged_by_the_keys_and_never_cleared_with_a_P256_key()
+    {
+        ChainLink Issuing(int bits) => Authority('2', "Issuing CA", "Other Root", bits);
+        ChainLink Root(int bits) => Authority('3', "Other Root", "Other Root", bits);
+        // The key of the root counts, and that of an authority below it.
+        foreach (var above in new[] { new[] { Issuing(384), Root(256) }, [Issuing(256), Root(384)] })
+        {
+            var said = Judge(Leaf("Issuing CA"), above)!;
+            Assert.Equal(("unknown", true, true, null), (said.Answer, said.BeforeEnd, said.ChainRead, said.Date));
+            Assert.EndsWith("is not on Mozilla’s list. Microsoft or Apple may still trust it, and then their dates apply.", said.Basis, StringComparison.Ordinal);
+            // Nobody knows that a date applies, so no alert counts to one.
+            Assert.False(said.StopsEarly);
+        }
+        var clear = Judge(Leaf("Issuing CA"), [Issuing(384), Root(384)])!;
+        Assert.Equal(("notAffected", true), (clear.Answer, clear.ChainRead));
+        // A key that is not on record clears nobody either.
+        var unread = Judge(Leaf("Issuing CA"), [Issuing(384), Root(384) with { Key = null }])!;
+        Assert.Equal(("unknown", false), (unread.Answer, unread.ChainRead));
+        // A certificate that signed itself has no authority above it, whatever its own key.
+        Assert.Equal("notAffected", Judge(Leaf("a.example.test") with { Key = new("id-ecPublicKey", 256) })!.Answer);
+        // The chain on record stops short of the root.
+        Assert.Contains("Edge did not say.", Judge(Leaf("Issuing CA"), [Issuing(256)])!.Basis, StringComparison.Ordinal);
     }
 
     [Fact]

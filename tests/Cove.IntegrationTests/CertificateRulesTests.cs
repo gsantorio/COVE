@@ -142,7 +142,9 @@ public sealed class CertificateRulesTests(CoveFixture fx)
         Assert.Equal(("affected", new(2027, 2, 23)), Told("rooted.example.test"));
         Assert.Equal(("notAffected", null), Told("fine.example.test"));
         Assert.Equal(("unknown", null), Told("alone.example.test"));
-        Assert.Equal(("notAffected", null), Told("inside.example.test"));
+        // Its root has a P-256 key and is only missing from the shipped list: not cleared, and no alert below.
+        Assert.Equal(("unknown", null), Told("inside.example.test"));
+        Assert.Contains("Microsoft or Apple may still trust it", rows["inside.example.test"].ChainDistrust!.Basis, StringComparison.Ordinal);
         Assert.Equal((null, null), Told("Sized CA"));
 
         // None of them ends within the ten years of the alert, and three stop being trusted within them.
