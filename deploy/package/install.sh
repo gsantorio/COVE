@@ -348,8 +348,8 @@ ask_all() {
   PROJECT="$(setting PROJECT "$(was COMPOSE_PROJECT_NAME cove)" v_project)"
 
   # COVE brings its own PostgreSQL and asks nothing about it. A site's own PostgreSQL is named in an answers file.
-  DATABASE="$(setting DATABASE "$(was COVE_DATABASE bundled)" v_database)"
-  if [ "$NODE" = joined ]; then DATABASE=joined
+  if [ "$NODE" = joined ]; then DATABASE=joined; else DATABASE="$(setting DATABASE "$(was COVE_DATABASE bundled)" v_database)"; fi
+  if [ "$NODE" = joined ]; then :
   elif [ "$NODE" = first ]; then
     [ "$(machines_of "${CFG[MACHINES]:-several}")" = several ] || die "this is the first of several machines, and its files are in the database. It cannot go back to an installation of one machine. It also runs well alone: just invite nobody."
   elif [ "$MODE" = install ] && { [ "$DATABASE" = bundled ] || [ -n "${CFG[MACHINES]:-}" ]; }; then
