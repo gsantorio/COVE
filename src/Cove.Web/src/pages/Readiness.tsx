@@ -18,8 +18,9 @@ import { FormPanel } from '../components/openForm';
 import { isCertificateRule, OtherEvidence, PolicyTemplates, Purpose, requirements } from '../components/policy';
 import { FictionalBadge, StatusBadge } from '../components/status';
 import { ActionButton, Definition, ErrorNotice, Notice, PageTitle } from '../components/ui';
+import { Versions } from '../components/versions';
 import { can } from '../lib/access';
-import { formatDate, formatUtc, formatWhen, label, NONE, whenHeading } from '../lib/format';
+import { formatDayOf, formatMoment, formatWhen, label, NONE, whenHeading } from '../lib/format';
 import { useSubjectNames } from '../lib/names';
 import { useScope, useUrlState } from '../lib/scope';
 import { threatText } from '../lib/threat';
@@ -114,9 +115,9 @@ function Profile({ profile }: { profile: S['PolicyProfile'] }) {
           {profile.activeVersion === null ? 'None, so nothing is assessed' : `v${profile.activeVersion}`}
         </Definition>
       </dl>
-      {[...profile.versions].reverse().map((version) => (
-        <Version key={version.id} version={version} profile={profile} />
-      ))}
+      <Versions versions={[...profile.versions].reverse()} inForce="active" number={(version) => version.number}>
+        {(version) => <Version key={version.id} version={version} profile={profile} />}
+      </Versions>
     </section>
   );
 }
@@ -151,7 +152,7 @@ const RULE_COLUMNS: Column<S['PolicyRule']>[] = [
     kind: 'tight',
     cell: (row) => (row.freshnessHours === undefined ? 'None' : `${row.freshnessHours} h`),
   },
-  { header: 'Deadline', kind: 'tight', cell: (row) => (row.deadline ? formatDate(row.deadline) : 'None') },
+  { header: 'Deadline', kind: 'tight', cell: (row) => (row.deadline ? formatDayOf(row.deadline) : 'None') },
   {
     header: 'Lead time',
     cell: (row) => (row.changeLeadDays === undefined ? 'Not stated' : `${row.changeLeadDays} days`),
@@ -185,14 +186,14 @@ function Version({ version, profile }: { version: S['PolicyVersion']; profile: S
       </div>
       <dl className="grid grid-cols-2 gap-x-8 gap-y-2 @2xl:grid-cols-4">
         <Definition term="Drafted">
-          {formatUtc(version.createdAt)} by {version.createdBy}
+          {formatMoment(version.createdAt)} by {version.createdBy}
         </Definition>
         <Definition term="Approved">
-          {version.approvedBy ? `${formatUtc(version.approvedAt)} by ${version.approvedBy}` : 'Not approved'}
+          {version.approvedBy ? `${formatMoment(version.approvedAt)} by ${version.approvedBy}` : 'Not approved'}
         </Definition>
         <Definition term="In effect">
           {version.effectiveFrom
-            ? `${formatUtc(version.effectiveFrom)} to ${version.effectiveTo ? formatUtc(version.effectiveTo) : 'now'}`
+            ? `${formatMoment(version.effectiveFrom)} to ${version.effectiveTo ? formatMoment(version.effectiveTo) : 'now'}`
             : 'Never'}
         </Definition>
         <Definition term="Algorithm registry">{version.registryVersion}</Definition>
@@ -206,7 +207,7 @@ function Version({ version, profile }: { version: S['PolicyVersion']; profile: S
       />
       {asked && active && (
         <Notice tone="warn" title="Someone asked to retire this version">
-          {asked}, {formatUtc(version.retireRequestedAt)}: {version.retireReason} The version stays in force until
+          {asked}, {formatMoment(version.retireRequestedAt)}: {version.retireReason} The version stays in force until
           someone else confirms.
         </Notice>
       )}
@@ -499,8 +500,8 @@ function EvaluateVersion({ profiles }: { profiles: S['PolicyProfile'][] }) {
         )}
       </div>
       <p className="text-muted">
-        {snapshot ? `Frozen sample of ${snapshot.publicId}` : 'Live evidence'}, {formatUtc(window.from)} to{' '}
-        {formatUtc(window.to)} (end excluded). A simulation needs a snapshot. Without one, you can evaluate only the
+        {snapshot ? `Frozen sample of ${snapshot.publicId}` : 'Live evidence'}, {formatMoment(window.from)} to{' '}
+        {formatMoment(window.to)} (end excluded). A simulation needs a snapshot. Without one, you can evaluate only the
         active version, and failures open findings.
       </p>
       {selected.profile.fictional && <FictionalNotice />}
@@ -694,7 +695,7 @@ export function Snapshots() {
         <>
           <div className="font-medium">{row.name}</div>
           <div className="text-xs text-muted">
-            {row.publicId}, created {formatUtc(row.createdAt)} by {row.createdBy}
+            {row.publicId}, created {formatMoment(row.createdAt)} by {row.createdBy}
           </div>
         </>
       ),
@@ -742,8 +743,8 @@ export function Snapshots() {
           <section aria-labelledby="freeze" className="panel space-y-2 px-4 py-3">
             <h2 id="freeze">Freeze the selected window</h2>
             <p className="text-muted">
-              {formatUtc(from)} to {formatUtc(to)} (end excluded), with what{' '}
-              {asOf ? `was known at ${formatUtc(asOf)}` : 'is known now'}. Later imports do not change a snapshot.
+              {formatMoment(from)} to {formatMoment(to)} (end excluded), with what{' '}
+              {asOf ? `was known at ${formatMoment(asOf)}` : 'is known now'}. Later imports do not change a snapshot.
             </p>
             <Form
               label="Create a snapshot"
