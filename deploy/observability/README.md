@@ -73,6 +73,9 @@ directory `Cove__EvidenceStore__DirectoryPath` (to a temporary name first, then 
 { "completedAt": "2026-12-22T02:00:00Z" }
 ```
 
+With `Cove__EvidenceStore__Kind=Database` there is no such file: the tool sets `"LastBackupAt"` in the one row of `InstanceState`, as an
+administrator of the database.
+
 `completedAt` is UTC and ends in `Z`. Other properties are allowed and ignored. COVE reports no age when the file is
 missing, unreadable, larger than 64 KiB, has no such time, or states a time more than five minutes in the future. The
 marker is a statement by the backup tool, not proof that a restore works.

@@ -3,7 +3,8 @@
 **Alert:** `CoveBackupStale`
 
 ## What it means
-The marker `.cove-last-backup.json` in the evidence store root is older than 26 hours, missing, or not usable. The database
+The marker `.cove-last-backup.json` in the evidence store root is older than 26 hours, missing, or not usable. With files in
+the database (`Cove__EvidenceStore__Kind=Database`) the time is `LastBackupAt` in the table `InstanceState` instead. The database
 and the evidence store could not be restored to a recent point. The threshold assumes one backup a day.
 
 The alert also fires when no COVE process is scraped, or before the first backup of a new installation.

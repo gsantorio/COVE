@@ -13,6 +13,10 @@ SELECT format('SELECT ''count|'' || s."Code" || ''|%s|'' || count(t."SiteId") FR
 -- Every file the database points at, with the digest recorded when it was written.
 SELECT 'reference|report|reports/' || replace("SiteId"::text, '-', '') || '/' || "ObjectRef" || '|' || "Sha256" FROM "ReportJobs" WHERE "ObjectRef" IS NOT NULL;
 SELECT 'reference|staged|transient/' || replace("SiteId"::text, '-', '') || '/' || "StagedObjectRef" || '|' || "ContentDigest" FROM "ImportRuns" WHERE "StagedObjectRef" IS NOT NULL;
+-- With the files in the database: every complete one, under the path a folder would give it. A backup of a version before this has no such table.
+SELECT $q$SELECT 'stored|' || f."Area" || '|' || CASE f."Area" WHEN 'report' THEN 'reports/' ELSE 'transient/' END || replace(f."SiteId"::text, '-', '') || '/' || replace(f."Id"::text, '-', '') || '|' || f."Sha256"
+  FROM "StoredFiles" f WHERE f."Sha256" IS NOT NULL AND f."Length" = (SELECT coalesce(sum(octet_length(p."Content")), 0) FROM "StoredFilePieces" p WHERE p."SiteId" = f."SiteId" AND p."FileId" = f."Id")$q$
+  WHERE to_regclass('public."StoredFiles"') IS NOT NULL \gexec
 
 -- Unfinished work. The queue is a table of this database, so it is part of the backup and goes on after a restore.
 SELECT 'open|' || s."Code" || '|importsNotFinal|' || count(t."Id") FROM "Sites" s LEFT JOIN "ImportRuns" t ON t."SiteId" = s."Id" AND t."Status" IN ('queued', 'running') GROUP BY s."Code";

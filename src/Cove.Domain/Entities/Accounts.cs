@@ -107,6 +107,8 @@ public sealed class InstanceState
     public Guid? PreviousServerCertificateId { get; set; }
     /// <summary>Changes with every change of the certificate in use or of the trusted authorities, so that each replica sees it.</summary>
     public Guid CertificatesVersion { get; set; }
+    /// <summary>When the last backup was complete, written by the backup tool when files are kept in the database. With a folder or a bucket it is a marker file there.</summary>
+    public DateTimeOffset? LastBackupAt { get; set; }
 }
 
 /// <summary>An OpenID Connect provider set up in the console. The one from the settings file is not in this table.</summary>

@@ -14,7 +14,7 @@
 {{- if and (eq $v.identity.keyRing "database") $v.identity.keyRingClaim }}{{ fail "identity.keyRingClaim is only used when identity.keyRing is path." }}{{ end -}}
 {{- if eq $v.evidenceStore.kind "s3" -}}
   {{- with $v.evidenceStore.s3 }}{{ if or (not .endpoint) (not .bucket) (not .existingSecret.name) }}{{ fail "evidenceStore.s3.endpoint, bucket and existingSecret.name are required when evidenceStore.kind is s3." }}{{ end }}{{ end -}}
-{{- else if not $v.evidenceStore.directory.existingClaim }}{{ fail "evidenceStore.directory.existingClaim is required when evidenceStore.kind is directory. Per-pod storage is not supported." }}
+{{- else if and (eq $v.evidenceStore.kind "directory") (not $v.evidenceStore.directory.existingClaim) }}{{ fail "evidenceStore.directory.existingClaim is required when evidenceStore.kind is directory. Per-pod storage is not supported." }}
 {{- end -}}
 {{- if $v.migration.enabled -}}
   {{- if or (not $v.migration.user) (not $v.migration.existingSecret.name) }}{{ fail "migration.user and migration.existingSecret.name are required when migration.enabled is true." }}{{ end -}}
@@ -33,7 +33,7 @@
 {{- if $v.highAvailability.enabled -}}
   {{- if lt (int $v.api.replicas) 2 }}{{ fail "highAvailability needs api.replicas of 2 or more." }}{{ end -}}
   {{- if and $v.api.autoscaling.enabled (lt (int $v.api.autoscaling.minReplicas) 2) }}{{ fail "highAvailability needs api.autoscaling.minReplicas of 2 or more." }}{{ end -}}
-  {{- if and (eq $v.evidenceStore.kind "directory") (not $v.evidenceStore.directory.readWriteMany) }}{{ fail "highAvailability needs evidenceStore.kind s3, or a directory claim that is ReadWriteMany (evidenceStore.directory.readWriteMany)." }}{{ end -}}
+  {{- if and (eq $v.evidenceStore.kind "directory") (not $v.evidenceStore.directory.readWriteMany) }}{{ fail "highAvailability needs evidenceStore.kind s3 or database, or a directory claim that is ReadWriteMany (evidenceStore.directory.readWriteMany)." }}{{ end -}}
   {{- if not $v.podDisruptionBudget.enabled }}{{ fail "highAvailability needs podDisruptionBudget.enabled." }}{{ end -}}
   {{- if eq $v.topologySpread.hostname "Disabled" }}{{ fail "highAvailability needs topologySpread.hostname." }}{{ end -}}
 {{- end -}}

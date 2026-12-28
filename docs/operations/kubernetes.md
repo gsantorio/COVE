@@ -1,6 +1,6 @@
 # Kubernetes and OpenShift
 
-The chart is `deploy/helm/cove`. It runs the COVE console and API, the worker pools and one migration job. It does not run a database or an object store: those must exist first. An identity service is optional.
+The chart is `deploy/helm/cove`. It runs the COVE console and API, the worker pools and one migration job. It does not run a database or an object store: the database must exist first, and the object store if you use one. An identity service is optional.
 
 **Status.** The chart was installed on a disposable cluster on one machine (kind, three nodes, `tools/cluster-test.sh`) with a single PostgreSQL without TLS and a test object store. It kept working and lost no import when an API pod or all workers were removed. An upgrade from 0.2.0 with sample data kept every total, and the image of 0.2.0 then ran again on the newer database. That is not evidence of high availability. `helm rollback` itself, an upgrade with an identity provider, the setup code on a cluster, OpenShift and whether the network policies are enforced were not tested. Resource requests and limits are starting points that have not been measured under load.
 
@@ -36,10 +36,15 @@ Your database administrator prepares it once: the database `cove`, the group rol
 The session key ring is stored in this database by default (`identity.keyRing: database`). Anyone who can read that table can forge a session. Protect database backups accordingly.
 
 ### Evidence store
-Finished reports and uploads in transit are stored here.
+Finished reports and uploads in transit are stored here. `evidenceStore.kind` says where:
 
-- `s3`: a private bucket that already exists, with versioning and access rules set by you. COVE never creates buckets. Addressing is path style. Production and Pilot require an `https` endpoint.
-- `directory`: an existing PersistentVolumeClaim shared by the API, import and report pods. More than one node needs a ReadWriteMany claim. With ReadWriteOnce all these pods must run on the same node, and losing it stops all of them. Set `readWriteMany: true` only when it is true: the chart cannot check it.
+| Kind | Needs | High availability |
+|---|---|---|
+| `s3` (default) | A private bucket that already exists, with versioning and access rules set by you. COVE never creates buckets. Addressing is path style. Production and Pilot require an `https` endpoint | Yes, as far as the bucket has it |
+| `database` | Nothing more: no claim, no bucket, no Secret. The files are in PostgreSQL. [Files in the database](database.md#files-in-the-database) says how much room they take and when S3 is better | Yes, as far as the database has it |
+| `directory` | An existing PersistentVolumeClaim shared by the API, import and report pods. More than one node needs a ReadWriteMany claim. With ReadWriteOnce all these pods must run on the same node, and losing it stops all of them | Only with ReadWriteMany. Set `readWriteMany: true` only when it is true: the chart cannot check it |
+
+`database` was rendered and checked with `helm template`, not installed on a cluster.
 
 ### Identity
 Nothing has to exist before the installation. COVE has accounts of its own, and the first one is made in the browser with a setup code: see [First launch](#first-launch). Sign-in providers (OpenID Connect) are added in the console afterwards; [Sign-in and first access](sign-in.md) has the steps.
@@ -123,7 +128,7 @@ API readiness depends on shared services. When the database or evidence store is
 | One API pod or node | Other replicas serve; sessions are valid on any replica | Spare capacity on another node |
 | One worker | Its unfinished jobs are picked up again; a finished job has no second effect | Another replica of that pool |
 | The PostgreSQL server that accepts writes | Requests and work stop until failover finishes, then go on | Your PostgreSQL cluster |
-| Object store | API not ready, reports and imports fail | The store's own replication |
+| Object store, with `s3` | API not ready, reports and imports fail | The store's own replication |
 | Identity service | New sign-ins fail; existing sessions last up to 8 hours | The issuer |
 
 `topologySpread.hostname: DoNotSchedule` leaves a replica pending rather than place two on one node. `ha.yaml` therefore needs at least three schedulable nodes. Zones are a preference by default.

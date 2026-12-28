@@ -7,6 +7,7 @@ The volume holding the evidence store is filling up. When it is full, uploads an
 (files waiting for processing) and `reports/` (finished reports).
 
 With an S3 evidence store there is no volume to measure and these alerts never fire: watch the store's own capacity.
+With files in the database (`Cove__EvidenceStore__Kind=Database`) they never fire either: uploads and reports fill the disk of PostgreSQL.
 
 COVE does **not** measure the disk of PostgreSQL. Watch it with its own exporter. When it is full, PostgreSQL stops, and everything
 in COVE stops with it, the job queue included.

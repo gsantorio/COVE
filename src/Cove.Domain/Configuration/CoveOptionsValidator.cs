@@ -48,8 +48,10 @@ public static class CoveOptionsValidator
                 if (guarded && o.EvidenceStore.S3Endpoint is { } endpoint && !endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                     errors.Add("Cove:EvidenceStore:S3Endpoint must use https outside Development and Demo.");
                 break;
+            case "Database":
+                break; // needs nothing but the database
             default:
-                errors.Add("Cove:EvidenceStore:Kind must be Directory or S3.");
+                errors.Add("Cove:EvidenceStore:Kind must be Directory, S3 or Database.");
                 break;
         }
 
