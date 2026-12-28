@@ -60,6 +60,7 @@ The demo uses only fictional data under `example.test` and shows an unmistakable
 | [Backup and restore](docs/operations/backup-restore.md) | Backups are not encrypted and not scheduled by COVE |
 | [Docker Compose: upgrade, go back, size](docs/operations/compose-upgrade.md) | The demo or lab |
 | [Installing without internet](docs/operations/offline-install.md) | One machine from the offline package, or Kubernetes in a closed network |
+| [Several machines](docs/operations/several-machines.md) | One COVE on two or more machines from the offline package |
 | [Code reviews](docs/operations/code-review.md) | What COVE keeps of uploaded source code, and its limits |
 | [Cryptography lists (CBOMs)](docs/operations/cboms.md) | What is in the list of a product, a project and a system, and how to compare two |
 | [Code hosts and pipelines](docs/operations/code-hosts-and-pipelines.md) | Optional: fetch a repository from GitHub or GitLab, or let a pipeline send code |
