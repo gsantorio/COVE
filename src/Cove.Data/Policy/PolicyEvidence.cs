@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cove.Data.Queries;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
 using Cove.Domain.Normalized;
@@ -38,8 +39,8 @@ public sealed class PolicyEvidence
             var targets = segments.Where(s => s.TargetEndpointId != null).Select(s => s.TargetEndpointId!.Value).Distinct().ToList();
             var ofFlows = db.CertificateUses.AsNoTracking().Where(u => u.FlowKey != null && u.FlowId != null);
             if (!everywhere) ofFlows = ofFlows.Where(u => db.Flows.Any(f => f.Id == u.FlowId && f.SegmentId != null && steps.Contains(f.SegmentId.Value)));
-            foreach (var use in await (from u in ofFlows
-                                       where u.Role != "clientLeaf" && u.ObservedAt < to && u.ObservedAt >= @from && (u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested)
+            foreach (var use in await (from u in ofFlows.Seen()
+                                       where u.Role != "clientLeaf" && u.ObservedAt < to && u.ObservedAt >= @from
                                        join r in db.SourceRecordRevisions.AsNoTracking() on u.SourceRevisionId equals r.Id
                                        where r.IngestedAt <= cutoff
                                        select new { u.Sha256, FlowId = u.FlowId!.Value, u.ObservedAt }).ToListAsync(ct))
@@ -86,23 +87,28 @@ public sealed class PolicyEvidence
                 atAddresses = atAddresses.Where(u => hosts.Contains(u.Hostname!));
             }
             // A certificate that stays in place has a row for its first and its latest sighting. The source records hold those in between.
-            var uses = await (from u in atAddresses
-                              where u.Role != "clientLeaf" && (u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested)
+            var uses = await (from u in atAddresses.Seen()
+                              where u.Role != "clientLeaf"
                               join r in db.SourceRecordRevisions.AsNoTracking() on u.SourceRevisionId equals r.Id
                               let own = r.IngestedAt <= cutoff && u.ObservedAt < to && u.ObservedAt >= scansFrom ? u.ObservedAt : null
                               let earlier = db.SourceRecordRevisions.Where(x => x.SourceInstanceId == r.SourceInstanceId && x.SourceEpoch == r.SourceEpoch && x.RecordKind == r.RecordKind && x.NativeKey == r.NativeKey && !x.AmbiguousContent
                                   && x.IngestedAt <= cutoff && x.ObservedAt < to && x.ObservedAt >= scansFrom).Max(x => x.ObservedAt)
                               where own != null || earlier != null
-                              select new { u.Sha256, u.Hostname, u.Port, ObservedAt = own > earlier || earlier == null ? own : earlier }).ToListAsync(ct);
+                              select new { u.Sha256, u.Role, u.Hostname, u.Port, ObservedAt = own > earlier || earlier == null ? own : earlier }).ToListAsync(ct);
 
             // What a server presents is a state, not a series: only the newest look at each address counts, so a replaced certificate does not.
+            // Traffic is a look as well, at the server's own certificate and not at the authorities above it.
+            var inTraffic = (await CertificateSightings.InTrafficAsync(db, uses.Select(u => (u.Hostname!, u.Port!.Value)), to, cutoff, ct)).ToDictionary(s => Address(s.Hostname, s.Port));
             foreach (var place in uses.GroupBy(u => Address(u.Hostname!, u.Port!.Value)))
             {
                 var newest = place.Max(u => u.ObservedAt);
-                foreach (var use in place.Where(u => u.ObservedAt == newest).Distinct())
+                var shown = place.Where(u => u.ObservedAt == newest).ToList();
+                var since = inTraffic.TryGetValue(place.Key, out var last) && last.At > newest && !shown.Exists(u => string.Equals(u.Sha256, last.Sha256, StringComparison.OrdinalIgnoreCase)) ? last : null;
+                var looks = shown.Where(u => since is null || u.Role != "serverLeaf").Select(u => (u.Sha256, u.ObservedAt)).Concat(since is null ? [] : [(since.Sha256, ObservedAt: since.At)]);
+                foreach (var look in looks.Distinct())
                 {
                     var here = segmentsAt[place.Key].Select(id => (Guid?)id).DefaultIfEmpty(null);
-                    found.AddRange(here.Select(segment => (segment, use.Sha256, (Guid?)null, use.ObservedAt)));
+                    found.AddRange(here.Select(segment => (segment, look.Sha256, (Guid?)null, look.ObservedAt)));
                 }
             }
 

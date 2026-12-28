@@ -149,7 +149,8 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var now = clock.GetUtcNow();
         var (limit, recent) = (now.AddDays(withinDays), now.AddDays(-ExpiredUnseenDays));
         var ending = db.Certificates.AsNoTracking().Where(c => c.NotAfter <= limit);
-        var seen = db.CertificateUses.Select(u => u.Sha256).Concat(db.FlowRevisions.Where(r => r.CertificateSha256 != null && db.Flows.Any(f => f.Id == r.FlowId)).Select(r => r.CertificateSha256!));
+        // Where a later export or a source names another certificate, an export no longer declares this one.
+        var seen = db.CertificateUses.Seen().Concat(db.CertificateUses.Where(u => !db.CertificateUses.Any(o => o.Hostname != null && o.Hostname == u.Hostname && o.Port == u.Port && o.Sha256 != u.Sha256 && o.ObservedAt > u.ObservedAt))).Select(u => u.Sha256).Concat(db.FlowRevisions.Where(r => r.CertificateSha256 != null && db.Flows.Any(f => f.Id == r.FlowId)).Select(r => r.CertificateSha256!));
         var certificates = await ending.Where(c => c.NotAfter >= recent).ToListAsync(ct);
         certificates.AddRange(await ending.Where(c => c.NotAfter < recent && seen.Contains(c.Sha256)).ToListAsync(ct));
         certificates.AddRange(await DistrustedAsync(limit, now, ct));
@@ -167,7 +168,7 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var living = await db.Certificates.AsNoTracking().Where(c => (c.NotAfter == null || c.NotAfter > limit) && (c.NotAfter == null || c.NotAfter > first))
             .Select(c => new { c.Id, c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256, c.SignatureAlgorithm, c.NotAfter, c.SourceInstanceId }).ToListAsync(ct);
         if (living.Count == 0) return [];
-        var (issuers, ownServices) = (await IssuersAsync(ct), (await db.SourceInstances.AsNoTracking().Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToListAsync(ct)).ToHashSet());
+        var (issuers, ownServices) = (await IssuersAsync(1, ct), (await db.SourceInstances.AsNoTracking().Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToListAsync(ct)).ToHashSet());
         var affected = living.Where(c =>
         {
             var link = new ChainLink(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256) { SignatureAlgorithm = c.SignatureAlgorithm };
@@ -175,6 +176,16 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 && new DateTimeOffset(found.Date!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) <= limit;
         }).Select(c => c.Id).ToList();
         return affected.Count == 0 ? [] : await db.Certificates.AsNoTracking().Where(c => affected.Contains(c.Id)).ToListAsync(ct);
+    }
+
+    /// <summary>Every certificate from a public authority that somebody has to renew, without a limit: a total of the list, which is cut, would leave out those that end late.</summary>
+    public async Task<List<CertificateDto>> RenewedAsync(CancellationToken ct)
+    {
+        var held = await db.Certificates.AsNoTracking().Select(c => new { c.Id, c.SourceInstanceId, Link = new ChainLink(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256) }).ToListAsync(ct);
+        var ownServices = await db.SourceInstances.AsNoTracking().Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToListAsync(ct);
+        var issuers = await IssuersAsync(held.Count, ct);
+        var ids = held.Where(c => issuers.Of(c.Link, ownServices.Contains(c.SourceInstanceId)).Issuer is { Kind: CertificateIssuerDto.Public, IsAuthority: false }).Select(c => c.Id).ToList();
+        return [.. (await DescribedAsync(await db.Certificates.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct), clock.GetUtcNow(), ct)).Where(c => c.Issuer is { Renewed: true })];
     }
 
     private async Task<List<CertificateDto>> DescribedAsync(List<Certificate> certificates, DateTimeOffset now, CancellationToken ct)
@@ -193,28 +204,40 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
                 .Select(g => new { g.Key.CertificateSha256, g.Key.Sni, g.Key.DestinationPort, ObservedAt = g.Max(r => r.ObservedAt) }).ToListAsync(ct))
             .ToLookup(f => f.CertificateSha256!, StringComparer.OrdinalIgnoreCase);
         var usesOf = uses.ToLookup(u => u.Sha256, StringComparer.OrdinalIgnoreCase);
-        // The database groups a name whatever its letter case and answers with any one of the spellings.
-        static (string, int) Place(string host, int port) => (host.ToLowerInvariant(), port);
-        // A place is a host and port. What a source saw there last is what is in use there now.
+        // When any certificate was seen last at each place, in a scan and in traffic. See CertificateSightings for the rule.
         var hosts = uses.Where(u => u.Hostname != null && u.Port != null).Select(u => u.Hostname!).Distinct().ToList();
-        var sightings = hosts.Count == 0 ? [] : (await db.CertificateUses.AsNoTracking().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
-                .GroupBy(u => new { u.Hostname, u.Port, u.Sha256 }).Select(g => new { g.Key.Hostname, g.Key.Port, g.Key.Sha256, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
-            .Select(x => (Place: Place(x.Hostname!, x.Port!.Value), Sha256: x.Sha256.ToLowerInvariant(), At: x.At!.Value)).ToList();
-        var newestAt = sightings.GroupBy(x => x.Place).ToDictionary(g => g.Key, g => g.Max(x => x.At));
-        var lastAt = sightings.ToDictionary(x => (x.Sha256, x.Place), x => x.At);
+        var scannedAt = (hosts.Count == 0 ? [] : await db.CertificateUses.AsNoTracking().Seen().Where(u => u.Hostname != null && u.Port != null && u.ObservedAt != null && hosts.Contains(u.Hostname))
+                .GroupBy(u => new { u.Hostname, u.Port }).Select(g => new { g.Key.Hostname, g.Key.Port, At = g.Max(u => u.ObservedAt) }).ToListAsync(ct))
+            .ToLookup(x => CertificateSightings.Place(x.Hostname!, x.Port!.Value), x => x.At);
+        var trafficAt = (await CertificateSightings.InTrafficAsync(db, uses.Select(u => (u.Hostname, u.Port)).Concat(flowUses.SelectMany(f => f).Select(f => (Hostname: f.Sni, Port: f.DestinationPort)))
+                .Where(p => p.Hostname is not null && p.Port is not null).Select(p => (p.Hostname!, p.Port!.Value)), DateTimeOffset.MaxValue, DateTimeOffset.MaxValue, ct))
+            .ToLookup(s => CertificateSightings.Place(s.Hostname, s.Port), s => s.At);
+        bool Replaced(List<CertificateUseDto> mine)
+        {
+            var places = mine.Where(u => u.Hostname is not null && u.Port is not null).ToLookup(u => CertificateSightings.Place(u.Hostname!, u.Port!.Value));
+            return places.Any(p => p.Any(u => CertificateSightings.IsSeen(u.EvidenceState))) && places.All(p =>
+            {
+                var seen = p.Where(u => CertificateSightings.IsSeen(u.EvidenceState)).ToList();
+                var others = scannedAt[p.Key];
+                // A connection names the server's own certificate, so it says nothing of the authorities above it.
+                if (p.Any(u => u.Role == "serverLeaf")) others = others.Concat(trafficAt[p.Key]);
+                // Where only an export names it, it is gone once a source has seen another one there since.
+                return others.Max() - (seen.Count > 0 ? seen : [.. p]).Max(u => u.ObservedAt) > SameScan;
+            });
+        }
         var connections = await db.SourceInstances.AsNoTracking().Select(s => new { s.Id, s.Name, s.AdapterKind }).ToListAsync(ct);
         var sources = connections.ToDictionary(s => s.Id, s => s.Name);
         var ownServices = connections.Where(s => s.AdapterKind == AdcsExportAdapter.Kind).Select(s => s.Id).ToHashSet();
-        var issuers = certificates.Count == 0 ? new([], []) : await IssuersAsync(ct);
+        var issuers = await IssuersAsync(certificates.Count, ct);
         return [.. certificates.Select(c =>
         {
             var mine = usesOf[c.Sha256].Select(u => new CertificateUseDto(u.Role, u.ChainPosition, Guid.TryParse(u.FlowId, out var flow) ? flow : null, u.Hostname, u.Port, u.EvidenceState, u.Method, u.LastSeen)).ToList();
-            var known = mine.Select(m => (m.Hostname?.ToLowerInvariant(), m.Port)).ToHashSet();
-            foreach (var f in flowUses[c.Sha256].Where(f => !known.Contains((f.Sni?.ToLowerInvariant(), f.DestinationPort))))
+            // Traffic adds what the records of its use do not say: that it was seen there at all, or that it was seen there since.
+            var known = mine.Where(m => CertificateSightings.IsSeen(m.EvidenceState)).ToLookup(m => (m.Hostname?.ToLowerInvariant(), m.Port), m => m.ObservedAt);
+            foreach (var f in flowUses[c.Sha256].Where(f => known[(f.Sni?.ToLowerInvariant(), f.DestinationPort)] is var at && (!at.Any() || f.ObservedAt - at.Max() > SameScan)))
                 mine.Add(new CertificateUseDto("serverLeaf", null, null, f.Sni, f.DestinationPort, EvidenceState.Observed, ObservationMethod.Packet, f.ObservedAt));
-            // Replaced: every place it was seen has since been seen without it. One never seen at a place is not replaced.
-            var places = mine.Where(u => u.Hostname is not null && u.Port is not null).Select(u => Place(u.Hostname!, u.Port!.Value)).Distinct().ToList();
-            var replaced = places.Count > 0 && places.All(p => lastAt.TryGetValue((c.Sha256.ToLowerInvariant(), p), out var at) && newestAt[p] - at > SameScan);
+            // Replaced: every place it was at has since been seen without it. One never seen at a place is not replaced.
+            var replaced = Replaced(mine);
             var key = AlgorithmRegistry.ClassifySignature(c.SubjectKeyAlgorithm, c.SubjectKeyBits);
             var signature = AlgorithmRegistry.ClassifySignature(c.SignatureAlgorithm);
             var link = new ChainLink(c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.IssuerSha256) { SignatureAlgorithm = c.SignatureAlgorithm };
@@ -243,15 +266,16 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
     private static string Binding(List<CertificateUseDto> uses)
     {
         if (uses.Count == 0) return "Not seen in use. An issued certificate does not show where, or whether, a server uses it.";
-        var seen = uses.Where(u => u.EvidenceState != EvidenceState.Declared).ToList();
+        var seen = uses.Where(u => CertificateSightings.IsSeen(u.EvidenceState)).ToList();
         var places = (seen.Count > 0 ? seen : uses).Where(u => u.Hostname is not null && u.Port is not null).Select(u => (u.Hostname!.ToLowerInvariant(), u.Port)).Distinct().Count();
         var at = places == 0 ? "" : " at " + Policy.Said.Of(places, "place");
         return seen.Count > 0 ? $"Seen in use{at}." : $"Declared{at}, not seen in use.";
     }
 
     /// <summary>Every certificate that can stand above one of these: another one names it as its issuer, by fingerprint or by name.</summary>
-    private async Task<CertificateIssuers> IssuersAsync(CancellationToken ct)
+    private async Task<CertificateIssuers> IssuersAsync(int certificates, CancellationToken ct)
     {
+        if (certificates == 0) return new([], []);
         var byPrint = db.Certificates.Where(x => x.IssuerSha256 != null && x.IssuerSha256 != x.Sha256).Select(x => x.IssuerSha256!);
         var byName = db.Certificates.Where(x => x.IssuerCommonName != null && (x.SubjectCommonName == null || x.IssuerCommonName != x.SubjectCommonName)).Select(x => x.IssuerCommonName!);
         var above = await db.Certificates.AsNoTracking().Where(c => byPrint.Contains(c.Sha256) || (c.SubjectCommonName != null && byName.Contains(c.SubjectCommonName)))
@@ -326,10 +350,10 @@ public sealed class InventoryQueries(CoveDbContext db, TimeProvider clock, Tls.O
         var sources = await db.SourceInstances.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var answers = (await db.EvidenceFacts.AsNoTracking().Where(f => f.RetiredAt == null && f.FactKind == FactKinds.SupplierResponse && f.Product != null && (f.ValidTo == null || f.ValidTo >= today)).ToListAsync(ct))
             .Select(f => (Fact: f, Said: JsonSerializer.Deserialize<Dictionary<string, string>>(f.AttributesJson, Canonical.Json) ?? [])).ToList();
-        var known = answers.Where(a => a.Fact.Reference is not null).Select(a => ServiceConstraints.SameLetter(a.Fact.Product!, a.Fact.Reference)).ToHashSet();
+        var known = answers.Where(a => a.Fact.Reference is not null).ToLookup(a => ServiceConstraints.SameLetter(a.Fact.Product!, a.Fact.Reference), a => a.Fact.Release);
         var rows = (await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null && (search == null || Search.Has(s.Supplier, search) || Search.Has(s.Product, search)))
                 .OrderBy(s => s.Supplier).ThenBy(s => s.Product).ThenBy(s => s.Release).Take(MaxRows).ToListAsync(ct))
-            .Where(s => s.Reference is null || !known.Contains(ServiceConstraints.SameLetter(s.Product, s.Reference)))
+            .Where(s => s.Reference is null || !known[ServiceConstraints.SameLetter(s.Product, s.Reference)].Any(release => ServiceConstraints.SameRelease(release, s.Release)))
             .Select(s => new SupplierStatementDto(s.Id, s.Supplier, s.Product, s.Release, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Capability, s.Reference, s.FollowUpDate, s.EvidenceState, s.ObservedAt,
                 Installed(s.Product, s.Release), sources.GetValueOrDefault(s.SourceInstanceId, ""), s.CurrentRevisionId, claim))
             .Concat(answers.Select(a => (a.Fact, A: a.Said.GetValueOrDefault("supplier") ?? "Not stated", a.Said))

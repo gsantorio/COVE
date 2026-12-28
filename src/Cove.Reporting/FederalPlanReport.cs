@@ -33,7 +33,8 @@ public static class FederalPlanReport
     {
         var p = d.Plan;
         var own = d.Systems.Where(s => !s.Outside).ToList();
-        var tls = Tls(d);
+        var (tls, unplaced) = Tls(d);
+        var unplacedNote = unplaced == 0 ? null : string.Create(CultureInfo.InvariantCulture, $"{unplaced} {(unplaced == 1 ? "address matches no system and is" : "addresses match no system and are")} not counted.");
         var agility = own.Select(s => (System: s.Name, Found: s.ServiceId is { } id ? d.Agility.FirstOrDefault(a => a.ServiceId == id) : null)).ToList();
         var milestones = p.Schedule.Milestones.Where(m => m.Status != "cancelled").ToList();
         int Any(int count) => count > 0 ? 1 : 0;
@@ -87,13 +88,13 @@ public static class FederalPlanReport
             ]),
             .. Part(3,
             [
-                new MetricSection("tlsDeadline", "TLS 1.3 by January 2, 2030", null,
+                new MetricSection("tlsDeadline", "TLS 1.3 by January 2, 2030", unplacedNote,
                 [
                     new("tls13", "Server addresses where TLS 1.3 was seen", ReportBuilders.Reported(Rate.Of(tls.Count(t => t.State == Seen), tls.Count), tls.Count(t => t.State != Unread))),
                     Late("tlsLate", "TLS milestones later than January 2, 2030", "tls", TlsDeadline),
                 ]),
                 .. MigrationPlanReport.Milestones(p.Schedule).Where(s => s.Key == TlsSection),
-                AuditRegisters.Table("tlsVersions", "TLS versions by server address", "What connections used or scans found on offer in the period.",
+                AuditRegisters.Table("tlsVersions", "TLS versions by server address", "What connections used or scans found on offer in the period." + (unplacedNote is null ? "" : " " + unplacedNote),
                     [new("system", "System", 1.6), new("address", "Address", 2), new("versions", "Versions seen", 1.6), new("tls13", "TLS 1.3", 1.4)], tls.Select(t => new object?[] { t.System, t.Address, t.Versions, t.State })),
             ]),
             .. Part(4,
@@ -169,17 +170,19 @@ public static class FederalPlanReport
                 .Select(x => new object?[] { x.System.Name, x.Priority.Group, x.Priority.Reason, AuditRegisters.Category(x.System.Said("fips199")), AuditRegisters.YesNo(x.System.HighValue), x.System.ProtectUntil }));
     }
 
-    private static List<(string? System, string Address, IReadOnlyList<string> Versions, string State)> Tls(FederalPlanData d)
+    /// <summary>The agency's own server addresses. One that matches no system can be a website that people visited, so those are only counted.</summary>
+    private static (List<(string? System, string Address, IReadOnlyList<string> Versions, string State)> Own, int Unplaced) Tls(FederalPlanData d)
     {
         var systems = d.Systems.Where(s => s.ServiceId is not null).ToDictionary(s => s.ServiceId!.Value);
-        bool Mine(Guid? id) => id is null || !systems.TryGetValue(id.Value, out var s) || !s.Outside;
+        SystemProfile? Of(Guid? id) => id is null ? null : systems.GetValueOrDefault(id.Value);
         // A connection that names no TLS version still shows an address; it does not show that TLS 1.3 is missing there.
-        return [.. d.Protocols.Used.Where(u => Mine(u.ServiceId) && Cove.Domain.Classification.AlgorithmRegistry.IsTls(u.Protocol)).Select(u => (u.ServiceId, u.Where, u.Version))
-            .Concat(d.Protocols.Offered.Where(o => Mine(o.ServiceId) && o.Kind == CryptoFunction.ProtocolVersion).Select(o => (o.ServiceId, o.Where, Version: Cove.Domain.Classification.AlgorithmRegistry.TlsVersion(o.Name, o.Name))).Where(o => o.Version is not null))
+        var seen = d.Protocols.Used.Where(u => Cove.Domain.Classification.AlgorithmRegistry.IsTls(u.Protocol)).Select(u => (u.ServiceId, u.Where, u.Version))
+            .Concat(d.Protocols.Offered.Where(o => o.Kind == CryptoFunction.ProtocolVersion).Select(o => (o.ServiceId, o.Where, Version: Cove.Domain.Classification.AlgorithmRegistry.TlsVersion(o.Name, o.Name))).Where(o => o.Version is not null)).ToList();
+        return ([.. seen.Where(x => Of(x.ServiceId) is { Outside: false })
             .GroupBy(x => (x.ServiceId, x.Where)).Select(g =>
             {
                 IReadOnlyList<string> versions = [.. g.Select(x => x.Version).OfType<string>().Distinct().Order(StringComparer.Ordinal)];
-                return (g.Key.ServiceId is { } id ? systems.GetValueOrDefault(id)?.Name : null, g.Key.Where, versions, versions.Contains("TLS 1.3") ? Seen : versions.Count > 0 ? Older : Unread);
-            }).OrderBy(t => t.Item1 is null).ThenBy(t => t.Item1, StringComparer.Ordinal).ThenBy(t => t.Where, StringComparer.Ordinal)];
+                return (Of(g.Key.ServiceId)?.Name, g.Key.Where, versions, versions.Contains("TLS 1.3") ? Seen : versions.Count > 0 ? Older : Unread);
+            }).OrderBy(t => t.Item1 is null).ThenBy(t => t.Item1, StringComparer.Ordinal).ThenBy(t => t.Where, StringComparer.Ordinal)], seen.Where(x => Of(x.ServiceId) is null).Select(x => x.Where).Distinct().Count());
     }
 }

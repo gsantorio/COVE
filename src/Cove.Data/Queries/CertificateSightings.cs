@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Cove.Domain.Entities;
+using Cove.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cove.Data.Queries;
@@ -13,10 +14,20 @@ internal sealed class CertificateSighting
 }
 
 /// <summary>A certificate at one place, and when it was last seen there.</summary>
-internal sealed record SeenCertificate(Guid? EndpointId, string? Hostname, int? Port, string Sha256, DateTimeOffset? At);
+internal sealed record SeenCertificate(string Hostname, int Port, string Sha256, DateTimeOffset? At);
 
+/// <summary>
+/// The one rule of which certificate is in use at a place, a host and port: the one that a source saw there last, in a scan or in traffic.
+/// An export that names a certificate there saw nothing. It neither shows that the certificate is there nor that another one left.
+/// </summary>
 internal static class CertificateSightings
 {
+    /// <summary>Whether a source saw the certificate there, and did not only state it.</summary>
+    public static bool IsSeen(string evidenceState) => evidenceState is EvidenceState.Observed or EvidenceState.Tested;
+
+    /// <summary><see cref="IsSeen"/>, for the database.</summary>
+    public static IQueryable<CertificateUse> Seen(this IQueryable<CertificateUse> uses) => uses.Where(u => u.EvidenceState == EvidenceState.Observed || u.EvidenceState == EvidenceState.Tested);
+
     /// <summary>
     /// The server certificate each of these addresses presented last before <paramref name="end"/>, as far as it was known at <paramref name="asOf"/>:
     /// from scans and imported uses, from the sightings in between, and from traffic. Every page that names the certificate of an address reads it here.
@@ -25,18 +36,30 @@ internal static class CertificateSightings
     public static async Task<Dictionary<Guid, SeenCertificate>> LastAsync(CoveDbContext db, IReadOnlyCollection<(Guid Id, string? Hostname, int Port)> addresses, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
     {
         if (addresses.Count == 0) return [];
-        var ids = addresses.Select(a => a.Id).ToList();
         var hosts = addresses.Select(a => a.Hostname).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var leaves = db.CertificateUses.AsNoTracking().Where(u => u.Role == "serverLeaf" && u.Port != null && ((u.EndpointId != null && ids.Contains(u.EndpointId.Value)) || (u.Hostname != null && hosts.Contains(u.Hostname))));
+        var leaves = db.CertificateUses.AsNoTracking().Seen().Where(u => u.Role == "serverLeaf" && u.Port != null && u.Hostname != null && hosts.Contains(u.Hostname));
         var uses = await leaves.Where(u => (u.ObservedAt == null || u.ObservedAt < end) && !db.SourceRecordRevisions.Any(r => r.Id == u.SourceRevisionId && r.IngestedAt > asOf))
-            .GroupBy(u => new { u.EndpointId, u.Hostname, u.Port, u.Sha256 }).Select(g => new SeenCertificate(g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, g.Max(u => u.ObservedAt))).ToListAsync(ct);
+            .GroupBy(u => new { u.Hostname, u.Port, u.Sha256 }).Select(g => new SeenCertificate(g.Key.Hostname!, g.Key.Port!.Value, g.Key.Sha256, g.Max(u => u.ObservedAt))).ToListAsync(ct);
         // Without these, a server that went back to its earlier certificate would show the one in between.
         uses.AddRange(await Between(db, leaves.Where(u => u.ObservedAt >= end || db.SourceRecordRevisions.Any(r => r.Id == u.SourceRevisionId && r.IngestedAt > asOf)), null, end, asOf)
-            .GroupBy(s => new { s.Use.EndpointId, s.Use.Hostname, s.Use.Port, s.Use.Sha256 }).Select(g => new SeenCertificate(g.Key.EndpointId, g.Key.Hostname, g.Key.Port, g.Key.Sha256, g.Max(s => s.Last))).ToListAsync(ct));
+            .GroupBy(s => new { s.Use.Hostname, s.Use.Port, s.Use.Sha256 }).Select(g => new SeenCertificate(g.Key.Hostname!, g.Key.Port!.Value, g.Key.Sha256, g.Max(s => s.Last))).ToListAsync(ct));
+        uses.AddRange(await InTrafficAsync(db, addresses.Where(a => a.Hostname != null).Select(a => (a.Hostname!, a.Port)), end, asOf, ct));
+        var byPlace = uses.ToLookup(u => Place(u.Hostname, u.Port));
+        return addresses.DistinctBy(a => a.Id).Select(a => (a.Id, Last: (a.Hostname is null ? [] : byPlace[Place(a.Hostname, a.Port)])
+                .OrderByDescending(u => u.At).ThenBy(u => u.Sha256, StringComparer.Ordinal).FirstOrDefault()))
+            .Where(x => x.Last is not null).ToDictionary(x => x.Id, x => x.Last!);
+    }
+
+    /// <summary>The database compares a name whatever its letter case and answers with any one of the spellings.</summary>
+    public static (string Host, int Port) Place(string host, int port) => (host.ToLowerInvariant(), port);
+
+    /// <summary>The server's own certificate that the newest connection to each of these places showed. A connection does not name the authorities above it.</summary>
+    public static async Task<List<SeenCertificate>> InTrafficAsync(CoveDbContext db, IEnumerable<(string Host, int Port)> at, DateTimeOffset end, DateTimeOffset asOf, CancellationToken ct)
+    {
         // A sensor writes the certificate on the connection and no use of it. One look into the index per address, however many connections it had.
-        var places = JsonSerializer.Serialize(addresses.Where(a => a.Hostname != null).Select(a => new { h = a.Hostname!.ToLowerInvariant(), p = a.Port }).Distinct());
-        uses.AddRange(await db.Database.SqlQuery<SeenCertificate>($"""
-            SELECT NULL::uuid AS "EndpointId", w."h" AS "Hostname", w."p" AS "Port", r."CertificateSha256" AS "Sha256", r."ObservedAt" AS "At"
+        var places = JsonSerializer.Serialize(at.Select(a => Place(a.Host, a.Port)).Distinct().Select(a => new { h = a.Host, p = a.Port }));
+        return await db.Database.SqlQuery<SeenCertificate>($"""
+            SELECT w."h" AS "Hostname", w."p" AS "Port", r."CertificateSha256" AS "Sha256", r."ObservedAt" AS "At"
             FROM json_to_recordset({places}::json) AS w("h" text, "p" int)
             CROSS JOIN LATERAL (
                 SELECT f."CertificateSha256", f."ObservedAt" FROM "FlowRevisions" AS f
@@ -44,13 +67,7 @@ internal static class CertificateSightings
                     AND (f."ObservedAt" IS NULL OR f."ObservedAt" < {end}) AND f."IngestedAt" <= {asOf}
                     AND EXISTS (SELECT 1 FROM "Flows" AS l WHERE l."Id" = f."FlowId" AND l."RetiredAt" IS NULL)
                 ORDER BY f."ObservedAt" DESC NULLS LAST LIMIT 1) AS r
-            """).ToListAsync(ct));
-        static string Address(string host, int port) => host.ToLowerInvariant() + ":" + port;
-        var byEndpoint = uses.Where(u => u.EndpointId != null).ToLookup(u => u.EndpointId!.Value);
-        var byAddress = uses.Where(u => u.Hostname != null).ToLookup(u => Address(u.Hostname!, u.Port!.Value));
-        return addresses.DistinctBy(a => a.Id).Select(a => (a.Id, Last: byEndpoint[a.Id].Concat(a.Hostname is null ? [] : byAddress[Address(a.Hostname, a.Port)])
-                .OrderByDescending(u => u.At).ThenBy(u => u.Sha256, StringComparer.Ordinal).FirstOrDefault()))
-            .Where(x => x.Last is not null).ToDictionary(x => x.Id, x => x.Last!);
+            """).ToListAsync(ct);
     }
 
     /// <summary>

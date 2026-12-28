@@ -20,7 +20,9 @@ public static class WorkSubjects
 {
     private const string System = "system", Asset = "asset";
 
-    public static WorkSubject Of(EndpointCapabilityDto server) => server.SystemId is { } id ? new(System, id) : new(Asset, server.AssetId);
+    public static WorkSubject Of(EndpointCapabilityDto server) => Of(server.SystemId, server.AssetId);
+    public static WorkSubject Of(CapabilityPlace place) => Of(place.SystemId, place.AssetId);
+    private static WorkSubject Of(Guid? system, Guid asset) => system is { } id ? new(System, id) : new(Asset, asset);
 
     /// <summary>Null for the key of any other work item.</summary>
     public static WorkSubject? Parse(string? requestKey) =>

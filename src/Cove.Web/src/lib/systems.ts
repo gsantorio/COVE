@@ -261,7 +261,11 @@ export const AUTHORITY_ROLES: ReadonlySet<string> = new Set(['intermediate', 'ro
 export const isAuthority = (certificate: Certificate) =>
   certificate.uses.length > 0 && certificate.uses.every((use) => AUTHORITY_ROLES.has(use.role));
 
-/** The certificate each address presented last, by "host:port" in small letters. */
+/** Whether a source saw the certificate at this place. An export only says where it should be. */
+export const isSeen = ({ evidenceState }: Certificate['uses'][number]) =>
+  evidenceState === 'observed' || evidenceState === 'tested';
+
+/** The certificate each address presented last, by "host:port" in small letters. The same rule as `CertificateSightings` on the server. */
 export function presentedAt(certificates: readonly Certificate[]): Map<string, Certificate> {
   const presented = new Map<string, { certificate: Certificate; at: string }>();
   for (const certificate of certificates) {
@@ -270,8 +274,7 @@ export function presentedAt(certificates: readonly Certificate[]): Map<string, C
     for (const use of certificate.uses) {
       // A server also sends the authorities above its own certificate. Only its own one is the endpoint's.
       if (!use.hostname || use.port == null || AUTHORITY_ROLES.has(use.role)) continue;
-      // An export says where a certificate should be. Only a source that saw it there says what the endpoint presents.
-      if (use.evidenceState === 'declared') continue;
+      if (!isSeen(use)) continue;
       const address = `${use.hostname.toLowerCase()}:${use.port}`;
       const at = use.observedAt ?? '';
       if (at >= (presented.get(address)?.at ?? '')) presented.set(address, { certificate, at });

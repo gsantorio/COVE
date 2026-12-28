@@ -208,9 +208,23 @@ public sealed class AuditRegisterTests
         var plan = MigrationPlanReport.Build(MigrationPlanTests.Data());
         foreach (var key in new[] { "costTotals", "costLines", "milestonesTls", "milestonesSignature", "governance", "exposure" })
             Assert.Equal(Table(plan, key).Rows.SelectMany(r => r.Select(v => v?.ToString())), Table(sections, key).Rows.SelectMany(r => r.Select(v => v?.ToString())));
-        // One address was seen with TLS 1.3 and also offers 1.2, one only offers 1.2, one reported nothing.
-        Assert.Equal(["Only older versions seen", "Seen", "Not known"], Table(sections, "tlsVersions").Rows.Select(r => r[3]));
-        Assert.Equal(Rate.Of(1, 3), Metric(sections, "tlsDeadline", "tls13").Value);
+        // One address was seen with TLS 1.3 and also offers 1.2, one only offers 1.2.
+        Assert.Equal(["Only older versions seen", "Seen"], Table(sections, "tlsVersions").Rows.Select(r => r[3]));
+        Assert.Equal(Rate.Of(1, 2), Metric(sections, "tlsDeadline", "tls13").Value);
+    }
+
+    [Fact]
+    public void The_federal_plan_counts_only_the_agencys_own_servers_for_tls_and_says_how_many_addresses_match_no_system()
+    {
+        var plan = Plan();
+        var visited = Enumerable.Range(0, 30).Select(i => new ProtocolUse(null, null, "TLS", "TLS 1.3", null, null, $"site-{i}.example.test:443", true, null, 5, TestData.From, TestData.To));
+        var mail = new ProtocolUse(Outside, null, "TLS", "TLS 1.3", null, null, "mail.example.test:443", true, null, 5, TestData.From, TestData.To);
+        var sections = FederalPlanReport.Build(plan with { Protocols = plan.Protocols with { Used = [.. plan.Protocols.Used, .. visited, mail] } });
+        Assert.Equal(Rate.Of(1, 2), Metric(sections, "tlsDeadline", "tls13").Value);
+        Assert.Equal(["HR Portal", "Payroll"], Table(sections, "tlsVersions").Rows.Select(r => r[0]));
+        // The addresses people visit, and the one of the sample that reported no version. The mail provider is known to be outside.
+        Assert.Contains("31 addresses match no system and are not counted.", sections.Single(s => s.Key == "tlsDeadline").Note, StringComparison.Ordinal);
+        Assert.Contains("31 addresses match no system and are not counted.", Table(sections, "tlsVersions").Note, StringComparison.Ordinal);
     }
 
     [Fact]

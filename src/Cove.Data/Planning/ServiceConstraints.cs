@@ -50,20 +50,32 @@ public static class ServiceConstraints
             && (f.FactKind == FactKinds.SupplierResponse || f.FactKind == FactKinds.ChangePath)).OrderBy(f => f.Product).ThenBy(f => f.Release).ThenBy(f => f.NativeKey).ToListAsync(ct);
         var result = facts.Select(f => Fact(f, today)).ToList();
         // The same letter can arrive in the supplier context and in an owner template; its reference shows it is one statement.
-        var known = result.Where(r => r.Reference is not null).Select(r => SameLetter(r.Product, r.Reference)).ToHashSet();
+        var known = result.Where(r => r.Reference is not null).ToLookup(r => SameLetter(r.Product, r.Reference), r => r.Release);
         foreach (var s in await db.SupplierStatements.AsNoTracking().Where(s => s.RetiredAt == null).OrderBy(s => s.Product).ThenBy(s => s.Release).ThenBy(s => s.NativeKey).ToListAsync(ct))
-            if (s.Reference is not null && known.Contains(SameLetter(s.Product, s.Reference)))
+            if (s.Reference is not null && known[SameLetter(s.Product, s.Reference)].Any(release => SameRelease(release, s.Release)))
             {
                 // One of the two may be the only one that says when to ask again.
-                if (s.FollowUpDate is { } again && result.FindIndex(r => r.FollowUpDate is null && r.Kind == FactKinds.SupplierResponse && SameLetter(r.Product, r.Reference) == SameLetter(s.Product, s.Reference)) is >= 0 and var at)
+                if (s.FollowUpDate is { } again && result.FindIndex(r => r.FollowUpDate is null && r.Kind == FactKinds.SupplierResponse && SameLetter(r.Product, r.Reference) == SameLetter(s.Product, s.Reference) && SameRelease(r.Release, s.Release)) is >= 0 and var at)
                     result[at] = result[at] with { FollowUpDate = again };
             }
             else
                 result.Add(Supplier(s.Id, s.Product, s.Release, null, s.Supplier, s.StatementKind, s.TargetRelease, s.CommittedDate, s.Reference, s.EvidenceState) with { FollowUpDate = s.FollowUpDate });
-        return result;
+        return await WithoutAnsweredAsync(db, result, ct);
+    }
+
+    /// <summary>Leaves out "no answer" where the supplier has answered since about the same release, in general or about the same function.</summary>
+    private static async Task<List<ProductStatement>> WithoutAnsweredAsync(CoveDbContext db, List<ProductStatement> statements, CancellationToken ct)
+    {
+        var answers = statements.Where(s => s.Kind == FactKinds.SupplierResponse && s.Response != "noResponse").ToLookup(s => s.Product, StringComparer.OrdinalIgnoreCase);
+        var silent = statements.Where(s => s.Response == "noResponse").Select(s => (s.Id, Answers: answers[s.Product].Where(a => (a.Release is null || Same(a.Release, s.Release)) && (a.Function is null || a.Function == s.Function)).Select(a => a.Id).ToList())).Where(s => s.Answers.Count > 0).ToList();
+        var since = await SupplierWaits.SaidSinceAsync(db, [.. silent.SelectMany(s => s.Answers.Prepend(s.Id)).Distinct()], ct);
+        var answered = silent.Where(s => s.Answers.Exists(a => since[a] > since[s.Id])).Select(s => s.Id).ToHashSet();
+        return [.. statements.Where(s => !answered.Contains(s.Id))];
     }
 
     internal static (string, string?) SameLetter(string product, string? reference) => (product.ToLowerInvariant(), reference);
+    /// <summary>One letter can speak of several releases, each with an answer of its own. A side that names no release does not tell them apart.</summary>
+    internal static bool SameRelease(string? a, string? b) => a is null || b is null || Same(a, b);
 
     private static ProductStatement Fact(EvidenceFact f, DateOnly today)
     {
@@ -121,12 +133,14 @@ public static class ServiceConstraints
                 .Select(f => new { AssetId = f.AssetId!.Value, Product = f.Product!, f.Release }).ToListAsync(ct)).ToList();
         var ids = installs.Select(i => i.AssetId).Distinct().ToList();
         var assets = await db.Assets.AsNoTracking().Where(a => a.RetiredAt == null && ids.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.ClientGroup }).ToDictionaryAsync(a => a.Id, ct);
+        // Each service reads its own machines, so a product on many of them is not compared with every service.
+        var (installsOn, members) = (installs.ToLookup(i => i.AssetId), assets.Values.Where(a => a.ClientGroup is not null).ToLookup(a => a.ClientGroup!, a => a.Id, StringComparer.OrdinalIgnoreCase));
         var segments = (await db.ServiceSegments.AsNoTracking().Where(s => s.RetiredAt == null && s.ServiceId != null).Select(s => new { ServiceId = s.ServiceId!.Value, s.TargetAssetId, s.InitiatorAssetId, s.InitiatorClientGroup }).ToListAsync(ct)).ToLookup(s => s.ServiceId);
         return (await db.Services.AsNoTracking().Where(s => s.RetiredAt == null).Select(s => s.Id).ToListAsync(ct)).SelectMany(service =>
         {
             var direct = segments[service].SelectMany(s => new[] { s.TargetAssetId, s.InitiatorAssetId }).Where(a => a != null).Select(a => a!.Value).ToHashSet();
             var groups = segments[service].Where(s => s.InitiatorClientGroup != null).Select(s => s.InitiatorClientGroup!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            return installs.Where(i => assets.TryGetValue(i.AssetId, out var a) && (direct.Contains(a.Id) || (a.ClientGroup is not null && groups.Contains(a.ClientGroup))))
+            return direct.Union(groups.SelectMany(g => members[g])).Where(assets.ContainsKey).SelectMany(id => installsOn[id])
                 .Select(i => (service, Installed: new InstalledProduct(i.AssetId, assets[i.AssetId].Name, i.Product, i.Release)));
         }).ToLookup(x => x.service, x => x.Installed);
     }

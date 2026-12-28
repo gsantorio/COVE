@@ -262,11 +262,11 @@ public sealed class WorkQueries(CoveDbContext db, TimeProvider clock)
             .Select(m => new FindingMachineDto(m.Newest.Name, "client", m.Newest.Program, m.Newest.ClientRelease, m.Rows, m.Newest.ObservedAt, m.Newest.Id))];
     }
 
-    /// <summary>Whether the newest scan of the server behind this finding says that it offers no quantum-safe key exchange. Not tested is not "cannot".</summary>
+    /// <summary>Whether the newest scan of the server behind this finding says that it offers no quantum-safe key exchange. Not tested is not "cannot", and neither are scans that disagree.</summary>
     private async Task<bool> ServerCannotAsync(Finding finding, CancellationToken ct)
     {
         if (await db.ServiceSegments.AsNoTracking().Where(g => g.Id == finding.SegmentId).Select(g => g.TargetEndpointId).FirstOrDefaultAsync(ct) is not { } endpoint) return false;
-        return (await new ScopeQueries(db).CapabilityAsync(new QueryWindow(null, null, clock.GetUtcNow()), ct)).Endpoints.Any(e => e.EndpointIds.Contains(endpoint) && e.Status is "negative" or "conflicting");
+        return (await new ScopeQueries(db).CapabilityAsync(new QueryWindow(null, null, clock.GetUtcNow()), ct, p => p.EndpointIds.Contains(endpoint))).Endpoints.Any(e => e.Status == "negative");
     }
 
     /// <summary>

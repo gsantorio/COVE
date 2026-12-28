@@ -1,6 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from './api/client';
+import { covered, keyExchangeWork, workOf } from './components/openWork';
 import { renderApp } from './test/render';
 
 type Finding = Schemas['FindingDetail'];
@@ -35,6 +36,32 @@ const after = (finding: Finding, result: Schemas['AssessmentResult']) =>
     ...{ id: 'after', result, windowFrom: finding.evidenceFloor ?? '', windowTo: '2026-12-05T00:00:00Z' },
     ...{ sampleCount: 2, reason: `After the change: ${result}` },
   });
+
+describe('work on the key exchange of a server', () => {
+  const finding = (id: string, purpose: string) =>
+    ({ id, publicId: id, purpose, systemName: 'HR Portal' }) as unknown as Schemas['FindingSummary'];
+  const item = (publicId: string, ...findings: string[]) =>
+    ({ publicId, systemName: findings.length > 0 ? null : 'HR Portal', findings: findings.map((id) => ({ id })) }) as unknown as Schemas['WorkItem'];
+  const of = (findings: Schemas['FindingSummary'][], items: Schemas['WorkItem'][]) => workOf({ findings, items }, 'HR Portal', new Set());
+  const renewal = finding('certificate', 'certificateSubjectKey');
+  const exchange = finding('exchange', 'keyEstablishment');
+
+  it('is not work on its certificate', () => {
+    const work = of([renewal], [item('wk-7', 'certificate')]);
+    expect(work.items).toHaveLength(1);
+    expect(covered(work)).toBe(false);
+    expect(keyExchangeWork(work)).toEqual({ item: undefined, finding: undefined });
+  });
+
+  it('is work started from the system, or for a finding about key exchange, whatever else is open', () => {
+    const others = [item('wk-7', 'certificate')];
+    expect(keyExchangeWork(of([renewal], [...others, item('wk-8')])).item?.publicId).toBe('wk-8');
+    expect(keyExchangeWork(of([renewal, exchange], [...others, item('wk-9', 'exchange')])).item?.publicId).toBe('wk-9');
+    const waiting = of([renewal, exchange], others);
+    expect(keyExchangeWork(waiting)).toEqual({ item: undefined, finding: exchange });
+    expect(covered(waiting)).toBe(true);
+  });
+});
 
 describe('a system that is not quantum-safe and has no finding', () => {
   it('starts a work item from its row and opens it, with the type that fits', async () => {

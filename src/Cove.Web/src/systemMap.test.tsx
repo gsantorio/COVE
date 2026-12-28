@@ -57,6 +57,7 @@ const certificate = (id: string, days: number, ...on: number[]) =>
       role: 'serverLeaf',
       hostname: `web-${index}.example.test`,
       port: 443,
+      evidenceState: 'observed',
       observedAt: null,
     })),
   }) as unknown as S['Certificate'];
