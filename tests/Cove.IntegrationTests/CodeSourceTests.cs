@@ -464,6 +464,9 @@ public sealed class CodeSourceTests : IAsyncLifetime
         var again = (await ExpectAsync(201, SendAsync(key, Zip(("c.java", Rsa + "KeyPairGenerator.getInstance(\"EC\");\n"))))).Body.GetProperty("change");
         Assert.False(again.GetProperty("inexact").GetBoolean());
         Assert.Equal((2, 1, 1), (again.GetProperty("new").GetInt32(), again.GetProperty("gone").GetInt32(), again.GetProperty("notQuantumSafe").GetInt32()));
+        Assert.Equal((2, 0, 0), Groups(again));
+
+        static (int, int, int) Groups(JsonElement change) => (change.GetProperty("newGroups").GetProperty("attention").GetInt32(), change.GetProperty("newGroups").GetProperty("quantumSafe").GetInt32(), change.GetProperty("newGroups").GetProperty("notAtRisk").GetInt32());
 
         // What is weak today is counted for a build too.
         Assert.Equal((0, 1), (sent.GetProperty("counts").GetProperty("weak").GetInt32(), (await ExpectAsync(201, SendAsync(key, Zip(("d.java", "MessageDigest.getInstance(\"MD5\");\n"))))).Body.GetProperty("counts").GetProperty("weak").GetInt32()));

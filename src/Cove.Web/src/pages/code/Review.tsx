@@ -326,10 +326,19 @@ function Result({
 function changeText({ previous, change }: S['CodeScanDetail']): string | undefined {
   if (!previous || !change) return undefined;
   const since = `the review on ${formatDay(previous.uploadedAt.slice(0, 10))}`;
+  const { attention: added, quantumSafe, notAtRisk } = change.newGroups;
   const same = change.new === 0 && change.gone === 0 && change.notQuantumSafe === 0;
   const text = same
     ? `Nothing changed since ${since}.`
-    : `Since ${since}: ${formatCount(change.new)} new, ${formatCount(change.gone)} gone.`;
+    : `Since ${since}: ${[
+        added > 0 && `${formatCount(added)} new to fix`,
+        quantumSafe > 0 && `${formatCount(quantumSafe)} new quantum-safe`,
+        notAtRisk > 0 && `${formatCount(notAtRisk)} new not at risk`,
+        change.new === 0 && 'nothing new',
+        `${formatCount(change.gone)} gone`,
+      ]
+        .filter(Boolean)
+        .join(', ')}.`;
   return change.inexact
     ? `${text} The two reviews did not read the code the same way, so the comparison is not exact.`
     : text;

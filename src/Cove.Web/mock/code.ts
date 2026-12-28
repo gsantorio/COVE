@@ -1046,7 +1046,11 @@ export function createCode() {
         },
       );
     }
-    const inGroup = (group: S['CodeGroup']) => row.findings.filter(GROUPS[group]).length;
+    const groupsOf = (findings: Finding[]) => ({
+      attention: findings.filter(GROUPS.attention).length,
+      quantumSafe: findings.filter(GROUPS.quantumSafe).length,
+      notAtRisk: findings.filter(GROUPS.notAtRisk).length,
+    });
     return json({
       summary: shown(row),
       languages: row.none
@@ -1088,16 +1092,13 @@ export function createCode() {
         ? {
             new: onlyIn(row, previous).length,
             gone: onlyIn(previous, row).length,
+            newGroups: groupsOf(onlyIn(row, previous)),
             notQuantumSafe: row.scan.counts.classical - previous.scan.counts.classical,
             inexact: row.scan.cutReason !== null || previous.scan.cutReason !== null,
           }
         : null,
       earlier: before(row).length,
-      groups: {
-        attention: inGroup('attention'),
-        quantumSafe: inGroup('quantumSafe'),
-        notAtRisk: inGroup('notAtRisk'),
-      },
+      groups: groupsOf(row.findings),
       byFunction: byFunctionOf(row.findings),
       history: [row, ...before(row)]
         .slice(0, 12)

@@ -694,7 +694,7 @@ describe('one review', () => {
   it('shows the change since the review before, and what is gone when asked', async () => {
     const { user, calls } = renderApp(REVIEW);
     expect(
-      await screen.findByText('Since the review on Nov 18: 4 new, 3 gone.'),
+      await screen.findByText('Since the review on Nov 18: 1 new to fix, 3 new quantum-safe, 3 gone.'),
     ).toBeVisible();
     const gone = `${SCANS}/${CODE_SCAN_ID}/gone`;
     expect(calls(gone)).toHaveLength(0);

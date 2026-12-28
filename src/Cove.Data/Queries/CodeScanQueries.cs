@@ -32,7 +32,8 @@ public sealed record CodeAlgorithmDto(string Algorithm, string Classification, b
 public sealed record CodePreviousDto(Guid Id, DateTimeOffset UploadedAt, string UploadedBy, CodeCountsDto Counts);
 /// <summary>Against the review of the same project just before. <paramref name="NotQuantumSafe"/> is negative when there are fewer now.</summary>
 /// <param name="Inexact">One of the two reviews is not complete, or they were read with different rules, so what only one of them read can count as new or gone.</param>
-public sealed record CodeChangeDto(int New, int Gone, int NotQuantumSafe, bool Inexact);
+/// <param name="NewGroups">The new ones, by what they ask for.</param>
+public sealed record CodeChangeDto(int New, int Gone, int NotQuantumSafe, bool Inexact, CodeGroupsDto NewGroups);
 public sealed record CodeGroupsDto(int Attention, int QuantumSafe, int NotAtRisk);
 public sealed record CodeScanDetailDto(CodeScanDto Summary, IReadOnlyList<CodeTally> Languages, IReadOnlyList<CodeTally> Skipped, int CommentLines, int FindingsKept, IReadOnlyList<CodeAlgorithmDto> Algorithms, string RuleSetVersion, string RegistryVersion,
     IReadOnlyList<CodeLibrary> Libraries, string? LibraryListVersion, CodePreviousDto? Previous, CodeChangeDto? Change, int Earlier, CodeGroupsDto Groups,
@@ -155,7 +156,10 @@ public sealed class CodeScanQueries(CoveDbContext db, ISiteContext site, TimePro
     private async Task<CodeChangeDto> ChangeAsync(CodeScan scan, CodeScan previous, CancellationToken ct)
     {
         var (now, before) = (await ShortAsync(scan.Id, ct), await ShortAsync(previous.Id, ct));
-        return new(OnlyIn(now, before).Count, OnlyIn(before, now).Count, scan.Classical - previous.Classical, scan.CutReason is not null || previous.CutReason is not null || scan.RuleSetVersion != previous.RuleSetVersion || scan.RegistryVersion != previous.RegistryVersion);
+        var added = OnlyIn(now, before);
+        int New(string group) => added.Count(f => CodeGroup.Of(f.Classification, f.Weak) == group);
+        return new(added.Count, OnlyIn(before, now).Count, scan.Classical - previous.Classical, scan.CutReason is not null || previous.CutReason is not null || scan.RuleSetVersion != previous.RuleSetVersion || scan.RegistryVersion != previous.RegistryVersion,
+            new(New(CodeGroup.Attention), New(CodeGroup.QuantumSafe), New(CodeGroup.NotAtRisk)));
     }
 
     /// <summary>What the review before had and this one does not, the first <see cref="MaxGone"/>. Null when the site has no such review.</summary>
