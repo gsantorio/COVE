@@ -34,7 +34,7 @@ import { TakesFigure } from '../components/whatItTakes';
 import { PassOn } from '../components/access';
 import { can, eitherRole, rolesWith } from '../lib/access';
 import { useFirstView } from '../lib/arrival';
-import { addressesOf, certificateTally, cutText, firingOnce, inUse, nameOf, renewsItself } from '../lib/certificates';
+import { addressesOf, certificateTally, cutText, distrustText, earlyText, firingOnce, inUse, nameOf, NEW_CHAIN, renewsItself, stopsEarly } from '../lib/certificates';
 import { formatAge, formatCount, formatDayOf, formatShare, formatShareInFull, formatMoment, plural } from '../lib/format';
 import { pressingText } from '../lib/goals';
 import { useScope, useScopedLink } from '../lib/scope';
@@ -151,6 +151,7 @@ function Summary() {
       .filter((source) => !diverSources.has(source.code) && ATTENTION.includes(source.status))
       .map((source) => `${source.name}: ${SOURCE_STATE[source.status].text.toLowerCase()}`),
   ];
+  const early = inUse(held).filter(stopsEarly);
   const step = nextStep(fixes, quiet, unplaced.data, connections);
 
   // Nothing was ever checked: how to begin takes the place of an empty dial, an empty history and an empty list.
@@ -325,9 +326,10 @@ function Summary() {
         )}
       </section>
 
-      {(!first || fixes.length > 0) && (
+      {(!first || fixes.length > 0 || early.length > 0) && (
         <ToFix
           fixes={fixes}
+          early={early}
           endpoints={endpoints}
           owners={coverage.data && ownersOf(coverage.data)}
           certificates={!seesCertificates ? 'hidden' : certificates.isError || alerts.isError ? 'failed' : 'seen'}
@@ -466,10 +468,11 @@ function renewal(soon: Fix): Step {
   const [only] = addresses;
   const one = !system || addresses.length === 1;
   const check = soon.todo === CHECK;
+  const distrusted = soon.todo === OTHER_CHAIN;
   return {
     title: (
       <>
-        {check ? 'Check that' : soon.kind === 'unused' ? 'Renew or retire' : 'Renew'} the{' '}
+        {check ? 'Check that' : distrusted ? 'Replace' : soon.kind === 'unused' ? 'Renew or retire' : 'Renew'} the{' '}
         {one ? 'certificate' : 'certificates'}{' '}
         {!system ? (
           <Host name={name} />
@@ -483,13 +486,15 @@ function renewal(soon: Fix): Step {
       </>
     ),
     text: `${one ? soon.why : soon.what}. ${
-      check
-        ? 'Software renews it, not a person. If that fails, clients refuse the connection once it ends.'
-        : soon.kind === 'unused'
-          ? 'No scan and no traffic shows a server that presents it.'
-          : days < 0
-            ? 'Clients may refuse the connection until it is renewed.'
-            : 'Renew it before clients refuse the connection.'
+      distrusted
+        ? NEW_CHAIN
+        : check
+          ? 'Software renews it, not a person. If that fails, clients refuse the connection once it ends.'
+          : soon.kind === 'unused'
+            ? 'No scan and no traffic shows a server that presents it.'
+            : days < 0
+              ? 'Clients may refuse the connection until it is renewed.'
+              : 'Renew it before clients refuse the connection.'
     }`,
     ...(system
       ? { to: '/systems', filter: { system: name }, action: 'See it in Systems' }
@@ -769,6 +774,26 @@ const URGENCY: Fix['kind'][] = ['expiring', 'overdue', 'unsafe', 'alert', 'untes
 /** For a certificate that software renews: nobody has to renew it, somebody has to look whether that worked. */
 const CHECK = 'Check that it renewed itself';
 
+/** For a certificate that fails before its end, whatever its end date says. */
+const OTHER_CHAIN = 'Get one from another chain';
+/** The day it stops being trusted, once that is as near as an end date worth saying out loud. */
+const lossOf = (certificate: Schemas['Certificate']) => {
+  const { date, days } = certificate.chainDistrust ?? {};
+  return stopsEarly(certificate) && date && days != null && days <= EXPIRY_WARNING_DAYS ? { date, days } : undefined;
+};
+
+/** Near its end, and not failing before that for its chain: renewing it helps. */
+const toRenew = (certificate: Schemas['Certificate'] | undefined) =>
+  certificate !== undefined && expiring(certificate) && !stopsEarly(certificate);
+
+const distrustFix = ({ date, days }: { date: string; days: number }) => ({
+  tone: expiryTone(days),
+  what: `Certificate ${distrustText({ date, days })}`,
+  why: `Its certificate ${distrustText({ date, days })}`,
+  todo: OTHER_CHAIN,
+  days,
+});
+
 const certificateFix = (certificate: Schemas['Certificate'] | undefined, days: number) => ({
   tone: expiryTone(days),
   what: `Certificate ${expiryText(days)}`,
@@ -806,7 +831,7 @@ function problemsOf({ endpoint, certificate }: SystemEndpoint, scans: boolean): 
           },
         ]
       : []),
-    ...(certificate && expiring(certificate)
+    ...(certificate && toRenew(certificate)
       ? [{ ...certificateFix(certificate, certificate.daysToExpiry ?? 0), kind: 'expiring' as const }]
       : []),
   ];
@@ -842,22 +867,34 @@ function fixesOf(
   // What the timeline on this page counts as due must be here as well, also when no checked address presents it.
   const raised = new Set(
     systems.flatMap(({ endpoints }) =>
-      endpoints.flatMap(({ certificate }) => (certificate && expiring(certificate) ? [certificate.id] : [])),
+      endpoints.flatMap(({ certificate }) => (certificate && toRenew(certificate) ? [certificate.id] : [])),
     ),
   );
   const due = [
     ...firing.map((hit) => ({ ...hit, id: hit.certificateId, name: nameOf(hit.subject, [], hit.addresses) })),
     ...inUse(held)
-      .filter((certificate) => expiring(certificate) && !firing.some((hit) => hit.certificateId === certificate.id))
+      .filter((certificate) => (toRenew(certificate) || lossOf(certificate)) && !firing.some((hit) => hit.certificateId === certificate.id))
       .map((certificate) => {
         const addresses = addressesOf(certificate);
         const name = nameOf(certificate.subjectCommonName, certificate.subjectAlternativeNames, addresses);
         return { id: certificate.id, name, addresses, daysToExpiry: certificate.daysToExpiry ?? 0 };
       }),
   ].filter(({ id }) => !raised.has(id));
-  for (const { id, name, addresses, daysToExpiry } of due) {
+  // The day trust ends is a deadline like an end date, and the end date says nothing of it.
+  const losing = new Map([
+    ...inUse(held).flatMap((certificate) => {
+      const loss = lossOf(certificate);
+      return loss ? [[certificate.id, loss] as const] : [];
+    }),
+    ...firing.flatMap(({ certificateId, stopsBeingTrustedOn: date, daysToDistrust: days }) =>
+      date && days != null ? [[certificateId, { date, days }] as const] : [],
+    ),
+  ]);
+  for (const { id, name, addresses, daysToExpiry: ends } of due) {
+    const lost = losing.get(id);
+    const daysToExpiry = lost?.days ?? ends;
     const certificate = held.find((candidate) => candidate.id === id);
-    const fix = certificateFix(certificate, daysToExpiry);
+    const fix = lost ? distrustFix(lost) : certificateFix(certificate, daysToExpiry);
     const seen = addresses.length > 0 || (certificate?.uses.length ?? 0) > 0;
     const problem = seen
       ? { ...fix, kind: daysToExpiry <= EXPIRY_WARNING_DAYS ? ('expiring' as const) : ('alert' as const) }
@@ -866,8 +903,8 @@ function fixesOf(
           kind: 'unused' as const,
           tone: 'warn' as const,
           what: `${fix.what}, not seen in use`,
-          why: `It ${expiryText(daysToExpiry)} and was not seen in use`,
-          todo: fix.todo === CHECK ? CHECK : 'Renew or retire it',
+          why: `It ${lost ? distrustText(lost) : expiryText(daysToExpiry)} and was not seen in use`,
+          todo: fix.todo === CHECK || lost ? fix.todo : 'Renew or retire it',
         };
     const seenAt = new Set(addresses.map((address) => address.toLowerCase()));
     const places = systems.flatMap((system) =>
@@ -931,11 +968,14 @@ const where = ({ addresses, of }: Fix) =>
 
 function ToFix({
   fixes: every,
+  early,
   endpoints,
   owners,
   certificates,
 }: {
   fixes: readonly Fix[];
+  /** Certificates that stop being trusted before their end. */
+  early: readonly Schemas['Certificate'][];
   endpoints: readonly Schemas['EndpointCapability'][];
   owners: ReadonlyMap<string, string> | undefined;
   certificates: 'seen' | 'hidden' | 'failed';
@@ -963,6 +1003,14 @@ function ToFix({
       }
     >
       <TakesFigure endpoints={endpoints} />
+      {early.length > 0 && (
+        <p>
+          <Link to={scoped('/certificates', { chain: 'affected' })}>
+            {earlyText(early)}
+          </Link>
+          , {early.length > 1 && 'the first '}on {formatDayOf(early.map(({ chainDistrust }) => chainDistrust?.date ?? '').sort()[0])}.
+        </p>
+      )}
       <PassOn />
       {offered && (
         <label className="flex min-h-[24px] w-fit items-center gap-2 max-[711px]:min-h-11">

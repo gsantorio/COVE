@@ -13,7 +13,7 @@ This is not the page **Certificates**. That one lists what COVE finds on your ne
 
 The installer makes a self-signed certificate when you give it none. The traffic is encrypted, but browsers warn, because nobody they know stands behind the certificate.
 
-1. **Make a certificate request.** Enter every name and IP address people use to open COVE, one on each line. Keep the key type ECDSA P-256 unless your authority cannot sign it; then take RSA 3072. COVE makes the key, keeps it, and shows the request.
+1. **Make a certificate request.** Enter every name and IP address people use to open COVE, one on each line. Keep the key type ECDSA P-384 unless your authority cannot sign it; then take RSA 3072. ECDSA P-256 can still be chosen, but [Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/) and [Edge](https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/) advise servers to move away from it (read on 2026-12-27). COVE makes the key, keeps it, and shows the request.
 2. **Send the request** (`cove.csr`) to your certificate authority, with the table below. The request holds no secret.
 3. **Put in what comes back:** the certificate, then the certificates of the authorities above it. PEM text, or files. COVE checks it and says in plain words what is wrong. It goes on answering with the certificate in use.
 4. **Use this certificate.** COVE says what will change. New connections get the certificate at once, on every replica within a few seconds. Nothing restarts.
@@ -47,7 +47,7 @@ Once, in the Certificate Templates console (`certtmpl.msc`):
 2. **Subject Name:** "Supply in the request". The names then come from the request.
 3. **Compatibility:** Windows Server 2008 or later, for the authority and for the recipient. Older settings do not offer the next steps.
 4. **Request Handling:** purpose "Signature". For RSA "Signature and encryption".
-5. **Cryptography:** category "Key Storage Provider". Algorithm `ECDSA_P256` for the default key type, `ECDSA_P384` for that one, or RSA with a minimum of 3072. A template for RSA refuses a request with an ECDSA key.
+5. **Cryptography:** category "Key Storage Provider". Algorithm `ECDSA_P384` for the default key type, `ECDSA_P256` for that one, or RSA with a minimum of 3072. A template for RSA refuses a request with an ECDSA key.
 6. **Extensions:** application policy "Server Authentication"; key usage "Digital signature", and for RSA also "Allow key exchange only with key encryption".
 7. **Security:** "Read" and "Enroll" for the person who sends the request, and for nobody else. Who can enroll with "Supply in the request" can ask for any name.
 8. In the console of the authority (`certsrv.msc`): Certificate Templates → New → Certificate Template to Issue, and choose it.

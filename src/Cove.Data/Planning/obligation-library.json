@@ -580,6 +580,152 @@
         }
       ],
       "readOn": "2026-12-27"
+    },
+    {
+      "key": "apple-p256-issuance",
+      "title": "Apple: no certificate signed by a P-256 authority from this day",
+      "issuer": "Apple Root Program",
+      "force": "requirement",
+      "appliesTo": "Public certificate authorities in the Apple Root Program, and everyone who uses their certificates",
+      "date": "2027-01-15",
+      "when": null,
+      "summary": "From January 15, 2027 an authority must not sign a subscriber certificate with an ECDSA P-256 key, for every trust purpose, email included.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Apple Root Program policy 2.1, section 1.7.1",
+          "url": "https://raw.githubusercontent.com/apple/apple-root-program/main/policy.md"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "windows-p256-roots",
+      "title": "Windows removes trust in P-256 root certificates",
+      "issuer": "Microsoft Trusted Root Program",
+      "force": "requirement",
+      "appliesTo": "Everyone whose servers or apps use certificates of a public authority that Windows trusts",
+      "date": "2027-02-23",
+      "when": null,
+      "summary": "Microsoft plans to remove trust in the ECDSA P-256 root certificates of its program. The entry names root certificates only. Dates for other Microsoft products are to follow.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Microsoft Trusted Root Program, announcement of December 4, 2026",
+          "url": "https://raw.githubusercontent.com/TrustedRootProgram/Program-Requirements/main/Announcements.md"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "apple-p256-block",
+      "title": "Apple blocks every authority with a P-256 key",
+      "issuer": "Apple Root Program",
+      "force": "requirement",
+      "appliesTo": "Everyone whose servers or apps use certificates of a public authority that Apple devices trust",
+      "date": "2027-03-15",
+      "when": null,
+      "summary": "Apple will block all authority certificates in its program that have an ECDSA P-256 key, for every trust purpose, email included. The key of the certificate itself does not matter.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Apple Root Program policy 2.1, section 1.7.1",
+          "url": "https://raw.githubusercontent.com/apple/apple-root-program/main/policy.md"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "chrome-p256-chains",
+      "title": "Chrome blocks site certificates with a P-256 authority in the chain",
+      "issuer": "Chrome Root Program",
+      "force": "requirement",
+      "appliesTo": "Everyone whose site uses a certificate of a public authority",
+      "date": "2027-03-15",
+      "when": null,
+      "summary": "From 00:00 UTC, for TLS server certificates that chain to a root in the Chrome Root Store, whenever they were issued. Private authorities trusted locally are not affected. Chrome says the date could move earlier.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Chrome Root Program, announcement on the CCADB list",
+          "url": "https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o"
+        },
+        {
+          "title": "Keeping HTTPS Connections Safe in Chrome",
+          "url": "https://blog.google/security/keeping-https-connections-safe-in-chrome/"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "edge-p256-chains",
+      "title": "Edge stops trusting site certificates with a P-256 authority in the chain",
+      "issuer": "Microsoft Edge",
+      "force": "requirement",
+      "appliesTo": "Everyone whose site uses a certificate of a public authority",
+      "date": "2027-03-15",
+      "when": null,
+      "summary": "By March 15, 2027. Visitors see a full-page warning. Apps that use WebView2 are included. The post does not mention private authorities.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Microsoft Edge Blog, December 4, 2026",
+          "url": "https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/"
+        },
+        {
+          "title": "Microsoft Trusted Root Program, announcement of December 4, 2026",
+          "url": "https://raw.githubusercontent.com/TrustedRootProgram/Program-Requirements/main/Announcements.md"
+        }
+      ],
+      "readOn": "2026-12-27"
+    },
+    {
+      "key": "firefox-p256-chains",
+      "title": "Firefox stops trusting P-256 authorities in public chains",
+      "issuer": "Mozilla Root CA Program",
+      "force": "requirement",
+      "appliesTo": "Everyone whose site uses a certificate of a public authority",
+      "date": "2027-03-15",
+      "when": null,
+      "summary": "Firefox will no longer trust intermediate or root certificates with a P-256 key in publicly trusted chains, for TLS. The key of the certificate itself does not matter.",
+      "proof": [
+        {
+          "text": "Certificates: chains with a P-256 authority",
+          "path": "/certificates"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Mozilla, dev-security-policy, December 10, 2026",
+          "url": "https://groups.google.com/a/mozilla.org/g/dev-security-policy/c/Hz2eddjL68c"
+        }
+      ],
+      "readOn": "2026-12-27"
     }
   ]
 }

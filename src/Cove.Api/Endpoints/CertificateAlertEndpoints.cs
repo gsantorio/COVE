@@ -15,13 +15,13 @@ namespace Cove.Api.Endpoints;
 public static class CertificateAlertEndpoints
 {
     public sealed record AlertCreate(string? Name, int? DaysBefore, string? SubjectContains);
-    public sealed record FiringDto(Guid CertificateId, string? Subject, DateTimeOffset? NotAfter, int DaysToExpiry, IReadOnlyList<string> Addresses);
+    public sealed record FiringDto(Guid CertificateId, string? Subject, DateTimeOffset? NotAfter, int DaysToExpiry, IReadOnlyList<string> Addresses, DateOnly? StopsBeingTrustedOn, int? DaysToDistrust);
     public sealed record AlertDto(Guid Id, string Name, int DaysBefore, string? SubjectContains, string CreatedBy, DateTimeOffset CreatedAt, IReadOnlyList<FiringDto> Firing);
 
     private static AlertDto Dto(CertificateAlert alert, IReadOnlyList<CertificateDto> certificates) =>
         new(alert.Id, alert.Name, alert.DaysBefore, alert.SubjectContains, alert.CreatedBy, alert.CreatedAt,
-            [.. certificates.Where(c => AlertQueries.Matches(alert, c)).OrderBy(c => c.DaysToExpiry).Select(c => new FiringDto(c.Id, c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault(), c.NotAfter, c.DaysToExpiry ?? 0,
-                AlertQueries.Addresses(c)))]);
+            [.. certificates.Where(c => AlertQueries.Matches(alert, c)).OrderBy(c => AlertQueries.LosesTrust(alert, c) ? c.ChainDistrust!.Days : c.DaysToExpiry).Select(c => new FiringDto(c.Id, c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault(), c.NotAfter, c.DaysToExpiry ?? 0,
+                AlertQueries.Addresses(c), AlertQueries.LosesTrust(alert, c) ? c.ChainDistrust!.Date : null, AlertQueries.LosesTrust(alert, c) ? c.ChainDistrust!.Days : null))]);
 
     public static void Map(RouteGroupBuilder api)
     {

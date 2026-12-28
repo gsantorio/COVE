@@ -71,7 +71,7 @@ function templateSteps(keyType?: string) {
   const rsa = isRsa(keyType);
   const algorithm = rsa
     ? 'algorithm RSA, minimum key size 3072.'
-    : `algorithm ${keyType === 'ECDSA P-384' ? 'ECDSA_P384' : 'ECDSA_P256'}. A template for RSA refuses this request.`;
+    : `algorithm ${keyType === 'ECDSA P-256' ? 'ECDSA_P256' : 'ECDSA_P384'}. A template for RSA refuses this request.`;
   return [
     'Duplicate the template “Web Server”.',
     'Compatibility: Windows Server 2008 or later, or the next settings are not offered.',

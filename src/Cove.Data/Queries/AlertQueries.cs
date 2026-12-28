@@ -16,8 +16,15 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
 {
     public const string Sent = "notification.sent";
 
-    public static bool Matches(CertificateAlert alert, CertificateDto c) =>
-        c.DaysToExpiry is { } days && days <= alert.DaysBefore &&
+    public static bool Matches(CertificateAlert alert, CertificateDto c) => Expires(alert, c) || LosesTrust(alert, c);
+
+    /// <summary>Its own end is near enough.</summary>
+    private static bool Expires(CertificateAlert alert, CertificateDto c) => c.DaysToExpiry is { } days && days <= alert.DaysBefore && IsAbout(alert, c);
+
+    /// <summary>The day is near enough on which programs stop trusting an authority above it, and it would live longer than that.</summary>
+    public static bool LosesTrust(CertificateAlert alert, CertificateDto c) => c.ChainDistrust is { StopsEarly: true, Days: { } days } && days <= alert.DaysBefore && IsAbout(alert, c);
+
+    private static bool IsAbout(CertificateAlert alert, CertificateDto c) =>
         (alert.SubjectContains is not { Length: > 0 } text ||
          (c.SubjectCommonName?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false) ||
          c.SubjectAlternativeNames.Any(n => n.Contains(text, StringComparison.OrdinalIgnoreCase)));
@@ -50,14 +57,19 @@ public sealed class AlertQueries(CoveDbContext db, InventoryQueries inventory, I
         foreach (var alert in alerts)
             foreach (var c in certificates.Where(c => Matches(alert, c)))
             {
+                var name = c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault() ?? "an unnamed subject";
                 var days = c.DaysToExpiry ?? 0;
                 var when = days < 0 ? $"expired {-days} days ago" : days == 0 ? "expires today" : $"expires in {days} days";
                 var seen = Addresses(c.Uses.Where(u => u.EvidenceState != EvidenceState.Declared));
                 // An authority's export can state a binding that nothing has seen.
                 var (word, at) = seen.Count > 0 ? ("Seen", seen) : ("Declared", Addresses(c));
-                notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}", "certificate",
-                    $"The certificate for {c.SubjectCommonName ?? c.SubjectAlternativeNames.FirstOrDefault() ?? "an unnamed subject"} {when}",
-                    $"Alert \"{alert.Name}\" ({alert.DaysBefore} days before expiry)." + (at.Count > 0 ? $" {word} at {string.Join(", ", at.Take(5))}." : "")));
+                var where = at.Count > 0 ? $" {word} at {string.Join(", ", at.Take(5))}." : "";
+                if (Expires(alert, c)) notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}", "certificate", $"The certificate for {name} {when}", $"Alert \"{alert.Name}\" ({alert.DaysBefore} days before expiry).{where}"));
+                // A key of its own: having said this must not silence the word that it expires, nor the other way round.
+                if (LosesTrust(alert, c))
+                    notices.Add(new($"certificate/{alert.Id:N}/{c.Sha256}/chain", "certificate",
+                        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The certificate for {name} {(c.ChainDistrust!.Days < 0 ? "stopped being trusted on" : "stops being trusted on")} {c.ChainDistrust.Date:MMMM d, yyyy}, before it expires"),
+                        $"Alert \"{alert.Name}\". {c.ChainDistrust.Basis} Get a new certificate from a chain without a P-256 authority; renewing from the same authority does not help.{where}"));
             }
 
         // A source or diver that stays broken is said again once a day, not once for ever and not every few minutes.

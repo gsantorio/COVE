@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/client';
-import { formatCount, formatDayOf } from './format';
+import { formatCount, formatDayOf, plural } from './format';
 import { isAuthority } from './systems';
 
 type Certificate = Schemas['Certificate'];
@@ -73,6 +73,34 @@ export const BY_ISSUER = [
   { id: 'shorter', name: 'Next one must be shorter', has: (row: Certificate) => row.renewalLimitDays != null },
 ] as const;
 
+/** A program such as a browser stops trusting it, for an authority above it, before it would end by itself. */
+export const stopsEarly = ({ chainDistrust: chain }: Certificate) => chain?.answer === 'affected' && chain.beforeEnd;
+
+/** Certificates in use by whether a P-256 authority above them makes them fail before their end. Unknown is never counted as fine. */
+export const BY_CHAIN = [
+  { id: 'affected', name: 'Stop being trusted before they end', has: stopsEarly },
+  {
+    id: 'unknown',
+    name: 'Chain not known',
+    has: ({ chainDistrust: chain }: Certificate) => chain?.answer === 'unknown' && chain.beforeEnd,
+  },
+] as const;
+
+/** "stops being trusted March 15, 2027", the badge of the list and of "To fix". */
+export const distrustText = ({ date, days }: { date?: string | null; days?: number | null }) =>
+  `${(days ?? 0) < 0 ? 'stopped' : 'stops'} being trusted ${formatDayOf(date)}`;
+
+/** The count, on Home and on Certificates. */
+export function earlyText(early: readonly Certificate[]) {
+  const [some, one] = [plural(early.length, 'certificate'), early.length === 1];
+  return early.length > 0 && early.every(({ chainDistrust }) => (chainDistrust?.days ?? 0) < 0)
+    ? `${some} stopped being trusted before ${one ? 'its' : 'their'} end`
+    : `${some} ${one ? 'stops' : 'stop'} being trusted before ${one ? 'it ends' : 'they end'}`;
+}
+
+export const NEW_CHAIN =
+  'Get a new certificate from a chain without a P-256 authority. Renewing from the same authority does not help.';
+
 /** An authority's certificate: servers sent it above their own, or another certificate names it. */
 export const isIssuing = (certificate: Certificate) => isAuthority(certificate) || (certificate.issuer?.isAuthority ?? false);
 
@@ -89,14 +117,15 @@ export function issuerText({ issuer }: Certificate): string {
 }
 
 /**
- * The one thing to do about a server's certificate that is not quantum-safe. For a public one: Baseline Requirements 2.3.2,
+ * The one thing to do about a certificate that is not quantum-safe. No source says what a certificate is for (its key usage), and the
+ * rules for email certificates differ, so what is said of a public one is said of TLS server certificates. For those: Baseline Requirements 2.3.2,
  * section 6.1.5, allow RSA and the curves P-256, P-384 and P-521 and "no other algorithms", read on 2026-12-27:
  * https://cabforum.org/working-groups/server/baseline-requirements/requirements/. It says nothing of what is on sale.
  */
 export function adviceOn(certificate: Certificate): string | undefined {
   if (isIssuing(certificate) || quantumState(certificate) !== 'classical') return undefined;
   if (certificate.issuer?.kind === 'public')
-    return `Nothing to buy yet: the rules for public TLS certificates allow only RSA and elliptic-curve keys (read ${formatDayOf('2026-12-27')}). Keep key exchange quantum-safe, and automate renewal.`;
+    return `A quantum-safe TLS server certificate has to wait: the public rules allow only RSA and elliptic-curve keys (read ${formatDayOf('2026-12-27')}). Keep key exchange quantum-safe, and automate renewal.`;
   if (certificate.issuer?.kind === 'own')
     return `${certificate.issuer.certain ? 'Your own authority' : 'If this authority is yours, it'} can issue ML-DSA certificates once its software supports them. Test that, and plan the new hierarchy.`;
   return 'Ask whoever issued it whether and when they can issue a quantum-safe one.';
@@ -205,14 +234,21 @@ export const endsAfter = (end: string, threat: string) => Date.parse(end) > Date
 
 type Firing = Schemas['CertificateAlert']['firing'][number] & { alerts: string[] };
 
+/** Days until it fails: its end, or the earlier day on which it stops being trusted. */
+const dueIn = (hit: Schemas['CertificateAlert']['firing'][number]) => hit.daysToDistrust ?? hit.daysToExpiry;
+
 /** Each firing certificate once, soonest to expire first, with the alerts that name it. */
 export function firingOnce(alerts: readonly Schemas['CertificateAlert'][]): Firing[] {
   const byId = new Map<string, Firing>();
   for (const alert of alerts)
     for (const hit of alert.firing) {
       const known = byId.get(hit.certificateId);
-      if (known) known.alerts.push(alert.name);
-      else byId.set(hit.certificateId, { ...hit, alerts: [alert.name] });
+      if (known) {
+        known.alerts.push(alert.name);
+        // An alert with more notice can fire for the day trust ends where the other fires for the end only.
+        if (hit.stopsBeingTrustedOn)
+          Object.assign(known, { stopsBeingTrustedOn: hit.stopsBeingTrustedOn, daysToDistrust: hit.daysToDistrust });
+      } else byId.set(hit.certificateId, { ...hit, alerts: [alert.name] });
     }
-  return [...byId.values()].sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+  return [...byId.values()].sort((a, b) => dueIn(a) - dueIn(b));
 }

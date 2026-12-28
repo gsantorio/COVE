@@ -198,7 +198,7 @@ describe('the three counts of Home', () => {
     });
     await title();
     expect(strip()).toBe(7);
-    expect(screen.getByText('1 of 7', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText('1 of 8', { selector: 'strong' })).toBeVisible();
     cleanup();
     home({ endpoints: [endpoint(1)], certificates: [...some(40), certificate('good', safe)] });
     await title();
@@ -262,7 +262,7 @@ describe('the three counts of Home', () => {
   it('shows the help desk certificates, which it may read, and not traffic', async () => {
     const { requests } = home({ user: 'helpdesk.west' });
     await title();
-    expect(screen.getByText('1 of 7', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText('1 of 8', { selector: 'strong' })).toBeVisible();
     await rows();
     expect(screen.queryByRole('heading', { name: 'Traffic' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /since yesterday/i })).not.toBeInTheDocument();
