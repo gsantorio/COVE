@@ -66,7 +66,7 @@ own_database() { # what : stops when the database is the site's own, or a tool i
 # shellcheck source=deploy/package/tools/lib/node.sh
 source tools/lib/node.sh
 in_db() { docker compose exec -T db /bin/bash /run/cove/dbshare.sh "$@" </dev/null; }
-beside_db() { docker compose run --rm -T --no-deps --entrypoint /bin/bash db /run/cove/dbshare.sh "$@" </dev/null; }   # while the database is stopped
+beside_db() { docker compose run --rm -T --no-deps --entrypoint /bin/bash db /run/cove/dbshare.sh "$@" </dev/null 2> >(grep -v '^ *Container ' >&2); }   # while the database is stopped
 db_sql() { docker compose exec -T db psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d postgres -c "$1" </dev/null; }
 db_role() { # main, standby, closed WHY, starting or down
   if [ -z "$(docker compose ps -q --status running db 2>/dev/null)" ]; then echo down; else in_db role 2>/dev/null || echo starting; fi
@@ -215,7 +215,7 @@ standby_says() { # how the standby is, from either machine. Fails when it does n
   case "$connected:$slot" in
     yes:*) echo "follows, $(amount "$bytes") behind ($(span "$seconds"))"; return 0 ;;
     no:-) echo "NOT connected. The last change it has is from $last UTC" ;;
-    no:none) echo "has not joined yet" ;;
+    no:none) echo "does not follow this one yet" ;;
     no:lost|no:unreserved) echo "NOT connected, and away for too long: it needs a new copy. On $PEER: ./cove db rejoin" ;;
     no:*) echo "NOT connected for $(span "$seconds"). This machine keeps $(amount "$bytes") of changes for it" ;;
     *) echo "unknown, because the database does not answer" ;;

@@ -124,7 +124,7 @@ pair() {
   where() { at "$B" "$@"; }
   ask "$C"
   becomes "C is not ready" 60 503 ready_at "$C"; becomes "B is not ready" 60 503 ready_at "$B"
-  cove "$B" db status </dev/null | sed 's/^/     B: /'
+  cove "$B" db status </dev/null | sed 's/^/     B: /' || true
   same "nothing took over by itself" standby "$(role "$B")"
   out="$(echo yes | cove "$B" db promote)" && bad "another word than promote went on" || { grep -q "nothing was changed" <<<"$out" && ok "another word than promote changes nothing" || bad "promote with another word: $out"; }
   same "still the standby" standby "$(role "$B")"
@@ -135,7 +135,7 @@ pair() {
   same "the report from before downloads from C" "$digest" "$(report_digest "$report")"
   same "the record from before is there" 1 "$(sources_at "$B" through-c)"
   out="$(import_made after-loss 2>&1)" && ok "an upload to C is read and processed" || bad "import after the take-over: $out"
-  refuses "db status on B says that there is no standby yet" "has not joined yet" "$B" db status
+  refuses "db status on B says that there is no standby yet" "does not follow this one yet" "$B" db status
   at "$B" sh -c "cd $DIR && docker compose restart db" >/dev/null 2>&1; same "B's database opens after a restart, although A does not answer" main "$(cove "$B" db role 60 </dev/null)"
 
   echo "== A comes back as it was"
