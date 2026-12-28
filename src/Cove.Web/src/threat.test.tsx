@@ -102,7 +102,9 @@ describe('biggest risk on Home', () => {
     renderApp('/');
     const risk = await card();
     expect(risk).toHaveTextContent('Payroll: data must stay secret until Dec 31, 2041');
-    expect(risk).toHaveTextContent('can read recorded traffic, so it is not known whether the fix comes in time.');
+    // Why it is a risk, and what to do about it.
+    expect(risk).toHaveTextContent(/\d+ of \d+ connections were not quantum-safe\. Start now: the fix takes \d+ days, until /);
+    expect(risk).toHaveTextContent('so it is not known whether this is in time.');
     expect(within(risk).getByRole('link', { name: 'Set a threat date' })).toHaveAttribute(
       'href',
       expect.stringContaining('/inventory/exposure'),

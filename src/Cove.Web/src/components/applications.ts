@@ -693,7 +693,7 @@ export const APPLICATIONS: Application[] = [
               '& { aws kms list-keys --region REGION --output json; (aws kms list-keys --region REGION --query "Keys[].KeyId" --output text) -split "\\s+" | ForEach-Object { aws kms describe-key --region REGION --key-id $_ --output json; aws kms get-key-rotation-status --region REGION --key-id $_ --output json 2>$null }; aws kms list-aliases --region REGION --output json } | Set-Content -Encoding utf8 aws-keys-REGION.json',
           },
           'Do this again for every region you use, and in every account.',
-          'To tie a key to a system, write its ARN as keyReference in the owner template storageProtection.',
+          'To tie a key to a system, write its ARN as keyReference in the owner template “How stored data and backups are encrypted, and where the keys are”.',
         ],
         [
           'The AWS command line, signed in to an account that may run kms:ListKeys, kms:DescribeKey, kms:GetKeyRotationStatus and kms:ListAliases.',
@@ -743,7 +743,7 @@ export const APPLICATIONS: Application[] = [
               "gcloud kms keyrings list --location=LOCATION --format='value(name)' | ForEach-Object { gcloud kms keys list --keyring=$_ --location=LOCATION --format=json } | Set-Content -Encoding utf8 google-keys-LOCATION.json",
           },
           'Do this again for every location and project you use.',
-          'To tie a key to a system, give it the label cove-system with the name of the system. Google allows only lowercase letters, digits, dashes and underscores there. For another name, use keyReference in the owner template storageProtection.',
+          'To tie a key to a system, give it the label cove-system with the name of the system. Google allows only lowercase letters, digits, dashes and underscores there. For another name, use keyReference in the owner template “How stored data and backups are encrypted, and where the keys are”.',
         ],
         ['The gcloud command line, signed in to an account that may list key rings and keys.'],
       ),
@@ -1134,7 +1134,7 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
         name: 'VPN gateways other than strongSwan, SSL VPN and SD-WAN',
         gap: 'Their own lists cannot be read, and no connection tests VPN gateways. Attackers can record VPN traffic today and open it later, so look at these first.',
         today:
-          'COVE templates, Owner template vpnTunnel: one row for each tunnel, with its key exchange. An unrecognized name shows as not known. Never send the output of a debug command: it can hold session keys.',
+          'COVE templates, “VPN tunnels of any vendor, and how each agrees on its key”: one row for each tunnel, with its key exchange. An unrecognized name shows as not known. Never send the output of a debug command: it can hold session keys.',
       },
       {
         name: 'WireGuard',
@@ -1151,6 +1151,11 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
   {
     group: 'Servers and devices',
     items: [
+      {
+        name: 'Clients of other clouds and other SSH servers',
+        gap: 'Without a sensor, only AWS CloudTrail and OpenSSH logs name the clients that hold back. CloudTrail gives the key exchange of some AWS services only, such as KMS and S3. OpenSSH names clients from release 10.6 on, and only those that are not quantum-safe.',
+        today: 'Cipherazzi on the client computers, or Zeek where a sensor sees their TLS traffic.',
+      },
       {
         name: 'TLS profiles of load balancers and firewalls',
         gap: 'The network scan tests what a device offers at its front. It does not see the device’s settings, or the link from the device to the servers behind it.',
@@ -1187,25 +1192,25 @@ export const NOT_COVERED: { group: string; items: { name: string; gap: string; t
         name: 'Databases',
         gap: 'No connection reads database settings. The network scan tests the TLS that PostgreSQL and MySQL offer to clients, but nothing about the stored data.',
         today:
-          'Owner template storageProtection for the stored data and its keys. Certificate files for the certificate another database presents.',
+          'Owner template “How stored data and backups are encrypted, and where the keys are” for the stored data and its keys. Certificate files for the certificate another database presents.',
       },
       {
         name: 'Kerberos and sign-in tokens',
         gap: 'No connection shows how Kerberos tickets are encrypted, or what signed a given token.',
         today:
-          'Sign-in and domain files: upload what your sign-in service publishes. Owner template signingTrust with the purpose identity for the rest.',
+          'Sign-in and domain files: upload what your sign-in service publishes. Owner template “What signs sign-ins, software, firmware and updates” with the purpose identity for the rest.',
       },
       {
         name: 'Code and firmware signing',
         gap: 'No connection checks signatures on software or firmware.',
         today:
-          'Owner template signingTrust with the purpose software, firmware or update. A CycloneDX file can list the algorithms a product declares.',
+          'Owner template “What signs sign-ins, software, firmware and updates” with the purpose software, firmware or update. A CycloneDX file can list the algorithms a product declares.',
       },
       {
         name: 'Keys in hardware security modules and other key services',
         gap: 'Key lists of AWS, Azure and Google Cloud can be uploaded. No connection reads a hardware security module or another key service.',
         today:
-          'Owner template storageProtection: the name of the key, the module that holds it and the algorithm. Never the key.',
+          'Owner template “How stored data and backups are encrypted, and where the keys are”: the name of the key, the module that holds it and the algorithm. Never the key.',
       },
     ],
   },

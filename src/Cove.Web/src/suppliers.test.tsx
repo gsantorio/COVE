@@ -105,8 +105,9 @@ describe('the suppliers that hold up work', () => {
   });
 
   it('lists an answer from the owner template with the other statements', async () => {
-    renderApp('/boms/suppliers?site=west');
-    expect(await screen.findByRole('region', { name: 'Supplier statements table' })).toHaveTextContent('Example Gateway Vendor');
+    const { user } = renderApp('/boms/suppliers?site=west');
+    await user.click(await screen.findByText(/^All statements/));
+    expect(screen.getByRole('region', { name: 'Supplier statements table' })).toHaveTextContent('Example Gateway Vendor');
   });
 
   it('is not asked for by a role that only uploads', async () => {

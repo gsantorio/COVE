@@ -11,8 +11,10 @@ public static class StoredResult
     public const string WeakToday = "weakToday";
     public const string NotKnown = "notKnown";
     public const string QuantumSafe = "quantumSafe";
+    /// <summary>Symmetric encryption and hashes, as the cryptography lists name them: a quantum computer does not break them.</summary>
+    public const string NotAtRisk = "notAtRisk";
     /// <summary>Worst first. The worst part decides the whole.</summary>
-    public static readonly IReadOnlyList<string> All = [NotQuantumSafe, WeakToday, NotKnown, QuantumSafe];
+    public static readonly IReadOnlyList<string> All = [NotQuantumSafe, WeakToday, NotKnown, QuantumSafe, NotAtRisk];
 }
 
 /// <summary>One part of the protection, judged by itself.</summary>
@@ -41,6 +43,7 @@ public static class StoredProtection
             CryptoClass.Classical => StoredResult.NotQuantumSafe,
             CryptoClass.Unknown => StoredResult.NotKnown,
             _ when weak => StoredResult.WeakToday,
+            CryptoClass.Symmetric or CryptoClass.HashFunction => StoredResult.NotAtRisk,
             _ => StoredResult.QuantumSafe,
         };
     }
@@ -89,7 +92,7 @@ public static class StoredProtection
         {
             StoredResult.NotQuantumSafe => broken,
             StoredResult.WeakToday => algorithm.WeaknessReason ?? "Out of date.",
-            StoredResult.QuantumSafe => holds,
+            StoredResult.QuantumSafe or StoredResult.NotAtRisk => holds,
             _ => string.IsNullOrWhiteSpace(stated) ? missing : algorithm.UnknownReason ?? "No algorithm is named.",
         });
     }

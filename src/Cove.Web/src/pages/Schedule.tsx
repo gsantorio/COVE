@@ -43,7 +43,8 @@ const kindOf = ({ track }: Milestone) =>
 const FILTER_FROM = 10;
 const STATUSES: S['MilestoneStatus'][] = ['planned', 'inProgress', 'done', 'cancelled'];
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** The day the server counts the plan from, so "Today" here and what it calls late are one day. */
+const useToday = () => useQuery(scheduleQuery(useScope().site)).data?.asOf ?? new Date().toISOString().slice(0, 10);
 const days = (count: number) => plural(Math.abs(count), 'day');
 const slipText = (slip: number) => (slip === 0 ? 'On time' : `${days(slip)} ${slip > 0 ? 'late' : 'early'}`);
 /** A cancelled milestone holds nothing up, and a finished one can no longer slip. */
@@ -70,13 +71,14 @@ function MilestoneStatus({ row }: { row: Milestone }) {
 }
 
 function Slip({ row }: { row: Milestone }) {
+  const today = useToday();
   if (row.status === 'cancelled') return 'Not counted';
   if (row.status === 'done')
     return row.slipDays === 0
       ? 'Marked on the target date'
       : `Marked ${days(row.slipDays)} ${row.slipDays > 0 ? 'after' : 'before'} the target`;
   // Past its due date and not done: late whatever the forecast says, in the timeline's own words.
-  const { days: gone, counting } = delayOf(row, today());
+  const { days: gone, counting } = delayOf(row, today);
   if (counting) return <span className="font-semibold text-bad">{days(gone)} late so far</span>;
   return (
     <>
@@ -92,6 +94,7 @@ export function Schedule() {
   const { site, me } = useScope();
   const [params, patch] = useUrlState();
   const query = useQuery(scheduleQuery(site));
+  const today = useToday();
   const status = params.get('status');
   const service = params.get('service');
   const late = params.get('slip') === 'late';
@@ -139,7 +142,7 @@ export function Schedule() {
               )}
               <MilestoneTimeline
                 lanes={TRACKS.map(({ track, title }) => ({ title, rows: rows.filter((row) => row.track === track) }))}
-                today={today()}
+                today={today}
                 filtered={rows.length < milestones.length}
                 onOpen={(key) => patch({ milestone: key })}
               />

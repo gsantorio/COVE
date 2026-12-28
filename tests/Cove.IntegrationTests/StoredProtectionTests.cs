@@ -92,13 +92,13 @@ public sealed class StoredProtectionTests(CoveFixture fx)
             Fact(FactKinds.SigningTrust, system, new { signer = "New", signatureAlgorithm = "ML-DSA-65", trustAnchorAlgorithm = "ML-DSA-87", anchorUpdatable = "false" }),
         ]);
         var all = (await ReadAsync(site))!;
-        Assert.Equal(new StoredCountDto(4, 2, 0, 1, 1), all.Summary.Storage);
-        Assert.Equal(new StoredCountDto(3, 2, 0, 0, 1), all.Summary.Signing);
+        Assert.Equal(new StoredCountDto(4, 2, 0, 1, 0, 1), all.Summary.Storage);
+        Assert.Equal(new StoredCountDto(3, 2, 0, 0, 1, 0), all.Summary.Signing);
         // Only the books are both open to a quantum computer and still secret by then; only the boot signer cannot get a new anchor.
         Assert.Equal((1, 1, 1), (all.Summary.SecretAfterThreat, all.Summary.AnchorsFixed, all.Summary.SystemsNotStated));
         var books = all.Items.Single(i => i.Name == "Books");
         Assert.Equal((new DateOnly(2041, 12, 31), true), (books.ProtectUntil, books.SecretAfterThreat));
-        Assert.Equal([StoredResult.QuantumSafe, StoredResult.NotQuantumSafe], books.Parts.Select(p => p.Result));
+        Assert.Equal([StoredResult.NotAtRisk, StoredResult.NotQuantumSafe], books.Parts.Select(p => p.Result));
         Assert.Null(all.Items.Single(i => i.Name == "Notes").SecretAfterThreat);
         Assert.Equal("Books", all.Items[0].Name);
         Assert.Equal(7, (await ReadAsync(site, service))!.Total);
@@ -142,9 +142,9 @@ public sealed class StoredProtectionTests(CoveFixture fx)
         Assert.All(all.Items.Where(i => i.Name == "twin"), i => Assert.Empty(i.Places));
         Assert.Equal(("Nowhere", null), (Named("lost").Places[0].Name, Named("lost").Places[0].SystemId));
         Assert.Equal(3, all.Summary.KeysNotPlaced);
-        Assert.Equal(new StoredCountDto(5, 3, 0, 1, 1), all.Summary.Keys);
+        Assert.Equal(new StoredCountDto(5, 3, 0, 1, 0, 1), all.Summary.Keys);
         // The list names the very key an owner wrote down, so its type says how the data's key is protected.
-        Assert.Equal([StoredResult.QuantumSafe, StoredResult.QuantumSafe], Named("Books").Parts.Select(p => p.Result));
+        Assert.Equal([StoredResult.NotAtRisk, StoredResult.NotAtRisk], Named("Books").Parts.Select(p => p.Result));
         Assert.Equal(StoredResult.NotKnown, Named("Notes").Result);
         Assert.Equal(["Books", "Notes", "alias/books", "tagged"], (await ReadAsync(site, service))!.Items.Select(i => i.Name).Order(StringComparer.Ordinal));
 
@@ -175,7 +175,7 @@ public sealed class StoredProtectionTests(CoveFixture fx)
 
             var stored = await ana.GetAsync("west", Route);
             var keys = stored.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("kind").GetString() == "key").ToDictionary(i => i.GetProperty("name").GetString()!);
-            Assert.Equal("quantumSafe", keys["alias/payroll-ledger"].GetProperty("result").GetString());
+            Assert.Equal("notAtRisk", keys["alias/payroll-ledger"].GetProperty("result").GetString());
             Assert.Equal("notQuantumSafe", keys["release"].GetProperty("result").GetString());
             Assert.Equal("notKnown", keys["outside"].GetProperty("result").GetString());
             Assert.Equal("Payroll", keys["ledger"].GetProperty("places")[0].GetProperty("name").GetString());

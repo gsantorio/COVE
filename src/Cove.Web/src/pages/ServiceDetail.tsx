@@ -12,7 +12,7 @@ import { ObservationExplorer, TABLE_HASH } from '../components/ObservationExplor
 import { Identity } from '../components/identity';
 import { OpenWorkList, useOpenWork } from '../components/openWork';
 import { ScopeCaption } from '../components/scopeCaption';
-import { StoredProtection } from '../components/storedProtection';
+import { StoredProtectionFold } from '../components/storedProtection';
 import { RemoveDiscovered } from '../components/discovered';
 import { IdentitySignatures } from '../components/identitySignatures';
 import { Badge, Definition, ErrorNotice, Notice, PageTitle, Skeleton } from '../components/ui';
@@ -111,14 +111,10 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         <Open data={data} />
         {can(me, 'detail.read') && <AgilityPanel serviceId={data.id} />}
         {can(me, 'detail.read') && (
-          <p className="mb-4">
+          <p className="mb-4 flex flex-wrap gap-x-6 gap-y-1">
             <Link className="link" to={scoped('/dependencies', { service: data.id })}>
               Map of what {data.name} depends on
             </Link>
-          </p>
-        )}
-        {can(me, 'detail.read') && (
-          <p className="mb-4">
             <Link className="link" to={scoped(`/cboms/system/${data.id}`)}>
               Cryptography list (CBOM)
             </Link>
@@ -154,8 +150,6 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         )}
       </section>
 
-      {can(me, 'detail.read') && <StoredProtection serviceId={data.id} />}
-
       <section aria-labelledby="gaps" className="section">
         <h2 id="gaps">What is not known yet</h2>
         {gaps.length === 0 ? (
@@ -169,7 +163,12 @@ function Detail({ data, release }: { data: Schemas['ServiceDetail']; release: st
         )}
       </section>
 
-      <IdentitySignatures systemId={data.id} />
+      {can(me, 'detail.read') && (
+        <div className="folds">
+          <StoredProtectionFold serviceId={data.id} />
+          <IdentitySignatures systemId={data.id} />
+        </div>
+      )}
     </>
   );
 }

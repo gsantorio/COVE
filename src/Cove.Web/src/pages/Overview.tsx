@@ -10,6 +10,8 @@ import { FigureRow, QueryView, StatusCounts } from '../components/data';
 import { FindingsTable } from '../components/FindingsTable';
 import { FreshnessBanner, SourceLines } from '../components/freshness';
 import { StoredFigures } from '../components/storedProtection';
+import { NotCovered } from '../components/notCovered';
+import { useTraffic } from '../components/traffic';
 import { ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can } from '../lib/access';
 import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
@@ -49,6 +51,7 @@ function Summary({ data }: { data: Schemas['Readiness'] }) {
   const scoped = useScopedLink();
   // The metric counts flows matched to an in-scope service, so its rows are the matched ones.
   const rows: FilterLink = (filter) => scoped('/observations', { match: 'matched', direction: 'outbound', ...filter });
+  const { notEncrypted } = useTraffic();
   const noFlows = data.observedPqKeySelection.total === 0;
   return (
     <div className="space-y-10">
@@ -63,6 +66,21 @@ function Summary({ data }: { data: Schemas['Readiness'] }) {
       <div className="grid gap-x-12 gap-y-10 @4xl:grid-cols-2">
         <section aria-labelledby="selection">
           <SelectionRow counts={data.observedPqKeySelection} to={rows} />
+          {notEncrypted > 0 && (
+            <p className="mt-1.5 text-muted">
+              Left out:{' '}
+              {can(me, 'detail.read') ? (
+                <RowsLink
+                  count={notEncrypted}
+                  name="without any encryption, show connections"
+                  to={scoped('/observations', { direction: 'outbound', protection: 'notEncrypted' })}
+                />
+              ) : (
+                formatCount(notEncrypted)
+              )}{' '}
+              without any encryption
+            </p>
+          )}
         </section>
         <section aria-labelledby="confirmed">
           <ConfirmedRow counts={data.confirmedPqKeyEstablishment} to={rows} />
@@ -75,7 +93,10 @@ function Summary({ data }: { data: Schemas['Readiness'] }) {
 
       <Findings />
       <ServicesNeedingAction data={data} />
-      <Explanation data={data} />
+      <div className="folds">
+        <Explanation data={data} />
+        <NotCovered />
+      </div>
     </div>
   );
 }

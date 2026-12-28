@@ -120,9 +120,10 @@ export function IdentitySignatures({ systemId }: { systemId?: string }) {
   const query = useQuery({ ...identityQuery(site, systemId, asOf), enabled: can(me, 'detail.read') });
   if (!query.data || query.data.items.length === 0) return null;
   const { items, cut, namesRead } = query.data;
-  return (
-    <section aria-labelledby="identity" className={`section ${systemId ? '' : 'mt-10'}`}>
-      <h2 id="identity">Sign-in and domain signatures</h2>
+  const all = items.flatMap(({ uses }) => uses);
+  const open = all.filter(({ classification }) => classification === 'classical').length;
+  const list = (
+    <>
       <p className="text-muted">
         What uploaded files state. These are signatures and token encryption, so they do not count toward the key exchange verdict.
       </p>
@@ -134,6 +135,28 @@ export function IdentitySignatures({ systemId }: { systemId?: string }) {
       <p className="text-xs text-muted">
         {cut && `The first ${formatCount(items.length)} are listed. `}Names and numbers follow the IANA registries as of {formatDay(namesRead)}.
       </p>
+    </>
+  );
+  // On the page of a system it is the reference at the foot.
+  if (systemId)
+    return (
+      <details>
+        <summary>
+          <h2 id="identity" className="inline text-base">
+            Sign-in and domain signatures
+          </h2>
+          <span className="font-normal text-muted">
+            {' '}
+            · {open > 0 ? `${formatCount(open)} of ${plural(all.length, 'entry', 'entries')} not quantum-safe` : plural(all.length, 'entry', 'entries')}
+          </span>
+        </summary>
+        <div className="mt-3 space-y-3">{list}</div>
+      </details>
+    );
+  return (
+    <section aria-labelledby="identity" className="section mt-10">
+      <h2 id="identity">Sign-in and domain signatures</h2>
+      {list}
     </section>
   );
 }

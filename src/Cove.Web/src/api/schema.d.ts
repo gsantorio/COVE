@@ -7190,10 +7190,10 @@ export interface components {
             detailHidden?: boolean;
         };
         /**
-         * @description Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes count as `quantumSafe`.
+         * @description Worst first. `notKnown` is never counted as safe. AES-128 and longer and keyed hashes are `notAtRisk`, as in the cryptography lists.
          * @enum {string}
          */
-        StoredResult: "notQuantumSafe" | "weakToday" | "notKnown" | "quantumSafe";
+        StoredResult: "notQuantumSafe" | "weakToday" | "notKnown" | "quantumSafe" | "notAtRisk";
         StoredPart: {
             /** @enum {string} */
             part: "cipher" | "keyWrapping" | "signature" | "trustAnchor" | "key";
@@ -7266,6 +7266,7 @@ export interface components {
             weakToday: number;
             notKnown: number;
             quantumSafe: number;
+            notAtRisk: number;
         };
         StoredSummary: {
             storage: components["schemas"]["StoredCount"];
@@ -7884,6 +7885,11 @@ export interface components {
         Schedule: {
             milestones: components["schemas"]["Milestone"][];
             tracks: components["schemas"]["TrackSummary"][];
+            /**
+             * Format: date
+             * @description The day the plan is counted from: today, as the server has it.
+             */
+            asOf?: string | null;
         };
         MilestoneCreate: {
             key: string;

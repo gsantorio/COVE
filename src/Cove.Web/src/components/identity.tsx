@@ -30,6 +30,21 @@ export function Identity({
     return `${proof}${hostKeys.length > 0 ? `: ${hostKeys.join(', ')}` : ''}`;
   }
   if (!seesCertificates) return proof ?? 'Not in your role';
+  // The test read how the server proves itself, and the certificate is on no list: the verdict stands without it.
+  if (!certificate && proof)
+    return (
+      <>
+        {proof}
+        {endpoint.authentication?.keyAlgorithm &&
+          `: ${keyName({
+            subjectKeyAlgorithm: endpoint.authentication.keyAlgorithm,
+            subjectKeyBits: endpoint.authentication.keyBits ?? null,
+            subjectKeyClassification: 'unknown',
+          })}`}
+        {endpoint.authentication?.signature && `, signs with ${endpoint.authentication.signature}`}
+        <span className="block">No certificate on record.</span>
+      </>
+    );
   if (!certificate)
     return stateOf(endpoint) === 'untested' ? 'No certificate on record.' : 'The scan did not read a certificate.';
   return (

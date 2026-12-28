@@ -165,6 +165,24 @@ public sealed class TicketDraftTextTests
     ]);
 
     [Fact]
+    public void Work_on_a_system_names_the_old_methods_an_ssh_address_still_offers_also_where_its_key_exchange_is_fine()
+    {
+        var ssh = Server("orchid-ok-01", "ok.orchid.example.test", "offered") with
+        {
+            Port = 22,
+            Evidence = [new(Guid.NewGuid(), "scan-1", "tls", "offered", Day, [], "scan", null, null)
+            {
+                Notes = ["weak: the server still offers diffie-hellman-group1-sha1, which rest on SHA-1 and should be switched off whatever else is done",
+                    "weak: cipher aes128-cbc. CBC mode is unsafe in SSH. Also arcfour, 3des-cbc. They are old.", "advice: nothing"],
+            }],
+        };
+        var subject = SystemSubject();
+        var text = TicketDrafts.Text(subject with { Servers = [.. subject.Servers.SkipLast(1), ssh] });
+        Assert.Contains("\nWeak today on ok.orchid.example.test:22: key exchange method diffie-hellman-group1-sha1; ciphers aes128-cbc, arcfour, 3des-cbc. Switch them off.\nFinish by", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Weak today", TicketDrafts.Text(subject), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Work_on_a_system_has_a_ticket_with_what_each_address_takes()
     {
         var text = TicketDrafts.Text(SystemSubject());

@@ -21,7 +21,6 @@ import { Address } from '../components/address';
 import { CertificateTimeline } from '../components/certificateTimeline';
 import { SinceYesterday } from '../components/changes';
 import { Card } from '../components/charts';
-import { CountBar } from '../components/crypto';
 import { Mark } from '../components/data';
 import { Dial } from '../components/dial';
 import { ServerTrend } from '../components/serverTrend';
@@ -188,7 +187,7 @@ function Summary() {
           to="/systems"
           value={counts.known ? formatShareInFull(counts.safe, total) : 'Not known'}
         />
-        <TrafficCount total={readiness.data.observedPqKeySelection} />
+        <TrafficCount />
         {seesCertificates && (
           <Count
             name="Certificates"
@@ -230,7 +229,7 @@ function Summary() {
     >
       {pictures && (
         <div className="grid gap-x-14 gap-y-6 @[96rem]:grid-cols-2">
-          <Traffic first={first} total={readiness.data.observedPqKeySelection} />
+          <Traffic first={first} />
           {seesCertificates && (
             <Certificates
               first={first}
@@ -284,7 +283,7 @@ function Summary() {
       )}
     </section>
   );
-  const risk = <BiggestRisk exposures={exposure.data} said={open > 0} />;
+  const risk = <BiggestRisk exposures={exposure.data} services={readiness.data.servicesNeedingAction} said={open > 0} />;
 
   return (
     <div className={`space-y-10 ${arriving ? 'arriving' : ''}`}>
@@ -496,9 +495,9 @@ function renewal(soon: Fix): Step {
               ? 'Clients may refuse the connection until it is renewed.'
               : 'Renew it before clients refuse the connection.'
     }`,
-    ...(system
-      ? { to: '/systems', filter: { system: name }, action: 'See it in Systems' }
-      : { to: '/certificates', action: 'Go to Certificates' }),
+    // What the next one must look like stands with the certificate, not with the system.
+    ...{ to: '/certificates', filter: { contains: one ? (only ?? name) : '' } },
+    action: check ? 'See the certificate' : distrusted ? 'See what to replace' : 'See what to renew',
   };
 }
 
@@ -585,34 +584,25 @@ function Count({ name, to, value }: { name: string; to: string | undefined; valu
 }
 
 /**
- * The traffic of the window, and whether it is there to be read: a figure that is still loading is not a zero. A role
- * that may read totals only gets the one All figures shows it, and a role that may read neither gets nothing.
+ * The traffic of the window, and whether it is there to be read: a figure that is still loading is not a zero. Every role
+ * that may read totals gets the same one, and only a role that may read details gets a way to its rows.
  */
 function useTrafficState() {
   const scope = useScope();
   const detail = can(scope.me, 'detail.read');
-  const { isPending, isError } = useQuery({ ...trafficGroupsQuery(scope), enabled: detail });
+  const aggregates = can(scope.me, 'aggregates.read');
+  const { isPending, isError } = useQuery({ ...trafficGroupsQuery(scope), enabled: aggregates });
   const traffic = useTraffic();
   const total = traffic.judged + traffic.notEncrypted;
   return {
-    ...{ traffic, total, any: total + traffic.unmatched > 0, isPending: detail && isPending, isError },
-    ...{ detail, aggregates: can(scope.me, 'aggregates.read') },
+    ...{ traffic, total, any: total + traffic.unmatched > 0, isPending: aggregates && isPending, isError },
+    ...{ detail, aggregates },
   };
 }
 
-type Total = Schemas['KeySelectionCounts'];
-
-function TrafficCount({ total: all }: { total: Total }) {
+function TrafficCount() {
   const { traffic, total, detail, aggregates, isPending, isError } = useTrafficState();
   if (!aggregates) return null;
-  if (!detail)
-    return (
-      <Count
-        name="Traffic"
-        to={undefined}
-        value={all.total === 0 ? 'None seen' : formatShareInFull(all.pqRate.numerator, all.total)}
-      />
-    );
   const value = isPending
     ? '…'
     : isError
@@ -620,7 +610,7 @@ function TrafficCount({ total: all }: { total: Total }) {
       : total === 0
         ? 'None seen'
         : `${formatCount(traffic.safe)} of ${formatCount(total)}`;
-  return <Count name="Traffic" to="/observations" value={value} />;
+  return <Count name="Traffic" to={detail ? '/observations' : undefined} value={value} />;
 }
 
 /** A count with its picture. The heading opens its page, where the role may open it. */
@@ -646,29 +636,11 @@ const NO_TRAFFIC = (
   <p className="text-muted">No encrypted traffic seen in this time window. Cipherazzi on a computer reports it.</p>
 );
 
-function Traffic({ first, total }: { first: boolean; total: Total }) {
+function Traffic({ first }: { first: boolean }) {
   const { traffic, any, detail, aggregates, isPending, isError } = useTrafficState();
-  if (!aggregates || (first && !(detail ? any : total.total > 0))) return null;
-  if (!detail)
-    return (
-      <Picture name="Traffic" to={undefined}>
-        {total.total === 0 ? (
-          NO_TRAFFIC
-        ) : (
-          <>
-            <p className="text-muted">
-              <strong className="text-xl text-navy">{formatShareInFull(total.pqRate.numerator, total.total)}</strong>{' '}
-              encrypted connections were quantum-safe.
-              {total.unknown > 0 &&
-                ` The method of ${formatCount(total.unknown)} was not read. ${total.unknown === 1 ? 'It counts' : 'They count'} in the total, not as quantum-safe.`}
-            </p>
-            <CountBar counts={total} className="grow h-[14px]" />
-          </>
-        )}
-      </Picture>
-    );
+  if (!aggregates || (first && !any)) return null;
   return (
-    <Picture name="Traffic" to="/observations">
+    <Picture name="Traffic" to={detail ? '/observations' : undefined}>
       {isPending ? (
         <Skeleton label="traffic" rows={2} />
       ) : isError ? (
@@ -1136,7 +1108,16 @@ function Meaning() {
  * Without one: the longest secrecy after a fix, and that COVE cannot say whether it is a problem. `said` leaves out why
  * recorded traffic matters, when the page's first sentence says it already.
  */
-function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | undefined; said: boolean }) {
+function BiggestRisk({
+  exposures,
+  services,
+  said,
+}: {
+  exposures: Schemas['Exposures'] | undefined;
+  /** Those with something to do, for the reason behind the date. */
+  services: readonly Schemas['ServiceSummary'][];
+  said: boolean;
+}) {
   const scoped = useScopedLink();
   const { me, asOf } = useScope();
   if (!exposures || exposures.items.length === 0) return null;
@@ -1155,6 +1136,24 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
     </section>
   );
 
+  /** What is wrong today, and from when it can be right. */
+  const reason = ({ serviceId, subjectName, replacementLeadDays, earliestReplacement }: Schemas['Exposure']) => {
+    const seen = services.find(({ id, name }) => id === serviceId || name === subjectName)?.keySelection;
+    return (
+      <>
+        {seen && seen.classical > 0 && (
+          <>
+            {formatCount(seen.classical)} of {plural(seen.total, 'connection')} {seen.classical === 1 ? 'was' : 'were'} not
+            quantum-safe.{' '}
+          </>
+        )}
+        {replacementLeadDays
+          ? `Start now: the fix takes ${plural(replacementLeadDays, 'day')}, until ${formatDayOf(earliestReplacement)}.`
+          : `Earliest fix: ${formatDayOf(earliestReplacement)}.`}
+      </>
+    );
+  };
+
   if (!threatDate) {
     const worst = items
       .filter((row) => row.longLivedExposure && row.protectUntil && row.earliestReplacement && row.marginDays !== null)
@@ -1164,13 +1163,13 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
       `${worst.subjectName}: data must stay secret until ${formatDayOf(worst.protectUntil)}`,
       <>
         <p>
-          Earliest fix: {formatDayOf(worst.earliestReplacement)}. {why}
+          {reason(worst)} {why}
         </p>
         <p>
           {asOf
             ? `No threat date was set on ${formatMoment(asOf)}`
-            : 'Your site has not set a threat date, the day from which it assumes a quantum computer can read recorded traffic'}
-          , so it is not known whether the fix comes in time.
+            : 'No threat date is set'}
+          , so it is not known whether this is in time.
         </p>
       </>,
       !asOf && can(me, 'plan.write') ? 'Set a threat date' : undefined,
@@ -1191,7 +1190,7 @@ function BiggestRisk({ exposures, said }: { exposures: Schemas['Exposures'] | un
       `${worst.subjectName}: exposed for ${spanText(worst.exposedMonths, worst.exposedDays)}`,
       <>
         <p>
-          Secret until {formatDayOf(worst.protectUntil)}, earliest fix {formatDayOf(worst.earliestReplacement)}. {why}
+          Secret until {formatDayOf(worst.protectUntil)}. {reason(worst)} {why}
         </p>
         {assumed}
       </>,

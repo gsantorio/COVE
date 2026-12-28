@@ -24,9 +24,9 @@ import { Overdue, StatusBadge } from '../components/status';
 import { TicketDraft } from '../components/ticketDraft';
 import { Badge, Definition, PageTitle } from '../components/ui';
 import { WhatItTakes } from '../components/whatItTakes';
-import { can, canVerify } from '../lib/access';
+import { can, canVerify, eitherRole, rolesWith } from '../lib/access';
 import { formatDayOf, formatMoment, label, NONE, plural } from '../lib/format';
-import { addressOf, exchangeText, listedAs, stateOf } from '../lib/systems';
+import { addressOf, exchangeText, listedAs, stateOf, weakSshLine } from '../lib/systems';
 import { neededBy } from '../lib/takes';
 import { toScopeText, useScope, useScopedLink } from '../lib/scope';
 
@@ -125,7 +125,8 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
               <span className="text-muted">
                 {item.status === 'verifiedClosed'
                   ? ''
-                  : '. This work started from a scan, not from a finding. A scan after the change has to find every address quantum-safe.'}
+                  : '. This work started from a scan, not from a finding. A scan after the change has to find every address quantum-safe. ' +
+                    `Scans run on their schedule. For one sooner, ask an ${eitherRole(rolesWith('connectors.write'))}.`}
               </span>
               {item.status !== 'verifiedClosed' && <Advice system={item.systemName} />}
             </li>
@@ -166,7 +167,7 @@ function Detail({ item, reload }: { item: Item; reload: () => Promise<unknown> }
 function Advice({ system }: { system: string }) {
   const capability = useQuery(capabilityQuery(useScope()));
   const left = (capability.data?.endpoints ?? []).filter(
-    (endpoint) => listedAs(endpoint) === system && stateOf(endpoint) !== 'safe',
+    (endpoint) => listedAs(endpoint) === system && (stateOf(endpoint) !== 'safe' || weakSshLine(endpoint)),
   );
   if (left.length === 0) return null;
   return (
@@ -177,9 +178,14 @@ function Advice({ system }: { system: string }) {
             <span className="font-mono">
               <Address text={addressOf(endpoint)} />
             </span>
-            <Badge tone={neededBy(endpoint) ? 'warn' : 'unknown'}>{exchangeText(endpoint)}</Badge>
+            <Badge tone={neededBy(endpoint) ? 'warn' : stateOf(endpoint) === 'safe' ? 'good' : 'unknown'}>{exchangeText(endpoint)}</Badge>
           </p>
           <WhatItTakes endpoint={endpoint} />
+          {weakSshLine(endpoint) && (
+            <p>
+              Weak today: <span className="text-muted">{weakSshLine(endpoint)}</span>
+            </p>
+          )}
         </li>
       ))}
     </ul>

@@ -84,7 +84,7 @@ export function Concentration() {
                   </TableRegion>
                   <p className="text-sm text-muted">
                     {systemsText(systems)}.
-                    {impacts.includes(NO_IMPACT) && ' Owners state the impact in the COVE template “Designation”.'}
+                    {impacts.includes(NO_IMPACT) && ' Owners state the impact in the owner template “How important a system is”.'}
                   </p>
                 </>
               );

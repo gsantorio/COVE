@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 import type { Schemas } from '../api/client';
 import { tunnelsQuery } from '../api/queries';
 import { can } from '../lib/access';
-import { formatCount, formatWhen, plural } from '../lib/format';
+import { formatCount, formatDayOf, plural } from '../lib/format';
 import { useScope } from '../lib/scope';
 import { Address } from './address';
 import { Card } from './charts';
@@ -46,11 +48,10 @@ const knownAs = ({ evidenceState }: Tunnel) =>
 
 /** What a post-quantum preshared key does, said apart: it is not a quantum-safe key exchange. */
 function presharedText({ postQuantumPresharedKey: used, keyExchangeState: state }: Tunnel) {
-  const also = state === 'quantumSafe' ? '' : ' The key exchange itself does not become quantum-safe.';
+  const also = state === 'quantumSafe' ? '' : ' The key exchange stays as it is.';
   if (used === 'yes')
-    return `Also mixes in a post-quantum preshared key (RFC 8784). It protects recorded traffic if the key is long, random and secret.${also}`;
-  if (used === 'optional')
-    return 'A post-quantum preshared key is set up but not required. The tunnel can come up without it.';
+    return `Its post-quantum preshared key protects recorded traffic if it is long, random and secret.${also}`;
+  if (used === 'optional') return 'Its post-quantum preshared key is optional: the tunnel can come up without it.';
   return null;
 }
 
@@ -118,7 +119,11 @@ const COLUMNS: Column<Tunnel>[] = [
         {knownAs(tunnel)}
         <span className="block text-sm text-muted">
           {tunnel.source}
-          {tunnel.observedAt && `, ${formatWhen(tunnel.observedAt)}`}
+          {tunnel.observedAt && (
+            <>
+              , <span className="whitespace-nowrap">{formatDayOf(tunnel.observedAt)}</span>
+            </>
+          )}
         </span>
       </>
     ),
@@ -139,8 +144,21 @@ export const tunnelsOf = (tunnels: readonly Tunnel[] | undefined, system: string
 
 export const TUNNELS_ID = 'vpn-tunnels';
 
+/** More than this many are a list to open. The counts above it say what is in it. */
+const SHOWN = 4;
+
 export function Tunnels() {
   const query = useTunnels();
+  const { hash, key } = useLocation();
+  const section = useRef<HTMLDivElement>(null);
+  const loaded = query.isSuccess;
+  // A system links to its tunnels here: the list opens, and the focus goes there with the page.
+  useEffect(() => {
+    if (!loaded || hash !== `#${TUNNELS_ID}` || !section.current) return;
+    const list = section.current.querySelector('details');
+    if (list) list.open = true;
+    section.current.focus();
+  }, [loaded, hash, key]);
   if (query.isError)
     return <ErrorNotice error={query.error} subject="the VPN tunnels" onRetry={() => void query.refetch()} />;
   if (!query.data || (query.data.items.length === 0 && query.data.earlier === 0)) return null;
@@ -156,13 +174,18 @@ export function Tunnels() {
     if (own.length === 0) return [];
     return [`${text}: ${parts.flatMap(([count, what]) => (count > 0 ? [`${formatCount(count)} ${what}`] : [])).join(', ')}`];
   });
+  const table = (
+    <DataTable
+      name="VPN tunnels table"
+      columns={COLUMNS}
+      rows={[...items].sort((a, b) => WORST[a.keyExchangeState] - WORST[b.keyExchangeState])}
+      rowKey={({ factId }) => factId}
+    />
+  );
   return (
-    <div id={TUNNELS_ID} tabIndex={-1} className="scroll-mt-24">
+    <div ref={section} id={TUNNELS_ID} tabIndex={-1} className="scroll-mt-24">
       <Card title="VPN tunnels">
-        <p className="max-w-[var(--cove-measure)] text-muted">
-          Tunnels carry a lot of traffic for a long time, so recorded traffic matters most here. They are not in the numbers
-          above.
-        </p>
+        <p className="text-muted">Not in the numbers above.</p>
         {counts.length > 0 && (
           <ul className="flex flex-wrap gap-x-8 gap-y-1">
             {counts.map((line) => (
@@ -171,13 +194,13 @@ export function Tunnels() {
           </ul>
         )}
         {cut && <Notice title="Not every tunnel is shown">There are more on record than this page reads.</Notice>}
-        {items.length > 0 && (
-          <DataTable
-            name="VPN tunnels table"
-            columns={COLUMNS}
-            rows={[...items].sort((a, b) => WORST[a.keyExchangeState] - WORST[b.keyExchangeState])}
-            rowKey={({ factId }) => factId}
-          />
+        {items.length > SHOWN ? (
+          <details>
+            <summary>All {formatCount(items.length)} tunnels</summary>
+            {table}
+          </details>
+        ) : (
+          items.length > 0 && table
         )}
         {earlier > 0 && (
           <p className="text-sm text-muted">

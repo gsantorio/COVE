@@ -350,12 +350,13 @@ describe('the words of All figures', () => {
     );
   });
 
-  it('keeps one fold-out, an explanation that comes last', async () => {
+  it('ends with two fold-outs: where the figures come from, and what no figure covers', async () => {
     renderApp('/figures?site=west');
     await region('Services that need attention table');
     const folds = document.querySelectorAll('main details');
-    expect(folds).toHaveLength(1);
+    expect(folds).toHaveLength(2);
     expect(folds[0]).toHaveTextContent(/^Where these figures come from/);
-    expect(folds[0]?.parentElement?.lastElementChild).toBe(folds[0]);
+    expect(folds[1]).toHaveTextContent(/^Not covered yet/);
+    expect(folds[1]?.parentElement?.lastElementChild).toBe(folds[1]);
   });
 });

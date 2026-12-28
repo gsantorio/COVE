@@ -540,7 +540,8 @@ export function createMock(
         return json(me(user, site));
       case 'readiness': {
         const matched = inWindow.filter((flow) => flow.matchStatus === 'matched');
-        const scoped = matched.filter((flow) => flow.serviceId !== OUTSIDE_ID);
+        // As the server counts: outside services are in the figure, a connection without encryption is not.
+        const scoped = matched;
         return json({
           window,
           freshness: freshness(site),
@@ -626,7 +627,7 @@ export function createMock(
             .filter(Boolean)
             .sort()
             .map((day) => {
-              const of = seen.filter((flow) => flow.serviceId && flow.serviceId !== OUTSIDE_ID && (flow.observedAt ?? '').startsWith(day));
+              const of = seen.filter((flow) => flow.serviceId && (flow.observedAt ?? '').startsWith(day));
               return {
                 day,
                 quantumSafe: of.filter((flow) => flow.protection === 'quantumSafe').length,

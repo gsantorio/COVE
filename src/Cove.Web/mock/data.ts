@@ -48,6 +48,8 @@ export type MockSite = {
   services: MockService[];
   flows: MockFlow[];
   sources: S['SourceStatus'][];
+  /** The sandbox shows every kind of answer; the tests start from the plain site. */
+  full?: true;
   imports: S['ImportRun'][];
   diagnostics: Record<string, S['RowDiagnostic'][]>;
 };
@@ -786,6 +788,21 @@ const OUTGOING: MockFlow[] = [
   outgoing(1110, '2026-12-01T16:45:00Z', 'batch-pay-01', on('ledger-old.example.test', 1433), { protection: 'notEncrypted' }),
 ];
 
+/** Stopped, as Connections says of it, so All figures says so too. */
+export const RELAY: S['SourceStatus'] = {
+  code: 'relay',
+  name: 'Cipherazzi relay',
+  adapterKind: 'cipherazzi.relay-sqlserver',
+  adapterVersion: '1.0.0',
+  status: 'stale',
+  verification: 'unverified',
+  lastSuccessfulRunAt: '2026-12-01T04:12:30Z',
+  lastAttemptAt: '2026-12-01T04:12:30Z',
+  lastFailure: 'invalid_checkpoint',
+  freshnessLimitMinutes: null,
+  lastRunCounts: { total: 4, accepted: 4, rejected: 0, duplicate: 0, unresolved: 0 },
+};
+
 /** A site with those connections, and with the import that brought them counting them too. */
 export function withOutgoing(site: MockSite): MockSite {
   if (site !== WEST) return site;
@@ -797,8 +814,9 @@ export function withOutgoing(site: MockSite): MockSite {
   });
   return {
     ...site,
+    full: true,
     flows: [...site.flows, ...OUTGOING],
-    sources: site.sources.map((source) =>
+    sources: [...site.sources, RELAY].map((source) =>
       source.code === cipherazzi.code && source.lastRunCounts ? { ...source, lastRunCounts: more(source.lastRunCounts) } : source,
     ),
     imports: site.imports.map((run) => (run.source.code === cipherazzi.code ? { ...run, counts: more(run.counts) } : run)),

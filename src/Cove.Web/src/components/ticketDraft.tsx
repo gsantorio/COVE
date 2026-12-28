@@ -97,7 +97,7 @@ function Draft({ kind, id, ticket }: About & { ticket: Ticket }) {
         <span className="field-label">Ticket</span>
         <textarea
           className="field block w-full py-2"
-          rows={18}
+          rows={26}
           value={draft.body}
           readOnly={pending}
           onChange={(event) => setDraft({ ...draft, body: event.target.value })}

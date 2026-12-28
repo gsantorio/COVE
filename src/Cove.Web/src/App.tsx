@@ -338,6 +338,6 @@ function NotYet({ area }: { area: (typeof LATER_AREAS)[number] }) {
 
 /** Sends an old address on to the new one, keeping the site and the dates. */
 function Moved({ to, hash }: { to: string; hash?: string }) {
-  const { search } = useLocation();
-  return <Navigate replace to={{ pathname: to, search, hash }} />;
+  const { search, hash: asked } = useLocation();
+  return <Navigate replace to={{ pathname: to, search, hash: hash ?? asked }} />;
 }

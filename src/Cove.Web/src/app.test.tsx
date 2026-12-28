@@ -427,8 +427,8 @@ describe('integrations and later areas', () => {
     const app = await screen.findByRole('dialog', { name: 'Cipherazzi' });
     expect(within(app).getByRole('list', { name: 'Cipherazzi connections' })).toBeVisible();
     await user.keyboard('{Escape}');
-    await user.click(await screen.findByRole('button', { name: 'Row diagnostics for imp-000043' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Row diagnostics for imp-000043' });
+    await user.click(await screen.findByRole('button', { name: 'See the rows left out of imp-000043' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rows left out of imp-000043' });
     expect(await within(dialog).findByText('missing_field')).toBeVisible();
   });
 

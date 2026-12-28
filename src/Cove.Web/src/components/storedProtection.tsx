@@ -15,6 +15,7 @@ const RESULTS: Record<S['StoredResult'], { text: string; tone: Tone }> = {
   weakToday: { text: 'Weak today', tone: 'warn' },
   notKnown: { text: 'Not known', tone: 'unknown' },
   quantumSafe: { text: 'Quantum-safe', tone: 'good' },
+  notAtRisk: { text: 'Not at risk', tone: 'neutral' },
 };
 const KINDS = [
   { kind: 'storage', text: 'Stored data' },
@@ -35,15 +36,18 @@ const PROVIDERS: Record<S['StoredKey']['provider'], string> = {
 };
 
 type Row = { text: string; count: S['StoredCount'] };
-const COUNTS: Column<Row>[] = [
+/** A result that nothing has says nothing, so it takes no column. */
+const countColumns = (rows: readonly Row[]): Column<Row>[] => [
   { header: 'What', cell: ({ text }) => <span className="font-medium">{text}</span> },
-  ...(Object.keys(RESULTS) as S['StoredResult'][]).map(
-    (result): Column<Row> => ({
-      header: RESULTS[result].text,
-      kind: 'number',
-      cell: ({ count }) => formatCount(count[result]),
-    }),
-  ),
+  ...(Object.keys(RESULTS) as S['StoredResult'][])
+    .filter((result) => rows.some(({ count }) => count[result] > 0))
+    .map(
+      (result): Column<Row> => ({
+        header: RESULTS[result].text,
+        kind: 'number',
+        cell: ({ count }) => formatCount(count[result]),
+      }),
+    ),
 ];
 
 function Counts({ summary }: { summary: S['StoredSummary'] }) {
@@ -51,7 +55,7 @@ function Counts({ summary }: { summary: S['StoredSummary'] }) {
   return (
     <DataTable
       name="Stored data, signing and keys by result"
-      columns={COUNTS}
+      columns={countColumns(rows)}
       rows={rows}
       rowKey={({ text }) => text}
     />
@@ -80,9 +84,12 @@ function Notes({ summary }: { summary: S['StoredSummary'] }) {
 
 const hasAny = ({ storage, signing, keys }: S['StoredSummary']) => storage.total + signing.total + keys.total > 0;
 
+/** Owners' statements are not kept by date, so an earlier one shows the same. */
+const TODAYS = 'These are today’s statements.';
+
 /** For All figures: the numbers and the way to the rows behind them. */
 export function StoredFigures() {
-  const { site } = useScope();
+  const { site, asOf } = useScope();
   const scoped = useScopedLink();
   const query = useQuery(storedProtectionQuery(site));
   return (
@@ -91,6 +98,7 @@ export function StoredFigures() {
       <QueryView query={query} subject="stored data">
         {({ summary }) => (
           <div className="space-y-3">
+            {asOf && <p className="text-muted">{TODAYS}</p>}
             {hasAny(summary) ? <Counts summary={summary} /> : <p className="text-muted">Not known: nobody stated it yet.</p>}
             <Notes summary={summary} />
             <Link className="link" to={scoped('/inventory/exposure')}>
@@ -123,8 +131,8 @@ function Parts({ item }: { item: Item }) {
       {item.parts.map(({ part, stated, result, reason }) => (
         <li key={part}>
           {PARTS[part]}: {stated ?? 'not stated'} <Badge tone={RESULTS[result].tone}>{RESULTS[result].text}</Badge>
-          {/* "Not stated" and "Quantum-safe" need no more words. */}
-          {stated !== null && result !== 'quantumSafe' && <div className="text-xs text-muted">{reason}</div>}
+          {/* "Not stated" and what a quantum computer does not break need no more words. */}
+          {stated !== null && result !== 'quantumSafe' && result !== 'notAtRisk' && <div className="text-xs text-muted">{reason}</div>}
         </li>
       ))}
     </ul>
@@ -147,7 +155,7 @@ function Change({ item }: { item: Item }) {
     return (
       <>
         {protectUntil ? `Secret until ${formatDayOf(protectUntil)}` : 'Secrecy date not stated'}
-        {secretAfterThreat && result !== 'quantumSafe' && (
+        {secretAfterThreat && result !== 'quantumSafe' && result !== 'notAtRisk' && (
           <div className={result === 'notQuantumSafe' ? 'text-xs font-semibold text-bad' : 'text-xs text-muted'}>
             Past the threat date
           </div>
@@ -187,40 +195,70 @@ const COLUMNS: Column<Item>[] = [
 const HEADINGS: Record<Item['kind'], string> = { storage: 'Stored data', signing: 'Signers', key: 'Keys in key services' };
 const ORDER: Item['kind'][] = ['storage', 'signing', 'key'];
 
-/** Every statement and key with its result: of the site, or of one system with its `serviceId`. */
-export function StoredProtection({ serviceId }: { serviceId?: string }) {
+/** The worst there is, to stand beside the name of the closed section. Not known is said, not left out. */
+function worstOf({ storage, signing, keys }: S['StoredSummary']): string {
+  const of = (result: S['StoredResult']) => storage[result] + signing[result] + keys[result];
+  const worst = (Object.keys(RESULTS) as S['StoredResult'][]).filter((result) => result !== 'quantumSafe' && result !== 'notAtRisk' && of(result) > 0);
+  if (worst.length > 0) return worst.map((result) => `${formatCount(of(result))} ${RESULTS[result].text.toLowerCase()}`).join(', ');
+  return storage.total + signing.total + keys.total === 0 ? 'not known' : 'nothing to fix';
+}
+
+/** For the page of a system: closed, with its worst in view. */
+export function StoredProtectionFold({ serviceId }: { serviceId: string }) {
+  const query = useQuery(storedProtectionQuery(useScope().site, serviceId));
+  return (
+    <details>
+      <summary>
+        <h2 id="stored" className="inline text-base">
+          Stored data and signing
+        </h2>
+        {query.data && <span className="font-normal text-muted"> · {worstOf(query.data.summary)}</span>}
+      </summary>
+      <div className="mt-3">
+        <StoredList serviceId={serviceId} />
+      </div>
+    </details>
+  );
+}
+
+/** Every statement and key of the site with its result. */
+export const StoredProtection = () => (
+  <section aria-labelledby="stored" className="section">
+    <h2 id="stored">Stored data, signing and keys</h2>
+    <StoredList />
+  </section>
+);
+
+function StoredList({ serviceId }: { serviceId?: string }) {
   const { site, asOf } = useScope();
   const query = useQuery(storedProtectionQuery(site, serviceId));
   return (
-    <section aria-labelledby="stored" className="section">
-      <h2 id="stored">{serviceId ? 'Stored data and signing' : 'Stored data, signing and keys'}</h2>
-      <QueryView query={query} subject="stored data">
-        {({ items, summary, detailHidden, cut, total }) =>
-          !hasAny(summary) ? (
-            <Notice title="Not known">
-              Nobody stated how data is stored or what signs software. Owners state it in a COVE template.
-            </Notice>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-muted">
-                Stated by owners or listed by key services, not seen in use.{asOf && ' These are today’s statements.'}
-              </p>
-              {!serviceId && <Counts summary={summary} />}
-              {!serviceId && <Notes summary={summary} />}
-              {!detailHidden && (
-                <DataTable
-                  name="Stored data and signing table"
-                  columns={serviceId ? COLUMNS.filter(({ header }) => header !== 'Belongs to') : COLUMNS}
-                  rows={ORDER.flatMap((kind) => items.filter((item) => item.kind === kind))}
-                  rowKey={(item) => item.id}
-                  group={{ of: (item) => item.kind, heading: (kind) => HEADINGS[kind as Item['kind']] }}
-                />
-              )}
-              {cut && <p className="text-muted">The first {formatCount(items.length)} of {formatCount(total)}, worst first.</p>}
-            </div>
-          )
-        }
-      </QueryView>
-    </section>
+    <QueryView query={query} subject="stored data">
+      {({ items, summary, detailHidden, cut, total }) =>
+        !hasAny(summary) ? (
+          <Notice title="Not known">
+            Nobody stated how data is stored or what signs software. Owners state it in a COVE template.
+          </Notice>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-muted">
+              Stated by owners or listed by key services, not seen in use.{asOf && ` ${TODAYS}`}
+            </p>
+            {!serviceId && <Counts summary={summary} />}
+            {!serviceId && <Notes summary={summary} />}
+            {!detailHidden && (
+              <DataTable
+                name="Stored data and signing table"
+                columns={serviceId ? COLUMNS.filter(({ header }) => header !== 'Belongs to') : COLUMNS}
+                rows={ORDER.flatMap((kind) => items.filter((item) => item.kind === kind))}
+                rowKey={(item) => item.id}
+                group={{ of: (item) => item.kind, heading: (kind) => HEADINGS[kind as Item['kind']] }}
+              />
+            )}
+            {cut && <p className="text-muted">The first {formatCount(items.length)} of {formatCount(total)}, worst first.</p>}
+          </div>
+        )
+      }
+    </QueryView>
   );
 }

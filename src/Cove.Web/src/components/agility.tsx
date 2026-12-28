@@ -53,15 +53,20 @@ export function AgilityPanel({ serviceId }: { serviceId: string }) {
                   <Facts facts={rest} named />
                 </details>
               )}
-              <h3>Validated modules</h3>
               {modules.length === 0 ? (
-                <p className="text-muted">No validation is on record for the software of this system.</p>
+                <p className="text-muted">Validated modules: none on record for the software of this system.</p>
               ) : (
-                <ul className="space-y-2">
-                  {modules.map((module) => (
-                    <ModuleLine key={`${module.id} ${module.installed.join()}`} module={module} />
-                  ))}
-                </ul>
+                <details>
+                  <summary>
+                    <h3 className="inline">Validated modules</h3>{' '}
+                    <span className="font-normal text-muted">· {verdictsOf(modules)}</span>
+                  </summary>
+                  <ul className="space-y-2">
+                    {modules.map((module) => (
+                      <ModuleLine key={`${module.id} ${module.installed.join()}`} module={module} />
+                    ))}
+                  </ul>
+                </details>
               )}
             </>
           );
@@ -70,6 +75,13 @@ export function AgilityPanel({ serviceId }: { serviceId: string }) {
     </section>
   );
 }
+
+/** "1 revoked, 2 active": every verdict that is there, so none waits unseen in the fold. */
+const verdictsOf = (modules: readonly Module[]) =>
+  (['revoked', 'historical', 'notKnown', 'active'] as const)
+    .map((verdict) => ({ verdict, count: modules.filter((module) => module.verdict === verdict).length }))
+    .flatMap(({ verdict, count }) => (count > 0 ? [`${count} ${verdict === 'notKnown' ? 'not known' : MODULE[verdict].text.toLowerCase()}`] : []))
+    .join(', ');
 
 function Facts({ facts, named = false }: { facts: readonly Fact[]; named?: boolean }) {
   return (
