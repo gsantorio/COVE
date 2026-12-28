@@ -225,7 +225,7 @@ public sealed class PolicyChecksTests
         var ciphers = Rule(CryptoFunction.SshCiphers, "aes256-gcm");
         Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(ciphers, [Flow("2.0", "aes256-gcm@openssh.com", protocol: "SSH")], null).Result);
         var used = JudgeSsh(ciphers, [Flow("2.0", "aes128-cbc", protocol: "SSH"), Flow("2.0", "aes256-gcm@openssh.com", protocol: "SSH")], null);
-        Assert.Equal((AssessmentResult.Fail, "1 of 2 SSH connections on this path uses a cipher the rule does not accept (aes128-cbc)."), (used.Result, used.Reason));
+        Assert.Equal((AssessmentResult.Fail, "2 SSH connections were seen on this path step in the window; 1 of them uses a cipher the rule does not accept (aes128-cbc)."), (used.Result, used.Reason));
         Assert.Equal(AssessmentResult.InsufficientEvidence, JudgeSsh(ciphers, [Flow("2.0", "aes128-cbc", HandshakeCompletion.Failed, "SSH")], null).Result);
     }
 

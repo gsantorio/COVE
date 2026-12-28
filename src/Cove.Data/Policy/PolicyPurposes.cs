@@ -76,6 +76,18 @@ public static class Said
 {
     public static string Of(int count, string noun) => string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? "" : "s")}");
     public static string Verb(int count, string one, string many) => count == 1 ? one : many;
+
+    /// <summary>A failed handshake is in the whole and never in the part, so a reader who adds up is told.</summary>
+    public static string LeftOut(int count) => $"{Of(count, "connection")} {Verb(count, "is", "are")} among those seen but not held against the rule, because {Verb(count, "its", "their")} handshake failed.";
+
+    /// <summary>
+    /// "7 connections were seen on this path step in the window; 2 of them use": both numbers say what they count. The whole is every
+    /// connection on record there, also those that show nothing or were never confirmed.
+    /// </summary>
+    public static string Seen(int part, int whole, string noun, string one, string many) =>
+        whole == 1 ? $"The only {noun} seen on this path step in the window {one}"
+        : part == whole ? string.Create(CultureInfo.InvariantCulture, $"All {whole} {noun}s seen on this path step in the window {many}")
+        : string.Create(CultureInfo.InvariantCulture, $"{whole} {noun}s were seen on this path step in the window; {part} of them {Verb(part, one, many)}");
 }
 
 public static class PolicyChecks
@@ -173,8 +185,7 @@ public static class PolicyChecks
         var protocol = rule.Purpose == CryptoFunction.ProtocolVersion;
         var rows = certificates ? standing.Where(s => s.Certificate is not null).ToList() : protocol ? [.. flows.Where(s => AlgorithmRegistry.IsTls(s.Protocol))] : flows.ToList();
         var offers = certificates ? [] : standing.Where(s => s.Offered is not null).ToList();
-        // "1 of 7 connections uses": the noun goes with the whole, the verb with the part.
-        var all = Said.Of(rows.Count, certificates ? "certificate" : "connection") + " on this path";
+        string Seen(int part, string one, string many) => Said.Seen(part, rows.Count, certificates ? "certificate" : "connection", one, many);
         string Accepted(int count) => Said.Of(count, certificates ? "accepted certificate" : "accepted connection");
         var freshFrom = rule.FreshnessHours is { } hours ? windowEnd.AddHours(-hours) : DateTimeOffset.MinValue;
 
@@ -188,6 +199,7 @@ public static class PolicyChecks
         var stillAccepts = offers.Select(s => (Sample: s, Check: Of(rule, s))).Where(o => o.Check.Meets == false).ToList();
 
         if (conflicted.Count > 0) gaps.Add($"{Said.Of(conflicted.Count, "connection")} arrived twice with different content and {Said.Verb(conflicted.Count, "waits", "wait")} for review.");
+        if (!certificates && known.Count(k => k.Check.Meets == false) - failing.Count is > 0 and var broken) gaps.Add(Said.LeftOut(broken));
         if (unknown.Count > 0)
             gaps.Add(certificates ? $"{Said.Of(unknown.Count, "certificate")} {Said.Verb(unknown.Count, "does", "do")} not show enough to judge: {Listed(unknown.Select(k => k.Check.Shown ?? "no details"))}."
                 : protocol ? $"{Said.Of(unknown.Count, "connection")} {Said.Verb(unknown.Count, "does", "do")} not show the TLS version."
@@ -205,8 +217,8 @@ public static class PolicyChecks
         {
             var parts = new List<string>();
             if (failing.Count > 0)
-                parts.Add(certificates ? $"{failing.Count} of {all} {Said.Verb(failing.Count, "does", "do")} not meet the rule: {Listed(failing.Select(f => f.Check.Shown!))}."
-                    : $"{failing.Count} of {all} {Said.Verb(failing.Count, "uses", "use")} {(protocol ? "a TLS version" : "a cipher")} the rule does not accept ({Listed(failing.Select(f => f.Check.Shown!))}).");
+                parts.Add(certificates ? $"{Seen(failing.Count, "does", "do")} not meet the rule: {Listed(failing.Select(f => f.Check.Shown!))}."
+                    : $"{Seen(failing.Count, "uses", "use")} {(protocol ? "a TLS version" : "a cipher")} the rule does not accept ({Listed(failing.Select(f => f.Check.Shown!))}).");
             if (stillAccepts.Count > 0)
                 parts.Add($"A scan found that the server still accepts {(protocol ? "a TLS version" : "a cipher")} the rule does not allow ({Listed(stillAccepts.Select(o => o.Check.Shown!))}).");
             return Give(AssessmentResult.Fail, string.Join(" ", parts), [.. failing.Concat(stillAccepts).Select(f => f.Sample)], failed: true);
@@ -214,10 +226,10 @@ public static class PolicyChecks
         if (rows.Count == 0)
             return Give(AssessmentResult.InsufficientEvidence, certificates ? "No certificate was seen on this path in the window." : "No connection was seen on this path step in the window.", []);
         if (conflicted.Count > 0)
-            return Give(AssessmentResult.ConflictingEvidence, $"{conflicted.Count} of {all} arrived twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.", conflicted);
+            return Give(AssessmentResult.ConflictingEvidence, $"{Seen(conflicted.Count, "arrived", "arrived")} twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.", conflicted);
         // One unreadable certificate could be the one that breaks the rule, and there are few of them. Connections are many samples of one setting.
         if (certificates && unknown.Count > 0)
-            return Give(AssessmentResult.InsufficientEvidence, $"{unknown.Count} of {all} {Said.Verb(unknown.Count, "does", "do")} not show what the rule asks about. Missing evidence is not a pass.", fresh);
+            return Give(AssessmentResult.InsufficientEvidence, $"{Seen(unknown.Count, "does", "do")} not show what the rule asks about. Missing evidence is not a pass.", fresh);
         if (fresh.Count >= rule.MinimumSamples)
             return Give(AssessmentResult.Pass, $"{Accepted(fresh.Count)} {Said.Verb(fresh.Count, "meets", "meet")} the rule (at least {rule.MinimumSamples} required) and no evidence contradicts it.", fresh);
         return Give(AssessmentResult.InsufficientEvidence, accepted.Count == 0
@@ -253,7 +265,7 @@ public static class PolicyChecks
                 parts.Add($"The SSH server offers {Said.Of(names.Count, what)} the rule does not accept ({Listed(names)}).");
             }
             if (used.Count > 0)
-                parts.Add($"{used.Count} of {Said.Of(ssh.Count, "SSH connection")} on this path {Said.Verb(used.Count, "uses", "use")} a {what} the rule does not accept ({Listed(used.Select(u => Of(rule, u).Shown!))}).");
+                parts.Add($"{Said.Seen(used.Count, ssh.Count, "SSH connection", "uses", "use")} a {what} the rule does not accept ({Listed(used.Select(u => Of(rule, u).Shown!))}).");
             return Give(AssessmentResult.Fail, string.Join(" ", parts), [.. refused.Select(r => r.Sample), .. used], failed: true);
         }
         var read = lists.Where(l => l.Check.Meets == true).ToList();

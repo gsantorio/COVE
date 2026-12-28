@@ -310,7 +310,7 @@ public sealed partial class TicketDrafts(WorkQueries work, ScopeQueries scope, W
 
     /// <summary>COVE's sentence about certificates lists their subjects, some of which are in no other field. The counts say the same without them.</summary>
     private static string? Reason(AssessmentDto a, StandIns words) => PolicyPurposes.IsCertificate(a.Purpose) && a.Result == AssessmentResult.Fail
-        ? $"{a.FailingCount} of {Said.Of(a.SampleCount, "certificate")} on this path {Said.Verb(a.FailingCount, "does", "do")} not meet the rule."
+        ? $"{Said.Seen(a.FailingCount, a.SampleCount, "certificate", "does", "do")} not meet the rule."
         // What an SSH server puts on its lists is its own text, so the names stay here.
         : PolicyPurposes.IsSsh(a.Purpose) && a.Reason.IndexOf(" (", StringComparison.Ordinal) is > 0 and var names ? words.In(a.Reason[..names] + ".") : words.In(a.Reason);
 

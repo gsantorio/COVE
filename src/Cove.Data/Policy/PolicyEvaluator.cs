@@ -235,19 +235,20 @@ public sealed class PolicyEvaluator(CoveDbContext db, ISiteContext site, TimePro
         if (unknown > 0) gaps.Add(authentication
             ? $"{Said.Of(unknown, "connection")} {Said.Verb(unknown, "does", "do")} not show the handshake signature (encrypted or not reported)."
             : $"{Said.Of(unknown, "connection")} {Said.Verb(unknown, "shows", "show")} no known key exchange method.");
+        if (evidenced.Count(s => !rule.Accepts(Value(s))) - failing.Count is > 0 and var broken) gaps.Add(Said.LeftOut(broken));
         if (unconfirmed > 0) gaps.Add($"{Said.Of(unconfirmed, "connection")} {Said.Verb(unconfirmed, "uses an accepted method but is not confirmed as completed, so it does", "use an accepted method but are not confirmed as completed, so they do")} not count toward a pass.");
         if (accepted.Count - fresh.Count is > 0 and var old) gaps.Add($"{Said.Of(old, "accepted connection")} {Said.Verb(old, "is", "are")} older than the rule's freshness limit.");
 
         if (failing.Count > 0)
         {
             var names = string.Join(", ", failing.Select(Value).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal));
-            return (AssessmentResult.Fail, $"{failing.Count} of {Said.Of(rows.Count, "connection")} on this path {Said.Verb(failing.Count, "uses", "use")} a {what} the rule does not accept ({names}).",
+            return (AssessmentResult.Fail, $"{Said.Seen(failing.Count, rows.Count, "connection", "uses", "use")} a {what} the rule does not accept ({names}).",
                 [.. failing.Select(s => s.FlowId)], gaps, failing);
         }
         if (rows.Count == 0)
             return (AssessmentResult.InsufficientEvidence, "No connection was seen on this path step in the window.", [], gaps, failing);
         if (conflicted.Count > 0)
-            return (AssessmentResult.ConflictingEvidence, $"{conflicted.Count} of {Said.Of(rows.Count, "connection")} on this path arrived twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.",
+            return (AssessmentResult.ConflictingEvidence, $"{Said.Seen(conflicted.Count, rows.Count, "connection", "arrived", "arrived")} twice with different content. Neither version is used until the conflict is reviewed, so the rule can be neither passed nor failed.",
                 [.. conflicted.Select(s => s.FlowId)], gaps, failing);
         if (fresh.Count >= rule.MinimumSamples)
             return (AssessmentResult.Pass, $"{Said.Of(fresh.Count, "accepted connection")} {Said.Verb(fresh.Count, "meets", "meet")} the rule (at least {rule.MinimumSamples} required) and no connection contradicts it.",

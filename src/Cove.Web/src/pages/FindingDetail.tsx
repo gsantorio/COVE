@@ -436,7 +436,11 @@ function AssessmentTable({ name, rows }: { name: string; rows: readonly S['Asses
     },
     { header: 'Reason', kind: 'wrap', cell: (row) => row.reason },
     { header: 'Gaps', kind: 'wrap', cell: (row) => <List items={row.gaps} empty="None" /> },
-    { header: 'Samples', cell: (row) => `${row.sampleCount}, ${row.failingCount} failing` },
+    {
+      header: 'Counted',
+      kind: 'wrap',
+      cell: (row) => `${plural(row.sampleCount, 'result')}, ${row.failingCount} against the rule`,
+    },
     {
       header: whenHeading('Evidence from'),
       kind: 'wrap',

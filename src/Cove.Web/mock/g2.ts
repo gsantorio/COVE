@@ -248,7 +248,7 @@ const RULES: S['PolicyRule'][] = [
   },
 ];
 /** What the sample says about the second finding: an earlier check, because no traffic of Timekeeping is in the sample. */
-const TIMEKEEPING = '1 of 4 connections on this path uses a key exchange method the rule does not accept (X25519).';
+const TIMEKEEPING = '4 connections were seen on this path step in the window; 1 of them uses a key exchange method the rule does not accept (X25519).';
 const TIMEKEEPING_AT = '2026-11-20T06:30:00Z';
 const TIMEKEEPING_SEEN = '2026-11-19T15:22:40Z';
 
@@ -302,7 +302,7 @@ function assess(number: number, extra: Partial<S['Assessment']> = {}): S['Assess
       ruleKey: 'kx-clients',
       purpose: 'keyEstablishment',
       result: 'fail',
-      reason: '2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).',
+      reason: '7 connections were seen on this path step in the window; 2 of them use a key exchange method the rule does not accept (X25519).',
       supportingFlowIds: FAILING,
       gaps: ['1 connection shows no known key exchange method.'],
       sampleCount: 7,
@@ -484,7 +484,7 @@ function finding(id: number, changes: Partial<S['FindingSummary']>, rest: Partia
         kind: 'detected',
         fromStatus: null,
         toStatus: 'open',
-        note: '2 of 7 connections on this path use a key exchange method the rule does not accept (X25519).',
+        note: '7 connections were seen on this path step in the window; 2 of them use a key exchange method the rule does not accept (X25519).',
         knownAsOf: POLICY_AT,
         details: null,
       },
