@@ -4,12 +4,13 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { rootApi, unwrap, type Schemas } from '../api/client';
 import { endSession } from '../api/queries';
 import { can } from '../lib/access';
+import { setMenuIcons, useMenuIcons } from '../lib/appearance';
 import { initials } from '../lib/initials';
 import { label } from '../lib/format';
 import { DEMO_WINDOW, useScope, useScopedLink, windowFromUrl } from '../lib/scope';
 import { menuFor, type Area } from '../lib/menu';
 import { useWideScreen } from '../lib/screen';
-import { CoveLogo, OrbitIcon } from './Brand';
+import { CoveLogo, CoveMark, OrbitIcon } from './Brand';
 import { forgetChats } from '../lib/chatStore';
 import { AiPill } from './aiPill';
 import { Icon } from './icons';
@@ -64,6 +65,36 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
   useCanonicalScope(signOut.isIdle || signOut.isError);
 
   const wide = useWideScreen();
+  // Beside the page the menu can fold to its pictures. As the phone's drop-down it always names its pages.
+  const icons = useMenuIcons() && wide;
+  // Folded, the name of what the pointer or the keyboard is on stands beside the menu.
+  const [tip, setTip] = useState<{ text: string; top: number }>();
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = rail.current;
+    if (!icons || !box) return;
+    const show = ({ target }: Event) => {
+      const on = target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
+      const at = on?.getBoundingClientRect();
+      setTip(on && at ? { text: on.dataset.tip ?? '', top: at.top + at.height / 2 } : undefined);
+    };
+    const hide = (event: Event) => {
+      if (!(event instanceof KeyboardEvent) || event.key === 'Escape') setTip(undefined);
+    };
+    const on = [
+      ['pointerover', show],
+      ['focusin', show],
+      ['pointerleave', hide],
+      ['focusout', hide],
+      ['keydown', hide],
+      ['click', hide],
+    ] as const;
+    for (const [name, listener] of on) box.addEventListener(name, listener);
+    return () => {
+      for (const [name, listener] of on) box.removeEventListener(name, listener);
+      setTip(undefined);
+    };
+  }, [icons]);
   const menu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!navOpen) return;
@@ -113,7 +144,10 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
   const inside = more.some(({ areas }) =>
     areas.some(({ path, also = [] }) => [path, ...also].some((area) => within(pathname, area))),
   );
-  const foot = 'flex items-center gap-2 rounded-control px-2 py-1.5 -outline-offset-2 hover:bg-mist hover:text-navy';
+  const foot = `flex items-center gap-2 rounded-control py-1.5 -outline-offset-2 hover:bg-mist hover:text-navy ${
+    icons ? 'justify-center' : 'px-2'
+  }`;
+  const named = icons ? 'sr-only' : undefined;
   const list = (areas: Area[]) => (
     <ul>
       {areas.map(({ path, name, icon, also = [] }) => {
@@ -124,12 +158,13 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
               to={scoped(path)}
               aria-current={current ? 'page' : undefined}
               onClick={() => setNavOpen(false)}
-              className={`nav-link my-0.5 flex items-center gap-3 rounded-control px-3 py-2 whitespace-nowrap -outline-offset-2 ${
-                current ? 'bg-selected font-bold text-navy' : 'text-muted hover:bg-mist hover:text-navy'
-              }`}
+              data-tip={name}
+              className={`nav-link my-0.5 flex items-center gap-3 rounded-control py-2 whitespace-nowrap -outline-offset-2 ${
+                icons ? 'justify-center' : 'px-3'
+              } ${current ? 'bg-selected font-bold text-navy' : 'text-muted hover:bg-mist hover:text-navy'}`}
             >
               <Icon name={icon} />
-              {name}
+              <span className={named}>{name}</span>
             </Link>
           </li>
         );
@@ -138,7 +173,7 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
   );
 
   return (
-    <div className="mx-auto max-w-[132rem] lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] print:block lg:items-start lg:gap-7 lg:p-5 xl:gap-9 xl:py-6 xl:pr-(--page-right) xl:pl-6">
+    <div data-menu={icons ? 'icons' : undefined} className="shell lg:grid lg:items-start print:block">
       <a
         href="#main"
         className="btn absolute top-1 left-1 z-50 -translate-y-20 bg-[var(--cove-panel-solid)] focus:translate-y-0"
@@ -159,11 +194,28 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
           Menu
         </button>
       </header>
+      {/* Beside the page it stands at the left edge of the window, from top to bottom. */}
       <div
-        className={`rail no-print mx-4 mb-3 flex-col px-3 pt-5 pb-3 lg:sticky lg:top-5 lg:mx-0 lg:mb-0 lg:flex lg:max-h-[calc(100dvh-2.5rem)] lg:min-h-[calc(100dvh-2.5rem)] lg:overflow-y-auto xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:min-h-[calc(100dvh-3rem)] ${navOpen ? 'flex' : 'hidden'}`}
+        className={`rail no-print mx-4 mb-3 flex-col px-3 pt-5 pb-3 lg:sticky lg:top-0 lg:mx-0 lg:mb-0 lg:flex lg:h-dvh lg:overflow-y-auto ${navOpen ? 'flex' : 'hidden'}`}
+        ref={rail}
       >
-        <div className="mx-3 mb-[1.4rem] hidden lg:block">
-          <CoveLogo className="w-[10.5rem]" />
+        <div className={`mb-[1.4rem] hidden items-center lg:flex ${icons ? 'flex-col gap-3' : 'justify-between pl-3'}`}>
+          {icons ? (
+            <span role="img" aria-label="COVE">
+              <CoveMark className="size-9" />
+            </span>
+          ) : (
+            <CoveLogo className="w-[9.75rem]" />
+          )}
+          <button
+            type="button"
+            className="rail-toggle flex size-9 items-center justify-center rounded-control text-muted -outline-offset-2 hover:bg-mist hover:text-navy"
+            aria-label={icons ? 'Expand menu' : 'Collapse menu'}
+            data-tip="Expand menu"
+            onClick={() => setMenuIcons(!icons)}
+          >
+            <Icon name={icons ? 'PanelLeftOpen' : 'PanelLeftClose'} />
+          </button>
         </div>
         {/* The pages scroll and the foot stays whole. In a window too low for both, the whole menu scrolls. */}
         <nav
@@ -177,20 +229,27 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
             // Everything past the main pages is folded away, and opens by itself when you are on one of them.
             <details className="mt-4" open={inside || moreOpen}>
               <summary
-                className="mx-2 mb-1.5 select-none"
+                className={`mb-1.5 select-none ${icons ? '' : 'mx-2'}`}
+                data-tip="More"
                 onClick={(event) => {
                   event.preventDefault();
                   setMoreOpen(!(inside || moreOpen));
                 }}
               >
-                More
+                {icons && <Icon name="Ellipsis" />}
+                <span className={named}>More</span>
               </summary>
               <div className="reveal space-y-3">
                 {more.map((group) => (
                   <div key={group.title} role="group" aria-label={group.title}>
-                    <p aria-hidden="true" className="mx-3 text-xs tracking-[0.08em] text-quiet uppercase">
-                      {group.title}
-                    </p>
+                    {/* Folded, a line stands where the group's title was. */}
+                    {icons ? (
+                      <hr className="mx-2 mb-2 border-[color:var(--cove-hover)]" />
+                    ) : (
+                      <p aria-hidden="true" className="mx-3 text-xs tracking-[0.08em] text-quiet uppercase">
+                        {group.title}
+                      </p>
+                    )}
                     {list(group.areas)}
                   </div>
                 ))}
@@ -198,29 +257,42 @@ export function Shell({ session, children }: { session: Schemas['Me']; children:
             </details>
           )}
         </nav>
-        <nav aria-label="Help" className="mt-auto flex flex-wrap gap-x-1 pt-5">
+        <nav aria-label="Help" className="mt-auto flex flex-col pt-5">
           {can(me, 'assistant.ask') && (
             <Link
               to={scoped('/chat')}
               aria-current={within(pathname, '/chat') ? 'page' : undefined}
               onClick={() => setNavOpen(false)}
-              className={`${foot} w-full ${within(pathname, '/chat') ? 'bg-selected font-bold text-navy' : 'text-muted'}`}
+              data-tip="COVE AI"
+              className={`${foot} ${within(pathname, '/chat') ? 'bg-selected font-bold text-navy' : 'text-muted'}`}
             >
               <OrbitIcon />
-              COVE AI
+              <span className={named}>COVE AI</span>
             </Link>
           )}
           <Link
             to={scoped('/about')}
             aria-current={within(pathname, '/about') ? 'page' : undefined}
             onClick={() => setNavOpen(false)}
+            data-tip="About"
             className={`${foot} ${within(pathname, '/about') ? 'bg-selected font-bold text-navy' : 'text-muted'}`}
           >
-            About
+            <Icon name="Info" size={21.6} />
+            <span className={named}>About</span>
           </Link>
         </nav>
       </div>
-      <div className="min-w-0 px-4 pb-8 lg:px-0">
+      {icons && tip && (
+        <span
+          aria-hidden="true"
+          className="sheet no-print pointer-events-none fixed left-[calc(var(--rail-w)+0.4rem)] z-40 -translate-y-1/2 rounded-control px-2 py-1 text-sm whitespace-nowrap"
+          style={{ top: tip.top }}
+        >
+          {tip.text}
+        </span>
+      )}
+      {/* The page keeps its width and stands in the middle of what the menu leaves. */}
+      <div className="mx-auto w-full max-w-[114.5rem] min-w-0 px-4 pb-8 lg:pt-5 lg:pr-5 lg:pb-12 lg:pl-7 xl:pt-6 xl:pr-(--page-right) xl:pl-9">
         {me.demo && !wide && (
           <div className="no-print mb-1 flex">
             <DemoBanner />

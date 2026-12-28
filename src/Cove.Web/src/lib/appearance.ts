@@ -64,9 +64,39 @@ function readSettled(): boolean {
   }
 }
 
+/**
+ * Whether the menu beside the page shows only its pictures. It suits a screen and not a person, so it stays in this
+ * browser and is never sent to the account.
+ */
+const MENU = 'cove.menu';
+const readMenu = () => {
+  try {
+    return localStorage.getItem(MENU) === 'icons';
+  } catch {
+    return false;
+  }
+};
+let menuIcons = readMenu();
+
+export function setMenuIcons(icons: boolean) {
+  menuIcons = icons;
+  try {
+    if (icons) localStorage.setItem(MENU, 'icons');
+    else localStorage.removeItem(MENU);
+  } catch {
+    // Private browsing: the choice lasts for this page only.
+  }
+  for (const listener of listeners) listener();
+}
+
+export function useMenuIcons(): boolean {
+  return useSyncExternalStore(subscribe, () => menuIcons);
+}
+
 /** A store written by a test or another tab is read afresh, as a new page would. */
 export function reloadAppearance() {
   current = read();
+  menuIcons = readMenu();
   settled = readSettled();
   kept = false;
   applyAppearance();

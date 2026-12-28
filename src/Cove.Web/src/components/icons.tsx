@@ -1,6 +1,6 @@
 /* Icon shapes from Lucide 1.8.0 (ISC; some derived from Feather, MIT). Notices: docs/web/design/Licenses/Lucide.txt.
-   Generated from the icon table of docs/web/design/Templates/COVE-Preview.html; the menu's pictures (House to History, at
-   the end) were added from the same release. Decorative, always beside a word. */
+   Generated from the icon table of docs/web/design/Templates/COVE-Preview.html; the menu's pictures (House to History, and
+   Info to PanelLeftOpen at the end) were added from the same release. Decorative, always beside a word. */
 import type { ReactNode } from 'react';
 
 const SHAPES = {
@@ -395,6 +395,34 @@ const SHAPES = {
       <circle cx="12" cy="12" r="10" />
       <circle cx="12" cy="10" r="3" />
       <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662" />
+    </>
+  ),
+  Info: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </>
+  ),
+  Ellipsis: (
+    <>
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </>
+  ),
+  PanelLeftClose: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 3v18" />
+      <path d="m16 15-3-3 3-3" />
+    </>
+  ),
+  PanelLeftOpen: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 3v18" />
+      <path d="m14 9 3 3-3 3" />
     </>
   ),
 } satisfies Record<string, ReactNode>;
