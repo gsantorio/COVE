@@ -104,7 +104,7 @@ export function NotInRole({
   const page = me && address ? closedPage(address, me.roles) : undefined;
   const your = me && me.roles.length > 1 ? 'Your roles' : 'Your role';
   return (
-    <Notice alert={alert} title="Not included in your role" tone="warn">
+    <Notice alert={alert} title="Not included in your role">
       {page
         ? `${your} cannot open ${page.what}. ${peopleWith(page.roles)} can.`
         : `${your} cannot open ${subject ?? 'this'}.${detail ? ` ${detail}` : ''}`}
@@ -117,7 +117,7 @@ export function NotInRole({
 
 /** A page or a change that belongs to the whole installation. No role in a site opens it. */
 export const NotAdministrator = ({ children }: { children?: ReactNode }) => (
-  <Notice alert title="Only for administrators of COVE" tone="warn">
+  <Notice alert title="Only for administrators of COVE">
     Only {INSTANCE_ADMINISTRATORS} can do this.{children}
   </Notice>
 );

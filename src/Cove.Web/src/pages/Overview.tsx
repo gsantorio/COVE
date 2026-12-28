@@ -9,7 +9,7 @@ import { shareNoun } from '../components/crypto';
 import { FigureRow, QueryView, StatusCounts } from '../components/data';
 import { FindingsTable } from '../components/FindingsTable';
 import { FreshnessBanner, SourceLines } from '../components/freshness';
-import { ErrorNotice, Notice, NotInRole, PageTitle, Skeleton, TableRegion } from '../components/ui';
+import { ErrorNotice, Notice, PageTitle, Skeleton, TableRegion } from '../components/ui';
 import { can } from '../lib/access';
 import { formatAge, formatCount, formatShare, formatMoment, plural } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
@@ -353,37 +353,34 @@ function Findings() {
       <Link to={scoped('/systems', { state: 'unsafe' })}>See {uncovered === 1 ? 'it' : 'them'} in Systems</Link>
     </p>
   );
+  if (!allowed) return null;
   return (
     <section aria-labelledby="findings" className="section">
       <h2 id="findings">What needs fixing</h2>
-      {allowed ? (
-        <QueryView query={query} subject="findings">
-          {({ items, total }) =>
-            items.length === 0 && policies.data && rules.length === 0 ? (
-              <Notice title="No rules are active, so nothing is checked against a deadline">
-                <RulesLink />
-              </Notice>
-            ) : items.length === 0 ? (
-              <Notice title="Nothing is open">
-                No rule has an open failure. Systems without evidence are not judged, so check the coverage figure
-                above.
-              </Notice>
-            ) : (
-              <>
-                <FindingsTable name="Prioritized findings table" rows={items.slice(0, TOP)} />
-                <p className="mt-1.5 text-xs text-muted">
-                  Most urgent first.{' '}
-                  <Link className="link" to={scoped('/findings')}>
-                    See all {plural(total, 'open finding')}
-                  </Link>
-                </p>
-              </>
-            )
-          }
-        </QueryView>
-      ) : (
-        <NotInRole address="/findings" />
-      )}
+      <QueryView query={query} subject="findings">
+        {({ items, total }) =>
+          items.length === 0 && policies.data && rules.length === 0 ? (
+            <Notice title="No rules are active, so nothing is checked against a deadline">
+              <RulesLink />
+            </Notice>
+          ) : items.length === 0 ? (
+            <Notice title="Nothing is open">
+              No rule has an open failure. Systems without evidence are not judged, so check the coverage figure
+              above.
+            </Notice>
+          ) : (
+            <>
+              <FindingsTable name="Prioritized findings table" rows={items.slice(0, TOP)} />
+              <p className="mt-1.5 text-xs text-muted">
+                Most urgent first.{' '}
+                <Link className="link" to={scoped('/findings')}>
+                  See all {plural(total, 'open finding')}
+                </Link>
+              </p>
+            </>
+          )
+        }
+      </QueryView>
       {uncoveredText}
     </section>
   );
