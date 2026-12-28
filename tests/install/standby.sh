@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs a COVE offline package on machines of which two hold a database, and lets each take over from the other.
 #
-#   tests/install/standby.sh <package.tar> [--docker 29|25|...] [--only pair|holder] [--keep]
+#   tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker 29|25|...] [--only pair|holder] [--keep]
 #
 # The machines are simulated on one host: see machines.sh and the head of cluster.sh, also for what that does not prove.
 #   pair     A is the first of several, C joins, B joins with the standby and runs COVE too. A is lost, B takes over; A
@@ -9,13 +9,15 @@
 #            each other; a main machine that freezes; both machines restart; backup, restore and invitation on whichever holds the main database; an update
 #   holder   B holds the standby and does not run COVE; it is away for too long and needs a new copy; it takes over, and
 #            the commands work there
+# --newer: the package for the update, made by newer-package.sh. It has a later version and one more change of the database.
+# Without it, the same programs are installed under the next version's names, and nothing shows how versions that differ behave.
 # At most three machines run at once. Needs what cluster.sh needs. COVE_TEST_PREFIX as there.
 set -euo pipefail
-usage="usage: tests/install/standby.sh <package.tar> [--docker VERSION] [--only pair|holder] [--keep]"
+usage="usage: tests/install/standby.sh <package.tar> [--newer <package.tar>] [--docker VERSION] [--only pair|holder] [--keep]"
 package="${1:-}"; [ -f "$package" ] || { echo "$usage" >&2; exit 64; }
-shift; docker_version=29; keep=0; only=""
+shift; docker_version=29; keep=0; only=""; newer=""
 while [ $# -gt 0 ]; do
-  case "$1" in --docker) docker_version="$2"; shift 2 ;; --only) only="$2"; shift 2 ;; --keep) keep=1; shift ;; *) echo "$usage" >&2; exit 64 ;; esac
+  case "$1" in --newer) newer="$(readlink -f "$2")"; shift 2 ;; --docker) docker_version="$2"; shift 2 ;; --only) only="$2"; shift 2 ;; --keep) keep=1; shift ;; *) echo "$usage" >&2; exit 64 ;; esac
 done
 case "$only" in ""|pair|holder) ;; *) echo "$usage" >&2; exit 64 ;; esac
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -101,6 +103,8 @@ pair() {
   cove "$A" db status </dev/null | sed 's/^/     A: /'; cove "$B" db status </dev/null | sed 's/^/     B: /'; cove "$A" node list </dev/null | sed 's/^/     /'
   same "both name the same main database" 2 "$({ cove "$A" db status; cove "$B" db status; } </dev/null | grep -c "^Main database  *$A.*It accepts changes" || true)"
   ask "$C"; call GET /auth/session; same "the session is valid on C" 200 "$STATUS"
+  versions() { cove "$A" node list </dev/null | awk '$1 ~ /^[0-9]/ { print $3, $4 }' | sort -u; }
+  becomes "node list shows the version of each, and that its API and worker run" 90 "$(at "$A" cat /srv/cove/VERSION) api,worker" versions
   source_made through-c || bad "a record through C"; becomes "a record written through C is on the standby" 10 1 sources_at "$B" through-c
 
   echo "== what the standby's login and line allow"
@@ -224,17 +228,26 @@ pair() {
 
   echo "== a newer package"
   newer() { # address : the same programs under the next version's names, so every container is made again
+    if [ -n "$newer" ]; then at "$1" sh -c 'mkdir /srv/n && tar -xf /media/newer.tar -C /srv/n && mv /srv/n/cove-* /srv/newer'; return; fi
     at "$1" sh -c 'cp -r /srv/cove /srv/newer && cd /srv/newer && echo 0.9.99 > VERSION && . ./images.env && docker tag "$COVE_APP_IMAGE" cove/app:0.9.99 && docker tag "$COVE_DB_IMAGE" cove/postgres:next &&
       docker save cove/app:0.9.99 | gzip -1 > images/cove-app.tar.gz && docker save cove/postgres:next | gzip -1 > images/postgres.tar.gz && printf "COVE_APP_IMAGE=cove/app:0.9.99\nCOVE_DB_IMAGE=cove/postgres:next\n" > images.env'
   }
   update() { RC=0; OUT="$(at "$1" /srv/newer/install.sh --skip-verify </dev/null 2>&1)" || RC=$?; }
   for m in "$A" "$B" "$C"; do newer "$m"; done
-  at "$A" sh -c "cp /srv/newer/migrations/cove-idempotent.sql /root/m.sql; echo \"'29991231235959_Later'\" >> /srv/newer/migrations/cove-idempotent.sql"
+  [ -n "$newer" ] || at "$A" sh -c "cp /srv/newer/migrations/cove-idempotent.sql /root/m.sql; echo \"'29991231235959_Later'\" >> /srv/newer/migrations/cove-idempotent.sql"
   update "$A"; [ "$RC" != 0 ] && grep -q "Update the machine with the main database ($B)" <<<"$OUT" && ok "the standby first: the installer says where to start" || bad "update of the standby first: $RC $(tail -2 <<<"$OUT")"
-  at "$A" cp /root/m.sql /srv/newer/migrations/cove-idempotent.sql
-  for m in "$B" "$A" "$C"; do update "$m"; same "the update on $m" 0 "$RC"; [ "$RC" = 0 ] || shown; done
+  [ -n "$newer" ] || at "$A" cp /root/m.sql /srv/newer/migrations/cove-idempotent.sql
+  update "$B"; same "the update where the main database is" 0 "$RC"; [ "$RC" = 0 ] || shown
+  if [ -n "$newer" ]; then
+    becomes "the updated machine is ready, and the others are not, so a balancer leaves them out" 30 "503 200 503" ready_all
+    reason="$(where curl -sk "https://$C/health/ready" | jq -r .reason)" || reason=""
+    grep -q "older than the database" <<<"$reason" && ok "C says why" || bad "C's reason: '$reason'"
+    same "the standby goes on following" yes "$(follows "$B")"
+    ask "$B"; call GET /auth/session; same "people go on with their session on B" 200 "$STATUS"; ask "$C"
+  fi
+  for m in "$A" "$C"; do update "$m"; same "the update on $m" 0 "$RC"; [ "$RC" = 0 ] || shown; done
   same "every machine has the new version" "0.9.99 0.9.99 0.9.99" "$(for m in "$A" "$B" "$C"; do at "$m" sed -n 's/^COVE_VERSION=//p' $DIR/.env; done | paste -sd' ' -)"
-  same "the databases run from the new image" "cove/postgres:next cove/postgres:next" "$(for m in "$A" "$B"; do at "$m" sh -c "cd $DIR && docker inspect -f '{{.Config.Image}}' \$(docker compose ps -q db)"; done | paste -sd' ' -)"
+  same "the databases run from the package's image" "$(at "$A" sed -n 's/^COVE_DB_IMAGE=//p' /srv/newer/images.env | sed 'p' | paste -sd' ' -)" "$(for m in "$A" "$B"; do at "$m" sh -c "cd $DIR && docker inspect -f '{{.Config.Image}}' \$(docker compose ps -q db)"; done | paste -sd' ' -)"
   same "the settings are what they were" "0 0 0" "$(for m in "$A" "$B" "$C"; do at "$m" sh -c "diff $DIR/.env $DIR/.env.previous" | grep '^[<>]' | grep -vcE '#|COVE_VERSION|_IMAGE' || true; done | paste -sd' ' -)"
   becomes "all three are ready" 90 "200 200 200" ready_all; becomes "the standby follows" 60 yes follows "$B"
 

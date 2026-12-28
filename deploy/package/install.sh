@@ -506,6 +506,10 @@ ask_all() {
     elif [ -n "${CFG[SITE_NAME]:-}" ]; then say "  SITE_NAME is not used: you name your first site on COVE's first page."; fi
     IFS=',' read -r -a CA_LIST <<< "${CFG[TRUSTED_CA_FILES]:-}"
   fi
+  if [ -n "${IN[ADDRESS]:-}" ]; then   # alerts go where the other machine sends them
+    for key in COVE_WEBHOOK_URL COVE_WEBHOOK_POLL_MINUTES; do OLD[$key]="${IN[$key]:-}"; [ -n "${OLD[$key]}" ] || unset "OLD[$key]"; done
+    if [ -n "${IN_FILES[secrets/webhook_token]:-}" ]; then OLD[COVE_WEBHOOK_TOKEN_FILE]=./secrets/webhook_token; else unset "OLD[COVE_WEBHOOK_TOKEN_FILE]"; fi
+  fi
   if [ "$JOINING" = 1 ]; then
     # From here on it is a machine with a database, like the one it joins. The settings of the database itself come along.
     NODE=first DATABASE=bundled DB_LISTEN_PORT="$DB_PORT"

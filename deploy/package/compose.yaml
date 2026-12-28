@@ -9,6 +9,8 @@ name: cove
 
 x-app-env: &app-env
   Cove__Environment: ${COVE_ENVIRONMENT:?Run install.sh first}
+  # What the list of running processes calls this machine. Empty on an installation of one machine.
+  Cove__Machine: "${COVE_NODE_ADDRESS:-}"
   # Keys that connections and COVE AI name by reference: one file per key, the file name is the reference.
   Cove__Secrets__DirectoryPath: /run/cove/connection-keys
   Cove__Database__ConnectionString: "Host=${COVE_DB_HOST:-db};Port=${COVE_DB_PORT:-5432};Database=${COVE_DB_NAME:-cove};Username=${COVE_DB_USER:-cove_service};Maximum Pool Size=40${COVE_DB_PARAMETERS:-}"

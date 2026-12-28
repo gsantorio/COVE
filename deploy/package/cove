@@ -6,7 +6,7 @@ cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 DIR="$PWD"
 [ -f .env ] || { echo "cove: this folder holds no installation (no .env). Run install.sh from the package." >&2; exit 1; }
 PATH="$DIR/bin:$PATH"
-setting() { sed -n "s/^$1=//p" .env | head -1 | sed "s/^'\(.*\)'$/\1/"; }
+setting() { sed -n "s/^$1=//p" .env | head -1 | sed "s/^'\(.*\)'$/\1/; s/^\"\(.*\)\"$/\1/"; }
 MODE="$(setting COVE_MODE)"
 ADDRESS="$(setting COVE_NODE_ADDRESS)"
 NODE="$(setting COVE_NODE)"   # first: holds a database that several machines use. joined: holds none. Nothing: an installation of one machine
@@ -103,6 +103,13 @@ join_content() { # address, standby or nothing -> what the machine there needs, 
   fi
   if [ "$(setting COVE_TLS)" != none ]; then carry secrets tls_certificate && carry secrets tls_key || return 1; fi
   if [ -s secrets/oidc_client_secret ]; then carry secrets oidc_client_secret || return 1; fi
+  # The address for alerts. The workers agree which one sends, so each of them needs it.
+  for key in COVE_WEBHOOK_URL COVE_WEBHOOK_POLL_MINUTES; do echo "$key=$(setting $key)"; done
+  f="$(setting COVE_WEBHOOK_TOKEN_FILE)"
+  if [ -n "$f" ]; then
+    [ -s "$f" ] || { echo "cove: the token file for alerts, $f, cannot be read or is empty (COVE_WEBHOOK_TOKEN_FILE in $DIR/.env)." >&2; return 1; }
+    echo "FILE secrets webhook_token $(base64 -w0 "$f")"
+  fi
   for f in trusted-ca/* connection-keys/*; do
     [ -s "$f" ] || continue
     if ! [[ "${f##*/}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then echo "cove: WARNING: $f is not in the join file, because of its name. Copy it by hand." >&2; continue; fi
@@ -177,18 +184,22 @@ TEXT
   fi
 }
 node_list() {
-  local address since connected count now rows
+  local address since connected count now rows running
   connected="$(db_sql "SELECT host(client_addr) FROM pg_stat_activity WHERE usename = 'cove_service' AND client_addr IS NOT NULL" 2>/dev/null)" \
     && rows="$(db_sql "SELECT host(address) || ' ' || to_char(invited AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM cove_machines ORDER BY invited, address" 2>/dev/null)" \
     || die "the database does not answer. See './cove status'."
-  printf '%-16s  %-21s  %s\n' ADDRESS INVITED NOW
-  printf '%-16s  %-21s  %s\n' "$ADDRESS" "-" "this machine, with the $([ -z "$PEER" ] || echo "main ")database"
+  # Each process writes a row once a minute; one that was not seen for three minutes is gone.
+  running="$(docker compose exec -T db psql -X -q -A -t -F ' ' -U postgres -d cove -c "SELECT \"Machine\", string_agg(DISTINCT \"Version\", ','), string_agg(DISTINCT \"Role\", ',')
+    FROM \"RunningProcesses\" WHERE \"SeenAt\" > now() - interval '3 minutes' GROUP BY \"Machine\"" </dev/null 2>/dev/null)" || running=""
+  runs() { awk -v a="$1" '$1 == a { v = $2; r = $3 } END { printf "%-9s  %-10s", (v == "" ? "-" : v), (r == "" ? "-" : r) }' <<< "$running"; }
+  printf '%-16s  %-21s  %-9s  %-10s  %s\n' ADDRESS INVITED VERSION RUNS NOW
+  printf '%-16s  %-21s  %s  %s\n' "$ADDRESS" "-" "$(runs "$ADDRESS")" "this machine, with the $([ -z "$PEER" ] || echo "main ")database"
   while read -r address since; do
     [ -n "$address" ] && [ "$address" != "$ADDRESS" ] || continue
     count="$(grep -cxF "$address" <<< "$connected" || true)"
     now="$([ "$count" -gt 0 ] && echo "connected ($count connections)" || echo "not connected")"
     if [ "$address" = "$PEER" ]; then now="$now, standby database: $(standby_says)"; fi
-    printf '%-16s  %-21s  %s\n' "$address" "$since" "$now"
+    printf '%-16s  %-21s  %s  %s\n' "$address" "$since" "$(runs "$address")" "$now"
   done <<< "$rows"
 }
 node_remove() {
@@ -362,7 +373,7 @@ COVE $(cat VERSION 2>/dev/null) in $DIR ($MODE$(case "$NODE" in first) [ -n "$PE
   ./cove backup --out DIR --key KEY.pem    database and files with one cutoff (docs/operations/backup-restore.md)
   ./cove restore --in DIR --public-key KEY.pub    put a backup in place of what is here now
   ./cove node invite --address A [--standby] [--out FILE]   let another machine join, or hold the standby database too
-  ./cove node list           the machines that may use this database, and which are connected now
+  ./cove node list           the machines that may use this database, their version, and which are connected now
   ./cove node remove --address A                take a machine out again
   ./cove db status           which machine holds the main database, and how far the standby is behind
   ./cove db promote [--force]   on the standby: make it the main database, when the other machine is lost

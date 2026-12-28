@@ -1,5 +1,5 @@
 # Shared by cluster.sh and standby.sh: three simulated machines on one network without a way out, and COVE driven on any
-# of them. Source this file after lib.sh. The caller sets package, prefix, subnet, docker_version and keep.
+# of them. Source this file after lib.sh. The caller sets package, prefix, subnet, docker_version and keep, and newer (a later package) or nothing.
 # Each "machine" is a Docker-in-Docker container with a Docker daemon of its own and its own address on that network.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # set by the caller
@@ -19,7 +19,7 @@ docker network create --internal --subnet "$subnet.0/24" "$prefix" >/dev/null
 SITE="" OUT="" RC=0
 DIR=/opt/cove; BASE=https://cove.example.test
 start_machine() { # address : with the package unpacked
-  machine "$(name_of "$1")" "$docker_version" --network "$prefix" --ip "$1" --hostname "$(name_of "$1" | sed 's/.*-/box-/')" -v "$package:/media/package.tar:ro"
+  machine "$(name_of "$1")" "$docker_version" --network "$prefix" --ip "$1" --hostname "$(name_of "$1" | sed 's/.*-/box-/')" -v "$package:/media/package.tar:ro" ${newer:+-v "$newer:/media/newer.tar:ro"}
   at "$1" sh -c 'mkdir -p /srv && tar -xf /media/package.tar -C /srv && mv /srv/cove-* /srv/cove'
 }
 install_at() { # address, options... : answers on standard input. Its output goes to OUT, its exit code to RC

@@ -67,7 +67,7 @@ Without questions, use an answers file with `MODE=join`, `JOIN_FILE`, `JOIN_CODE
 
 **About the join file.** It holds the password of COVE's ordinary database login, the database's certificate authority, and the certificate and key that COVE answers browsers with, yours or the one it made. It also holds what is in `trusted-ca/` and `connection-keys/`, and the sign-in provider from an answers file. It does not hold the passwords that can change tables or create logins; only a file made with `--standby` does. It is encrypted with the code. It can be used more than once until it ends, 24 hours after it was made. What stops someone who has both the file and the code is that time limit in the installer, and above all the list of addresses at the database: from any other address it refuses the connection.
 
-**These stay on the machine where you set them**, so set them on the others too if you change them later: files in `trusted-ca/` and `connection-keys/`, and a sign-in provider from an answers file. What you set in the console reaches every machine. Set the [address for alerts](monitoring.md) (`COVE_WEBHOOK_URL`) on **one** machine only; two would send some alerts twice. That machine must run for alerts to go out.
+**The join file is a copy of the settings of that moment.** It also carries the [address for alerts](monitoring.md) (`COVE_WEBHOOK_URL`) with its token. When you change one of these later, change it on every machine: files in `trusted-ca/` and `connection-keys/`, a sign-in provider from an answers file, and the address for alerts. What you set in the console reaches every machine by itself. Every worker needs the address for alerts, and together they [send each alert once](several-processes.md#alerts).
 
 ## 3. Send people to the machines
 
@@ -167,10 +167,11 @@ PostgreSQL counts each take-over in a **timeline** number. The database with the
 - **A main database that starts** asks the other machine first. It opens if that one is still its standby. It stays closed if that one took over. If there is no answer although the other machine held a copy, nobody can know, so it also stays closed and waits.
 - **A main database that runs** asks every 5 seconds, and shuts down when the other one took over.
 - **`promote`** refuses while the other main database answers. `--force` goes past this.
+- **COVE on every machine** asks both databases every 5 seconds, uses the one with the higher number, and never goes back to one that is behind it.
 
 What this guarantees: a main database that was off does not open by itself after a take-over, whether it sees the other machine or not.
 
-What it does not: if the two machines **cannot see each other while both run**, and someone promotes the standby, both accept changes until they see each other again. Then the old one shuts down within seconds, and what was written there since the take-over is lost to COVE. It is only in the folder that `rejoin` keeps aside. A machine that can reach both uses the one it was connected to, or the first in its list. That is why step 1 of a take-over is to turn the old machine off.
+What it does not: if the two machines **cannot see each other while both run**, and someone promotes the standby, both accept changes until they see each other again. A machine that sees both uses the new one. A machine that reaches only the old one, first of all the old machine itself, cannot know and goes on writing there. When the two see each other again, the old database shuts down within seconds, and what was written there since the take-over is lost to COVE. It is only in the folder that `rejoin` keeps aside. That is why step 1 of a take-over is to turn the old machine off.
 
 **The price of this caution:** when the standby is broken or off, and then the main machine restarts too, its database waits and COVE is down. `./cove db status` says so. It opens by itself when the standby is back. If you know that the standby did not take over, run `./cove db open`. If the standby will be away for long, take it out: `./cove node remove`.
 
@@ -181,7 +182,7 @@ On the machine with the main database:
 | Command | What it does |
 |---|---|
 | `./cove node invite --address A` | Lets the machine at A join. With `--standby`, it can also hold the standby database. Running it again makes a new file and code |
-| `./cove node list` | The invited machines, and which are connected now |
+| `./cove node list` | The invited machines, the version each runs, whether its API and worker run, and whether it is connected now |
 | `./cove node remove --address A` | Shuts a machine out of the database and closes its connections |
 
 `backup`, `restore`, `setup-code` and `node` belong on the machine with the main database. Elsewhere they stop and say where to run them. `status`, `logs`, `stop`, `start` and `restart` work on each machine, for that machine.
@@ -208,7 +209,7 @@ Take a backup. Then, with the same package everywhere:
 2. **The machine with the standby**, right after: the same command. Its database restarts and catches up.
 3. **Each other machine**: the same command.
 
-Between the steps the other machines run the older version on the newer database. Keep that time short.
+**Between the steps** a machine that still has the older version does not fit the newer database. Its health check answers 503, so a load balancer sends everyone to the machines that are updated, and its worker takes no job. After its own update it is ready again. So after step 1 the machine with the main database carries everything alone; if it holds only a database, nobody can work until the next machine is updated. With DNS alone, people can still reach a machine that is not updated yet. `./cove node list` shows which version each machine runs. An update that does not change the database does not have this pause.
 
 The installer compares its package with the main database before it changes anything on the other machines. If they do not fit, it stops and says which machine to update first.
 

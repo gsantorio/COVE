@@ -14,7 +14,7 @@
 set -euo pipefail
 usage="usage: tests/install/cluster.sh <package.tar> [--docker VERSION] [--only several|convert] [--keep]"
 package="${1:-}"; [ -f "$package" ] || { echo "$usage" >&2; exit 64; }
-shift; docker_version=29; keep=0; only=""
+shift; docker_version=29; keep=0; only=""; newer=""
 while [ $# -gt 0 ]; do
   case "$1" in --docker) docker_version="$2"; shift 2 ;; --only) only="$2"; shift 2 ;; --keep) keep=1; shift ;; *) echo "$usage" >&2; exit 64 ;; esac
 done
@@ -203,6 +203,8 @@ convert() {
   # This time with a certificate of the site's own, which the other machines then get in the join file, like the two files after it.
   where sh -c 'cd /root && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=cove.example.test" -addext subjectAltName=DNS:cove.example.test -keyout site.key -out site.crt 2>/dev/null'
   where sh -c 'cp /root/ca.crt /opt/cove/trusted-ca/site.crt && echo made-up-key > /opt/cove/connection-keys/plant.token && chmod 644 /opt/cove/trusted-ca/* /opt/cove/connection-keys/*'
+  # Nothing listens at that address; what counts is that every machine gets it.
+  where sh -c 'umask 022; echo made-up-token > /root/token; echo COVE_WEBHOOK_URL="https://alerts.example.test/cove?a=1&b=2" >> /opt/cove/.env; echo COVE_WEBHOOK_TOKEN_FILE=/root/token >> /opt/cove/.env'
   install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=several\nTLS_CERTIFICATE=/root/site.crt\nTLS_KEY=/root/site.key'
   shown; same "install.sh --reconfigure with MACHINES=several" 0 "$RC"
   same "its files and key ring are now in the database" "Database Database" "$(where sh -c 'cd /opt/cove && docker compose exec -T api printenv Cove__EvidenceStore__Kind Cove__Identity__SessionKeyRing' | paste -sd' ' -)"
@@ -216,6 +218,8 @@ convert() {
   install_at "$B" --join /root/b.join <<<'JOIN_CODE_FILE=/root/code'; same "B joins" 0 "$RC"; [ "$RC" = 0 ] || shown
   carried() { at "$1" sh -c "cd $DIR && md5sum secrets/tls_certificate secrets/tls_key trusted-ca/* connection-keys/* nodes/ca.crt"; }
   same "the site's certificate and key, authorities and connection keys came along" "$(carried "$A")" "$(carried "$B")"
+  alerts() { at "$1" sh -c "cd $DIR && docker compose exec -T worker sh -c 'printenv Cove__Notifications__WebhookUrl Cove__Notifications__WebhookTokenFile; md5sum < /run/secrets/webhook_token'"; }
+  same "so did the address for alerts and its token" "$(alerts "$A")" "$(alerts "$B")"; same "which is the one that was set" "https://alerts.example.test/cove?a=1&b=2" "$(alerts "$B" | head -1)"
   becomes "B answers with the certificate chosen in the console" 30 "$chosen" served "$B"
   ask "$B"; same "the report from before downloads from B" "$digest" "$(report_digest "$report")"
   rc=0; install_at "$A" --skip-verify --reconfigure <<<$'MODE=install\nMACHINES=one'; [ "$RC" != 0 ] && grep -q "cannot go back" <<<"$OUT" && ok "it does not go back to one machine, and says so" || bad "MACHINES=one: $RC"
