@@ -229,7 +229,7 @@ Whoever has the machine could read and change every record, and copy the keys th
 1. `./cove node remove --address 192.0.2.12`. Take the machine out of the load balancer or DNS.
 2. **New database password.** Delete `secrets/cove_db_password` in the installation folder. If the machine held the standby, also delete `secrets/cove_migrator_password`, `secrets/cove_replica_password` and `secrets/ca_key`. Then run `./install.sh` from the package. It also clears settings that the machine may have left on the logins to stop COVE.
 3. **Let the other machines in again.** Invite each one again (the standby with `--standby`) and run `./install.sh --join` there. Until then they do not reach the database.
-4. `./cove end-sessions`. It signs everyone out. Before it, a session that the thief made up himself works from any computer, without the database.
+4. `./cove end-sessions`. It signs everyone out. Before it, a session that the thief made up works from any computer, without the database.
 5. **Look for what was added**, in the console: accounts, administrators, roles, groups, sign-in providers, connections, and keys of divers and pipelines. Remove what nobody knows. The audit trail helps, but the machine could write false entries into it.
 6. **New passwords** for all accounts with a password, the root administrator first (`./cove reset-root`). Set up two-step sign-in again for everyone who uses it.
 7. **New certificate and key** for the address people open: Admin → Server certificate. If COVE made the certificate itself, delete `secrets/tls_certificate` before step 2 instead. If it came from your certificate authority, have the old one revoked.
