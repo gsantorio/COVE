@@ -3,7 +3,7 @@ import { api, unwrap, type Schemas } from '../api/client';
 import { useSiteMutation } from '../api/mutations';
 import { siteHeader, threatDateQuery } from '../api/queries';
 import { can, eitherRole, rolesWith } from '../lib/access';
-import { formatDate, formatUtc, plural } from '../lib/format';
+import { formatDayOf, formatMoment, plural } from '../lib/format';
 import { useScope } from '../lib/scope';
 import { HARVEST, spanText, threatText } from '../lib/threat';
 import { ConfirmButton, Form, MutationRefusal, TextArea, TextField } from './forms';
@@ -26,16 +26,16 @@ export function ThreatDatePanel({ exposures }: { exposures: S['Exposures'] }) {
       {threatDate ? (
         <div>
           <p className="text-xl font-bold">
-            {asOf ? `Assumed threat date on ${formatUtc(asOf)}` : 'Assumed threat date'}: {threatText(threatDate)}
+            {asOf ? `Assumed threat date on ${formatMoment(asOf)}` : 'Assumed threat date'}: {threatText(threatDate)}
           </p>
           <p className="text-muted">
-            {threatDate.yearOnly && `Counted from ${formatDate(threatDate.date)}. `}
-            Set by {threatDate.setBy} on {formatUtc(threatDate.setAt)}.{' '}
+            {threatDate.yearOnly && `Counted from ${formatDayOf(threatDate.date)}. `}
+            Set by {threatDate.setBy} on {formatMoment(threatDate.setAt)}.{' '}
             {threatDate.basis ? `Reason: ${threatDate.basis}` : 'No reason given.'}
           </p>
         </div>
       ) : (
-        <Notice tone="warn" title={asOf ? `No threat date was set on ${formatUtc(asOf)}` : 'No threat date is set'}>
+        <Notice tone="warn" title={asOf ? `No threat date was set on ${formatMoment(asOf)}` : 'No threat date is set'}>
           Without one, it is not known which systems are exposed.
         </Notice>
       )}
@@ -141,7 +141,7 @@ function Change() {
         </FormPanel>
       ) : (
         <p className="text-muted">
-          {current ? 'To change it' : 'To set it'}, ask someone with the role {eitherRole(rolesWith('plan.write'))}.
+          {current ? 'To change the threat date' : 'To set the threat date'}, ask someone with the role {eitherRole(rolesWith('plan.write'))}.
         </p>
       )}
       {(history.length > 1 || (history.length === 1 && !current)) && (
@@ -150,7 +150,7 @@ function Change() {
           <ul className="list-disc space-y-1 pl-5">
             {history.map((entry) => (
               <li key={entry.setAt}>
-                {entry.date ? threatText(entry) : 'Removed'}, by {entry.setBy} on {formatUtc(entry.setAt)}.{' '}
+                {entry.date ? threatText(entry) : 'Removed'}, by {entry.setBy} on {formatMoment(entry.setAt)}.{' '}
                 {entry.basis ? `Reason: ${entry.basis}` : 'No reason given.'}
               </li>
             ))}

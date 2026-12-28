@@ -57,7 +57,7 @@ describe('where the exposure is', () => {
       'Business impact',
       'Not quantum-safe',
       'Not known',
-      'Quantum-safe',
+      'Accepts quantum-safe',
     ]);
     const heads = grid.getAllByRole('rowheader').map((cell) => cell.textContent);
     expect(heads[0]).toBe('High');

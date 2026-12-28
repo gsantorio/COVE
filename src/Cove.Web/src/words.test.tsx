@@ -79,7 +79,7 @@ describe('the help desk role', () => {
 
   it('opens Systems and Certificates', async () => {
     renderApp('/systems', { user: 'helpdesk.west' });
-    expect(await screen.findByRole('heading', { name: /systems?, worst first$/ })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /systems? with a server address, worst first$/ })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

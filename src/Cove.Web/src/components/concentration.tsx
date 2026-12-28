@@ -1,11 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { capabilityQuery, coverageQuery } from '../api/queries';
-import { impactKey, impactsOf, impactText, NO_IMPACT, QUANTUM, quantumOf } from '../lib/concentration';
+import { impactKey, impactsOf, impactText, NO_IMPACT, quantumOf, systemsText } from '../lib/concentration';
 import { formatCount } from '../lib/format';
 import { useScope, useScopedLink } from '../lib/scope';
+import type { State } from '../lib/systems';
 import { QueryView } from './data';
 import { TableRegion } from './ui';
+
+/** What a server accepts, and not "quantum-safe": what its clients use is another matter, judged further down the page. */
+const ACCEPTED: { value: State; text: string }[] = [
+  { value: 'unsafe', text: 'Not quantum-safe' },
+  { value: 'untested', text: 'Not known' },
+  { value: 'safe', text: 'Accepts quantum-safe' },
+];
 
 /** Where the exposure is: systems by business impact against key exchange. Every count opens the systems behind it. */
 export function Concentration() {
@@ -26,8 +34,8 @@ export function Concentration() {
               return (
                 <>
                   <p className="text-muted">
-                    Systems by business impact and key exchange. One address that is not quantum-safe counts the whole
-                    system as not quantum-safe.
+                    What the servers of each system accept, by business impact. One address without quantum-safe key
+                    exchange counts the whole system. Clients may still not use it.
                   </p>
                   <TableRegion label="Systems by impact and quantum status">
                     {/* Tighter cells on the narrowest phones, so that four columns fit without a sideways scroll. */}
@@ -35,7 +43,7 @@ export function Concentration() {
                       <thead>
                         <tr>
                           <th scope="col">Business impact</th>
-                          {QUANTUM.map(({ value, text }) => (
+                          {ACCEPTED.map(({ value, text }) => (
                             <th key={value} scope="col" className="text-right! whitespace-normal!">
                               {text}
                             </th>
@@ -50,7 +58,7 @@ export function Concentration() {
                               <th scope="row" className="text-left font-medium whitespace-normal!">
                                 {impactText(impact)}
                               </th>
-                              {QUANTUM.map(({ value, text }) => {
+                              {ACCEPTED.map(({ value, text }) => {
                                 const count = own.filter((system) => quantum(system) === value).length;
                                 return (
                                   <td key={value} className="text-right! tabular-nums">
@@ -74,9 +82,10 @@ export function Concentration() {
                       </tbody>
                     </table>
                   </TableRegion>
-                  {impacts.includes(NO_IMPACT) && (
-                    <p className="text-sm text-muted">Owners state the impact in the COVE template “designation”.</p>
-                  )}
+                  <p className="text-sm text-muted">
+                    {systemsText(systems)}.
+                    {impacts.includes(NO_IMPACT) && ' Owners state the impact in the COVE template “Designation”.'}
+                  </p>
                 </>
               );
             }}
