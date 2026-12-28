@@ -9,8 +9,9 @@ public class IfRequiredTests
     private static DateTimeOffset At(int hour) => new(2026, 12, 1, hour, 0, 0, TimeSpan.Zero);
     private static IfRequired.Connection Safe(int hour) => new(true, "TLS 1.3", At(hour));
     private static IfRequired.Connection Classical(int hour, string? version = "TLS 1.3") => new(false, version, At(hour));
-    private static string Judge(bool tls13, IfRequired.Connection[] here, bool program = true, bool elsewhere = false, int? since = 0) =>
-        IfRequired.Judge(tls13, here, program, elsewhere, since is { } hour ? At(hour) : null).Verdict;
+    private static string Judge(bool tls13, IfRequired.Connection[] here, bool program = true, int? elsewhere = null, int? since = 0, int? without = null) =>
+        IfRequired.Judge(tls13, here, program, new(Hour(elsewhere), Hour(without)), Hour(since)).Verdict;
+    private static DateTimeOffset? Hour(int? hour) => hour is { } h ? At(h) : null;
 
     [Fact]
     public void What_a_client_used_every_time_it_keeps()
@@ -23,11 +24,41 @@ public class IfRequiredTests
     public void A_classical_choice_alone_never_decides()
     {
         Assert.Equal("notKnown", Judge(false, [Classical(1)]));
-        Assert.Equal("keep", Judge(false, [Classical(1)], elsewhere: true));
+        Assert.Equal("keep", Judge(false, [Classical(1)], elsewhere: 2));
         // Without a program, what was seen elsewhere may be another one.
-        Assert.Equal("notKnown", Judge(false, [Classical(1)], program: false, elsewhere: true));
-        Assert.Equal("keep", Judge(false, [Safe(1), Classical(2)]));
+        Assert.Equal("notKnown", Judge(false, [Classical(1)], program: false, elsewhere: 2));
         Assert.Equal("notKnown", Judge(false, [Safe(1), Classical(2)], program: false));
+    }
+
+    [Fact]
+    public void A_client_that_went_without_since_cannot_be_judged()
+    {
+        // Fallen back: whatever was quantum-safe on this client may be gone.
+        Assert.Equal("notKnown", Judge(false, [Safe(1), Classical(2)]));
+        Assert.Equal("notKnown", Judge(true, [Safe(1), Classical(2, "TLS 1.2")]));
+        // Classical in TLS 1.3 says nothing against TLS 1.3.
+        Assert.Equal("keep", Judge(true, [Safe(1), Classical(2)]));
+        // Updated since, both in one hour, and back and forth with a quantum-safe one last.
+        Assert.Equal("keep", Judge(false, [Classical(1), Safe(2)]));
+        Assert.Equal("keep", Judge(false, [Classical(2), Safe(2)]));
+        Assert.Equal("keep", Judge(false, [Safe(1), Classical(2), Safe(3)]));
+        // What nobody could read speaks neither for nor against it.
+        Assert.Equal("keep", Judge(false, [Safe(1), new(false, null, At(2), Unread: true)]));
+        // The same for another server: older than what it did here, or anywhere else.
+        Assert.Equal("notKnown", Judge(false, [Classical(3)], elsewhere: 2));
+        Assert.Equal("notKnown", Judge(false, [Classical(1)], elsewhere: 2, without: 3));
+        Assert.Equal("notKnown", Judge(false, [Safe(1), new(false, "TLS 1.3", null)]));
+    }
+
+    [Fact]
+    public void The_line_says_when_it_was_last_used()
+    {
+        var fell = IfRequired.Judge(false, [Safe(1), Classical(2)], true, null, null);
+        Assert.Equal(At(1), fell.LastMet);
+        var now = new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal("Used quantum-safe key exchange Dec 1, not since.", IfRequired.Dated(fell.Reason, [fell.LastMet], now));
+        Assert.Equal("Used quantum-safe key exchange between Dec 1 and Dec 20, not since.", IfRequired.Dated(fell.Reason, [At(1), At(1).AddDays(19), At(1).AddDays(4)], now));
+        Assert.Equal("Used quantum-safe key exchange Dec 1, 2026, not since.", IfRequired.Dated(fell.Reason, [fell.LastMet], now.AddDays(10)));
     }
 
     [Theory]
@@ -40,7 +71,7 @@ public class IfRequiredTests
         Assert.Equal("notKnown", Judge(tls13, [Classical(5, "TLS 1.2")], since: null));
         // One connection whose version nobody recorded leaves it open, and so does a newer version with another server.
         Assert.Equal("notKnown", Judge(tls13, [Classical(5, "TLS 1.2"), Classical(6, null)]));
-        Assert.Equal("notKnown", Judge(tls13, [Classical(5, "TLS 1.2")], elsewhere: true));
+        Assert.Equal("notKnown", Judge(tls13, [Classical(5, "TLS 1.2")], elsewhere: 6));
         // Updated since, or gone back.
         Assert.Equal("keep", Judge(tls13, [Classical(5, "TLS 1.2"), Safe(6)]));
         Assert.Equal("notKnown", Judge(tls13, [Safe(5), Classical(6, "TLS 1.2")]));

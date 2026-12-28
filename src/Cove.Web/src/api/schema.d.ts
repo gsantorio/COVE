@@ -832,7 +832,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only. */
+        /** @description Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only, and a release that names the program is null like the program. */
         get: operations["getServiceClients"];
         put?: never;
         post?: never;
@@ -1505,7 +1505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited. */
+        /** @description Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at, or that could not show it everywhere. Audited. */
         get: operations["exportWhereUsed"];
         put?: never;
         post?: never;
@@ -4422,7 +4422,7 @@ export interface components {
             };
         };
         ClientRelease: {
-            /** @description "product|release" for the clientRelease filter; "unknown" when no release is known. */
+            /** @description "product|release" for the clientRelease filter; "unknown" when no release is known, "notShown" when it names a program and the caller has no `detail.read`. */
             key: string;
             product: string | null;
             release: string | null;
@@ -4477,6 +4477,8 @@ export interface components {
             ifRequired: components["schemas"]["ServerRequirement"][];
             /** @description Addresses left out of `ifRequired`. */
             moreIfRequired: number;
+            /** @description Clients of this service that are in no list and no verdict here, because only the ones seen last, 2,000 at most, are gone through. Their connections are part of the numbers of connections. */
+            clientsNotJudged?: number;
             /** @description The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown. */
             detailHidden: boolean;
         };
@@ -4505,14 +4507,15 @@ export interface components {
         };
         RequirementClients: {
             /**
-             * @description keep: it used what would be required, here or with another server in the window. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it.
+             * @description keep: it used what would be required, here or with another server in the window, and did not go without it since. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it, or it used what would be required and not since.
              * @enum {string}
              */
             verdict: "keep" | "lose" | "notKnown";
+            /** @description For a person. Days in it are UTC. */
             reason: string;
             /** @description Null when it is not known or not for this role. */
             program: string | null;
-            /** @description "product|release", the same key the clientRelease filter takes. Null when none is on record. */
+            /** @description "product|release" of its newest connection, the same key the clientRelease filter takes. Null when none is on record. */
             release: string | null;
             clients: number;
             /** @description At most 50 of them. Empty without `detail.read`. */
@@ -4792,9 +4795,9 @@ export interface components {
             classical: number;
             keyExchangeBefore: string | null;
             keyExchangeNow: string | null;
-            /** @description "product|release" at the last quantum-safe connection. */
+            /** @description "product|release" at the last quantum-safe connection. Null when none is on record, or when it names the program and the caller has no `detail.read`. */
             releaseBefore: string | null;
-            /** @description "product|release" at the newest connection. */
+            /** @description "product|release" at the newest connection. Null as in `releaseBefore`. */
             releaseNow: string | null;
         };
         /** @enum {string} */
@@ -6268,11 +6271,11 @@ export interface components {
         WhereGroup: {
             key: components["schemas"]["WhereGroupKey"];
             /**
-             * @description Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it.
+             * @description Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it, or none was found and some of them could not have shown it, such as a server test that never tried this group.
              * @enum {string}
              */
             status: "looked" | "noPermission" | "noSource" | "cannotTell";
-            /** @description Null when it was looked at. */
+            /** @description Why there is no answer. With `looked`: how many records could not have shown it, or null. */
             reason: string | null;
             count: number;
             /** @description What may be it and does not say so. Never part of count. */

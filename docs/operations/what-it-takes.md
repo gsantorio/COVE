@@ -34,9 +34,9 @@ A server that accepts quantum-safe key exchange mostly accepts classical key exc
 
 "Before you make it a requirement" on the service's page reads the connections in the time window for two changes: requiring quantum-safe key exchange, and requiring TLS 1.3. A client is one program on one machine or address.
 
-- **Would keep it:** it used what would be required every time, or the same program on the same machine did, here or with another server on this site.
+- **Would keep it:** it used what would be required every time, or the same program on the same machine did, here or with another server on this site, and has not gone without it since.
 - **Would lose the connection:** it used an older TLS version after the server was known to accept TLS 1.3. A server picks TLS 1.3 whenever the client offers it.
-- **Cannot be judged:** everything else. A client that chose classical key exchange may still support quantum-safe.
+- **Cannot be judged:** everything else. A client that chose classical key exchange may still support quantum-safe. One that used quantum-safe once and only classical since is here too, with the day it last used it (in UTC). The service's page also lists it as fallen back when its connections of 90 days show it.
 
 It is a reading of what was seen. A client that did not connect in the window is not in it.
 

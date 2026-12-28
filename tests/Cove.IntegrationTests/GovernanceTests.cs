@@ -130,6 +130,18 @@ public sealed class GovernanceTests(CoveFixture fx)
     }
 
     [Fact]
+    public async Task The_filter_for_exports_finds_every_kind_of_download()
+    {
+        var at = new DateTimeOffset(2031, 6, 11, 0, 0, 0, TimeSpan.Zero);
+        string[] downloads = ["bom.exported", "cbom.exported", "codeScan.exported", "events.exported", "plan.exported", "report.downloaded", "traffic.exported", "where.exported"];
+        await AddAsync("west", [.. downloads.Append("codeScan.uploaded").Append("supplier.followUpSet").Select((action, i) => Event("demo:ana.west", action, at.AddMinutes(i)))]);
+        var auditor = await fx.SignInAsync("demo:audit.west");
+        async Task<IEnumerable<string?>> Actions(string kind) => Items(await auditor.GetAsync(null, $"{Audit}?from=2031-06-11T00:00:00Z&to=2031-06-12T00:00:00Z&kind={kind}")).Select(e => e.GetProperty("action").GetString()).Order(StringComparer.Ordinal);
+        Assert.Equal(downloads, await Actions("exports"));
+        Assert.Equal(["supplier.followUpSet"], await Actions("planning"));
+    }
+
+    [Fact]
     public async Task Only_allowlisted_details_leave_the_server()
     {
         var at = new DateTimeOffset(2031, 7, 1, 0, 0, 0, TimeSpan.Zero);

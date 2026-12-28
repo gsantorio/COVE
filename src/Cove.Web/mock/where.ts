@@ -8,7 +8,7 @@ import { certificateMatch, matchOf, subjectOf } from './match.ts';
 type S = components['schemas'];
 type Key = S['WhereGroupKey'];
 type Item = S['WhereItem'];
-type Hit = Partial<Item> & { name: string; match: ReturnType<typeof matchOf> };
+type Hit = Partial<Item> & { name: string; match: ReturnType<typeof matchOf>; told?: boolean };
 type Ask = (context: G2Context) => Promise<Response | undefined>;
 
 const KEYS: Key[] = ['servers', 'traffic', 'certificates', 'code', 'products', 'keys', 'tunnels', 'identity', 'software'];
@@ -73,9 +73,12 @@ export function createWhere(ask: Ask) {
           .flatMap((row): Hit[] => {
             const names = [...row.offeredGroups.map((name) => `Key exchange ${name}`), ...(row.authentication?.signature ? [`Signature ${row.authentication.signature}`] : [])];
             const used = names.filter((name) => matchOf(asked, name.split(' ').at(-1)) === 'named');
+            // A test that never offered it says nothing about it. A handshake always shows the signature.
+            const tried = [...row.offeredGroups, ...(row.classical?.accepted ?? []), ...(row.classical?.refused ?? [])];
+            const told = used.length > 0 || tried.some((name) => matchOf(asked, name) !== 'no') || (/DSA|RSA/.test(subject.name) && Boolean(row.authentication?.signature));
             return [
               {
-                ...{ name: `${row.hostname}:${row.port}`, uses: used, match: used.length > 0 ? 'named' : 'no' },
+                ...{ name: `${row.hostname}:${row.port}`, uses: used, match: used.length > 0 ? 'named' : 'no', told },
                 ...{ evidenceState: 'offered', lastSeen: row.lastTestedAt ?? null, systems: on(row.systemName) },
               },
             ];
@@ -195,6 +198,18 @@ export function createWhere(ask: Ask) {
         empty('noSource', NO_SOURCE[key]);
         continue;
       }
+      const untold = all.filter(({ told }) => told === false).length;
+      const gap =
+        untold === 0
+          ? null
+          : untold === all.length
+            ? `No server test tried ${subject.name}.`
+            : `${untold} of ${all.length} server addresses with a test were not tested for ${subject.name}.`;
+      if (gap && all.every(({ match }) => match === 'no')) {
+        empty('cannotTell', gap);
+        continue;
+      }
+      for (const hit of all) delete hit.told;
       const items = all
         .filter(({ match }) => match !== 'no')
         .map(({ match, ...hit }): Item => ({
@@ -207,7 +222,7 @@ export function createWhere(ask: Ask) {
       const behind = new Map(items.flatMap((item) => item.systems).map(({ name, owner }) => [name, owner]));
       const hidden = key === 'keys' && !can(user, 'detail.read');
       groups.push({
-        ...{ key, status: 'looked', reason: null, count: sum(true), notStated: sum(false), places: items.length, systems: behind.size },
+        ...{ key, status: 'looked', reason: gap, count: sum(true), notStated: sum(false), places: items.length, systems: behind.size },
         states: [...Map.groupBy(items, (item) => item.evidenceState)].map(([evidenceState, of]) => ({ evidenceState, count: sum(true, of), notStated: sum(false, of) })),
         owners: hidden ? [] : [...new Set([...behind.values()].filter((owner) => owner !== null))].sort(),
         notPlaced: items.filter((item) => item.systems.length === 0).length,

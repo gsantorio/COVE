@@ -20,6 +20,8 @@ public sealed record ServiceClientsDto(WindowDto Window, IReadOnlyList<ServerCli
     /// <summary>What would happen to the clients of each address if it required more. Every address with encrypted connections is here.</summary>
     public IReadOnlyList<ServerRequirementDto> IfRequired { get; init; } = [];
     public int MoreIfRequired { get; init; }
+    /// <summary>Clients beyond the ones seen last that this answer goes through. Their connections are counted and they are not judged.</summary>
+    public int ClientsNotJudged { get; init; }
 }
 
 public sealed partial class ReadQueries
@@ -33,13 +35,18 @@ public sealed partial class ReadQueries
         public string? Version { get; init; }
         /// <summary>The program also when the reader may not see it. To judge by, never to send.</summary>
         public string? RealProgram { get; init; }
+        public string? RealRelease { get; init; }
         /// <summary>The computer that reported its own connection, where inventory does not know it.</summary>
         public string? Computer { get; init; }
+        /// <summary>The connections of all clients that are too many to go through.</summary>
+        public bool Rest { get; init; }
         public bool Safe => Kind == Protection.QuantumSafe;
         public bool Behind => Kind == Protection.NotQuantumSafe;
     }
 
     private const int MaxClientServers = 50, MaxClientPrograms = 25, MaxClientMachines = 50;
+    /// <summary>How many clients of a service are judged, the ones seen last first, and how many different kinds of connection of theirs are read.</summary>
+    public const int MaxClients = 2_000, MaxClientRows = 20_000;
 
     /// <summary>
     /// For each address of a service that accepts quantum-safe key exchange, the clients that connected without it. A server that no test and no
@@ -51,11 +58,41 @@ public sealed partial class ReadQueries
         if (!await db.Services.AnyAsync(s => s.Id == serviceId, ct)) return null;
         var window = new WindowDto(w.From, w.To, w.AsOf);
         string[] encrypted = [Protection.QuantumSafe, Protection.NotQuantumSafe, Protection.Unreadable];
-        var rows = await FlowsAsOf(w).Where(x => x.Flow.ServiceId == serviceId && x.Rev.HandshakeCompletion != HandshakeCompletion.Failed)
+        var plain = Protection.Plain;
+        // What tells one client from another, as ClientOf says it below.
+        var connections = FlowsInTime(w, serviceId).Where(x => x.Rev.HandshakeCompletion != HandshakeCompletion.Failed && (x.Rev.Protocol == null || !plain.Contains(x.Rev.Protocol)
+                || x.Rev.Classification == CryptoClass.Hybrid || x.Rev.Classification == CryptoClass.PostQuantum || x.Rev.Classification == CryptoClass.Classical))
+            .Select(x => new
+            {
+                x.Flow,
+                x.Rev,
+                Client = EF.Functions.Collate((x.Flow.ClientAssetId != null ? x.Flow.ClientAssetId.ToString()
+                    : x.Rev.ObservedRole != ObservedRole.Server && !x.Flow.Computer.StartsWith(LoggedBy.Zeek) && !x.Flow.Computer.StartsWith(LoggedBy.CloudTrail) && !x.Flow.Computer.StartsWith(LoggedBy.Sshd) ? x.Flow.Computer : x.Rev.SourceAddress)!.ToLower(), "C"),
+            });
+        var clients = await connections.Where(x => x.Client != null).GroupBy(x => x.Client).Select(g => new { g.Key, Last = g.Max(x => x.Rev.ObservedAt) }).OrderByDescending(c => c.Last).ThenBy(c => c.Key).Take(MaxClients + 1).Select(c => c.Key).ToListAsync(ct);
+        var all = clients.Count <= MaxClients ? clients.Count : await connections.Where(x => x.Client != null).Select(x => x.Client).Distinct().CountAsync(ct);
+        var judged = clients.Take(MaxClients).ToList();
+        var rows = await ReadAsync();
+        // Clients of very many kinds each: fewer of them, so that the ones judged are judged on everything they did.
+        while (rows.Count > MaxClientRows && judged.Count > 1)
+        {
+            judged = [.. judged.Take(judged.Count / 4)];
+            rows = await ReadAsync();
+        }
+        var whole = judged.Count == all;
+        async Task<List<ClientRow>> ReadAsync() => await connections.Where(x => all == judged.Count || x.Client == null || judged.Contains(x.Client))
             .GroupBy(x => new { x.Flow.EndpointId, Host = x.Rev.Sni ?? x.Rev.DestinationAddress, x.Rev.DestinationPort, x.Rev.Protocol, x.Rev.ProtocolVersion, x.Flow.ClientAssetId, x.Rev.SourceAddress, x.Flow.Computer, Inbound = x.Rev.ObservedRole == ObservedRole.Server, x.Rev.ProcessName, x.Flow.ClientRelease, x.Rev.SelectedGroup, x.Rev.SelectedGroupId, x.Rev.CipherSuiteName, x.Rev.Classification })
-            .Select(g => new { g.Key, N = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt), First = g.Min(x => x.Rev.ObservedAt) }).ToListAsync(ct);
+            .OrderByDescending(g => g.Count()).Select(g => new ClientRow(new(g.Key.EndpointId, g.Key.Host, g.Key.DestinationPort, g.Key.Protocol, g.Key.ProtocolVersion, g.Key.ClientAssetId, g.Key.SourceAddress, g.Key.Computer, g.Key.Inbound, g.Key.ProcessName, g.Key.ClientRelease, g.Key.SelectedGroup, g.Key.SelectedGroupId, g.Key.CipherSuiteName, g.Key.Classification),
+                g.Count(), g.Max(x => x.Rev.ObservedAt), g.Min(x => x.Rev.ObservedAt), false)).Take(MaxClientRows + 1).ToListAsync(ct);
+        // The others still count as connections, and as proof of what the server accepts.
+        if (!whole)
+            rows.AddRange(await connections.Where(x => x.Client != null && !judged.Contains(x.Client))
+                .GroupBy(x => new { x.Flow.EndpointId, Host = x.Rev.Sni ?? x.Rev.DestinationAddress, x.Rev.DestinationPort, x.Rev.Protocol, x.Rev.ProtocolVersion, OneSided = x.Flow.Computer.StartsWith(LoggedBy.Sshd), x.Rev.Classification })
+                .OrderByDescending(g => g.Count()).Select(g => new ClientRow(new(g.Key.EndpointId, g.Key.Host, g.Key.DestinationPort, g.Key.Protocol, g.Key.ProtocolVersion, null, null, g.Key.OneSided ? LoggedBy.Sshd : LoggedBy.Zeek, false, null, null, null, null, null, g.Key.Classification),
+                    g.Count(), g.Max(x => x.Rev.ObservedAt), g.Min(x => x.Rev.ObservedAt), true)).Take(MaxClientRows).ToListAsync(ct));
         rows.RemoveAll(r => !encrypted.Contains(Protection.Of(r.Key.Classification, r.Key.Protocol)));
         if (rows.Count == 0) return new(window, [], 0, !detail);
+        var notJudged = all - judged.Count;
 
         var tested = new Dictionary<Guid, EndpointCapabilityDto>();
         var shown = new HashSet<(string, int)>();
@@ -79,15 +116,13 @@ public sealed partial class ReadQueries
         {
             var k = r.Key;
             var at = k.EndpointId is { } id && endpoints.TryGetValue(id, out var e) ? (Host: e.Hostname ?? k.Host, Port: (int?)e.Port) : (k.Host, Port: k.DestinationPort);
-            var asset = k.ClientAssetId ?? (k.SourceAddress is { } from && owners[from.ToLowerInvariant()].Take(2).ToList() is [var one] ? one : null);
-            // A computer that reported its own outgoing connection is the client, also when inventory does not list it.
-            var computer = asset is null && !k.Inbound && !LoggedBy.NotTheClient(k.Computer) ? k.Computer : null;
+            var (client, asset, computer) = ClientOf(k.ClientAssetId, k.Computer, k.SourceAddress, k.Inbound, owners);
             var program = k.Inbound ? null : k.ProcessName;
             var exchange = AlgorithmRegistry.ClassifyKeyExchange(k.SelectedGroup, k.SelectedGroupId, k.CipherSuiteName);
             return new Seen(at.Host?.ToLowerInvariant(), at.Port, k.EndpointId, k.Protocol == AlgorithmRegistry.Ssh, AlgorithmRegistry.IsTls(k.Protocol) ? "TLS" : k.Protocol,
-                k.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase), asset?.ToString() ?? computer?.ToLowerInvariant() ?? k.SourceAddress, asset, asset is { } a ? names.GetValueOrDefault(a) : computer,
-                k.SourceAddress, detail ? program : null, k.ClientRelease, exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest)
-            { First = r.First, Version = AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), RealProgram = program, Computer = computer };
+                k.Computer.StartsWith(LoggedBy.Sshd, StringComparison.OrdinalIgnoreCase), client, asset, asset is { } a ? names.GetValueOrDefault(a) : computer,
+                k.SourceAddress, detail ? program : null, detail ? k.ClientRelease : ClientRelease.For(k.ClientRelease, program), exchange.Identity ?? exchange.ParameterSet ?? k.SelectedGroup, Protection.Of(k.Classification, k.Protocol), r.N, r.Latest)
+            { First = r.First, Version = AlgorithmRegistry.TlsVersion(k.Protocol, k.ProtocolVersion), RealProgram = program, RealRelease = k.ClientRelease, Computer = computer, Rest = r.Rest };
         }).ToList();
         // The address that clients connect to is on the Systems page of every role. Any other is mostly the name of a machine.
         bool Named(string? host, int? port) => detail || (host is not null && port is { } at && shown.Contains((host, at)));
@@ -96,7 +131,7 @@ public sealed partial class ReadQueries
             var behind = server.Where(s => s.Behind).ToList();
             var test = server.Where(s => s.EndpointId != null).Select(s => tested.GetValueOrDefault(s.EndpointId!.Value)).FirstOrDefault(t => t is not null);
             if (behind.Count == 0 || (test is null && !server.Any(s => s.Safe))) continue;
-            var programs = server.GroupBy(s => (s.Program, s.Release)).Where(g => g.Any(s => s.Behind)).Select(g =>
+            var programs = server.Where(s => !s.Rest).GroupBy(s => (s.Program, s.Release)).Where(g => g.Any(s => s.Behind)).Select(g =>
             {
                 var machines = g.GroupBy(s => s.Client).Where(m => m.Any(s => s.Behind)).Select(m => new
                 {
@@ -117,8 +152,19 @@ public sealed partial class ReadQueries
                 behind.Where(s => s.Client is not null).Select(s => s.Client).Distinct().Count(), [.. programs.Take(MaxClientPrograms)], Math.Max(0, programs.Count - MaxClientPrograms)));
         }
         var ordered = servers.OrderByDescending(s => s.Machines).ThenByDescending(s => s.NotQuantumSafe).ThenBy(s => s.Hostname, StringComparer.Ordinal).ThenBy(s => s.Port).ToList();
-        var required = await RequirementsAsync(w, seen, tested, Named, detail, ct);
-        return new(window, [.. ordered.Take(MaxClientServers)], Math.Max(0, ordered.Count - MaxClientServers), !detail) { IfRequired = [.. required.Take(MaxClientServers)], MoreIfRequired = Math.Max(0, required.Count - MaxClientServers) };
+        var required = await RequirementsAsync(w, seen, owners, tested, Named, detail, ct);
+        return new(window, [.. ordered.Take(MaxClientServers)], Math.Max(0, ordered.Count - MaxClientServers), !detail) { IfRequired = [.. required.Take(MaxClientServers)], MoreIfRequired = Math.Max(0, required.Count - MaxClientServers), ClientsNotJudged = notJudged };
+    }
+
+    private sealed record ClientKey(Guid? EndpointId, string? Host, int? DestinationPort, string? Protocol, string? ProtocolVersion, Guid? ClientAssetId, string? SourceAddress, string Computer, bool Inbound, string? ProcessName, string? ClientRelease, string? SelectedGroup, string? SelectedGroupId, string? CipherSuiteName, string Classification);
+    private sealed record ClientRow(ClientKey Key, int N, DateTimeOffset? Latest, DateTimeOffset? First, bool Rest);
+
+    /// <summary>Who the client of a connection is: a machine of the inventory, a computer that reported its own outgoing connection, or an address.</summary>
+    private static (string? Client, Guid? Asset, string? Computer) ClientOf(Guid? known, string by, string? address, bool inbound, ILookup<string, Guid> owners)
+    {
+        var asset = known ?? (address is not null && owners[address.ToLowerInvariant()].Take(2).ToList() is [var one] ? one : null);
+        var computer = asset is null && !inbound && !LoggedBy.NotTheClient(by) ? by : null;
+        return (asset?.ToString() ?? computer?.ToLowerInvariant() ?? address?.ToLowerInvariant(), asset, computer);
     }
 
     /// <summary>The machines that inventory gives each of these addresses, by address in lower case.</summary>

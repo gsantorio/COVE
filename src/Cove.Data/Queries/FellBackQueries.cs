@@ -202,7 +202,7 @@ public sealed class FellBackQueries(CoveDbContext db, ScopeQueries scope)
             var shown = detail || (at is { Facing: true, Hostname: not null } && service is not { Outside: true });
             return new FellBackClientDto(r.ServiceId, detail || service is not { Outside: true } ? service?.Name : null, shown ? at?.Hostname ?? r.Host : null, at?.Port ?? r.Port, detail ? asset : null,
                 detail ? (asset is { } a ? machines.GetValueOrDefault(a) : After(r.Client, "computer:")) : null, detail ? After(r.Client, "address:") : null, detail && r.Program.Length > 0 ? r.Program : null,
-                r.FirstSafe, r.LastSafe, r.Safe, r.Since!.Value, r.LastClassical!.Value, r.Classical, r.GroupBefore, r.GroupNow, r.ReleaseBefore, r.ReleaseNow);
+                r.FirstSafe, r.LastSafe, r.Safe, r.Since!.Value, r.LastClassical!.Value, r.Classical, r.GroupBefore, r.GroupNow, detail ? r.ReleaseBefore : ClientRelease.For(r.ReleaseBefore, r.Program), detail ? r.ReleaseNow : ClientRelease.For(r.ReleaseNow, r.Program));
         })], total, mixed);
     }
 }

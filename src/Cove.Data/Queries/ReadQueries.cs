@@ -34,9 +34,28 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         return q;
     }
 
+    /// <summary>
+    /// The same for one service or a few clients: only the connections of the window are opened, by the index on their time. The second mention
+    /// of the first import keeps the revision a look-up for each of them. Without it EF numbers the revisions of the whole site first.
+    /// </summary>
+    private IQueryable<FlowRow> FlowsInTime(QueryWindow w, Guid? serviceId = null)
+    {
+        var flows = db.Flows.Where(f => f.FirstIngestedAt <= w.AsOf);
+        if (serviceId is { } id) flows = flows.Where(f => f.ServiceId == id);
+        if (w.From is { } start) flows = flows.Where(f => f.ObservedAt >= start);
+        var q = from f in flows
+                from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= w.AsOf && f.FirstIngestedAt <= w.AsOf)
+                    .OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
+                select new FlowRow { Flow = f, Rev = r };
+        if (w.From is { } from) q = q.Where(x => x.Rev.ObservedAt >= from);
+        if (w.To is { } to) q = q.Where(x => x.Rev.ObservedAt < to);
+        return q;
+    }
+
     private sealed record Bucket(Guid? ServiceId, Guid? SegmentId, string Classification, string Completion, string? Release, bool HasSignature, bool Inbound, int Count, DateTimeOffset? Latest);
 
-    private async Task<List<Bucket>> BucketsAsync(QueryWindow w, Guid? serviceId, string? clientRelease, CancellationToken ct)
+    /// <param name="detail">Without it, a release that names the program becomes <see cref="ClientRelease.NotShown"/>.</param>
+    private async Task<List<Bucket>> BucketsAsync(QueryWindow w, Guid? serviceId, CancellationToken ct, bool detail = true)
     {
         // A name lookup or plain HTTP has no key exchange, so it is not part of any adoption figure.
         var plain = Protection.Plain;
@@ -45,11 +64,10 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         if (serviceId is { } id) q = q.Where(x => x.Flow.ServiceId == id);
         // OpenSSH's log holds only the clients that are not quantum-safe, so a share that counted it would be wrong.
         q = q.Where(x => !x.Flow.Computer.StartsWith(LoggedBy.Sshd));
-        q = ApplyRelease(q, clientRelease);
-        var rows = await q.GroupBy(x => new { x.Flow.ServiceId, x.Flow.SegmentId, x.Rev.Classification, x.Rev.HandshakeCompletion, x.Flow.ClientRelease, HasSig = x.Rev.HandshakeSignature != null, Inbound = x.Rev.ObservedRole == ObservedRole.Server })
-            .Select(g => new { g.Key.ServiceId, g.Key.SegmentId, g.Key.Classification, g.Key.HandshakeCompletion, g.Key.ClientRelease, g.Key.HasSig, g.Key.Inbound, Count = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt) })
+        var rows = await q.GroupBy(x => new { x.Flow.ServiceId, x.Flow.SegmentId, x.Rev.Classification, x.Rev.HandshakeCompletion, x.Flow.ClientRelease, Program = detail ? null : x.Rev.ProcessName, HasSig = x.Rev.HandshakeSignature != null, Inbound = x.Rev.ObservedRole == ObservedRole.Server })
+            .Select(g => new { g.Key.ServiceId, g.Key.SegmentId, g.Key.Classification, g.Key.HandshakeCompletion, g.Key.ClientRelease, g.Key.Program, g.Key.HasSig, g.Key.Inbound, Count = g.Count(), Latest = g.Max(x => x.Rev.ObservedAt) })
             .ToListAsync(ct);
-        return [.. rows.Select(r => new Bucket(r.ServiceId, r.SegmentId, r.Classification, r.HandshakeCompletion, r.ClientRelease, r.HasSig, r.Inbound, r.Count, r.Latest))];
+        return [.. rows.Select(r => new Bucket(r.ServiceId, r.SegmentId, r.Classification, r.HandshakeCompletion, detail ? r.ClientRelease : ClientRelease.For(r.ClientRelease, r.Program, ClientRelease.NotShown), r.HasSig, r.Inbound, r.Count, r.Latest))];
     }
 
     private static IQueryable<FlowRow> ApplyRelease(IQueryable<FlowRow> q, string? clientRelease) => clientRelease switch
@@ -125,7 +143,7 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
     private async Task<List<ServiceSummaryDto>> SummariesAsync(List<BusinessService> services, QueryWindow w, CancellationToken ct)
     {
         var ids = services.Select(s => s.Id).ToList();
-        var buckets = (await BucketsAsync(w, null, null, ct)).Where(b => b.ServiceId != null).ToLookup(b => b.ServiceId!.Value);
+        var buckets = (await BucketsAsync(w, null, ct)).Where(b => b.ServiceId != null).ToLookup(b => b.ServiceId!.Value);
         var segments = (await db.ServiceSegments.AsNoTracking().Where(g => g.ServiceId != null && ids.Contains(g.ServiceId.Value) && g.RetiredAt == null).Select(g => new { g.Id, ServiceId = g.ServiceId!.Value }).ToListAsync(ct)).ToLookup(g => g.ServiceId, g => g.Id);
         var owners = await OwnersAsync("service", ids, w.AsOf, ct);
         var list = new List<ServiceSummaryDto>();
@@ -158,7 +176,7 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         // The site's share is worked out exactly as on the Traffic page: every encrypted connection sent to a known system or
         // service, those whose key exchange could not be read included. One that came in is the other end of one sent by
         // somebody else, so it is not in the site's figure; a service's own rows keep it as evidence.
-        var buckets = (await BucketsAsync(w, null, null, ct)).Where(b => !b.Inbound).ToList();
+        var buckets = (await BucketsAsync(w, null, ct)).Where(b => !b.Inbound).ToList();
         var services = await db.Services.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf).OrderBy(s => s.Name).ToListAsync(ct);
         // Every service, so that the one with the most to do is in the answer whatever its name. Its length is also read as the count.
         var summaries = await SummariesAsync(services, w, ct);
@@ -170,14 +188,14 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         return new ReadinessDto(new WindowDto(w.From, w.To, w.AsOf), await FreshnessAsync(w, ct), KeySelection(buckets), Confirmed(buckets), needing, unresolved);
     }
 
-    public async Task<ServiceDetailDto?> ServiceAsync(Guid id, QueryWindow w, string? clientRelease, CancellationToken ct)
+    public async Task<ServiceDetailDto?> ServiceAsync(Guid id, QueryWindow w, string? clientRelease, bool detail, CancellationToken ct)
     {
         var s = await db.Services.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (s is null) return null;
         var system = s.SystemId is { } sid ? await db.Systems.AsNoTracking().Where(y => y.Id == sid).Select(y => new SystemRefDto(y.Id, y.Name)).FirstOrDefaultAsync(ct) : null;
         var owner = (await OwnersAsync("service", [id], w.AsOf, ct)).GetValueOrDefault(id);
-        var buckets = await BucketsAsync(w, id, clientRelease, ct);
-        var allReleases = clientRelease is null ? buckets : await BucketsAsync(w, id, null, ct);
+        var allReleases = await BucketsAsync(w, id, ct, detail);
+        var buckets = string.IsNullOrEmpty(clientRelease) ? allReleases : [.. allReleases.Where(b => string.Equals(b.Release ?? "unknown", clientRelease, StringComparison.OrdinalIgnoreCase))];
         var segments = await SegmentsAsync(id, buckets, ct);
 
         var gaps = new List<EvidenceGapDto>();
@@ -196,7 +214,7 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
         var releases = allReleases.GroupBy(b => b.Release).Select(g =>
         {
             var k = KeySelection(g);
-            var parts = g.Key?.Split('|', 2);
+            var parts = g.Key == ClientRelease.NotShown ? null : g.Key?.Split('|', 2);
             return new ClientReleaseDto(g.Key ?? "unknown", parts?[0], parts is { Length: 2 } ? parts[1] : null, k.Total, k.Hybrid, k.PostQuantum, k.Classical, k.Unknown);
         }).OrderByDescending(r => r.Classical).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
 
@@ -237,7 +255,7 @@ public sealed partial class ReadQueries(CoveDbContext db, IAdapterRegistry adapt
     public async Task<DependencyGraphDto?> DependenciesAsync(Guid serviceId, QueryWindow w, CancellationToken ct)
     {
         if (!await db.Services.AnyAsync(s => s.Id == serviceId, ct)) return null;
-        var segments = await SegmentsAsync(serviceId, await BucketsAsync(w, serviceId, null, ct), ct);
+        var segments = await SegmentsAsync(serviceId, await BucketsAsync(w, serviceId, ct), ct);
         var nodes = new Dictionary<string, GraphNodeDto>(StringComparer.Ordinal);
         var edges = new List<GraphEdgeDto>();
         foreach (var g in segments)

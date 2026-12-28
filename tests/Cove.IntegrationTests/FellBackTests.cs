@@ -224,6 +224,13 @@ public sealed class FellBackTests(CoveFixture fx)
         Assert.Equal((Hybrid, "x25519", "OpenJDK|27", "OpenJDK|17.0.9"), (fell.KeyExchangeBefore, fell.KeyExchangeNow, fell.ReleaseBefore, fell.ReleaseNow));
         Assert.Equal(1, found.ClientList.Single(c => c.Client == "pc-again").Classical);
 
+        // "Before you make it a requirement" never says that a client on this list would keep the connection, also when an update changed its release.
+        var required = Assert.Single((await lab.AskAsync(sp => sp.GetRequiredService<ReadQueries>().ClientsAsync(lab.Service, new QueryWindow(Ago(90), null, Now.AddMinutes(5)), true, default)))!.IfRequired, s => s.Port == 443).QuantumSafe;
+        string Said(string name) => Assert.Single(required.Groups, g => g.Seen.Any(m => m.Name == name)).Verdict;
+        Assert.All((string[])["pc-fell", "pc-again", "pc-mixed", "pc-tried", "pc-never"], name => Assert.Equal("notKnown", Said(name)));
+        Assert.All((string[])["pc-both", "pc-upgraded", "pc-always"], name => Assert.Equal("keep", Said(name)));
+        Assert.Contains(required.Groups, g => g.Reason.StartsWith("Used quantum-safe key exchange between ", StringComparison.Ordinal) && g.Reason.EndsWith(", not since.", StringComparison.Ordinal));
+
         // As of a day before, the client was fine; so was one whose old connections arrived later.
         Assert.DoesNotContain((await lab.ReadAsync(asOf: Ago(18))).ClientList, c => c.Client == "pc-fell");
         await lab.RunAsync(async db =>
@@ -305,6 +312,44 @@ public sealed class FellBackTests(CoveFixture fx)
         // A service of another site is not there.
         Assert.Equal(404, await ana.StatusAsync("west", $"{Path}?serviceId={lab.Service}"));
         Assert.Equal(422, await ana.StatusAsync("west", $"{Path}?serviceId=none"));
+    }
+
+    [Fact]
+    public async Task Thousands_of_clients_are_judged_up_to_a_limit_that_the_answer_names()
+    {
+        const int Clients = ReadQueries.MaxClients + 400, Old = 4_000;
+        var lab = await Lab.CreateAsync(fx);
+        // Seen on a wire, so an address is all that tells one client from another. The older half of them is quantum-safe.
+        await lab.RunAsync(async db =>
+        {
+            for (var i = 0; i < Clients; i++) lab.Connect(db, "zeek:wire", 1 + (i * 0.0001), i >= Clients / 2, address: $"10.{10 + (i / 250)}.0.{i % 250}");
+            await db.SaveChangesAsync();
+        });
+        await lab.RunAsync(async db =>
+        {
+            for (var i = 0; i < Old; i++) lab.Connect(db, "zeek:wire", 200, true, address: $"10.99.{i / 250}.{i % 250}");
+            await db.SaveChangesAsync();
+        });
+        await using (var admin = new Npgsql.NpgsqlConnection(fx.AdminConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var analyze = new Npgsql.NpgsqlCommand("ANALYZE \"Flows\", \"FlowRevisions\"", admin);
+            await analyze.ExecuteNonQueryAsync();
+        }
+        var (answer, plans) = await lab.AskAsync(async sp =>
+        {
+            using var log = new CommandLog(sp.GetRequiredService<CoveDbContext>());
+            var clients = (await sp.GetRequiredService<ReadQueries>().ClientsAsync(lab.Service, new QueryWindow(Ago(30), null, Now), true, default))!;
+            return (clients, await log.PlansAsync());
+        });
+        // The connections of all are counted. The clients seen last are judged, and the answer says how many are not.
+        var server = Assert.Single(answer.Servers);
+        Assert.Equal((Clients, Clients / 2, Clients / 2, 400), (server.Connections, server.NotQuantumSafe, server.Machines, answer.ClientsNotJudged));
+        var required = Assert.Single(answer.IfRequired).QuantumSafe;
+        Assert.Equal((ReadQueries.MaxClients - (Clients / 2), 0, Clients / 2, 0), (required.Keep, required.Lose, required.NotKnown, required.Unnamed));
+        // No command opens a connection from before the window.
+        Assert.All(plans, p => Assert.InRange(p.Read.GetValueOrDefault("FlowRevisions"), 0, Clients));
+        Assert.All(plans, p => Assert.InRange(p.Returned, 0, ReadQueries.MaxClients + 1));
     }
 
     [Fact]

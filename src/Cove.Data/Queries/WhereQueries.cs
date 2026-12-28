@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cove.Connectors.Adcs;
 using Cove.Connectors.CodeScan;
+using Cove.Connectors.TlsScan;
 using Cove.Data.Certificates;
 using Cove.Domain.Classification;
 using Cove.Domain.Entities;
@@ -19,7 +20,7 @@ public sealed record WhereSystemDto(string Name, string? Owner);
 public sealed record WhereItemDto(Guid? Id, string Name, string? Detail, IReadOnlyList<string> Uses, bool Stated, int Count, string EvidenceState, DateTimeOffset? LastSeen, IReadOnlyList<WhereSystemDto> Systems);
 public sealed record WhereStateDto(string EvidenceState, int Count, int NotStated);
 /// <param name="Status">One of <see cref="WhereStatus"/>.</param>
-/// <param name="Reason">Why nothing was looked at. Null when it was.</param>
+/// <param name="Reason">Why nothing was looked at. When something was: which records could not have shown the subject, or null.</param>
 /// <param name="Count">What names the subject. What only may be it is in <paramref name="NotStated"/>.</param>
 /// <param name="Places">All rows. The items can be fewer.</param>
 /// <param name="Owners">The owners of the systems behind all rows, each once.</param>
@@ -38,7 +39,7 @@ public static class WhereStatus
     public const string NoPermission = "noPermission";
     /// <summary>Nothing of this kind was ever brought into the site.</summary>
     public const string NoSource = "noSource";
-    /// <summary>Records of this kind do not say it, whatever they hold.</summary>
+    /// <summary>Records of this kind do not say it, or none was found and some of those on record could not have shown it.</summary>
     public const string CannotTell = "cannotTell";
 }
 
@@ -72,7 +73,8 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
     private const int MaxRead = 5000;
 
     private sealed record Row(string Name, string? Detail, IEnumerable<string> Uses, bool Stated, int Count, string State, DateTimeOffset? Last, IEnumerable<Guid> Systems, Guid? Id = null);
-    private sealed record Found(List<Row> Rows, bool Any, bool Cut = false);
+    /// <param name="Gap">Which records could not have shown the subject. With no row at all it is the answer: nothing found there is no zero.</param>
+    private sealed record Found(List<Row> Rows, bool Any, bool Cut = false, string? Gap = null);
 
     /// <summary>What the systems of the site are called and who owns them, and what leads to a system.</summary>
     private sealed record Places(Dictionary<Guid, WhereSystemDto> Systems, Dictionary<Guid, Guid> OfService, Dictionary<Guid, Guid> OfAsset)
@@ -101,7 +103,7 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
                 {
                     WhereGroup.Servers => await ServersAsync(subject, w, places, addresses.ByEndpoint!, ct),
                     WhereGroup.Traffic => await TrafficAsync(subject, w, places, ct),
-                    WhereGroup.Certificates => await CertificatesAsync(subject, places, addresses.ByAddress, rights.Detail, ct),
+                    WhereGroup.Certificates => await CertificatesAsync(subject, w, places, addresses.ByAddress, rights.Detail, ct),
                     WhereGroup.Code => await CodeAsync(subject, ct),
                     WhereGroup.Products => await ProductsAsync(subject, places, ct),
                     WhereGroup.Keys => await KeysAsync(subject, places, ct),
@@ -109,7 +111,9 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
                     WhereGroup.Identity => await IdentityAsync(subject, w, places, ct),
                     _ => await SoftwareAsync(subject, places, ct),
                 };
-                groups.Add(found.Any ? Group(key, found, places, most, key == WhereGroup.Keys && !rights.Detail) : Empty(key, WhereStatus.NoSource, NoSource(key)));
+                groups.Add(!found.Any ? Empty(key, WhereStatus.NoSource, NoSource(key))
+                    : found is { Rows.Count: 0, Gap: { } gap } ? Empty(key, WhereStatus.CannotTell, gap)
+                    : Group(key, found, places, most, key == WhereGroup.Keys && !rights.Detail));
             }
         }
         return new(asked, new(subject.Kind, subject.Name, subject.Aliases), new WindowDto(w.From, w.To, w.AsOf), groups);
@@ -159,7 +163,7 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
         WhereSystemDto? System(Guid id) => places.Systems.GetValueOrDefault(id);
         var systems = rows.SelectMany(r => r.Systems).Distinct().Select(System).OfType<WhereSystemDto>().ToList();
         var ordered = rows.OrderByDescending(r => r.Stated).ThenByDescending(r => r.Count).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ThenBy(r => r.State, StringComparer.Ordinal).ThenBy(r => r.Id);
-        return new(key, WhereStatus.Looked, null, rows.Where(r => r.Stated).Sum(r => r.Count), rows.Where(r => !r.Stated).Sum(r => r.Count),
+        return new(key, WhereStatus.Looked, found.Gap, rows.Where(r => r.Stated).Sum(r => r.Count), rows.Where(r => !r.Stated).Sum(r => r.Count),
             [.. rows.GroupBy(r => r.State).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new WhereStateDto(g.Key, g.Where(r => r.Stated).Sum(r => r.Count), g.Where(r => !r.Stated).Sum(r => r.Count)))],
             rows.Count, systems.Count, numbersOnly ? [] : [.. systems.Select(s => s.Owner).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)],
             rows.Count(r => !r.Systems.Any(s => places.Systems.ContainsKey(s))),
@@ -188,55 +192,173 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
 
     // ---------- Servers ----------
 
+    /// <summary>One result of a test, with the texts it is stored as. The database reads them out of the record, so no whole record travels.</summary>
+    private sealed class Scan
+    {
+        public Guid? Endpoint { get; init; }
+        public Guid? Asset { get; init; }
+        public string? Host { get; init; }
+        public int? Port { get; init; }
+        /// <summary>The address in one spelling: one server can have the results of several checks.</summary>
+        public required string Address { get; init; }
+        public required string State { get; init; }
+        public DateTimeOffset? At { get; init; }
+        public string? Groups { get; init; }
+        public string? Items { get; init; }
+        /// <summary>The start of the version a test handshake ended on.</summary>
+        public string? Service { get; init; }
+        /// <summary>The groups the test has a result for, accepted or refused.</summary>
+        public string? Tried { get; init; }
+        /// <summary>An SSH server sends its whole list, so what is not on it is not accepted.</summary>
+        public bool Ssh { get; init; }
+    }
+
+    private const string ServiceMark = "\"service\":\"";
+    private static string? Service(string? json) => json?.IndexOf(ServiceMark, StringComparison.Ordinal) is >= 0 and var at ? json.Substring(at + ServiceMark.Length, Math.Min(12, json.Length - at - ServiceMark.Length)) : null;
+    private static string? Between(string? text, (string Before, string After) words) => text?.IndexOf(words.Before, StringComparison.Ordinal) is >= 0 and var at && text.IndexOf(words.After, StringComparison.Ordinal) is var end && end > at + words.Before.Length
+        ? text[(at + words.Before.Length)..end] : null;
+
     private async Task<Found> ServersAsync(CryptoSubject subject, QueryWindow w, Places places, ILookup<Guid, Guid> servicesOf, CancellationToken ct)
     {
         var protocol = subject.Kind == CryptoSubject.Protocol;
         // The latest test of each address, whatever the start of the window: a server does not stop offering a curve because nobody tested it this week.
         var (fits, earlier) = ScopeQueries.ScansAt(db, db.ScanResults.AsNoTracking().Where(s => s.RetiredAt == null && s.FirstKnownAt <= w.AsOf), w.To ?? w.AsOf, w.AsOf);
-        var tests = (await fits.Where(s => s.State == null || s.State != "mitigated")
-                .Select(s => new
-                {
-                    s.EndpointId,
-                    s.AssetId,
-                    Host = s.TargetHostname ?? s.TargetAddress,
-                    s.Port,
-                    s.EvidenceState,
-                    s.ObservedAt,
-                    s.ItemsJson,
-                    s.OfferedGroupsJson,
+        var (own, ownEnd) = TlsScanAdapter.ScanTried;
+        var (tool, toolEnd) = TlsScanAdapter.ToolTried;
+        // Byte by byte: the columns' own collation takes a hundred times as long to find a text.
+        var scans = from s in fits
+                    where s.State == null || s.State != "mitigated"
                     // Only a record of its own holds the version a test handshake ended on.
-                    Extract = protocol && s.RecordKind == RecordKinds.ScanResult ? db.SourceRecordRevisions.Where(r => r.Id == s.CurrentRevisionId).Select(r => r.ExtractJson).FirstOrDefault() : null,
-                }).ToListAsync(ct))
-            .Select(s => new Test(s.EndpointId, s.AssetId, At(s.Host, s.Port), s.EvidenceState, s.ObservedAt, Listed<InventoryItem>(s.ItemsJson), Listed<string>(s.OfferedGroupsJson), s.Extract is null ? null : (Canonical.Deserialize(s.Extract) as ScanResultRecord)?.Service)).ToList();
-        foreach (var e in await earlier.Select(e => new { e.Scan.EndpointId, e.Scan.AssetId, e.Revision.ExtractJson }).ToListAsync(ct))
-            if (Canonical.Deserialize(e.ExtractJson) is ScanResultRecord { State: not "mitigated" } r)
-                tests.Add(new(e.EndpointId, e.AssetId, At(r.TargetHostname ?? r.TargetAddress, r.Port), r.EvidenceState, r.ObservedAt, r.Items, r.OfferedGroups, r.Service));
-            else if (Canonical.Deserialize(e.ExtractJson) is CipherInventoryRecord i)
-                tests.Add(new(e.EndpointId, e.AssetId, At(i.TargetHostname ?? i.TargetAddress, i.Port), i.EvidenceState, i.ObservedAt, i.Items, [], null));
+                    from r in db.SourceRecordRevisions.Where(r => protocol && s.RecordKind == RecordKinds.ScanResult && r.Id == s.CurrentRevisionId).DefaultIfEmpty()
+                    let context = EF.Functions.Collate(s.TestContext!, "C")
+                    let json = EF.Functions.Collate(r!.ExtractJson, "C")
+                    select new Scan
+                    {
+                        Endpoint = s.EndpointId,
+                        Asset = s.AssetId,
+                        Host = s.TargetHostname ?? s.TargetAddress,
+                        Port = s.Port,
+                        Address = EF.Functions.Collate((s.TargetHostname ?? s.TargetAddress ?? "").ToLower() + ":" + s.Port, "C"),
+                        State = s.EvidenceState,
+                        At = s.ObservedAt,
+                        Groups = protocol ? null : EF.Functions.Collate(s.OfferedGroupsJson!, "C"),
+                        Items = EF.Functions.Collate(s.ItemsJson!, "C"),
+                        Service = json.IndexOf(ServiceMark) >= 0 ? json.Substring(json.IndexOf(ServiceMark) + ServiceMark.Length, 12) : null,
+                        Ssh = s.PluginId == TlsScanAdapter.SshPlugin,
+                        Tried = protocol || s.PluginId == TlsScanAdapter.SshPlugin ? null
+                            : context.IndexOf(own) >= 0 && context.IndexOf(ownEnd) > context.IndexOf(own) + own.Length ? context.Substring(context.IndexOf(own) + own.Length, context.IndexOf(ownEnd) - context.IndexOf(own) - own.Length)
+                            : context.IndexOf(tool) >= 0 && context.IndexOf(toolEnd) > context.IndexOf(tool) + tool.Length ? context.Substring(context.IndexOf(tool) + tool.Length, context.IndexOf(toolEnd) - context.IndexOf(tool) - tool.Length) : null,
+                    };
 
-        var hits = tests.SelectMany(t => t.Uses(subject).Select(u => (Test: t, u.Match, u.Name)));
+        // Thousands of servers hold a few different texts, so the texts are judged and then the servers behind them are read.
+        var texts = await scans.GroupBy(s => new { s.Groups, s.Items, s.Service, s.Tried, s.Ssh }).Select(g => g.Key).Take(MaxRead + 1).ToListAsync(ct);
+        var cut = texts.Count > MaxRead;
+        var read = new ScanReading(subject);
+        List<string> Which(IEnumerable<string?> all, Func<string, bool> test) => [.. all.OfType<string>().Distinct(StringComparer.Ordinal).Where(test)];
+        var (groups, items, services) = (Which(texts.Select(t => t.Groups), t => read.Groups(t).Count > 0), Which(texts.Select(t => t.Items), t => read.Items(t).Uses.Count > 0), Which(texts.Select(t => t.Service), t => read.Version(t).Uses.Count > 0));
+        var (lists, versions, tried) = (Which(texts.Select(t => t.Items), t => read.Items(t).Asked), Which(texts.Select(t => t.Service), t => read.Version(t).Asked), Which(texts.Select(t => t.Tried), read.Tried));
+        var whole = subject.CouldBeKeyExchange;
+
+        var tests = new List<Test>();
+        if (groups.Count + items.Count + services.Count > 0)
+        {
+            var hit = await scans.Where(s => groups.Contains(s.Groups!) || items.Contains(s.Items!) || services.Contains(s.Service!)).OrderByDescending(s => s.At).ThenBy(s => s.Address).Take(MaxRead + 1)
+                .Select(s => new { s.Endpoint, s.Asset, s.Host, s.Port, s.State, s.At, s.Groups, s.Items, s.Service }).ToListAsync(ct);
+            cut |= hit.Count > MaxRead;
+            tests.AddRange(hit.Take(MaxRead).Select(s => new Test(s.Endpoint, s.Asset, At(s.Host, s.Port), s.State, s.At, read.Uses(s.Groups, s.Items, s.Service))));
+        }
+
+        // Only a question about the past has such rows. They are gone through one by one, and what does not name the subject is not kept.
+        var before = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var n = 0;
+        await foreach (var e in earlier.OrderBy(e => e.Scan.Id).Take(MaxRead + 1).Select(e => new { e.Scan.EndpointId, e.Scan.AssetId, e.Revision.ExtractJson }).AsAsyncEnumerable().WithCancellation(ct))
+        {
+            if (++n > MaxRead) { cut = true; break; }
+            var (host, port, state, at, offered, listed, context, ssh) = Canonical.Deserialize(e.ExtractJson) switch
+            {
+                ScanResultRecord { State: not "mitigated" } r => (r.TargetHostname ?? r.TargetAddress, r.Port, r.EvidenceState, r.ObservedAt, r.OfferedGroups, r.Items, r.TestContext, r.PluginId == TlsScanAdapter.SshPlugin),
+                CipherInventoryRecord i => (i.TargetHostname ?? i.TargetAddress, i.Port, i.EvidenceState, i.ObservedAt, [], i.Items, null, false),
+                _ => default,
+            };
+            if (state is null) continue;
+            var (g, i2, v) = (protocol ? null : JsonSerializer.Serialize(offered), JsonSerializer.Serialize(listed, Canonical.Json), protocol ? Service(e.ExtractJson) : null);
+            var uses = read.Uses(g, i2, v);
+            var asked = uses.Count > 0 || (whole && ssh && offered.Count > 0) || read.Items(i2).Asked || (v is not null && read.Version(v).Asked) || (!ssh && (Between(context, TlsScanAdapter.ScanTried) ?? Between(context, TlsScanAdapter.ToolTried)) is { } names && read.Tried(names));
+            var address = (host ?? "").ToLowerInvariant() + ":" + port?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            before[address] = asked || before.GetValueOrDefault(address);
+            if (uses.Count > 0) tests.Add(new(e.EndpointId, e.AssetId, At(host, port), state, at, uses));
+        }
+
+        var hits = tests.SelectMany(t => t.Uses.Select(u => (Test: t, u.Match, u.Name)));
         var rows = NamedFirst(hits, h => (h.Test.Where.ToLowerInvariant(), h.Test.State), h => h.Match).GroupBy(h => (h.Test.Where.ToLowerInvariant(), h.Test.State)).Select(g => new Row(g.First().Test.Where, null, g.Select(h => h.Name),
             g.First().Match == UseMatch.Named, 1, g.Key.State, g.Max(h => h.Test.At),
             // The services that use the address, or else the system of its machine.
             [.. g.Select(h => h.Test).Distinct().SelectMany(t => t.Endpoint is { } e && servicesOf.Contains(e) ? servicesOf[e].SelectMany(s => places.Service(s)) : places.Asset(t.Asset)).Distinct()])).ToList();
-        return new(rows, tests.Count > 0);
+        if (texts.Count + before.Count == 0) return new(rows, false);
+
+        // Every address, and those with a test that would have shown it. An address that only has other tests says nothing about the subject.
+        var past = before.Keys.ToList();
+        var could = scans.Where(s => groups.Contains(s.Groups!) || items.Contains(s.Items!) || services.Contains(s.Service!) || lists.Contains(s.Items!) || versions.Contains(s.Service!) || tried.Contains(s.Tried!)
+            || (whole && s.Ssh && s.Groups != null && s.Groups != "[]")).Select(s => s.Address);
+        var of = past.Count + await scans.Select(s => s.Address).Where(a => !past.Contains(a)).Distinct().CountAsync(ct);
+        var told = await could.Where(a => !past.Contains(a)).Distinct().CountAsync(ct)
+            + (past.Count == 0 ? 0 : (await could.Where(a => past.Contains(a)).Distinct().ToListAsync(ct)).Union(past.Where(a => before[a])).Count());
+        return new(rows, true, cut, Gap(told, of, $"No server test tried {subject.Name}.", $"server addresses with a test were not tested for {subject.Name}."));
     }
 
-    private sealed record Test(Guid? Endpoint, Guid? Asset, string Where, string State, DateTimeOffset? At, IReadOnlyList<InventoryItem> Items, IReadOnlyList<string> Groups, string? Service)
+    private sealed record Test(Guid? Endpoint, Guid? Asset, string Where, string State, DateTimeOffset? At, IReadOnlyList<(UseMatch Match, string Name)> Uses);
+
+    /// <summary>What the texts of test results say about one subject. Each different text is read once.</summary>
+    private sealed class ScanReading(CryptoSubject subject)
     {
-        public IEnumerable<(UseMatch Match, string Name)> Uses(CryptoSubject subject)
+        private readonly Dictionary<string, List<(UseMatch, string)>> _groups = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (List<(UseMatch, string)>, bool)> _items = new(StringComparer.Ordinal);
+        private readonly bool _protocol = subject.Kind == CryptoSubject.Protocol;
+
+        public List<(UseMatch Match, string Name)> Uses(string? groups, string? items, string? service) =>
+            [.. groups is null ? [] : Groups(groups), .. items is null ? [] : Items(items).Uses, .. service is null ? [] : Version(service).Uses];
+
+        public List<(UseMatch Match, string Name)> Groups(string json)
         {
-            if (subject.Kind == CryptoSubject.Protocol)
-            {
-                foreach (var name in Items.Where(i => i.Function == CryptoFunction.ProtocolVersion).Select(i => i.Name).Append(Service).OfType<string>()) if (subject.IsVersion(name)) yield return (UseMatch.Named, name);
-                yield break;
-            }
-            foreach (var group in Groups)
-                if (subject.Judge(AlgorithmRegistry.ClassifyGroup(group)) is not UseMatch.No and var match) yield return (match, "Key exchange " + group);
-            foreach (var item in Items.Where(i => i.Function != CryptoFunction.ProtocolVersion))
-                if (subject.Judge(InventoryQueries.Listed(item)) is not UseMatch.No and var match) yield return (match, FunctionName(item.Function) + " " + item.Name);
+            if (_groups.TryGetValue(json, out var known)) return known;
+            return _groups[json] = [.. from g in Listed<string>(json) let match = subject.Judge(AlgorithmRegistry.ClassifyGroup(g)) where match != UseMatch.No select (match, "Key exchange " + g)];
         }
+
+        /// <summary>Asked: a list of this kind of use was read, so the subject would be on it. The key exchange of a list of suites names no curve, so such a list answers only by naming one.</summary>
+        public (List<(UseMatch Match, string Name)> Uses, bool Asked) Items(string json)
+        {
+            if (_items.TryGetValue(json, out var known)) return known;
+            var items = Listed<InventoryItem>(json);
+            return _items[json] = _protocol
+                ? ([.. from i in items where i.Function == CryptoFunction.ProtocolVersion && subject.IsVersion(i.Name) select (UseMatch.Named, i.Name)], items.Exists(i => i.Function == CryptoFunction.ProtocolVersion))
+                : ([.. from i in items where i.Function != CryptoFunction.ProtocolVersion let match = subject.Judge(InventoryQueries.Listed(i)) where match != UseMatch.No select (match, FunctionName(i.Function) + " " + i.Name)],
+                    !subject.CouldBeKeyExchange && items.Exists(i => i.Function == FunctionOf(subject)));
+        }
+
+        /// <summary>A handshake ends on the newest version both sides speak, so it shows nothing about an older one.</summary>
+        public (List<(UseMatch Match, string Name)> Uses, bool Asked) Version(string text)
+        {
+            var name = text.Split('"')[0];
+            var versions = AlgorithmRegistry.TlsVersions.ToList();
+            return subject.IsVersion(name) ? ([(UseMatch.Named, name)], true)
+                : ([], AlgorithmRegistry.TlsVersion(name, null) is { } spoken && versions.IndexOf(subject.Name) > versions.IndexOf(spoken));
+        }
+
+        public bool Tried(string groups) => groups.Split(", ").Any(g => subject.Judge(AlgorithmRegistry.ClassifyGroup(g)) != UseMatch.No);
     }
+
+    /// <summary>What an algorithm is used for, which is what a record has to report before its silence means anything.</summary>
+    private static string FunctionOf(CryptoSubject subject) => subject.CouldBeKeyExchange ? CryptoFunction.KeyEstablishment : AlgorithmRegistry.ClassifyDeclared(subject.Name).Algorithm.Classification switch
+    {
+        CryptoClass.Symmetric => CryptoFunction.DataProtection,
+        CryptoClass.HashFunction => CryptoFunction.Hash,
+        _ => CryptoFunction.HandshakeAuthentication,
+    };
+
+    /// <summary>Why the records of a group do not settle the question, when some of them could not have shown the subject. Null when all could.</summary>
+    /// <param name="told">How many could have shown it.</param>
+    private static string? Gap(int told, int of, string none, string others) =>
+        told >= of ? null : told == 0 ? none : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{of - told:N0} of {of:N0} {others}");
 
     private static string FunctionName(string function) => function switch
     {
@@ -251,29 +373,38 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
     private async Task<Found> TrafficAsync(CryptoSubject subject, QueryWindow w, Places places, CancellationToken ct)
     {
         // As in the list of uses: each connection by its newest revision, and equal ones as one row with a count.
-        var q = from f in db.Flows.AsNoTracking()
-                where f.FirstIngestedAt <= w.AsOf
-                from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= w.AsOf).OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
+        // The time of a connection stands beside it and has an index, so only those of the window are opened.
+        // The second mention of the first import keeps this a look-up for each of them. Without it EF numbers the revisions of the whole site first.
+        var inTime = db.Flows.AsNoTracking().Where(f => f.FirstIngestedAt <= w.AsOf);
+        if (w.From is { } start) inTime = inTime.Where(f => f.ObservedAt >= start);
+        var q = from f in inTime
+                from r in db.FlowRevisions.Where(r => r.FlowId == f.Id && r.IngestedAt <= w.AsOf && f.FirstIngestedAt <= w.AsOf).OrderByDescending(r => r.RevisionOrder).ThenByDescending(r => r.IngestedAt).Take(1)
                 where (w.From == null || r.ObservedAt >= w.From) && (w.To == null || r.ObservedAt < w.To)
                 select new { f.ServiceId, r.ObservedAt, r.Protocol, r.ProtocolVersion, r.SelectedGroup, r.SelectedGroupId, r.CipherSuiteName, r.HandshakeSignature, r.EvidenceState };
         var flows = await q.GroupBy(x => new { x.ServiceId, x.Protocol, x.ProtocolVersion, x.SelectedGroup, x.SelectedGroupId, x.CipherSuiteName, x.HandshakeSignature, x.EvidenceState })
             .Select(g => new { g.Key, N = g.Count(), Last = g.Max(x => x.ObservedAt) }).ToListAsync(ct);
-        var hits = flows.Select(f =>
+        var function = subject.Kind == CryptoSubject.Protocol ? null : FunctionOf(subject);
+        var judgedFlows = flows.Select(f =>
         {
             var x = f.Key;
-            if (subject.Kind == CryptoSubject.Protocol) return (Flow: f, Match: subject.IsVersion(x.Protocol, x.ProtocolVersion) ? UseMatch.Named : UseMatch.No, Names: (List<string>)[subject.Name]);
+            if (function is null)
+                return (Flow: f, Match: subject.IsVersion(x.Protocol, x.ProtocolVersion) ? UseMatch.Named : UseMatch.No, Names: (List<string>)[subject.Name], Told: x.Protocol is not null && (!AlgorithmRegistry.IsTls(x.Protocol) || AlgorithmRegistry.TlsVersion(x.Protocol, x.ProtocolVersion) is not null));
             var uses = InventoryQueries.UsesOf(x.SelectedGroup, x.SelectedGroupId, x.CipherSuiteName, x.HandshakeSignature).ToList();
             var judged = uses.Select(u => (Match: subject.Judge(u.Algorithm), Name: FunctionName(u.Function) + " " + (u.Algorithm.RawName == x.CipherSuiteName ? u.Algorithm.ParameterSet ?? u.Algorithm.Family : u.Algorithm.Identity ?? u.Algorithm.RawName))).ToList();
             // An encrypted connection agreed on a key. Where nobody reported how, it may have been this way.
             if (subject.CouldBeKeyExchange && (x.CipherSuiteName ?? x.HandshakeSignature) is not null && !uses.Exists(u => u.Function == CryptoFunction.KeyEstablishment)) judged.Add((UseMatch.NotStated, "Key exchange not reported"));
             var best = judged.Count == 0 ? UseMatch.No : judged.Max(j => j.Match);
-            return (Flow: f, Match: best, Names: judged.Where(j => j.Match == best).Select(j => j.Name).ToList());
-        }).Where(h => h.Match != UseMatch.No);
+            return (Flow: f, Match: best, Names: judged.Where(j => j.Match == best).Select(j => j.Name).ToList(),
+                // A name lookup or plain HTTP uses no cryptography, so there is nothing it leaves open.
+                Told: best != UseMatch.No || uses.Exists(u => u.Function == function) || uses.Count == 0 && x.Protocol is not null && Protection.Plain.Contains(x.Protocol));
+        }).ToList();
+        var hits = judgedFlows.Where(h => h.Match != UseMatch.No);
         // One row for each system: two of its services are one row.
         var rows = hits.Select(h => (h.Flow, h.Match, h.Names, System: places.Service(h.Flow.Key.ServiceId).Cast<Guid?>().FirstOrDefault())).GroupBy(h => (h.System, h.Match, h.Flow.Key.EvidenceState))
             .Select(g => new Row(g.Key.System is { } s && places.Systems.TryGetValue(s, out var system) ? system.Name : "Not linked to a system", null, g.SelectMany(h => h.Names), g.Key.Match == UseMatch.Named, g.Sum(h => h.Flow.N),
                 g.Key.EvidenceState, g.Max(h => h.Flow.Last), g.Key.System is { } id ? [id] : [])).ToList();
-        return new(rows, flows.Count > 0);
+        var reports = function switch { null => "protocol version", CryptoFunction.KeyEstablishment => "key exchange", CryptoFunction.DataProtection => "encryption", CryptoFunction.Hash => "hash", _ => "signature" };
+        return new(rows, flows.Count > 0, Gap: Gap(judgedFlows.Where(f => f.Told).Sum(f => f.Flow.N), flows.Sum(f => f.N), $"No connection in this time window reports its {reports}.", $"connections do not report their {reports}."));
     }
 
     // ---------- Certificates ----------
@@ -316,9 +447,11 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
         return use.Family == "EC" && subject.Name == "ECDSA" ? UseMatch.Named : subject.Judge(use, bits);
     }
 
-    private async Task<Found> CertificatesAsync(CryptoSubject subject, Places places, ILookup<(string Host, int Port), Guid>? servicesAt, bool detail, CancellationToken ct)
+    private async Task<Found> CertificatesAsync(CryptoSubject subject, QueryWindow w, Places places, ILookup<(string Host, int Port), Guid>? servicesAt, bool detail, CancellationToken ct)
     {
         var (matches, any, cut) = await CertificatesOfAsync(subject, ct);
+        if (matches.Count == 0 && subject.Kind == CryptoSubject.Algorithm)
+            return new([], any, cut, Gap(await db.Certificates.CountAsync(c => c.SubjectKeyAlgorithm != null, ct), await db.Certificates.CountAsync(ct), "No certificate on record says what key it has.", "certificates on record do not say what key they have."));
         var ids = matches.Keys.ToList();
         var certificates = ids.Count == 0 ? [] : await db.Certificates.AsNoTracking().Where(c => ids.Contains(c.Id))
             .Select(c => new { c.Id, c.Sha256, c.SubjectCommonName, c.IssuerCommonName, c.SubjectKeyAlgorithm, c.SubjectKeyBits, c.SignatureAlgorithm, c.EvidenceState, c.NotAfter }).ToListAsync(ct);
@@ -326,7 +459,8 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
         var uses = shas.Count == 0 ? [] : await db.CertificateUses.AsNoTracking().Where(u => shas.Contains(u.Sha256) && u.Hostname != null && u.Port != null)
             .GroupBy(u => new { u.Sha256, u.Hostname, u.Port }).Select(g => new { g.Key.Sha256, Host = g.Key.Hostname!, Port = g.Key.Port!.Value, Last = g.Max(u => u.ObservedAt) }).ToListAsync(ct);
         var inTraffic = shas.Count == 0 ? [] : await (from r in db.FlowRevisions.AsNoTracking()
-                                                      where r.CertificateSha256 != null && shas.Contains(r.CertificateSha256)
+                                                      where r.CertificateSha256 != null && shas.Contains(r.CertificateSha256) && r.IngestedAt <= w.AsOf
+                                                          && (w.From == null || r.ObservedAt >= w.From) && (w.To == null || r.ObservedAt < w.To)
                                                       join f in db.Flows.AsNoTracking() on r.FlowId equals f.Id
                                                       group r by new { Sha256 = r.CertificateSha256!, f.ServiceId } into g
                                                       select new { g.Key, Last = g.Max(r => r.ObservedAt) }).ToListAsync(ct);
@@ -421,7 +555,10 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
             rows.AddRange(said.Select(s => new Row(s.Release is null ? s.Product : $"{s.Product} {s.Release}", $"Statement of {s.Supplier}", s.Capability is { Length: > 0 } text ? [text] : [], true, 1, s.EvidenceState, s.StatedAt,
                 [.. on[s.Product].Where(d => s.Release is null || d.Release == s.Release).SelectMany(d => places.Asset(d.Asset)).Distinct()])));
         }
-        return new(rows, counted.Count > 0 || statements.Count > 0 || await parts.AnyAsync(c => subject.Kind == CryptoSubject.Text || c.CryptoAssetType != null, ct), statements.Count >= InventoryQueries.MaxRows);
+        var any = counted.Count > 0 || statements.Count > 0 || await parts.AnyAsync(c => subject.Kind == CryptoSubject.Text || c.CryptoAssetType != null, ct);
+        // A supplier's sentence that does not name it says nothing about it, and neither does a bill without such a list.
+        var gap = subject.Kind == CryptoSubject.Text || counted.Count > 0 ? null : $"No bill of materials here lists {(subject.Kind == CryptoSubject.Protocol ? "protocols" : "algorithms")}.";
+        return new(rows, any, statements.Count >= InventoryQueries.MaxRows, gap);
     }
 
     // ---------- Stored data, signing and keys ----------
@@ -439,7 +576,8 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
         }).Where(x => x.Match != UseMatch.No).Select(x => new Row(x.Item.Name ?? x.Item.Key?.KeyId ?? x.Item.Places.Select(p => p.Name).FirstOrDefault() ?? "Not named",
             x.Item.Kind switch { StoredProtectionQueries.Storage => "Stored data", StoredProtectionQueries.Signing => "Signing", _ => "Key" }, x.Names, x.Match == UseMatch.Named, 1, x.Item.EvidenceState, null,
             [.. x.Item.Places.SelectMany(p => p.SystemId is { } s ? [s] : p.ServiceId is not null ? places.Service(p.ServiceId) : places.Asset(p.AssetId)).Distinct()])).ToList();
-        return new(rows, items.Count > 0);
+        var told = items.Count(i => i.Key is { } key ? key.KeySpec is not null : i.Parts.Any(p => p.Stated is not null));
+        return new(rows, items.Count > 0, Gap: Gap(told, items.Count, "None of these records states an algorithm.", "records do not state an algorithm."));
     }
 
     // ---------- Tunnels ----------
@@ -460,7 +598,10 @@ public sealed class WhereQueries(CoveDbContext db, InventoryQueries inventory, C
             IEnumerable<(UseMatch, string)> Named(string? stated, string function, Func<string, AlgorithmClass> read) =>
                 (stated?.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []).Select(a => (subject.Judge(read(a)), $"{function} {a}"));
         }).Where(x => x.Match != UseMatch.No).Select(x => new Row(x.Tunnel.Name, x.Tunnel.Subject, x.Names, x.Match == UseMatch.Named, 1, x.Tunnel.EvidenceState, x.Tunnel.ObservedAt, x.Tunnel.SystemId is { } s ? [s] : [])).ToList();
-        return new(rows, list.Items.Count > 0, list.Cut);
+        // A combined cipher needs no hash of its own, so a missing one says nothing is missing.
+        var told = list.Items.Count(t => subject.Kind == CryptoSubject.Protocol ? t.IkeVersion is not null
+            : FunctionOf(subject) switch { CryptoFunction.HandshakeAuthentication => t.Authentication is not null, CryptoFunction.DataProtection => t.Encryption is not null, _ => true });
+        return new(rows, list.Items.Count > 0, list.Cut, Gap(told, list.Items.Count, "No tunnel list here reports it.", "tunnels do not report it."));
     }
 
     // ---------- Sign-in and domain signatures ----------

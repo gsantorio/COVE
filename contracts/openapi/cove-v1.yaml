@@ -435,7 +435,7 @@ paths:
     get:
       tags: [services]
       operationId: getServiceClients
-      description: "Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only."
+      description: "Requires `aggregates.read`. For each address of this service that accepts quantum-safe key exchange, the clients that connected without it in the window, grouped by program and release, with the next step. An address that no current test and no connection shows to accept it is left out: there the work is on the server. `ifRequired` has every address with encrypted connections: which of the clients seen would keep or lose the connection if the server required quantum-safe key exchange, or TLS 1.3. Without `detail.read` the answer has counts, releases and steps only, and a release that names the program is null like the program."
       parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Site' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/AsOf' }]
       responses: { '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceClients' } } } }, '403': { $ref: '#/components/responses/Problem' }, '404': { $ref: '#/components/responses/Problem' } }
   /services/{id}/dependencies:
@@ -927,7 +927,7 @@ paths:
     get:
       tags: [inventory]
       operationId: exportWhereUsed
-      description: "Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at. Audited."
+      description: "Requires `aggregates.read` and the export entitlement (403 `forbidden`). The same answer as a CSV file with owners, at most 10,000 places, then one row for each kind of record that was not looked at, or that could not show it everywhere. Audited."
       parameters:
         - { $ref: '#/components/parameters/Site' }
         - { $ref: '#/components/parameters/From' }
@@ -3355,7 +3355,7 @@ components:
         keyEstablishment: { $ref: '#/components/schemas/KeySelectionCounts' }
         confirmed: { $ref: '#/components/schemas/ConfirmedCounts' }
         authentication: { type: object, required: [status, reason, observed], properties: { status: { type: string, enum: [unknown, observed] }, reason: { type: string }, observed: { type: integer } } }
-    ClientRelease: { type: object, required: [key, product, release, flows, hybrid, postQuantum, classical, unknown], properties: { key: { type: string, description: '"product|release" for the clientRelease filter; "unknown" when no release is known.' }, product: { type: [string, 'null'] }, release: { type: [string, 'null'] }, flows: { type: integer }, hybrid: { type: integer }, postQuantum: { type: integer }, classical: { type: integer }, unknown: { type: integer } } }
+    ClientRelease: { type: object, required: [key, product, release, flows, hybrid, postQuantum, classical, unknown], properties: { key: { type: string, description: '"product|release" for the clientRelease filter; "unknown" when no release is known, "notShown" when it names a program and the caller has no `detail.read`.' }, product: { type: [string, 'null'] }, release: { type: [string, 'null'] }, flows: { type: integer }, hybrid: { type: integer }, postQuantum: { type: integer }, classical: { type: integer }, unknown: { type: integer } } }
     EvidenceGap: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, segmentId: { type: [string, 'null'], format: uuid } } }
     ServiceDetail:
       type: object
@@ -3387,6 +3387,7 @@ components:
         moreServers: { type: integer, description: Addresses left out of this answer. }
         ifRequired: { type: array, description: "Every address of this service with encrypted connections in the window, and what would happen to its clients if it required more. A reading of what was seen, not a promise: a client that did not connect in the window is not in it.", items: { $ref: '#/components/schemas/ServerRequirement' } }
         moreIfRequired: { type: integer, description: Addresses left out of `ifRequired`. }
+        clientsNotJudged: { type: integer, description: "Clients of this service that are in no list and no verdict here, because only the ones seen last, 2,000 at most, are gone through. Their connections are part of the numbers of connections." }
         detailHidden: { type: boolean, description: "The caller has no `detail.read`, so machines, programs and some addresses are left out. Empty then means hidden, not unknown." }
     ServerRequirement:
       type: object
@@ -3414,10 +3415,10 @@ components:
       type: object
       required: [verdict, reason, program, release, clients, seen]
       properties:
-        verdict: { type: string, enum: [keep, lose, notKnown], description: "keep: it used what would be required, here or with another server in the window. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it." }
-        reason: { type: string }
+        verdict: { type: string, enum: [keep, lose, notKnown], description: "keep: it used what would be required, here or with another server in the window, and did not go without it since. lose: it used an older TLS version although the server accepts TLS 1.3. notKnown: it chose something else and may still support it, or it used what would be required and not since." }
+        reason: { type: string, description: "For a person. Days in it are UTC." }
         program: { type: [string, 'null'], description: Null when it is not known or not for this role. }
-        release: { type: [string, 'null'], description: '"product|release", the same key the clientRelease filter takes. Null when none is on record.' }
+        release: { type: [string, 'null'], description: '"product|release" of its newest connection, the same key the clientRelease filter takes. Null when none is on record.' }
         clients: { type: integer }
         seen: { type: array, description: At most 50 of them. Empty without `detail.read`., items: { type: object, required: [assetId, name, address, lastSeenAt], properties: { assetId: { type: [string, 'null'], format: uuid }, name: { type: [string, 'null'] }, address: { type: [string, 'null'] }, lastSeenAt: { type: [string, 'null'], format: date-time } } } }
     ServerClients:
@@ -3573,8 +3574,8 @@ components:
         classical: { type: integer, description: Its connections since then. }
         keyExchangeBefore: { type: [string, 'null'] }
         keyExchangeNow: { type: [string, 'null'] }
-        releaseBefore: { type: [string, 'null'], description: '"product|release" at the last quantum-safe connection.' }
-        releaseNow: { type: [string, 'null'], description: '"product|release" at the newest connection.' }
+        releaseBefore: { type: [string, 'null'], description: '"product|release" at the last quantum-safe connection. Null when none is on record, or when it names the program and the caller has no `detail.read`.' }
+        releaseNow: { type: [string, 'null'], description: '"product|release" at the newest connection. Null as in `releaseBefore`.' }
     ChangeKind: { type: string, enum: [systems, serverAddresses, worseServers, outsideDestinations, programs, certificates, quietConnections, quietDivers] }
     ChangeGroup:
       type: object
@@ -4555,8 +4556,8 @@ components:
       required: [key, status, reason, count, notStated, states, places, systems, owners, notPlaced, items, cut, namesHidden]
       properties:
         key: { $ref: '#/components/schemas/WhereGroupKey' }
-        status: { type: string, enum: [looked, noPermission, noSource, cannotTell], description: "Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it." }
-        reason: { type: [string, 'null'], description: Null when it was looked at. }
+        status: { type: string, enum: [looked, noPermission, noSource, cannotTell], description: "Only `looked` makes the numbers an answer. noSource: nothing of this kind is on record. cannotTell: records of this kind do not say it, or none was found and some of them could not have shown it, such as a server test that never tried this group." }
+        reason: { type: [string, 'null'], description: "Why there is no answer. With `looked`: how many records could not have shown it, or null." }
         count: { type: integer }
         notStated: { type: integer, description: "What may be it and does not say so. Never part of count." }
         states: { type: array, items: { type: object, required: [evidenceState, count, notStated], properties: { evidenceState: { $ref: '#/components/schemas/EvidenceState' }, count: { type: integer }, notStated: { type: integer } } } }

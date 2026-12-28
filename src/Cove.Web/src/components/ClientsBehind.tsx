@@ -46,6 +46,11 @@ export function ClientsBehind({ serviceId }: { serviceId: string }) {
               hidden={query.data?.detailHidden ?? false}
             />
           ))}
+          {(query.data?.clientsNotJudged ?? 0) > 0 && (
+            <p className="text-muted">
+              {plural(query.data?.clientsNotJudged ?? 0, 'more client')} not looked at. Only the ones seen last are.
+            </p>
+          )}
           {(query.data?.moreServers ?? 0) > 0 && (
             <p className="text-muted">{plural(query.data?.moreServers ?? 0, 'more address', 'more addresses')} not listed.</p>
           )}
