@@ -131,6 +131,13 @@
         "unreferencedObjectCount"
       ],
       "properties": {
+        "store": {
+          "enum": [
+            "directory",
+            "database"
+          ],
+          "description": "Where uploads and reports were kept. With 'database' they are in the dump, and the two evidence archives and the object list are empty. Absent in a backup made before 0.9.0: a directory."
+        },
         "objectCount": {
           "$ref": "#/$defs/count"
         },
