@@ -128,12 +128,12 @@ docker run -d --name cove-cert-other --network "$network" --network-alias other.
 call POST /api/v1/instance/providers '{"code":"other","name":"Other","preset":"other","issuer":"https://other.example.test","clientId":"cove","clientSecret":null,"scopes":["openid"],"groupsClaim":null,"nameClaim":"name","emailClaim":"email","enabled":false}'
 same "a provider to call" 201 "$STATUS"
 tested() { call POST /api/v1/instance/providers/other/test; field '[.checks[] | select(.result == "failed") | .message] | join(" ")'; }
-says_untrusted() { tested | grep -q "does not trust the identity provider's certificate"; }
+says_untrusted() { tested | grep -q "identity provider's certificate is not trusted"; }
 says_untrusted && ok "COVE does not trust it before" || bad "before: $(tested)"
 call POST "$trust" "$(json "$ca/other.crt")"; same "a server's certificate is refused as an authority" "422 not_an_authority" "$STATUS $(field .code)"
 call POST "$trust" "$(json "$ca/ca.crt")"; same "the authority is added" "201 1" "$STATUS $(field .added)"; authority="$(field '.items[0].id')"
 after="$(tested)"   # that server is no provider, so the test still fails, and now for another reason
-case "$after" in ""|*"does not trust"*) bad "COVE still does not trust it: '$after'" ;; *) ok "COVE trusts it from the next call on, and says: $after" ;; esac
+case "$after" in ""|*"is not trusted"*) bad "COVE still does not trust it: '$after'" ;; *) ok "COVE trusts it from the next call on, and says: $after" ;; esac
 call DELETE "$trust/$authority"; same "the authority is removed" 204 "$STATUS"
 says_untrusted && ok "COVE refuses it again" || bad "after: $(tested)"
 same "still nothing was restarted" "$since" "$(started)"
