@@ -1,6 +1,6 @@
 # COVE — Cryptographic Oversight and Visibility Engine
 
-COVE is an on-premises application for cryptographic inventory, post-quantum (PQC) readiness, certificate oversight, dependency analysis, supplier tracking, migration planning and verified remediation. It answers one question for a service owner: *which business services use cryptography, what does the evidence establish, who is responsible, and what change would reduce exposure* — with every conclusion traceable to its source.
+COVE is an on-premises application for cryptographic inventory, post-quantum cryptography (PQC) readiness, certificate oversight, dependency analysis, supplier tracking, migration planning and verified remediation. It answers one question for a service owner: *which business services use cryptography, what does the evidence establish, who is responsible, and what change would reduce exposure* — with every conclusion traceable to its source.
 
 - Product contract: [`COVE-Build.md`](COVE-Build.md)
 - Current state, verified behavior and next task: [`docs/build-status.md`](docs/build-status.md)
