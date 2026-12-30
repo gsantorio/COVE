@@ -3,7 +3,7 @@ using Cove.Domain.Normalized;
 
 namespace Cove.Connectors.Abstractions;
 
-/// <summary>Registration data for one versioned adapter (COVE-Build.md §4 "Common behavior").</summary>
+/// <summary>Registration data for one versioned adapter.</summary>
 public sealed record AdapterDescriptor
 {
     /// <summary>Stable adapter kind, for example "cipherazzi.publisher-jsonl".</summary>

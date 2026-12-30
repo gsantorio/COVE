@@ -1,6 +1,6 @@
 # Requirements traceability
 
-One entry per requirement in COVE-Build.md §13. "Live" means verified against a real source system; nothing is live-verified yet. A matching screen name is not evidence; each row names the test that demonstrates the behavior.
+One entry per requirement of the build brief, which is not part of this repository; the IDs (FR-01 and so on) are its numbers. "Live" means verified against a real source system; nothing is live-verified yet. A matching screen name is not evidence; each row names the test that demonstrates the behavior.
 
 | ID | Gate | Implementation | Named test | Result | Evidence path | Live validation | Owner input outstanding |
 |---|---|---|---|---|---|---|---|
@@ -14,7 +14,7 @@ One entry per requirement in COVE-Build.md §13. "Live" means verified against a
 | FR-44 | G1 | Immutable `SourceRecordRevisions` with permanent uniqueness; revision ordering by source revision then observation time | `Replaying_imports_changes_no_totals_and_keeps_update_history`; connector late-correction tests | pass | same | n/a | — |
 | FR-17 | G2 (view started in G1) | Service segments; unobserved backend shown explicitly | `Payroll_service_matches_the_expected_output_manifest` | partial: path and missing segment shown; traversal API is G2 | `docs/web/screenshots/live-service.png` | pending | — |
 
-All other requirements (FR-02 – FR-13, FR-16, FR-18 – FR-36, FR-39 – FR-42, FR-45 – FR-48) are **not started**; they are scheduled at the gate shown in COVE-Build.md §13 and will be added here with their tests as they land.
+All other requirements (FR-02 – FR-13, FR-16, FR-18 – FR-36, FR-39 – FR-42, FR-45 – FR-48) are **not started**; they are scheduled at a later gate and will be added here with their tests as they land.
 | FR-04 | G2 | `WorkflowService.RequestExclusionAsync/DecideExclusionAsync/ExpireDueAsync`, `ScopeQueries.CoverageAsync` (population, excluded, eligible) | `G2WorkflowTests.Coverage_and_capability_match_the_expected_manifest` (request, refused self-approval, approval reference, 10 → 9 eligible, lapse → 10) | pass (fixture) | `artifacts/test-results/integration.trx` | n/a | Real exclusion authority and reference format |
 | FR-08 | G2 | Adapters `cipherazzi.relay-sqlserver`, `tenable.nessus-xml`, `tenable.cipher-inventory-attachment`, `tenable.security-center`; `RecordPublisher.G2`; unknown algorithms stay unknown | `Cove.RelayTests` (86 incl. 30 against SQL Server 2022), `Cove.ConnectorTests` Tenable (127), `G2EvidenceTests.Cipher_inventory_attachment_…` | partial: TLS evidence only. **SSH and IPsec evidence have no adapter yet.** Tenable plugin output and attachment layouts are synthetic | `artifacts/test-results/integration.trx` | pending: no Relay database, Security Center or real Nessus export reachable | Sanitized real Nessus export and 277652 attachment; SSH/IPsec source choice |
 | FR-13 | G2 | `InventoryQueries.CryptoUsesAsync` (function, algorithm, classification, provider, parameters, peer, evidence state, method), `GET /crypto-uses` | `G2EvidenceTests.Cipher_inventory_attachment_is_offered_evidence_in_the_crypto_inventory` | pass (fixture); console page loads against the real API (`tests/e2e/smoke.mjs`) | `artifacts/test-results/integration.trx` | n/a | — |

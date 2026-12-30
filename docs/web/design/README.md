@@ -4,7 +4,7 @@
 
 Read this before you design or change a page. The first part, down to [The rules for figures](#the-rules-for-figures), describes the console as it is built. The last part, [The earlier proposal](#the-earlier-proposal), describes the pictures and the prototype in this directory. Where the two differ, the console follows the first part.
 
-[Visual guide (PDF)](COVE-Style-Guide.pdf) · [Preview (HTML)](Templates/COVE-Preview.html) · [Logos and animated loaders](Brand/Orbit/README.md) · [Design review skill](../../../.agents/skills/cove-design/SKILL.md) · [Product contract](../../../COVE-Build.md)
+[Visual guide (PDF)](COVE-Style-Guide.pdf) · [Preview (HTML)](Templates/COVE-Preview.html) · [Logos and animated loaders](Brand/Orbit/README.md)
 
 ## What the console uses now (2026-12-25)
 
@@ -366,9 +366,7 @@ Keep server authentication and the unobserved backend separate. Three matching c
 
 ## Check a change
 
-Use [`$cove-design`](../../../.agents/skills/cove-design/SKILL.md) before planning a view and again at review.
-
-Review the real interface in both themes at 1440, 1280 and 390 px, plus narrow and zoomed edge cases. The console has to work from 320 to 3840 px wide; [layout.mjs](../../../tests/e2e/layout.mjs) measures ten window sizes in that range. Inspect empty, stale, partial, denied and failed states. Show what was tested and what remains unverified. Follow [AGENTS.md](../../../AGENTS.md) for repository checks.
+Review the real interface in both themes at 1440, 1280 and 390 px, plus narrow and zoomed edge cases. The console has to work from 320 to 3840 px wide; [layout.mjs](../../../tests/e2e/layout.mjs) measures ten window sizes in that range. Inspect empty, stale, partial, denied and failed states. Show what was tested and what remains unverified.
 
 ## The earlier proposal
 

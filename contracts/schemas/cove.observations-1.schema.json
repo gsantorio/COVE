@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cove:schema:cove.observations:1",
   "title": "COVE observation batch, version 1",
-  "description": "COVE-owned batch for custom sources (COVE-Build.md section 8). Unlisted fields are ignored and never stored. 'schema', 'sourceId' and 'batchId' must precede 'records' so that the batch can be streamed.",
+  "description": "COVE-owned batch for custom sources. Unlisted fields are ignored and never stored. 'schema', 'sourceId' and 'batchId' must precede 'records' so that the batch can be streamed.",
   "type": "object",
   "required": [
     "schema",

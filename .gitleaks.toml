@@ -5,7 +5,7 @@ useDefault = true
 description = "Build output, test result files, dependency caches and builders' working copies of this repository only. Fixtures are scanned."
 # Test result files are ignored by Git and repeat the made-up key material some tests feed in on purpose.
 paths = ['''(^|/)(bin|obj|node_modules|dist|\.local)/''', '''(^|/)artifacts/test-results/''', '''(^|/)\.claude/worktrees/''', '''packages\.lock\.json$''', '''package-lock\.json$''']
-# The brief's documented example idempotency key (COVE-Build.md §8) is an identifier, not a credential.
+# The documented example idempotency key is an identifier, not a credential.
 # Names of key exchange methods are public algorithm names. Beside a word such as "key-exchange" in a test they look
 # like a key to the generic rule. Only these exact names are let through. The same goes for the identifiers of a policy
 # template and of entries in the obligations library, which stand in a field named "key".

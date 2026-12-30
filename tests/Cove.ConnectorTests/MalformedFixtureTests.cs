@@ -4,7 +4,7 @@ using Cove.Domain.Normalized;
 
 namespace Cove.ConnectorTests;
 
-/// <summary>Runs every file listed in fixtures/malformed/expected.json (COVE-Build.md §4 item 6).</summary>
+/// <summary>Runs every file listed in fixtures/malformed/expected.json.</summary>
 public class MalformedFixtureTests
 {
     private static readonly JsonElement Expected = JsonDocument.Parse(File.ReadAllText(Repo.Fixture("malformed/expected.json"))).RootElement;

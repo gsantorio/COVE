@@ -81,7 +81,7 @@ public sealed record CapabilityCountsDto(int Offered, int Nist, int Negative, in
 }
 
 /// <summary>
-/// Scope metrics (COVE-Build.md §9). Coverage and capability are separate from observed adoption and from policy
+/// Scope metrics. Coverage and capability are separate from observed adoption and from policy
 /// results. Every system in the dated population appears, whether or not any collector reaches it.
 /// </summary>
 public sealed class ScopeQueries(CoveDbContext db)

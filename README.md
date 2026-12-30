@@ -2,10 +2,8 @@
 
 COVE is an on-premises application for cryptographic inventory, post-quantum cryptography (PQC) readiness, certificate oversight, dependency analysis, supplier tracking, migration planning and verified remediation. It answers one question for a service owner: *which business services use cryptography, what does the evidence establish, who is responsible, and what change would reduce exposure* — with every conclusion traceable to its source.
 
-- Product contract: [`COVE-Build.md`](COVE-Build.md)
-- Current state, verified behavior and next task: [`docs/build-status.md`](docs/build-status.md)
-- [Orbit design reference](docs/web/design/README.md) · [Logos and animated loaders](docs/web/design/Brand/Orbit/README.md) · [Style guide](docs/web/design/COVE-Style-Guide.pdf) · [Design review skill](.agents/skills/cove-design/SKILL.md)
-- Contributor and agent workflow: [`AGENTS.md`](AGENTS.md)
+- What was tested, and the known limits: [`docs/status.md`](docs/status.md)
+- [Orbit design reference](docs/web/design/README.md) · [Logos and animated loaders](docs/web/design/Brand/Orbit/README.md) · [Style guide](docs/web/design/COVE-Style-Guide.pdf)
 - Security policy: [`SECURITY.md`](SECURITY.md) · Threat model: [`docs/threat-model.md`](docs/threat-model.md)
 
 ## Install (one machine, no internet needed)

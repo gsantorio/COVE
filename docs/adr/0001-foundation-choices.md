@@ -3,7 +3,7 @@
 Date: 2026-12-22 · Status: accepted; decisions 3 and 4, and the roles in decision 2, are replaced by [ADR 0002](0002-postgresql-for-data-and-queue.md)
 
 ## Context
-COVE-Build.md §2 fixes the stack defaults and allows equivalent substitutions recorded with consequences and tests.
+The build brief fixes the stack defaults and allows equivalent substitutions recorded with consequences and tests.
 
 ## Decisions
 1. **.NET 10 LTS** (SDK 10.0.405, runtime/package line 10.0.16). .NET 11 packages exist on NuGet but the brief names .NET 10 LTS; Microsoft packages are pinned to the 10.0.x line.

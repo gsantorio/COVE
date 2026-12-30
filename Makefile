@@ -1,4 +1,4 @@
-# COVE command contract (COVE-Build.md §11). Run from the repository root.
+# COVE commands. Run from the repository root.
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
 export DOTNET_CLI_TELEMETRY_OPTOUT := 1

@@ -15,7 +15,7 @@ Python 3.10 or later, standard library only. The clock is fixed and identifiers 
 |---|---|
 | `west/cmdb-snapshot.json` | Payroll and Timekeeping: applications, services, gateway, two application servers, workstations `ws-011` to `ws-020`, OpenJDK installs, relationships and service segments |
 | `west/cipherazzi-baseline-a.jsonl` | 26 events from nine sensors, each with its own journal: 9 connections, 7 endpoint reports, 9 health events and 1 policy result |
-| `west/observations-flow-042.json` | The request body from COVE-Build.md §8. It is the tenth Payroll flow |
+| `west/observations-flow-042.json` | The documented request body of `cove.observations/1`. It is the tenth Payroll flow |
 | `west/cipherazzi-replay.jsonl` | One retransmitted event (`ws-011`) and one later snapshot of an existing flow (`ws-012`) with unchanged metric fields. Import it twice |
 | `west/cipherazzi-ambiguous.jsonl` | A flow from `ws-099`, which the CMDB does not list, and a flow to a server name no endpoint has. Both must stay visible as unresolved |
 | `east/cmdb-snapshot.json` | Benefits Portal, a different service that reuses the hostname `payroll.example.test` |

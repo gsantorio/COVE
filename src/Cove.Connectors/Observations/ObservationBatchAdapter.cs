@@ -7,7 +7,7 @@ using Cove.Domain.Vocabulary;
 
 namespace Cove.Connectors.Observations;
 
-/// <summary>Reads COVE's own <c>cove.observations/1</c> batch (COVE-Build.md §8). See docs/connectors/observations.md.</summary>
+/// <summary>Reads COVE's own <c>cove.observations/1</c> batch. See docs/connectors/observations.md.</summary>
 public sealed class ObservationBatchAdapter : IFileAdapter
 {
     public const string Kind = "cove.observations";

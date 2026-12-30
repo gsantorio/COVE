@@ -1,6 +1,6 @@
 # COVE observations (`cove.observations`)
 
-Reads the COVE-owned `cove.observations/1` batch from COVE-Build.md §8. Schema: `contracts/schemas/cove.observations-1.schema.json`. The documented request body is a contract fixture at `fixtures/payroll/west/observations-flow-042.json`, and a test compares it with the brief.
+Reads the COVE-owned `cove.observations/1` batch. Schema: `contracts/schemas/cove.observations-1.schema.json`. The documented request body is a contract fixture at `fixtures/payroll/west/observations-flow-042.json`.
 
 **Verification: fixture only.** The HTTP route, authentication and idempotency key belong to the API, not to this adapter.
 

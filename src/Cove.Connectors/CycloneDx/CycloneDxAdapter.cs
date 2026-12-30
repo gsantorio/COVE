@@ -10,7 +10,7 @@ using Cove.Domain.Vocabulary;
 namespace Cove.Connectors.CycloneDx;
 
 /// <summary>
-/// Imports CycloneDX JSON 1.6 and 1.7 bills of materials (COVE-Build.md §4.3). Everything in a BOM is a declaration:
+/// Imports CycloneDX JSON 1.6 and 1.7 bills of materials. Everything in a BOM is a declaration:
 /// a listed library is a dependency, never proof of execution or negotiation. See docs/connectors/cyclonedx.md.
 /// </summary>
 public sealed class CycloneDxAdapter : IFileAdapter

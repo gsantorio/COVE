@@ -18,7 +18,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Cove.Api.Endpoints;
 
 /// <summary>
-/// Divers (owner's amendment to COVE-Build.md, 2026-12-23). People request and revoke divers under /api/v1, inside
+/// Divers. People request and revoke divers under /api/v1, inside
 /// their site. A host fetches its installer and enrolls under /divers with a one-time token, then delivers with a key.
 /// The site is part of the token and the key, and a row only matches inside that site, so a forged site finds nothing.
 /// </summary>

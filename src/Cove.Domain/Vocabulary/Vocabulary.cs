@@ -1,6 +1,6 @@
 namespace Cove.Domain.Vocabulary;
 
-/// <summary>Independent evidence facts (COVE-Build.md §5). One never promotes into another.</summary>
+/// <summary>Independent evidence facts. One never promotes into another.</summary>
 public static class EvidenceState
 {
     public const string Claimed = "claimed";

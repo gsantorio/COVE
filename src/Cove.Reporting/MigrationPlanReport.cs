@@ -13,7 +13,7 @@ public sealed record MigrationPlanData(PlanDocument Plan, ObligationsDto Obligat
     IReadOnlyList<ExceptionDto> Exceptions, IReadOnlyList<ServiceConstraintDto>? Constraints = null, ThreatDateDto? ThreatDate = null);
 
 /// <summary>
-/// The dated migration plan (COVE-Build.md §9). Dates, totals and orderings are copied from the DTOs the API returns.
+/// The dated migration plan. Dates, totals and orderings are copied from the DTOs the API returns.
 /// TLS, key establishment and signature have a table each; no section gives one date for more than one of them.
 /// </summary>
 public static class MigrationPlanReport

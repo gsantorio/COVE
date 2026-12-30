@@ -50,7 +50,7 @@ else ok "port $port free"; fi
 
 echo "External dependencies"
 if git remote get-url origin >/dev/null 2>&1; then
-  tools/verify-remote.sh >/dev/null 2>&1 && ok "private remote verified" || note "private remote not verified (offline or not signed in)"
+  tools/verify-remote.sh >/dev/null 2>&1 && ok "remote verified" || note "remote not verified (offline or not signed in)"
 else note "no Git remote: local-only fallback"; fi
 docker image ls --format '{{.Repository}}' 2>/dev/null | grep -q '^postgres$' && ok "image postgres available locally" || note "image postgres not pulled yet"
 
