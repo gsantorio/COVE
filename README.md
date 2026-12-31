@@ -1,8 +1,8 @@
 # COVE — Cryptographic Oversight and Visibility Engine
 
-[![Watch the COVE demo (1 minute 31 seconds)](docs/media/cove-demo-poster.png)](docs/media/cove-demo.mp4)
+![COVE demo: a tour of the console, from the readiness answer to findings, certificates, code review and the install](docs/media/cove-demo.webp)
 
-[Watch the demo](docs/media/cove-demo.mp4): 1 minute 31 seconds, no sound. It was recorded from COVE 0.9.0 running its built-in sample data. Every system, name and number in it is made up.
+The demo plays by itself and repeats: 1 minute 31 seconds, no sound. It was recorded from COVE 0.9.0 running its built-in sample data. Every system, name and number in it is made up. A sharper copy is in [`docs/media/cove-demo.mp4`](docs/media/cove-demo.mp4).
 
 COVE is an on-premises application for cryptographic inventory, post-quantum cryptography (PQC) readiness, certificate oversight, dependency analysis, supplier tracking, migration planning and verified remediation. It answers one question for a service owner: *which business services use cryptography, what does the evidence establish, who is responsible, and what change would reduce exposure* — with every conclusion traceable to its source.
 
